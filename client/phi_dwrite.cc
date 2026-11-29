@@ -1022,6 +1022,21 @@ bool ForEachCornerTile(const RECT& rect, int tile, Visit visit) {
   return true;
 }
 
+// Whether nothing of `part` can reach the DC: it lies wholly outside the
+// clip. A window that paints only a dirty band (Settings while it scrolls,
+// PHI-2269) still walks every card that crosses the band, and each corner
+// tile costs a read-back, a rasterisation and a write: 10-19 ms of a glide
+// frame at 300 % went on corners nowhere near the band.
+bool TileClipped(HDC dc, const RECT& part) {
+  RECT clip = {};
+  const int kind = ::GetClipBox(dc, &clip);
+  if (kind == NULLREGION) {
+    return true;
+  }
+  RECT hit = {};
+  return kind != ERROR && !::IntersectRect(&hit, &part, &clip);
+}
+
 // Software-renders `coverage` (in `rect`'s frame) over those corner tiles.
 template <typename Coverage>
 bool BlendCornerTiles(HDC dc,
@@ -1030,6 +1045,9 @@ bool BlendCornerTiles(HDC dc,
                       COLORREF ink,
                       Coverage coverage) {
   return ForEachCornerTile(rect, tile, [&](const RECT& part, int x, int y) {
+    if (TileClipped(dc, part)) {
+      return true;
+    }
     return BlendCoverage(dc, part, ink, [&](double px, double py) {
       return coverage(px + x, py + y);
     });
@@ -1224,6 +1242,9 @@ bool BlendShape(HDC dc,
                 COLORREF ink,
                 Draw draw,
                 Coverage coverage) {
+  if (TileClipped(dc, dest)) {
+    return true;  // Nothing of it would show.
+  }
   if (BlendD2DShape(dc, dest, origin_x, origin_y, ink, draw)) {
     return true;
   }
@@ -1242,7 +1263,7 @@ bool BlendShapeTiles(HDC dc,
                      Draw draw,
                      Coverage coverage) {
   return ForEachCornerTile(rect, tile, [&](const RECT& part, int x, int y) {
-    return BlendShape(dc, part, x, y, ink, draw, coverage);
+    return BlendShape(dc, part, x, y, ink, draw, coverage);  // Clip-checked.
   });
 }
 

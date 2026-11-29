@@ -9,6 +9,7 @@
 #include <map>
 
 #include "client/phi_card_flight.h"
+#include "client/phi_frame_clock.h"
 #include "client/phi_menu_paint.h"
 #include "client/phi_modal_scope.h"
 #include "client/phi_popup_chrome.h"
@@ -19,21 +20,23 @@ namespace phi_client {
 
 namespace {
 
-constexpr UINT kFrameMs = 8;
 constexpr int kOpenMs = 220;
 constexpr int kCloseMs = 170;
 // If the window's picture cannot be taken, it fades in instead.
-constexpr ULONGLONG kFadeMs = 160;
+constexpr double kFadeMs = 160;
 // A window that has not painted within this long is shown as it is.
-constexpr ULONGLONG kPaintWaitMs = 250;
+constexpr double kPaintWaitMs = 250;
+// How long past its flight's end a pop-in waits to hear it has landed.
+constexpr double kLandingGraceMs = 1000;
 constexpr wchar_t kMenuWindowClass[] = L"#32768";
 
 struct PopIn {
   POINT source = {};
-  ULONGLONG visible_since = 0;  // 0 until the window is first seen visible.
+  double visible_since = 0;  // 0 until the window is first seen visible.
   int ticks_visible = 0;
-  int flight = 0;               // The flight carrying its picture, if any.
-  ULONGLONG fade_start = 0;     // The fallback fade, once it has begun.
+  int flight = 0;            // The flight carrying its picture, if any.
+  double flight_start = 0;   // When it was handed its picture.
+  double fade_start = 0;     // The fallback fade, once it has begun.
 };
 
 // UI thread only, like everything that shows a window here.
@@ -47,7 +50,9 @@ std::map<HWND, POINT>& Sources() {
   return sources;
 }
 
-UINT_PTR g_timer = 0;
+// The frame clock subscription while any window is arriving (PHI-2269: an
+// 8 ms SetTimer, which fires every 15.6 ms on the default system tick).
+int g_clock = 0;
 HHOOK g_menu_hook = nullptr;
 int g_menu_depth = 0;
 // The fit and keyboard hooks of the outermost PhiTrackPopupMenu (PHI-2095),
@@ -151,9 +156,8 @@ void Reveal(HWND hwnd) {
   }
 }
 
-void CALLBACK OnFrame(HWND, UINT, UINT_PTR, DWORD) {
+void OnFrame(double now) {
   std::map<HWND, PopIn>& arriving = Arriving();
-  const ULONGLONG now = ::GetTickCount64();
   for (auto it = arriving.begin(); it != arriving.end();) {
     const HWND hwnd = it->first;
     PopIn& pop = it->second;
@@ -163,14 +167,20 @@ void CALLBACK OnFrame(HWND, UINT, UINT_PTR, DWORD) {
       it = arriving.erase(it);
       continue;
     }
+    if (pop.flight != 0 && now - pop.flight_start > kOpenMs + kLandingGraceMs) {
+      // Its landing never came back (the flight thread is gone): show the
+      // window rather than leave it invisible.
+      PhiCardFlight::Cancel(pop.flight);
+      Reveal(hwnd);
+      it = arriving.erase(it);
+      continue;
+    }
     if (pop.flight != 0 || !::IsWindowVisible(hwnd)) {
       ++it;  // In flight (its landing removes it), or not shown yet.
       continue;
     }
     if (pop.fade_start != 0) {
-      const double t = std::min(
-          1.0, static_cast<double>(now - pop.fade_start) /
-                   static_cast<double>(kFadeMs));
+      const double t = std::clamp((now - pop.fade_start) / kFadeMs, 0.0, 1.0);
       const double eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
       ::SetLayeredWindowAttributes(
           hwnd, 0, static_cast<BYTE>(eased * 255.0 + 0.5), LWA_ALPHA);
@@ -197,12 +207,20 @@ void CALLBACK OnFrame(HWND, UINT, UINT_PTR, DWORD) {
       ++it;
       continue;
     }
-    pop.flight = PhiCardFlight::FlyInSnapshot(
-        ::GetWindow(hwnd, GW_OWNER), rect, AnchorFor(hwnd, rect, pop.source),
-        LookFor(hwnd, kOpenMs), picture, [hwnd] {
-          Reveal(hwnd);
-          Arriving().erase(hwnd);
-        });
+    // On the flight thread, so the frames keep their pace while this one
+    // is busy; here only when that thread cannot be had.
+    const auto land = [hwnd] {
+      Reveal(hwnd);
+      Arriving().erase(hwnd);
+    };
+    if (!PhiCardFlight::FlyInSnapshotDetached(
+            rect, AnchorFor(hwnd, rect, pop.source), LookFor(hwnd, kOpenMs),
+            picture, land, &pop.flight)) {
+      pop.flight = PhiCardFlight::FlyInSnapshot(
+          ::GetWindow(hwnd, GW_OWNER), rect, AnchorFor(hwnd, rect, pop.source),
+          LookFor(hwnd, kOpenMs), picture, land);
+    }
+    pop.flight_start = now;
     if (pop.flight == 0) {
       Reveal(hwnd);
       it = arriving.erase(it);
@@ -210,9 +228,9 @@ void CALLBACK OnFrame(HWND, UINT, UINT_PTR, DWORD) {
     }
     ++it;
   }
-  if (arriving.empty() && g_timer) {
-    ::KillTimer(nullptr, g_timer);
-    g_timer = 0;
+  if (arriving.empty() && g_clock) {
+    PhiFrameClock::ForThread().Remove(g_clock);
+    g_clock = 0;
   }
 }
 
@@ -401,10 +419,10 @@ void PhiPopIn(HWND hwnd, const POINT* source) {
     }
   }
   sources[hwnd] = pop.source;
-  if (!g_timer) {
-    g_timer = ::SetTimer(nullptr, 0, kFrameMs, &OnFrame);
-    if (!g_timer) {
-      // No timer, no animation: never leave the window invisible.
+  if (!g_clock) {
+    g_clock = PhiFrameClock::ForThread().Add(&OnFrame);
+    if (!g_clock) {
+      // No clock, no animation: never leave the window invisible.
       Reveal(hwnd);
       Arriving().erase(hwnd);
     }
@@ -430,9 +448,12 @@ void PhiPopOut(HWND hwnd) {
   }
   RECT rect = {};
   ::GetWindowRect(hwnd, &rect);
-  PhiCardFlight::FlyOut(::GetWindow(hwnd, GW_OWNER), rect,
-                        AnchorFor(hwnd, rect, origin),
-                        LookFor(hwnd, kCloseMs));
+  if (!PhiCardFlight::FlyOutDetached(rect, AnchorFor(hwnd, rect, origin),
+                                     LookFor(hwnd, kCloseMs))) {
+    PhiCardFlight::FlyOut(::GetWindow(hwnd, GW_OWNER), rect,
+                          AnchorFor(hwnd, rect, origin),
+                          LookFor(hwnd, kCloseMs));
+  }
 }
 
 BOOL PhiTrackPopupMenu(HMENU menu,

@@ -851,7 +851,7 @@ class PhiSettingsWindow : public PhiSecondaryWindow,
   int64_t glide_start_qpc_ = 0;
   // Fine wheel input (deltas under a notch) lands once per frame: the
   // target the queued messages added up to, and the one-frame animation
-  // that applies it. WM_TIMER comes only once the queue is empty, so a
+  // that applies it. The frame clock ticks once per display frame, so a
   // touchpad's burst costs one rebuild per frame, not one per message.
   int fine_target_ = 0;
   int fine_animation_ = 0;
@@ -861,6 +861,14 @@ class PhiSettingsWindow : public PhiSecondaryWindow,
   int rebuild_count_ = 0;
   int64_t last_rebuild_us_ = 0;
   int64_t last_paint_us_ = 0;
+  // The last notch glide's frames as the harness reads them (PHI-2269):
+  // how many, from first to last (ms), the longest wait between two and the
+  // dearest frame (us).
+  int glide_frames_ = 0;
+  double glide_first_ms_ = 0;
+  double glide_last_ms_ = 0;
+  double glide_worst_gap_ms_ = 0;
+  int64_t glide_worst_frame_us_ = 0;
   // The grip's drag: the Space being moved, the list order as it is
   // dragged (the Mac's orderedIds) and where it started.
   bool reorder_drag_ = false;

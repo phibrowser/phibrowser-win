@@ -21,11 +21,13 @@ namespace phi_client {
 // ramp, the tab preview's slide, the toast's fade, the drag image's
 // slide-back and the agent sprite's glide.
 //
-// The animator holds a SINGLE coalescable 16 ms timer on its own
-// message-only window while any animation is live, and nothing at all
-// when none is. Each tick advances every running animation, calls its
-// on_tick with the EASED position, and invalidates only the dirty RECT the
-// callback reported — never the window.
+// The animator ticks on the thread's display-paced PhiFrameClock while any
+// animation is live, and holds nothing at all when none is (PHI-2269: it
+// used a coalescable 16 ms timer, which fires every 31 ms on the default
+// 15.6 ms system tick, so a 160 ms glide got five frames). Each tick
+// advances every running animation by the time that has really passed,
+// calls its on_tick with the EASED position, and invalidates only the dirty
+// RECT the callback reported — never the window.
 //
 // CONTRACT
 //   * on_tick(t, dirty) runs with t already eased, 0 at the first tick and
@@ -69,9 +71,6 @@ class PhiAnimator {
   bool IsRunning(int handle) const;
   size_t live() const { return animations_.size(); }
 
-  // The tick period. 16 ms, coalescable, so the OS may batch it with the
-  // caret blink and other UI timers instead of waking the thread twice.
-  static constexpr UINT kTickMs = 16;
 
  private:
   PhiAnimator();
@@ -84,22 +83,16 @@ class PhiAnimator {
     int handle = 0;
     HWND target = nullptr;
     int duration_ms = 0;
-    int elapsed_ms = 0;
+    double start_ms = 0;  // PhiFrameClock::NowMs() when it was started.
     PhiEasing easing = PhiEasing::kLinear;
     TickFn on_tick;
     DoneFn on_done;
   };
 
-  static LRESULT CALLBACK ClockProc(HWND hwnd,
-                                    UINT message,
-                                    WPARAM wparam,
-                                    LPARAM lparam);
-  void EnsureWindow();
   void SyncTimer();
-  void Tick();
+  void Tick(double now_ms);
 
-  HWND hwnd_ = nullptr;
-  bool timer_running_ = false;
+  int clock_ = 0;  // The PhiFrameClock subscription while any is live.
   bool ticking_ = false;
   int next_handle_ = 1;
   std::vector<Animation> animations_;

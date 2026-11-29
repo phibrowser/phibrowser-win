@@ -6,20 +6,24 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <utility>
 #include <vector>
 
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
+#include "client/phi_frame_clock.h"
 #include "client/phi_panel.h"
 
 namespace phi_client {
 
 namespace {
 
-constexpr UINT kFrameMs = 8;
 constexpr wchar_t kFlightClass[] = L"PhiCardFlight";
+// Halved copies of the card stop at this width: below it a frame is a
+// button-sized speck and the nearest copy is near enough.
+constexpr int kSmallestLevelPx = 48;
 
 struct Flight {
   int id = 0;
@@ -30,23 +34,52 @@ struct Flight {
   PhiCardFlight::Look look;
   std::function<void()> landed;
   std::function<void(double)> progress;
-  ULONGLONG start = 0;
+  double start_ms = 0;  // PhiFrameClock::NowMs() at the first frame.
   bool done = false;      // Landed; the window lingers one more frame.
-  // FlyOut: what the card looked like, at `full`'s size.
+  // A detached pop-in: its last frame stays up after landing until the
+  // caller's thread has revealed the real window (Finish), however long
+  // that thread takes to get round to it.
+  bool hold = false;
+  bool parked = false;    // Held at its last frame.
+  // FlyOut / FlyInSnapshot: what the card looked like, at `full`'s size.
+  // Only read while the card below is drawn.
   HDC snapshot_dc = nullptr;
   HBITMAP snapshot = nullptr;
   HGDIOBJ snapshot_previous = nullptr;
+  // The card as every frame shows it, drawn ONCE at its full size with its
+  // corners and shadow round it, then halved again and again (PHI-2269).
+  // Redrawing it for every frame cost 15-25 ms at 300 % on an i5-8260U (a
+  // HALFTONE stretch of the whole picture, then a per-pixel pass for the
+  // corners and the shadow), so frames came 20-40 ms apart; now a frame is
+  // one plain stretch from the nearest copy at least as large as it.
+  // levels[0] is full size; a dimmed flight (FlyOut with a scrim) has none
+  // and is drawn whole each frame, as before.
+  std::vector<std::unique_ptr<PhiLayerSurface>> levels;
+  // levels[0]'s size, reused for every frame.
+  std::unique_ptr<PhiLayerSurface> frame;
+  int margin = 0;  // The shadow's room round the card in levels[0].
 };
 
+// Each thread flies its own flights: the caller's, or the flight thread's
+// (the Detached calls below).
 std::vector<std::unique_ptr<Flight>>& Flights() {
-  static std::vector<std::unique_ptr<Flight>> flights;
-  return flights;
+  static thread_local std::vector<std::unique_ptr<Flight>>* flights =
+      new std::vector<std::unique_ptr<Flight>>();
+  return *flights;
 }
 
-UINT_PTR g_timer = 0;
-int g_next_id = 1;
+// The frame clock subscription while any flight on this thread is live.
+thread_local int g_clock = 0;
+// Ids are unique across threads.
+volatile LONG g_next_id = 0;
 
-void Release(Flight& flight) {
+int NextId() {
+  return static_cast<int>(::InterlockedIncrement(&g_next_id));
+}
+
+void OnFrame(double now_ms);
+
+void ReleaseSnapshot(Flight& flight) {
   if (flight.snapshot_dc) {
     if (flight.snapshot_previous) {
       ::SelectObject(flight.snapshot_dc, flight.snapshot_previous);
@@ -58,6 +91,12 @@ void Release(Flight& flight) {
     ::DeleteObject(flight.snapshot);
     flight.snapshot = nullptr;
   }
+}
+
+void Release(Flight& flight) {
+  ReleaseSnapshot(flight);
+  flight.levels.clear();
+  flight.frame.reset();
   if (flight.hwnd && ::IsWindow(flight.hwnd)) {
     ::DestroyWindow(flight.hwnd);
   }
@@ -96,27 +135,31 @@ RECT SmallRect(const RECT& full, const PhiCardFlight::Anchor& anchor) {
           static_cast<LONG>(std::lround(cy + start_h / 2.0))};
 }
 
-// One frame: the card at `card` (screen), with its shadow, at `opacity`.
-void Draw(Flight& flight, const RECT& card, double opacity) {
+bool Dimmed(const Flight& flight) {
   const PhiCardFlight::Look& look = flight.look;
-  const int margin = look.shadow_alpha > 0.0 ? look.shadow_margin_px : 0;
+  return !flight.in && look.scrim_alpha > 0.0 &&
+         look.scrim.right > look.scrim.left &&
+         look.scrim.bottom > look.scrim.top;
+}
+
+int MarginOf(const PhiCardFlight::Look& look) {
+  return look.shadow_alpha > 0.0 ? look.shadow_margin_px : 0;
+}
+
+// Paints the card at `card` (screen) with its shadow into `layer`, which
+// covers `surface` (screen): the card and its shadow's room, or the whole
+// dimmed area.
+void Paint(Flight& flight,
+           PhiLayerSurface& layer,
+           const RECT& surface,
+           const RECT& card) {
+  const PhiCardFlight::Look& look = flight.look;
+  const int margin = MarginOf(look);
   const int card_w = std::max(1L, card.right - card.left);
   const int card_h = std::max(1L, card.bottom - card.top);
-  // The surface: the card and its shadow's room, or the whole dimmed area.
-  const bool dimmed = !flight.in && look.scrim_alpha > 0.0 &&
-                      look.scrim.right > look.scrim.left &&
-                      look.scrim.bottom > look.scrim.top;
-  RECT surface = {card.left - margin, card.top - margin, card.right + margin,
-                  card.bottom + margin};
-  if (dimmed) {
-    surface = look.scrim;
-  }
+  const bool dimmed = Dimmed(flight);
   const int width = surface.right - surface.left;
   const int height = surface.bottom - surface.top;
-  PhiLayerSurface layer(width, height);
-  if (!layer.valid()) {
-    return;
-  }
   const int ox = card.left - surface.left;  // The card inside the surface.
   const int oy = card.top - surface.top;
   // The corner radius shrinks with the card, so a link-sized card is not a
@@ -131,7 +174,10 @@ void Draw(Flight& flight, const RECT& card, double opacity) {
   if (flight.snapshot_dc) {
     // A small card (a menu, a popover) is worth the smoother filter; a
     // page-sized one would cost a frame.
-    const bool small = static_cast<int64_t>(card_w) * card_h < 1200 * 1000;
+    const bool same = card_w == flight.full.right - flight.full.left &&
+                      card_h == flight.full.bottom - flight.full.top;
+    const bool small =
+        !same && static_cast<int64_t>(card_w) * card_h < 1200 * 1000;
     ::SetStretchBltMode(layer.dc(), small ? HALFTONE : COLORONCOLOR);
     if (small) {
       ::SetBrushOrgEx(layer.dc(), 0, 0, nullptr);
@@ -249,17 +295,194 @@ void Draw(Flight& flight, const RECT& card, double opacity) {
       }
     }
   }
-  const POINT origin = {surface.left, surface.top};
-  layer.Commit(flight.hwnd, &origin,
-               static_cast<BYTE>(std::clamp(opacity, 0.0, 1.0) * 255.0 + 0.5));
+}
+
+BYTE OpacityByte(double opacity) {
+  return static_cast<BYTE>(std::clamp(opacity, 0.0, 1.0) * 255.0 + 0.5);
+}
+
+void ShowFlight(Flight& flight) {
   if (!::IsWindowVisible(flight.hwnd)) {
     ::ShowWindow(flight.hwnd, SW_SHOWNOACTIVATE);
   }
 }
 
-void CALLBACK OnFrame(HWND, UINT, UINT_PTR, DWORD) {
+// A box-filtered half of `from` (premultiplied, so a plain average is right).
+std::unique_ptr<PhiLayerSurface> Halve(const PhiLayerSurface& from) {
+  const int w = std::max(1, from.width() / 2);
+  const int h = std::max(1, from.height() / 2);
+  auto half = std::make_unique<PhiLayerSurface>(w, h);
+  if (!half->valid()) {
+    return nullptr;
+  }
+  const int sw = from.width();
+  const int sh = from.height();
+  // SAFETY: each surface holds exactly width*height 32-bit pixels.
+  const base::span<const uint32_t> src = UNSAFE_BUFFERS(
+      base::span<const uint32_t>(static_cast<const uint32_t*>(from.bits()),
+                                 static_cast<size_t>(sw) * sh));
+  const base::span<uint32_t> dst = UNSAFE_BUFFERS(base::span<uint32_t>(
+      static_cast<uint32_t*>(half->bits()), static_cast<size_t>(w) * h));
+  for (int y = 0; y < h; ++y) {
+    const size_t r0 = static_cast<size_t>(std::min(2 * y, sh - 1)) * sw;
+    const size_t r1 = static_cast<size_t>(std::min(2 * y + 1, sh - 1)) * sw;
+    for (int x = 0; x < w; ++x) {
+      const size_t c0 = static_cast<size_t>(std::min(2 * x, sw - 1));
+      const size_t c1 = static_cast<size_t>(std::min(2 * x + 1, sw - 1));
+      const uint32_t a = src[r0 + c0];
+      const uint32_t b = src[r0 + c1];
+      const uint32_t c = src[r1 + c0];
+      const uint32_t d = src[r1 + c1];
+      uint32_t out = 0;
+      for (int shift = 0; shift < 32; shift += 8) {
+        const uint32_t sum = ((a >> shift) & 0xFF) + ((b >> shift) & 0xFF) +
+                             ((c >> shift) & 0xFF) + ((d >> shift) & 0xFF);
+        out |= ((sum + 2) / 4) << shift;
+      }
+      dst[static_cast<size_t>(y) * w + x] = out;
+    }
+  }
+  return half;
+}
+
+// Whether StretchBlt between two 32-bit DIBs keeps the alpha byte, which a
+// frame stretched from a copy needs. It does on every Windows we know of;
+// asked once, and AlphaBlend onto a cleared frame stands in where it does
+// not.
+bool StretchKeepsAlpha() {
+  static const bool keeps = [] {
+    PhiLayerSurface from(4, 4);
+    PhiLayerSurface to(2, 2);
+    if (!from.valid() || !to.valid()) {
+      return false;
+    }
+    // SAFETY: 16 and 4 pixels.
+    const base::span<uint32_t> f = UNSAFE_BUFFERS(
+        base::span<uint32_t>(static_cast<uint32_t*>(from.bits()), 16u));
+    for (uint32_t& pixel : f) {
+      pixel = 0x40102030u;  // A premultiplied quarter-opaque pixel.
+    }
+    ::SetStretchBltMode(to.dc(), COLORONCOLOR);
+    ::StretchBlt(to.dc(), 0, 0, 2, 2, from.dc(), 0, 0, 4, 4, SRCCOPY);
+    ::GdiFlush();
+    const uint32_t got = static_cast<const uint32_t*>(to.bits())[0];
+    return got == 0x40102030u;
+  }();
+  return keeps;
+}
+
+// Draws the card once at full size into levels[0] and halves it down to
+// kSmallestLevelPx. False when there was no memory for it (the flight then
+// draws each frame whole).
+bool Prepare(Flight& flight) {
+  if (Dimmed(flight)) {
+    return false;
+  }
+  const int margin = MarginOf(flight.look);
+  const RECT& card = flight.full;
+  const RECT surface = {card.left - margin, card.top - margin,
+                        card.right + margin, card.bottom + margin};
+  auto full = std::make_unique<PhiLayerSurface>(surface.right - surface.left,
+                                                surface.bottom - surface.top);
+  auto frame = std::make_unique<PhiLayerSurface>(full->width(),
+                                                 full->height());
+  if (!full->valid() || !frame->valid()) {
+    return false;
+  }
+  Paint(flight, *full, surface, card);
+  ::GdiFlush();
+  flight.levels.push_back(std::move(full));
+  while (flight.levels.back()->width() / 2 >= kSmallestLevelPx &&
+         flight.levels.back()->height() >= 2) {
+    std::unique_ptr<PhiLayerSurface> half = Halve(*flight.levels.back());
+    if (!half) {
+      break;
+    }
+    flight.levels.push_back(std::move(half));
+  }
+  flight.frame = std::move(frame);
+  flight.margin = margin;
+  // The picture is in the card now.
+  ReleaseSnapshot(flight);
+  return true;
+}
+
+// One frame: the card at `card` (screen), with its shadow, at `opacity`.
+void Draw(Flight& flight, const RECT& card, double opacity) {
+  if (flight.levels.empty()) {
+    // A dimmed flight: the dim does not scale with the card, so the frame
+    // is drawn whole.
+    const int margin = MarginOf(flight.look);
+    RECT surface = {card.left - margin, card.top - margin,
+                    card.right + margin, card.bottom + margin};
+    if (Dimmed(flight)) {
+      surface = flight.look.scrim;
+    }
+    PhiLayerSurface layer(surface.right - surface.left,
+                          surface.bottom - surface.top);
+    if (!layer.valid()) {
+      return;
+    }
+    Paint(flight, layer, surface, card);
+    const POINT origin = {surface.left, surface.top};
+    layer.Commit(flight.hwnd, &origin, OpacityByte(opacity));
+    ShowFlight(flight);
+    return;
+  }
+  // The whole card, shadow room included, scales with it.
+  const PhiLayerSurface& top = *flight.levels.front();
+  const double scale =
+      static_cast<double>(card.right - card.left) /
+      std::max(1L, flight.full.right - flight.full.left);
+  const int width = std::clamp(
+      static_cast<int>(std::lround(top.width() * scale)), 1, top.width());
+  const int height = std::clamp(
+      static_cast<int>(std::lround(top.height() * scale)), 1, top.height());
+  // The nearest copy at least this large.
+  const PhiLayerSurface* from = &top;
+  for (const std::unique_ptr<PhiLayerSurface>& level : flight.levels) {
+    if (level->width() >= width && level->height() >= height) {
+      from = level.get();
+    }
+  }
+  HDC dc = flight.frame->dc();
+  if (StretchKeepsAlpha()) {
+    ::SetStretchBltMode(dc, COLORONCOLOR);
+    ::StretchBlt(dc, 0, 0, width, height, from->dc(), 0, 0, from->width(),
+                 from->height(), SRCCOPY);
+  } else {
+    const RECT clear = {0, 0, width, height};
+    ::FillRect(dc, &clear, static_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH)));
+    // GDI leaves the alpha byte 0, which is transparent black: a clear.
+    const BLENDFUNCTION copy = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    ::GdiAlphaBlend(dc, 0, 0, width, height, from->dc(), 0, 0, from->width(),
+                    from->height(), copy);
+  }
+  ::GdiFlush();
+  const double offset = flight.margin * scale;
+  POINT origin = {static_cast<LONG>(std::lround(card.left - offset)),
+                  static_cast<LONG>(std::lround(card.top - offset))};
+  SIZE size = {width, height};
+  POINT source = {0, 0};
+  BLENDFUNCTION blend = {AC_SRC_OVER, 0, OpacityByte(opacity),
+                               AC_SRC_ALPHA};
+  ::UpdateLayeredWindow(flight.hwnd, nullptr, &origin, &size, dc, &source, 0,
+                        &blend, ULW_ALPHA);
+  ShowFlight(flight);
+}
+
+void SyncClock() {
+  PhiFrameClock& clock = PhiFrameClock::ForThread();
+  if (Flights().empty()) {
+    clock.Remove(g_clock);
+    g_clock = 0;
+  } else if (!g_clock) {
+    g_clock = clock.Add(&OnFrame);
+  }
+}
+
+void OnFrame(double now) {
   std::vector<std::unique_ptr<Flight>>& flights = Flights();
-  const ULONGLONG now = ::GetTickCount64();
   // Landed callbacks run after the walk: one may start or cancel a flight.
   std::vector<std::function<void()>> landed;
   for (auto it = flights.begin(); it != flights.end();) {
@@ -269,9 +492,15 @@ void CALLBACK OnFrame(HWND, UINT, UINT_PTR, DWORD) {
       it = flights.erase(it);
       continue;
     }
-    const double t = std::min(
-        1.0, static_cast<double>(now - flight.start) /
-                 static_cast<double>(std::max(1, flight.look.duration_ms)));
+    if (flight.parked) {
+      ++it;  // Its last frame is up; waiting for Finish.
+      continue;
+    }
+    // Where the flight is by the clock, however late this frame came.
+    const double t = std::clamp(
+        (now - flight.start_ms) /
+            static_cast<double>(std::max(1, flight.look.duration_ms)),
+        0.0, 1.0);
     if (flight.in) {
       const double eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
       Draw(flight, Lerp(flight.small, flight.full, eased), eased);
@@ -287,8 +516,9 @@ void CALLBACK OnFrame(HWND, UINT, UINT_PTR, DWORD) {
     }
     if (t >= 1.0) {
       // The real card goes up under the last frame, which stays one tick
-      // more so there is no gap between the two.
-      flight.done = true;
+      // more so there is no gap between the two (or, held, until Finish).
+      flight.done = !flight.hold;
+      flight.parked = flight.hold;
       if (flight.landed) {
         landed.push_back(std::move(flight.landed));
         flight.landed = nullptr;
@@ -296,10 +526,7 @@ void CALLBACK OnFrame(HWND, UINT, UINT_PTR, DWORD) {
     }
     ++it;
   }
-  if (flights.empty() && g_timer) {
-    ::KillTimer(nullptr, g_timer);
-    g_timer = 0;
-  }
+  SyncClock();
   for (std::function<void()>& callback : landed) {
     callback();
   }
@@ -331,23 +558,28 @@ Flight* Start(HWND owner,
     return nullptr;
   }
   auto flight = std::make_unique<Flight>();
-  flight->id = g_next_id++;
+  flight->id = NextId();
   flight->hwnd = hwnd;
   flight->full = full;
   flight->small = SmallRect(full, anchor);
   flight->look = look;
-  flight->start = ::GetTickCount64();
   Flight* raw = flight.get();
   Flights().push_back(std::move(flight));
-  if (!g_timer) {
-    g_timer = ::SetTimer(nullptr, 0, kFrameMs, &OnFrame);
-  }
-  if (!g_timer) {
+  SyncClock();
+  if (!g_clock) {
     Release(*raw);
     Flights().pop_back();
     return nullptr;
   }
   return raw;
+}
+
+// The caller has given the flight its picture: draw the card once, and
+// start the clock from its first frame.
+void Begin(Flight& flight, const RECT& first, double opacity) {
+  Prepare(flight);
+  flight.start_ms = PhiFrameClock::NowMs();
+  Draw(flight, first, opacity);
 }
 
 }  // namespace
@@ -366,9 +598,234 @@ int PhiCardFlight::FlyIn(HWND owner,
   flight->in = true;
   flight->landed = std::move(landed);
   flight->progress = std::move(progress);
-  Draw(*flight, flight->small, 0.0);
+  Begin(*flight, flight->small, 0.0);
   return flight->id;
 }
+
+namespace {
+
+// What is on screen at `from` now, the hosted page included. Null when
+// there is no memory for it.
+HBITMAP Grab(const RECT& from) {
+  const int width = from.right - from.left;
+  const int height = from.bottom - from.top;
+  if (width < 8 || height < 8) {
+    return nullptr;
+  }
+  HDC screen = ::GetDC(nullptr);
+  HDC memory = ::CreateCompatibleDC(screen);
+  HBITMAP bitmap = ::CreateCompatibleBitmap(screen, width, height);
+  if (memory && bitmap) {
+    HGDIOBJ previous = ::SelectObject(memory, bitmap);
+    ::BitBlt(memory, 0, 0, width, height, screen, from.left, from.top,
+             SRCCOPY);
+    ::SelectObject(memory, previous);
+  } else if (bitmap) {
+    ::DeleteObject(bitmap);
+    bitmap = nullptr;
+  }
+  if (memory) {
+    ::DeleteDC(memory);
+  }
+  ::ReleaseDC(nullptr, screen);
+  return bitmap;
+}
+
+// A flight carrying `snapshot` (taken over: freed whatever happens) on this
+// thread, in or out. Returns its id, or 0.
+int FlySnapshot(HWND owner,
+                const RECT& rect,
+                const PhiCardFlight::Anchor& anchor,
+                const PhiCardFlight::Look& look,
+                HBITMAP snapshot,
+                bool in,
+                bool hold,
+                std::function<void()> landed,
+                std::function<void(double)> progress) {
+  HDC screen = ::GetDC(nullptr);
+  HDC memory = snapshot ? ::CreateCompatibleDC(screen) : nullptr;
+  ::ReleaseDC(nullptr, screen);
+  Flight* flight = memory ? Start(owner, rect, anchor, look) : nullptr;
+  if (!flight) {
+    if (memory) ::DeleteDC(memory);
+    if (snapshot) ::DeleteObject(snapshot);
+    return 0;
+  }
+  flight->in = in;
+  flight->hold = hold;
+  flight->landed = std::move(landed);
+  flight->progress = std::move(progress);
+  flight->snapshot_dc = memory;
+  flight->snapshot = snapshot;
+  flight->snapshot_previous = ::SelectObject(memory, snapshot);
+  Begin(*flight, in ? flight->small : flight->full, in ? 0.0 : 1.0);
+  return flight->id;
+}
+
+void CancelHere(int id, bool finish) {
+  for (std::unique_ptr<Flight>& flight : Flights()) {
+    if (flight->id == id) {
+      if (!finish) {
+        flight->landed = nullptr;
+        flight->progress = nullptr;
+      }
+      flight->done = true;  // Released on the next frame.
+    }
+  }
+}
+
+// --- The flight thread -----------------------------------------------------
+//
+// Detached flights are drawn here, on a thread of their own, so their frames
+// keep coming while the UI thread is busy: when a menu closes, Chromium's
+// own work right after it held the UI thread for 60-80 ms on nuc, and a
+// pop-out drawn there froze for as long (PHI-2269). The UI thread hands a
+// flight over with its picture already taken, and hears back on its own
+// receiver window when a pop-in has landed.
+
+constexpr UINT kRunMessage = WM_APP + 0x26A;
+constexpr UINT kLandedMessage = WM_APP + 0x26B;
+
+class FlightThread {
+ public:
+  // Started on first use; null when it cannot be.
+  static FlightThread* Get() {
+    static FlightThread* thread = [] {
+      auto* t = new FlightThread();
+      return t->Start() ? t : nullptr;
+    }();
+    return thread;
+  }
+
+  // Runs `task` on the flight thread, soon.
+  void Run(std::function<void()> task) {
+    ::EnterCriticalSection(&lock_);
+    tasks_.push_back(std::move(task));
+    ::LeaveCriticalSection(&lock_);
+    ::PostMessageW(hwnd_, kRunMessage, 0, 0);
+  }
+
+ private:
+  FlightThread() { ::InitializeCriticalSection(&lock_); }
+
+  bool Start() {
+    HANDLE ready = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!ready) {
+      return false;
+    }
+    ready_ = ready;
+    HANDLE thread = ::CreateThread(nullptr, 0, &FlightThread::Main, this, 0,
+                                   nullptr);
+    if (thread) {
+      ::SetThreadPriority(thread, THREAD_PRIORITY_ABOVE_NORMAL);
+      ::WaitForSingleObject(ready, 2000);
+      ::CloseHandle(thread);
+    }
+    ::CloseHandle(ready);
+    ready_ = nullptr;
+    return hwnd_ != nullptr;
+  }
+
+  static DWORD WINAPI Main(void* param) {
+    FlightThread* self = static_cast<FlightThread*>(param);
+    WNDCLASSEXW wc = {};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = &FlightThread::Proc;
+    wc.hInstance = ::GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"PhiCardFlightThread";
+    ::RegisterClassExW(&wc);
+    self->hwnd_ = ::CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0,
+                                    HWND_MESSAGE, nullptr,
+                                    ::GetModuleHandleW(nullptr), nullptr);
+    if (self->hwnd_) {
+      ::SetWindowLongPtrW(self->hwnd_, GWLP_USERDATA,
+                          reinterpret_cast<LONG_PTR>(self));
+    }
+    ::SetEvent(self->ready_);
+    if (!self->hwnd_) {
+      return 1;
+    }
+    MSG msg;
+    while (::GetMessageW(&msg, nullptr, 0, 0) > 0) {
+      ::TranslateMessage(&msg);
+      ::DispatchMessageW(&msg);
+    }
+    return 0;
+  }
+
+  static LRESULT CALLBACK Proc(HWND hwnd, UINT message, WPARAM wparam,
+                               LPARAM lparam) {
+    if (message == kRunMessage) {
+      auto* self = reinterpret_cast<FlightThread*>(
+          ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+      if (self) {
+        std::vector<std::function<void()>> tasks;
+        ::EnterCriticalSection(&self->lock_);
+        tasks.swap(self->tasks_);
+        ::LeaveCriticalSection(&self->lock_);
+        for (std::function<void()>& task : tasks) {
+          task();
+        }
+      }
+      return 0;
+    }
+    return ::DefWindowProcW(hwnd, message, wparam, lparam);
+  }
+
+  HWND hwnd_ = nullptr;
+  HANDLE ready_ = nullptr;
+  CRITICAL_SECTION lock_;
+  std::vector<std::function<void()>> tasks_;
+};
+
+// The caller's side (the UI thread): each detached pop-in's landing, run
+// when the flight thread says it has landed.
+std::map<int, std::function<void()>>& Landings() {
+  static std::map<int, std::function<void()>>* landings =
+      new std::map<int, std::function<void()>>();
+  return *landings;
+}
+
+LRESULT CALLBACK ReceiverProc(HWND hwnd,
+                              UINT message,
+                              WPARAM wparam,
+                              LPARAM lparam) {
+  if (message == kLandedMessage) {
+    const int id = static_cast<int>(wparam);
+    std::function<void()> landed;
+    const auto it = Landings().find(id);
+    if (it != Landings().end()) {
+      landed = std::move(it->second);
+      Landings().erase(it);
+    }
+    if (landed) {
+      landed();  // The real window goes up under the held last frame...
+    }
+    if (FlightThread* thread = FlightThread::Get()) {
+      thread->Run([id] { CancelHere(id, /*finish=*/true); });  // ...then off.
+    }
+    return 0;
+  }
+  return ::DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+// The receiver window, on the thread that first asks for it.
+HWND Receiver() {
+  static HWND receiver = [] {
+    WNDCLASSEXW wc = {};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = &ReceiverProc;
+    wc.hInstance = ::GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"PhiCardFlightReceiver";
+    ::RegisterClassExW(&wc);
+    return ::CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0,
+                             HWND_MESSAGE, nullptr,
+                             ::GetModuleHandleW(nullptr), nullptr);
+  }();
+  return receiver;
+}
+
+}  // namespace
 
 // static
 int PhiCardFlight::FlyInSnapshot(HWND owner,
@@ -377,22 +834,8 @@ int PhiCardFlight::FlyInSnapshot(HWND owner,
                                  const Look& look,
                                  HBITMAP snapshot,
                                  std::function<void()> landed) {
-  HDC screen = ::GetDC(nullptr);
-  HDC memory = snapshot ? ::CreateCompatibleDC(screen) : nullptr;
-  ::ReleaseDC(nullptr, screen);
-  Flight* flight = memory ? Start(owner, target, anchor, look) : nullptr;
-  if (!flight) {
-    if (memory) ::DeleteDC(memory);
-    if (snapshot) ::DeleteObject(snapshot);
-    return 0;
-  }
-  flight->in = true;
-  flight->landed = std::move(landed);
-  flight->snapshot_dc = memory;
-  flight->snapshot = snapshot;
-  flight->snapshot_previous = ::SelectObject(memory, snapshot);
-  Draw(*flight, flight->small, 0.0);
-  return flight->id;
+  return FlySnapshot(owner, target, anchor, look, snapshot, /*in=*/true,
+                     /*hold=*/false, std::move(landed), nullptr);
 }
 
 // static
@@ -401,38 +844,68 @@ int PhiCardFlight::FlyOut(HWND owner,
                           const Anchor& anchor,
                           const Look& look,
                           std::function<void(double)> progress) {
-  const int width = from.right - from.left;
-  const int height = from.bottom - from.top;
-  if (width < 8 || height < 8) {
-    return 0;
+  HBITMAP bitmap = Grab(from);
+  return bitmap ? FlySnapshot(owner, from, anchor, look, bitmap, /*in=*/false,
+                              /*hold=*/false, nullptr, std::move(progress))
+                : 0;
+}
+
+// static
+bool PhiCardFlight::FlyInSnapshotDetached(const RECT& target,
+                                          const Anchor& anchor,
+                                          const Look& look,
+                                          HBITMAP snapshot,
+                                          std::function<void()> landed,
+                                          int* id) {
+  FlightThread* thread = FlightThread::Get();
+  const HWND receiver = Receiver();
+  if (!thread || !receiver || !snapshot) {
+    return false;
   }
-  // What is on screen there now, the hosted page included.
-  HDC screen = ::GetDC(nullptr);
-  HDC memory = ::CreateCompatibleDC(screen);
-  HBITMAP bitmap = ::CreateCompatibleBitmap(screen, width, height);
-  if (!memory || !bitmap) {
-    if (bitmap) ::DeleteObject(bitmap);
-    if (memory) ::DeleteDC(memory);
-    ::ReleaseDC(nullptr, screen);
-    return 0;
+  const int ticket = NextId();
+  Landings()[ticket] = std::move(landed);
+  *id = ticket;
+  thread->Run([=] {
+    const int flight = FlySnapshot(
+        nullptr, target, anchor, look, snapshot, /*in=*/true, /*hold=*/true,
+        [ticket, receiver] {
+          // Sent, not posted: the UI thread may be in a menu's loop, which
+          // a posted message does not wake.
+          ::SendNotifyMessageW(receiver, kLandedMessage, ticket, 0);
+        },
+        nullptr);
+    if (!flight) {
+      // Never started: land at once, so the window is not left invisible.
+      ::SendNotifyMessageW(receiver, kLandedMessage, ticket, 0);
+      return;
+    }
+    // The ticket is the caller's name for it; keep the two together.
+    for (std::unique_ptr<Flight>& f : Flights()) {
+      if (f->id == flight) {
+        f->id = ticket;
+      }
+    }
+  });
+  return true;
+}
+
+// static
+bool PhiCardFlight::FlyOutDetached(const RECT& from,
+                                   const Anchor& anchor,
+                                   const Look& look) {
+  FlightThread* thread = FlightThread::Get();
+  if (!thread) {
+    return false;
   }
-  HGDIOBJ previous = ::SelectObject(memory, bitmap);
-  ::BitBlt(memory, 0, 0, width, height, screen, from.left, from.top, SRCCOPY);
-  ::ReleaseDC(nullptr, screen);
-  Flight* flight = Start(owner, from, anchor, look);
-  if (!flight) {
-    ::SelectObject(memory, previous);
-    ::DeleteObject(bitmap);
-    ::DeleteDC(memory);
-    return 0;
+  HBITMAP bitmap = Grab(from);
+  if (!bitmap) {
+    return false;
   }
-  flight->in = false;
-  flight->snapshot_dc = memory;
-  flight->snapshot = bitmap;
-  flight->snapshot_previous = previous;
-  flight->progress = std::move(progress);
-  Draw(*flight, flight->full, 1.0);
-  return flight->id;
+  thread->Run([=] {
+    FlySnapshot(nullptr, from, anchor, look, bitmap, /*in=*/false,
+                /*hold=*/false, nullptr, nullptr);
+  });
+  return true;
 }
 
 // static
@@ -453,11 +926,10 @@ void PhiCardFlight::Cancel(int id) {
   if (id == 0) {
     return;
   }
-  for (std::unique_ptr<Flight>& flight : Flights()) {
-    if (flight->id == id) {
-      flight->landed = nullptr;
-      flight->progress = nullptr;
-      flight->done = true;  // Released on the next frame.
+  CancelHere(id, /*finish=*/false);
+  if (Landings().erase(id)) {
+    if (FlightThread* thread = FlightThread::Get()) {
+      thread->Run([id] { CancelHere(id, /*finish=*/false); });
     }
   }
 }

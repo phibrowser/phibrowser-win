@@ -36,6 +36,7 @@
 #include "client/phi_account_feedback.h"
 #include "client/phi_account_profile.h"
 #include "client/phi_animator.h"
+#include "client/phi_frame_clock.h"
 #include "client/phi_agent_icons.h"
 #include "client/phi_client_analytics.h"
 #include "client/phi_emoji.h"
@@ -756,7 +757,15 @@ std::string PhiSettingsWindow::ScrollStateJson() {
          base::NumberToString(gliding ? w.glide_target_ : w.scroll_) +
          ",\"rebuilds\":" + base::NumberToString(w.rebuild_count_) +
          ",\"rebuildUs\":" + base::NumberToString(w.last_rebuild_us_) +
-         ",\"paintUs\":" + base::NumberToString(w.last_paint_us_) + "}";
+         ",\"paintUs\":" + base::NumberToString(w.last_paint_us_) +
+         ",\"lastGlide\":{\"frames\":" +
+         base::NumberToString(w.glide_frames_) + ",\"ms\":" +
+         base::NumberToString(static_cast<int>(
+             w.glide_last_ms_ - w.glide_first_ms_ + 0.5)) +
+         ",\"worstGapMs\":" +
+         base::NumberToString(static_cast<int>(w.glide_worst_gap_ms_ + 0.5)) +
+         ",\"worstFrameUs\":" +
+         base::NumberToString(w.glide_worst_frame_us_) + "}}";
 }
 
 // static
@@ -4944,6 +4953,9 @@ void PhiSettingsWindow::ScrollByWheel(int delta) {
   LARGE_INTEGER now = {};
   ::QueryPerformanceCounter(&now);
   glide_start_qpc_ = now.QuadPart;
+  glide_frames_ = 0;
+  glide_worst_gap_ms_ = 0;
+  glide_worst_frame_us_ = 0;
   // The animator is only the frame clock (four times the glide, as a cap):
   // each frame reads the real time, so the glide ends on time however long
   // a frame takes.
@@ -4965,9 +4977,22 @@ void PhiSettingsWindow::ScrollByWheel(int delta) {
                          1000.0 /
                          static_cast<double>(std::max<LONGLONG>(1, freq.QuadPart)) /
                          kWheelGlideMs;
+        const double frame_start = PhiFrameClock::NowMs();
         ApplyScroll(PhiLerpInt(glide_from_, glide_target_,
                                PhiEase(PhiEasing::kEaseOut, t)));
         glide_written_ = scroll_;
+        const double frame_end = PhiFrameClock::NowMs();
+        if (glide_frames_ == 0) {
+          glide_first_ms_ = frame_end;
+        } else {
+          glide_worst_gap_ms_ =
+              std::max(glide_worst_gap_ms_, frame_end - glide_last_ms_);
+        }
+        glide_last_ms_ = frame_end;
+        ++glide_frames_;
+        glide_worst_frame_us_ = std::max(
+            glide_worst_frame_us_,
+            static_cast<int64_t>((frame_end - frame_start) * 1000.0));
         if (t >= 1.0) {
           StopWheelGlide();
         }

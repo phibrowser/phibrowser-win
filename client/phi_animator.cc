@@ -6,76 +6,38 @@
 #include <algorithm>
 #include <utility>
 
+#include "client/phi_frame_clock.h"
+
 namespace phi_client {
-
-namespace {
-
-const wchar_t kClockClassName[] = L"PhiAnimatorClock";
-constexpr UINT_PTR kClockTimer = 1;
-
-}  // namespace
 
 // static
 PhiAnimator& PhiAnimator::ForThread() {
-  // One per UI thread. The client runs its whole UI on one thread; the
-  // thread_local keeps that a property of the code rather than a comment.
-  // Leaked on purpose (no exit-time destructor, no late tick into a dead
-  // object).
+  // Leaked on purpose: no exit-time destructor, and a late tick never
+  // reaches a dead object.
   static thread_local PhiAnimator* animator = new PhiAnimator();
   return *animator;
 }
 
-PhiAnimator::PhiAnimator() {
-  EnsureWindow();
-}
+PhiAnimator::PhiAnimator() = default;
 
 PhiAnimator::~PhiAnimator() = default;
 
-void PhiAnimator::EnsureWindow() {
-  if (hwnd_) {
-    return;
-  }
-  WNDCLASSEXW wc = {};
-  wc.cbSize = sizeof(wc);
-  wc.lpfnWndProc = &PhiAnimator::ClockProc;
-  wc.hInstance = ::GetModuleHandleW(nullptr);
-  wc.lpszClassName = kClockClassName;
-  if (::RegisterClassExW(&wc) == 0 &&
-      ::GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
-    return;
-  }
-  hwnd_ = ::CreateWindowExW(0, kClockClassName, L"", 0, 0, 0, 0, 0,
-                            HWND_MESSAGE, nullptr,
-                            ::GetModuleHandleW(nullptr), nullptr);
-}
-
-// static
-LRESULT CALLBACK PhiAnimator::ClockProc(HWND hwnd,
-                                        UINT message,
-                                        WPARAM wparam,
-                                        LPARAM lparam) {
-  if (message == WM_TIMER && wparam == kClockTimer) {
-    PhiAnimator::ForThread().Tick();
-    return 0;
-  }
-  return ::DefWindowProcW(hwnd, message, wparam, lparam);
-}
-
 void PhiAnimator::SyncTimer() {
-  if (!hwnd_) {
-    return;
-  }
+  PhiFrameClock& clock = PhiFrameClock::ForThread();
   const bool want = !animations_.empty();
-  if (want == timer_running_) {
+  if (want == (clock_ != 0)) {
     return;
   }
   if (want) {
-    ::SetCoalescableTimer(hwnd_, kClockTimer, kTickMs, nullptr,
-                          TIMERV_DEFAULT_COALESCING);
+    clock_ = clock.Add([this](double now_ms) { Tick(now_ms); });
+    if (!clock_ && !ticking_) {
+      // No clock to be had: every animation lands now rather than never.
+      Tick(PhiFrameClock::NowMs() + 1e9);
+    }
   } else {
-    ::KillTimer(hwnd_, kClockTimer);
+    clock.Remove(clock_);
+    clock_ = 0;
   }
-  timer_running_ = want;
 }
 
 int PhiAnimator::Animate(HWND target,
@@ -103,6 +65,7 @@ int PhiAnimator::Animate(HWND target,
   animation.handle = next_handle_++;
   animation.target = target;
   animation.duration_ms = duration_ms;
+  animation.start_ms = PhiFrameClock::NowMs();
   animation.easing = easing;
   animation.on_tick = std::move(on_tick);
   animation.on_done = std::move(on_done);
@@ -148,7 +111,7 @@ bool PhiAnimator::IsRunning(int handle) const {
              [handle](const Animation& a) { return a.handle == handle; });
 }
 
-void PhiAnimator::Tick() {
+void PhiAnimator::Tick(double now_ms) {
   if (ticking_) {
     return;  // A callback pumped messages; one advance per tick.
   }
@@ -171,11 +134,13 @@ void PhiAnimator::Tick() {
       animations_.erase(it);
       continue;
     }
-    it->elapsed_ms += static_cast<int>(kTickMs);
-    const bool finished = it->elapsed_ms >= it->duration_ms;
-    const double raw = finished ? 1.0
-                                : static_cast<double>(it->elapsed_ms) /
-                                      static_cast<double>(it->duration_ms);
+    // Where it really is, however late this frame came.
+    const double elapsed = now_ms - it->start_ms;
+    const bool finished = elapsed >= it->duration_ms;
+    const double raw =
+        finished ? 1.0
+                 : std::max(0.0, elapsed) /
+                       static_cast<double>(it->duration_ms);
     // Copy what the callback needs: the vector may move under it.
     const HWND target = it->target;
     TickFn tick = it->on_tick;

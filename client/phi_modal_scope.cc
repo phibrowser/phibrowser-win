@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "base/no_destructor.h"
+#include "client/phi_frame_clock.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 
 namespace phi_client {
@@ -50,6 +51,8 @@ PhiModalScope::PhiModalScope() : PhiModalScope(::GetActiveWindow()) {}
 
 PhiModalScope::PhiModalScope(HWND owner) {
   ++PhiModalDepthRef();
+  // Its loop does not wake for posted messages: the frame clock sends.
+  PhiFrameClock::ForThread().NoteNestedLoop(true);
   ScopeRoots().push_back(RootOf(owner));
   if (phi_framework::PhiFramework* framework = FrameworkRef()) {
     framework->BeginNativeNestedLoop();
@@ -61,6 +64,7 @@ PhiModalScope::~PhiModalScope() {
   if (began_) {
     began_->EndNativeNestedLoop();
   }
+  PhiFrameClock::ForThread().NoteNestedLoop(false);
   --PhiModalDepthRef();
   if (!ScopeRoots().empty()) {
     ScopeRoots().pop_back();

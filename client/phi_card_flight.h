@@ -83,6 +83,24 @@ class PhiCardFlight {
                     const Look& look,
                     std::function<void(double)> progress = nullptr);
 
+  // FlyInSnapshot and FlyOut drawn on the flight thread, so that frames
+  // keep coming while this thread is busy (PHI-2269: right after a menu
+  // closes, Chromium's own work held the UI thread for 60-80 ms and froze a
+  // pop-out drawn here). No owner: the flight is a top-level window of its
+  // own thread. `landed` runs on THIS thread, with the last frame still up
+  // under it, and is dropped by Cancel(*id). The pictures are taken over
+  // whatever happens. False when there is no flight thread: fly here.
+  static bool FlyInSnapshotDetached(const RECT& target,
+                                    const Anchor& anchor,
+                                    const Look& look,
+                                    HBITMAP snapshot,
+                                    std::function<void()> landed,
+                                    int* id);
+  // The screen at `from` is read now, on this thread.
+  static bool FlyOutDetached(const RECT& from,
+                             const Anchor& anchor,
+                             const Look& look);
+
   // Ends flight `id` where it is; its `landed` is dropped. 0 is ignored.
   static void Cancel(int id);
   // Lets flight `id` finish but calls nothing of the caller's any more: for
