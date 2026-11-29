@@ -368,6 +368,13 @@ class PhiAppMenu {
   // `from_accelerator` is WM_COMMAND's HIWORD 1: the chord, not the row.
   bool OnCommand(UINT id, bool from_accelerator = false);
 
+  // Reopen Closed Tab has something to reopen (PHI-2273, the Mac's
+  // PHI-2259): Chromium's IDC_RESTORE_TAB state, on while the window's
+  // profile holds TabRestoreService entries (a closed tab, window or group),
+  // and always off in an incognito window or an Incognito Space. The app
+  // menu's row and the tab area's (sidebar and strip) both read it.
+  bool CanReopenClosedTab() const;
+
   // The Space block's Rename… and Delete… for `space_id`. The menu's own
   // rows pass the active Space; a pip's right-click passes the pip's, which
   // a switch to a cold Space has not made active yet (release review).

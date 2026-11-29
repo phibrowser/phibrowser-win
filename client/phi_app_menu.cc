@@ -384,13 +384,29 @@ void PhiAppMenu::RefreshChromiumCommands() {
     // A page command's state is the page in front of the user's (the
     // presented peek's, when one is up) — the one it will run on.
     const BrowserId target = route.page ? page : window;
-    const bool on = services_->MenuFramework() && target.valid() &&
-                    services_->MenuFramework()->IsChromiumCommandEnabled(
-                        target.value, route.idc);
+    const bool on = route.cmd == kCmdReopenClosedTab
+                        ? CanReopenClosedTab()
+                        : services_->MenuFramework() && target.valid() &&
+                              services_->MenuFramework()
+                                  ->IsChromiumCommandEnabled(target.value,
+                                                             route.idc);
     ::EnableMenuItem(
         root_, route.cmd,
         MF_BYCOMMAND | (on ? MF_ENABLED : MF_DISABLED | MF_GRAYED));
   }
+}
+
+bool PhiAppMenu::CanReopenClosedTab() const {
+  // Nothing persists off the record: the incognito profile has no
+  // TabRestoreService, and the row stays grey there whatever the strip's
+  // browser reports.
+  if (services_->MenuIncognito()) {
+    return false;
+  }
+  const BrowserId window = services_->MenuActiveBrowser();
+  return services_->MenuFramework() && window.valid() &&
+         services_->MenuFramework()->IsChromiumCommandEnabled(
+             window.value, IDC_RESTORE_TAB);
 }
 
 void PhiAppMenu::ShowFolioRows(bool shown) {

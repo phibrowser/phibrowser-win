@@ -246,6 +246,9 @@ struct PhiTabAreaMenuInputs {
   // appendActiveSpaceMenuItems). An incognito WINDOW has no Space block.
   bool incognito_space = false;
   bool tabs_empty = false;
+  // Reopen Closed Tab has something to reopen: PhiAppMenu::
+  // CanReopenClosedTab, the app menu's own rule (PHI-2273).
+  bool can_reopen = false;
   PhiLayoutMode mode = PhiLayoutMode::kPerformance;
   bool can_delete_space = false;
   // The default Space's window cannot be re-profiled (a fresh shell's first

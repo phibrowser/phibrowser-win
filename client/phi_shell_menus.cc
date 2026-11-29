@@ -555,7 +555,11 @@ PhiMenuSpec PhiBuildTabAreaMenu(const PhiTabAreaMenuInputs& in) {
     return spec;
   }
   items.push_back(PhiMenuItem::Command("area.newTab", PhiStr("contextMenu.newTab")));
-  items.push_back(PhiMenuItem::Command("area.reopen", PhiStr("contextMenu.reopenClosedTab")));
+  // Greyed with nothing to reopen and always off the record (PHI-2273).
+  PhiMenuItem reopen =
+      PhiMenuItem::Command("area.reopen", PhiStr("contextMenu.reopenClosedTab"));
+  reopen.enabled = in.can_reopen && !in.incognito;
+  items.push_back(std::move(reopen));
   items.push_back(PhiMenuItem::Separator());
   items.push_back(
       PersistCommand("area.newRootFolder", PhiStr("contextMenu.newFolder"), in.incognito));

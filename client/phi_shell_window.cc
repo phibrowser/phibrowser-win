@@ -8491,6 +8491,9 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
   in.incognito = incognito_ || model::IsIncognitoSpaceId(space);
   in.incognito_space = !incognito_ && model::IsIncognitoSpaceId(space);
   in.tabs_empty = sidebar_->tabs().empty();
+  if (const PhiAppMenu* bar = app_menu()) {
+    in.can_reopen = bar->CanReopenClosedTab();
+  }
   in.mode = layout_mode_;
   in.space_only = space_only;
   in.space_root = space_root;
