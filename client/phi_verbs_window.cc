@@ -233,6 +233,16 @@ PhiVerbResult PhiControlDispatcher::VerbWindowLayout(
   // The tab list's scroll offset (px): one list, shared by the docked
   // sidebar and the floating panel.
   out.Set("sidebarScroll", shell->sidebar_scroll());
+  // Where the list's rows stop: above the New Tab row when it sticks.
+  out.Set("tabsViewportBottom", shell->tabs_viewport_bottom());
+  // The Show Active Tab arrow (empty while the active row shows) and the
+  // list edge it is at: "top", "bottom" or "".
+  base::DictValue show_active_tab = RectDict(shell->show_active_tab_rect());
+  const int arrow_edge = shell->show_active_tab_edge();
+  show_active_tab.Set("edge", arrow_edge < 0   ? "top"
+                              : arrow_edge > 0 ? "bottom"
+                                               : "");
+  out.Set("showActiveTab", std::move(show_active_tab));
   // The "+ New Tab" row (empty in Comfortable or with the sidebar hidden):
   // above the tabs, or after the last one and sticky at the list's bottom
   // edge, with its hairline while rows scroll under it (newTabsAtTop).

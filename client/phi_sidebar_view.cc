@@ -44,6 +44,16 @@ namespace phi_client {
 
 namespace {
 
+// Windows' Settings ▸ Accessibility ▸ Visual effects ▸ Animation effects;
+// on when it cannot be read.
+bool AnimationsOn() {
+  BOOL on = TRUE;
+  if (!::SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0)) {
+    return true;
+  }
+  return on != FALSE;
+}
+
 // How many tabs' room a content row takes in the horizontal strip: a split
 // of three or four panes takes two.
 int StripUnits(const SidebarContentNode& node) {
@@ -72,6 +82,12 @@ using shell_metrics::kTabRowHeight;
 using shell_metrics::kTopBarSpacing;
 
 using sidebar_metrics::BookmarkIndentDepth;
+using sidebar_metrics::kActiveArrowButton;
+using sidebar_metrics::kActiveArrowCircle;
+using sidebar_metrics::kActiveArrowGlyph;
+using sidebar_metrics::kActiveArrowSlideMs;
+using sidebar_metrics::kActiveArrowStrip;
+using sidebar_metrics::kBackgroundRevealWaitMs;
 using sidebar_metrics::kBookmarkIndent;
 using sidebar_metrics::kChipCollapseControl;
 using sidebar_metrics::kChipCollapseGap;
@@ -439,6 +455,10 @@ PhiSidebarView::~PhiSidebarView() {
     PhiAnimator::ForThread().Cancel(scrollbar_animation_);
     scrollbar_animation_ = 0;
   }
+  if (arrow_animation_) {
+    PhiAnimator::ForThread().Cancel(arrow_animation_);
+    arrow_animation_ = 0;
+  }
   for (HFONT font : {chip_count_font_, chip_mosaic_font_}) {
     if (font) {
       ::DeleteObject(font);
@@ -632,6 +652,14 @@ bool PhiSidebarView::OnStoredRowClick(POINT pt) {
 }
 
 bool PhiSidebarView::OnContentRowClick(POINT pt) {
+  if (ActiveArrowAt(pt)) {
+    // Show Active Tab: the same least-distance scroll a reveal takes, on
+    // the next rebuild; the arrow goes once the row is in view.
+    pending_reveal_tab_ = active_tab_id_;
+    pending_reveal_at_ = ::GetTickCount64();
+    shell_->SidebarScheduleRefresh();
+    return true;
+  }
   if (::PtInRect(&strip_overflow_button_, pt)) {
     // Comfortable's overflow chevron: the tab search palette lists every
     // tab, the ones scrolled out of the strip's window included.
@@ -726,7 +754,7 @@ bool PhiSidebarView::OnContentRowClick(POINT pt) {
 // outline ignores bookmark rows). Folders, closed bookmarks and pinned
 // cells do nothing.
 bool PhiSidebarView::OnMiddleClick(POINT pt) {
-  if (!framework_) {
+  if (!framework_ || ActiveArrowAt(pt)) {
     return false;
   }
   for (const TabRow& row : tabs_) {
@@ -750,6 +778,9 @@ bool PhiSidebarView::OnMiddleClick(POINT pt) {
 
 SidebarKey PhiSidebarView::TabBodyAt(POINT pt, int* pane) const {
   *pane = -1;
+  if (ActiveArrowAt(pt)) {
+    return {};  // The arrow over the row takes the press.
+  }
   for (const TabRow& row : tabs_) {
     if (!::PtInRect(&row.bounds, pt)) {
       continue;
@@ -1187,6 +1218,10 @@ void PhiSidebarView::PublishHits(const PhiSidebarRects& layout) {
     add(new_tab_row_, kTabKey - 1, PhiStr("app.newTab"),
         PhiHitRole::kButton, false);
   }
+  // Over the rows, so it takes the pointer (and the tooltip) there.
+  add(active_arrow_button(), kTabKey - 4,
+      PhiStr("sidebar.tabList.showActiveTabButton"), PhiHitRole::kButton,
+      false);
   add(clear_tabs_button(), kTabKey - 3,
       PhiStr("sidebar.separator.clearTabsTooltip"), PhiHitRole::kButton,
       false);
@@ -1719,6 +1754,7 @@ void PhiSidebarView::Rebuild() {
   tabs_separator_ = layout.tabs_separator;
   new_tab_row_separator_ = false;
   rows_clip_bottom_ = layout.tabs_limit;
+  int arrow_edge = 0;  // The Show Active Tab arrow's, set by the list.
   if (layout.horizontal_tabs) {
     // The strip: a chip before each group's first member, the tabs abutting
     // left to right after it, a collapsed group's members hidden under its
@@ -1991,9 +2027,9 @@ void PhiSidebarView::Rebuild() {
         break;
       }
     }
-    if (reveal_index >= 0) {
+    const auto reveal = [&](int index) {
       // Empty under a collapsed header: nothing to reveal.
-      const SidebarRect& row = list.unclipped[static_cast<size_t>(reveal_index)];
+      const SidebarRect& row = list.unclipped[static_cast<size_t>(index)];
       int next = scroll_offset_;
       if (!row.empty() && row.top < m.viewport_top) {
         next -= m.viewport_top - row.top;
@@ -2006,9 +2042,77 @@ void PhiSidebarView::Rebuild() {
         m.scroll = next;
         list = LayoutList(items, m);
       }
+    };
+    if (reveal_index >= 0) {
+      reveal(reveal_index);
     }
     if (has_viewport) {
       revealed_active_ = active_tab_id_;
+    }
+    // The row that shows `tab`: its own, its split's merged row, or the
+    // header of the collapsed group hiding it. -1 when the list has none (a
+    // pinned or bookmark tab, one not in the window yet).
+    const auto placed_index_of = [&](TabId tab) {
+      for (size_t i = 0; tab.valid() && i < placed.size(); ++i) {
+        const SidebarContentNode& node = *placed[i];
+        const std::vector<int> panes = node.Panes();
+        if (node.kind == SidebarNodeKind::kGroup ||
+            std::find(panes.begin(), panes.end(), tab.value) == panes.end()) {
+          continue;
+        }
+        if (!node.hidden) {
+          return static_cast<int>(i);
+        }
+        for (size_t h = 0; h < placed.size(); ++h) {
+          if (placed[h]->kind == SidebarNodeKind::kGroup &&
+              placed[h]->group_id == node.group_id) {
+            return static_cast<int>(h);
+          }
+        }
+        return -1;
+      }
+      return -1;
+    };
+    // A background tab a link opened (or the active tab the arrow asked
+    // for), once its row is placed. A drag owns the scroll position, so it
+    // drops the reveal; a row that never comes is given up on.
+    if (has_viewport && pending_reveal_tab_.valid()) {
+      const int index = placed_index_of(pending_reveal_tab_);
+      if (index >= 0 && !drag_active()) {
+        reveal(index);
+      }
+      if (index >= 0 || drag_active() ||
+          ::GetTickCount64() - pending_reveal_at_ >
+              static_cast<ULONGLONG>(kBackgroundRevealWaitMs)) {
+        pending_reveal_tab_ = TabId();
+      }
+    }
+    // The Show Active Tab arrow: no part of the active row inside the
+    // viewport (which leaves out the sticky New Tab row). Down while a drag
+    // owns the list and while the create-Space form covers it.
+    if (has_viewport && !drag_active() &&
+        !shell_->SidebarSpacesStrip()->creating()) {
+      const int index = placed_index_of(active_tab_id_);
+      const SidebarRect row = index >= 0
+                                  ? list.unclipped[static_cast<size_t>(index)]
+                                  : SidebarRect{};
+      if (!row.empty() && row.bottom <= m.viewport_top) {
+        arrow_edge = -1;
+      } else if (!row.empty() && row.top >= m.viewport_bottom) {
+        arrow_edge = 1;
+      }
+      // Centred in a one-row strip along that edge; a sliding-out arrow
+      // keeps the place it leaves from.
+      arrow_viewport_ = {m.left, m.viewport_top, m.right, m.viewport_bottom};
+      if (arrow_edge != 0) {
+        const int strip = std::min(Scaled(kActiveArrowStrip),
+                                   m.viewport_bottom - m.viewport_top);
+        const int cy = arrow_edge < 0 ? m.viewport_top + strip / 2
+                                      : m.viewport_bottom - strip / 2;
+        const int cx = (m.left + m.right) / 2;
+        const int half = Scaled(kActiveArrowButton) / 2;
+        arrow_button_ = {cx - half, cy - half, cx + half, cy + half};
+      }
     }
     revealed_strip_limit_ = 0;  // Back on the strip, it reveals afresh.
     list_scroll_max = list.scroll_max;
@@ -2141,6 +2245,12 @@ void PhiSidebarView::Rebuild() {
       row.surface_box = none;
       row.mute_boxes = {};
     }
+  }
+  {
+    const HWND hwnd = shell_hwnd();
+    SetActiveArrowEdge(BandHidden(layout) ? 0 : arrow_edge,
+                       !BandHidden(layout) && hwnd &&
+                           ::IsWindowVisible(hwnd) && AnimationsOn());
   }
   // The reveal is consumed; the keyboard's row, if it went (closed, moved
   // into a collapsed group), falls back to the active row or the first.
@@ -3111,6 +3221,101 @@ void PhiSidebarView::StopDragAutoScroll() {
     PhiAnimator::ForThread().Cancel(auto_scroll_animation_);
     auto_scroll_animation_ = 0;
   }
+}
+
+// --- Background tab reveal and the Show Active Tab arrow (Mac 73bf4cb4) ------
+
+void PhiSidebarView::RevealBackgroundTab(TabId tab_id) {
+  // The rebuild that places its row reveals it; a newer one replaces it.
+  pending_reveal_tab_ = tab_id;
+  pending_reveal_at_ = ::GetTickCount64();
+  shell_->SidebarScheduleRefresh();
+}
+
+RECT PhiSidebarView::active_arrow_button() const {
+  return arrow_edge_ != 0 ? arrow_button_ : RECT{};
+}
+
+bool PhiSidebarView::ActiveArrowAt(POINT client_pt) const {
+  const RECT button = active_arrow_button();
+  return ::PtInRect(&button, client_pt) != FALSE;
+}
+
+// Slides the arrow in from beyond `edge` (0: out past the edge it is at),
+// or puts it there at once with animation effects off.
+void PhiSidebarView::SetActiveArrowEdge(int edge, bool animate) {
+  if (edge == arrow_edge_) {
+    return;
+  }
+  arrow_edge_ = edge;
+  if (arrow_animation_) {
+    PhiAnimator::ForThread().Cancel(arrow_animation_);
+    arrow_animation_ = 0;
+  }
+  if (edge != 0 && edge != arrow_drawn_edge_) {
+    arrow_t_ = 0.0;  // A new edge: it comes in from its own side.
+  }
+  if (edge != 0) {
+    arrow_drawn_edge_ = edge;
+  }
+  const HWND hwnd = shell_hwnd();
+  const RECT dirty = arrow_viewport_;
+  if (hwnd && dirty.bottom > dirty.top) {
+    ::InvalidateRect(hwnd, &dirty, FALSE);
+  }
+  const double from = arrow_t_;
+  const double to = edge != 0 ? 1.0 : 0.0;
+  if (!animate || !hwnd || arrow_drawn_edge_ == 0) {
+    arrow_t_ = to;
+    if (edge == 0) {
+      arrow_drawn_edge_ = 0;
+    }
+    return;
+  }
+  arrow_animation_ = PhiAnimator::ForThread().Animate(
+      hwnd, kActiveArrowSlideMs,
+      edge != 0 ? PhiEasing::kEaseOut : PhiEasing::kEaseIn,
+      [this, from, to, dirty](double t, RECT* out) {
+        arrow_t_ = from + (to - from) * t;
+        *out = dirty;
+      },
+      [this] {
+        arrow_animation_ = 0;
+        if (arrow_edge_ == 0) {
+          arrow_drawn_edge_ = 0;
+        }
+      });
+}
+
+// The Mac's arrow.up/down.circle.fill: an opaque circle in the strong text
+// colour, the arrow in the opposite mode's primary text colour, clipped to
+// the list's viewport so it slides out under the New Tab row.
+void PhiSidebarView::PaintActiveArrow(HDC dc, const PhiPalette& palette) const {
+  if (arrow_drawn_edge_ == 0 || arrow_t_ <= 0.0 ||
+      arrow_viewport_.bottom <= arrow_viewport_.top) {
+    return;
+  }
+  RECT button = arrow_button_;
+  const int travel = arrow_drawn_edge_ < 0
+                         ? -(button.bottom - arrow_viewport_.top)
+                         : arrow_viewport_.bottom - button.top;
+  ::OffsetRect(&button, 0,
+               static_cast<int>(std::lround((1.0 - arrow_t_) * travel)));
+  const int cx = (button.left + button.right) / 2;
+  const int cy = (button.top + button.bottom) / 2;
+  const int r = Scaled(kActiveArrowCircle) / 2;
+  const RECT circle = {cx - r, cy - r, cx + r, cy + r};
+  const int save = ::SaveDC(dc);
+  ::IntersectClipRect(dc, arrow_viewport_.left, arrow_viewport_.top,
+                      arrow_viewport_.right, arrow_viewport_.bottom);
+  PhiFillEllipseAA(dc, circle, palette.ink);
+  const COLORREF arrow =
+      palette.dark ? PhiBlendOver(RGB(0, 0, 0), palette.ink, 217)
+                   : PhiBlendOver(RGB(0xFF, 0xFF, 0xFF), palette.ink, 204);
+  PhiDrawIconGlyph(dc, circle,
+                   arrow_drawn_edge_ < 0 ? fluent::kArrowUp : fluent::kArrowDown,
+                   Scaled(kActiveArrowGlyph), arrow);
+  ::RestoreDC(dc, save);
 }
 
 // --- Keyboard (F6) ------------------------------------------------------------
@@ -5127,6 +5332,9 @@ void PhiSidebarView::PaintBand(HDC dc,
     PaintScrollbar(dc, track, scroll_offset_, tabs_scroll_max_, palette,
                    ScrollbarOpacity(hover_kind == HoverKind::kTab ||
                                     hover_kind == HoverKind::kGroupHeader));
+    if (!drag_active && !painting_leaving_band_) {
+      PaintActiveArrow(dc, palette);
+    }
   }
   if (kb_focus_ && !drag_capture) {
     // The keyboard-only focus ring (F6): 2 dip in the accent round the
@@ -5489,7 +5697,9 @@ void PhiSidebarView::Paint(HDC dc,
   ::GetViewportOrgEx(dc, &origin);
   ::SetViewportOrgEx(dc, origin.x + leave_dx, origin.y, nullptr);
   SwapBandModel();
+  painting_leaving_band_ = true;  // Its rows only: the arrow is the live list's.
   PaintBand(dc, layout, strip->swap_source_palette());
+  painting_leaving_band_ = false;
   SwapBandModel();
   ::SetViewportOrgEx(dc, origin.x + enter_dx, origin.y, nullptr);
   PaintBand(dc, layout, palette);

@@ -177,6 +177,17 @@ inline constexpr int kScrollbarFadeMs = 300;
 inline constexpr int kAutoScrollEdge = 28;
 inline constexpr int kAutoScrollMaxStep = 14;
 inline constexpr int kAutoScrollStripMs = 250;
+// The Show Active Tab arrow (the Mac's SidebarActiveTabArrowView, 73bf4cb4):
+// a 24 dip filled circle in a 32 dip button, centred in a one-row strip
+// along the list's edge, sliding in from beyond that edge over 200 ms.
+inline constexpr int kActiveArrowStrip = 36;
+inline constexpr int kActiveArrowButton = 32;
+inline constexpr int kActiveArrowCircle = 24;
+inline constexpr int kActiveArrowGlyph = 14;
+inline constexpr int kActiveArrowSlideMs = 200;
+// How long a background tab's reveal waits for its row (the push that
+// places it can trail the link's notification).
+inline constexpr int kBackgroundRevealWaitMs = 2000;
 // The strip's group chips (the Mac's TabGroupChipView, 32pt, radius 8 like
 // the tabs): the 16pt colour dot 6pt in, a 6pt gap, the semibold title,
 // then trailing the 16pt chevron 6pt from the edge and, 4pt before it, the
@@ -849,6 +860,21 @@ class PhiSidebarView {
   base::ListValue LayoutRowsJson() const;
   // How far the tab list is scrolled, in pixels (window.layout).
   int list_scroll() const { return scroll_offset_; }
+  // The tab list's viewport bottom: above the sticky New Tab row when it
+  // sticks (window.layout's tabsViewportBottom).
+  int list_viewport_bottom() const { return rows_clip_bottom_; }
+  // The Mac's backgroundTabOpened (73bf4cb4): a tab a link opened behind
+  // the active one scrolls the least distance into view once its row is
+  // placed (its merged split row, a collapsed group's header), focus left
+  // where it is. A burst ends on the last; a drag drops it.
+  void RevealBackgroundTab(TabId tab_id);
+  // The Show Active Tab arrow: up while no part of the active tab's row is
+  // inside the list's viewport, at the edge it went past (-1 top, +1
+  // bottom, 0 none). Its button's resting rect, empty while it is down or
+  // sliding out; the click scrolls the active row back into view.
+  int active_arrow_edge() const { return arrow_edge_; }
+  RECT active_arrow_button() const;
+  bool ActiveArrowAt(POINT client_pt) const;
   // The drag in flight, for a probe: kind, band, the gap slot, the folder
   // the drop lands inside. Empty when nothing drags.
   base::DictValue DragStateJson() const;
@@ -1258,6 +1284,8 @@ class PhiSidebarView {
     std::vector<GroupHeader> headers;
   };
   BandModel leaving_band_;
+  // True while Paint draws the leaving Space's retained rows.
+  bool painting_leaving_band_ = false;
 
   // Live only between ArmDrag and the commit or cancel (§3.5): its
   // destructor IS AbortDrag, and it owns the drag image and the split-drop
@@ -1289,6 +1317,20 @@ class PhiSidebarView {
   // The overlay scrollbars' clock.
   ULONGLONG scrollbar_shown_at_ = 0;
   int scrollbar_animation_ = 0;
+  // RevealBackgroundTab's tab, waiting for its row, and when it asked.
+  TabId pending_reveal_tab_;
+  ULONGLONG pending_reveal_at_ = 0;
+  // The Show Active Tab arrow: the edge it is up at (0 none), the edge it
+  // is DRAWN at (kept while it slides out), how far in it is (0..1), its
+  // slide, its resting button and the viewport it is clipped to.
+  void SetActiveArrowEdge(int edge, bool animate);
+  void PaintActiveArrow(HDC dc, const PhiPalette& palette) const;
+  int arrow_edge_ = 0;
+  int arrow_drawn_edge_ = 0;
+  double arrow_t_ = 0.0;
+  int arrow_animation_ = 0;
+  RECT arrow_button_{};
+  RECT arrow_viewport_{};
   // Drag auto-scroll: its animation, the pointer it reads, the strip's
   // last step, and the strip window's edges it scrolls at.
   int auto_scroll_animation_ = 0;

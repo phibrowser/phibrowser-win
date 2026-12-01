@@ -14250,6 +14250,17 @@
    "zh-Hans": "取消分组",
    "zh-Hant": "取消群組"
   },
+  "sidebar.tabList.showActiveTabButton": {
+   "de": "Aktiven Tab anzeigen",
+   "en": "Show Active Tab",
+   "es": "Mostrar pestaña activa",
+   "fr": "Afficher l'onglet actif",
+   "ja": "アクティブなタブを表示",
+   "ko": "활성 탭 보기",
+   "nl": "Toon actief tabblad",
+   "zh-Hans": "显示活动标签页",
+   "zh-Hant": "顯示使用中的分頁"
+  },
   "sidebar.takeControl": {
    "de": "Steuerung übernehmen",
    "en": "Take Control",

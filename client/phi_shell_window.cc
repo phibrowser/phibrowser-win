@@ -3862,6 +3862,7 @@ void PhiShellWindow::ToggleDownloadsPopover() {
 
 void PhiShellWindow::BeginSidebarResize(int client_x) {
   CancelContentSlide();
+  sidebar_resize_start_dip_ = sidebar_dip_;
   sidebar_resize_grab_ = Scaled(sidebar_dip_) - client_x;
   sidebar_resize_source_ = ComputeWindowLayout().content;
   sidebar_resize_snapshot_ = CaptureLeavingComposite();
@@ -3897,6 +3898,31 @@ void PhiShellWindow::ResizeSidebar(int width_dip) {
   FlushPendingRebuild();
   ::RedrawWindow(shell_hwnd_, nullptr, nullptr,
                  RDW_INVALIDATE | RDW_UPDATENOW);
+}
+
+// The Mac's 16d89c80: past half the minimum width the column collapses
+// under the pointer (at once; the drag's preview frame is the motion) and
+// keeps the width the drag started from, which the release persists and a
+// later Ctrl+S reopens at; back above it in the same drag it reopens and
+// the drag resizes live again. Above it the width stops at the minimum.
+void PhiShellWindow::DragSidebarEdge(int client_x) {
+  const int proposed = (client_x + sidebar_resize_grab_) * 96 /
+                       static_cast<int>(dpi_);
+  const bool collapse = proposed < kSidebarWidthMin / 2;
+  const int dip = collapse ? sidebar_resize_start_dip_
+                           : std::max(kSidebarWidthMin,
+                                      std::min(proposed, kSidebarWidthMax));
+  if (collapse != sidebar_collapsed_) {
+    sidebar_dip_ = dip;
+    SetSidebarCollapsed(collapse);
+    // The preview keeps the real layout for the release; the frame is
+    // composed now from the new state.
+    ResizeSidebar(dip);
+    return;
+  }
+  if (!collapse && dip != sidebar_dip_) {
+    ResizeSidebar(dip);
+  }
 }
 
 void PhiShellWindow::EndSidebarResize() {
@@ -4553,7 +4579,10 @@ void PhiShellWindow::OnChromeMouseMove(POINT client_pt) {
     }
   }
   const std::vector<TabRow>& rows = sidebar_->tabs();
-  for (size_t i = 0; band && i < rows.size() && kind == HoverKind::kNone;
+  // The Show Active Tab arrow over the rows: the row beneath is not hovered.
+  const bool on_arrow = band && sidebar_->ActiveArrowAt(client_pt);
+  for (size_t i = 0; band && !on_arrow && i < rows.size() &&
+                     kind == HoverKind::kNone;
        ++i) {
     if (::PtInRect(&rows[i].bounds, client_pt)) {
       kind = HoverKind::kTab;
@@ -4880,25 +4909,30 @@ std::string TrimLinkGroupName(const std::string& text) {
 // shows the tab arrive. A click activates the tab through the framework,
 // which finds it in whatever split it landed; a tab closed meanwhile makes
 // the click a no-op.
-void PhiShellWindow::ShowBackgroundTabToast(BrowserId browser, TabId tab) {
-  if (!framework_ || !sidebar_collapsed_ ||
-      layout_mode_ == PhiLayoutMode::kComfortable ||
-      browser != active_browser_id() || !shell_hwnd_ ||
-      !::IsWindowVisible(shell_hwnd_) || ::IsIconic(shell_hwnd_)) {
-    return;
+bool PhiShellWindow::IsBackgroundLinkTab(BrowserId browser, TabId tab) const {
+  if (!framework_) {
+    return false;
   }
   const phi_framework::WindowSnapshotView* view =
       framework_->Snapshot(browser);
   if (!view) {
-    return;
+    return false;
   }
   const phi_framework::WindowSnapshot snapshot =
       phi_framework::ToOwnedSnapshot(*view);
   const phi_framework::TabSnapshot* arrival = PhiFindTabIn(snapshot, tab);
   // Only a tab of the list that opened behind the current one: a
   // Ctrl+Shift-click's foreground tab, a Peek or a bound tab tells nothing.
-  if (!arrival || arrival->active || !arrival->tag.empty() ||
-      arrival->surface != phi_framework::TabSurface::kContent) {
+  return arrival && !arrival->active && arrival->tag.empty() &&
+         arrival->surface == phi_framework::TabSurface::kContent;
+}
+
+void PhiShellWindow::ShowBackgroundTabToast(BrowserId browser, TabId tab) {
+  if (!framework_ || !sidebar_collapsed_ ||
+      layout_mode_ == PhiLayoutMode::kComfortable ||
+      browser != active_browser_id() || !shell_hwnd_ ||
+      !::IsWindowVisible(shell_hwnd_) || ::IsIconic(shell_hwnd_) ||
+      !IsBackgroundLinkTab(browser, tab)) {
     return;
   }
   phi_framework::PhiFramework* const framework = framework_;
@@ -4909,11 +4943,23 @@ void PhiShellWindow::ShowBackgroundTabToast(BrowserId browser, TabId tab) {
                         });
 }
 
+// The list's own reveal waits for the tab's row, so the grouping below has
+// landed by then: a grouped tab is revealed in its group.
+void PhiShellWindow::RevealBackgroundTabRow(BrowserId browser, TabId tab) {
+  if ((sidebar_collapsed_ && !sidebar_floating()) ||
+      layout_mode_ == PhiLayoutMode::kComfortable ||
+      browser != active_browser_id() || !IsBackgroundLinkTab(browser, tab)) {
+    return;
+  }
+  sidebar_->RevealBackgroundTab(tab);
+}
+
 void PhiShellWindow::OnUserOpenedLinkTab(BrowserId browser,
                                          TabId tab,
                                          TabId opener,
                                          const std::string& opener_search_terms) {
   ShowBackgroundTabToast(browser, tab);
+  RevealBackgroundTabRow(browser, tab);
   // Only a regular window's Space or an Incognito one groups: never an agent
   // Space (also while the user holds it, or hosts it for a watch), and never a
   // Kiosk, shadow or Peek browser, which no slot hosts as a Space.
@@ -12071,14 +12117,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           self->caption_band_->OnMouseMove(pt);
         }
         if (self->sidebar_resizing_) {
-          const int dip = std::max(
-              kSidebarWidthMin,
-              std::min((static_cast<int>(pt.x) + self->sidebar_resize_grab_) *
-                           96 / static_cast<int>(self->dpi_),
-                       kSidebarWidthMax));
-          if (dip != self->sidebar_dip_) {
-            self->ResizeSidebar(dip);
-          }
+          self->DragSidebarEdge(pt.x);
           return 0;
         }
         if ((wparam & MK_LBUTTON) && self->sidebar_->drag_armed()) {

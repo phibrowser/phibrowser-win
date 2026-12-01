@@ -9429,6 +9429,10 @@
    "comment": "sidebar — used at phi_shell_window.cc:5449",
    "en": "Ungroup"
   },
+  "sidebar.tabList.showActiveTabButton": {
+   "comment": "Mac key (translations by key); sidebar — the round arrow at the tab list's top or bottom edge while the active tab is scrolled out of view; a click scrolls back to it (phi_sidebar_view.cc)",
+   "en": "Show Active Tab"
+  },
   "sidebar.takeControl": {
    "comment": "sidebar — used at phi_shell_window.cc:5536",
    "en": "Take Control",

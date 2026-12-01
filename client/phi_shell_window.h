@@ -1370,6 +1370,11 @@ class PhiShellWindow : public PhiHitSource,
   bool ActiveTabDistillable() const;
   int tabs_top();
   int sidebar_scroll() const { return sidebar_->list_scroll(); }
+  // The tab list viewport's bottom edge, and the Show Active Tab arrow's
+  // button (empty while it is down) and edge (-1 top, +1 bottom, 0 none).
+  int tabs_viewport_bottom() const { return sidebar_->list_viewport_bottom(); }
+  RECT show_active_tab_rect() const { return sidebar_->active_arrow_button(); }
+  int show_active_tab_edge() const { return sidebar_->active_arrow_edge(); }
   int tab_row_height() const;
   // The placed sidebar rows (keys + client rects) for the agent dialect's
   // window.layout, so a box probe can aim a real drag without pixels.
@@ -1437,6 +1442,13 @@ class PhiShellWindow : public PhiHitSource,
   // OnUserOpenedLinkTab's "New Tab Created" toast (the Mac's
   // showBackgroundTabCreation), when the sidebar is hidden.
   void ShowBackgroundTabToast(BrowserId browser, TabId tab);
+  // Its other half (the Mac's backgroundTabOpened, 73bf4cb4): with the
+  // list on screen, docked or slid out in the floating panel, the tab's
+  // row scrolls into view.
+  void RevealBackgroundTabRow(BrowserId browser, TabId tab);
+  // A tab of the list that a link opened BEHIND the current one: not a
+  // Ctrl+Shift-click's foreground tab, a Peek or a bound tab.
+  bool IsBackgroundLinkTab(BrowserId browser, TabId tab) const;
   // The Mac's OverlayToastCenter.defaultDuration.
   static constexpr int kBackgroundTabToastMs = 3000;
   // Rebuilds `ui_font_` for `dpi_`. Idempotent for an unchanged DPI.
@@ -1823,6 +1835,11 @@ class PhiShellWindow : public PhiHitSource,
   // sidebar's trailing gutter; live while dragging, persisted on release.
   int sidebar_dip_ = kSidebarWidthDefault;
   bool sidebar_resizing_ = false;
+  // The width the drag started from: past half the minimum the sidebar
+  // collapses under the pointer and keeps this width for when it reopens;
+  // back above in the same drag it reopens (the Mac's 16d89c80).
+  int sidebar_resize_start_dip_ = kSidebarWidthDefault;
+  void DragSidebarEdge(int client_x);
   // Double-click to close (Advanced ▸ the tab-closing card). The Mac acts on
   // the release with a 5 pt drag guard; the message here arrives on the second
   // press, which may be starting a drag, so it only arms and the release
