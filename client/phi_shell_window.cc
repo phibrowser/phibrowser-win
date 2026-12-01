@@ -12888,6 +12888,10 @@ std::string PhiShellWindow::MiniPlayerJson() {
                       : std::string("{}");
 }
 
+std::string PhiShellWindow::SpaceHoverCardJson() const {
+  return spaces_ ? spaces_->HoverCardJson() : std::string("{}");
+}
+
 phi_framework::PhiFramework* PhiShellWindow::MiniPlayerFramework() const {
   return framework_;
 }

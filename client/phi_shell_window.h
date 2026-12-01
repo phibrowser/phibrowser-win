@@ -1323,6 +1323,8 @@ class PhiShellWindow : public PhiHitSource,
   void ApplyMiniPlayerPreference(bool enabled, const std::string& mode);
   void OnMediaSessionsChanged();
   std::string MiniPlayerJson();
+  // The Space pip hover card, for agentSpace.window.layout.
+  std::string SpaceHoverCardJson() const;
   // The bottom bar's Downloads button and its live state (cue, progress)
   // for agentSpace.window.layout.
   RECT downloads_button_rect();

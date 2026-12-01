@@ -7,6 +7,7 @@
 #include <cmath>
 #include <utility>
 
+#include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
 #include "client/phi_animator.h"
 #include "client/phi_create_space_panel.h"
@@ -59,35 +60,34 @@ double PreciseNowMs() {
 // The pip hover card's dwell and its (rounder than the pills') radius.
 constexpr int kHoverCardDelayMs = 300;
 constexpr int kHoverCardRadius = 8;  // windows-native-ui.md §5.6.
-// The Mac's SpaceHoverTooltipController: 6 off the pip, 4 in from the
-// screen's edges.
-constexpr int kHoverCardGap = 6;
+// The Mac's SpaceHoverTooltipController.panelOrigin: the card's top-left
+// 10 right of and 22 below the cursor (clear of the arrow's glyph), 6 off
+// the cursor where it flips, 4 in from the screen's edges.
+constexpr int kHoverCardCursorDx = 10;
+constexpr int kHoverCardCursorDy = 22;
+constexpr int kHoverCardFlipGap = 6;
 constexpr int kHoverCardScreenMargin = 4;
 
-// Where a pip's hover card lands, in screen pixels (PHI-2186). As on the
-// Mac: centred on the pip, `gap` above it, clamped into the work area.
-// Where the work area's top leaves no room above (a maximized window) the
-// Mac flips below the pip; in the sidebar layouts that is where the pinned
-// tiles start, so the card goes `gap` past the sidebar's trailing edge
-// instead, level with the pip — where the sidebar rows' tab cards sit.
-// Without a sidebar (the caption row's chip) it flips below like the Mac.
-RECT PlaceSpaceHoverCard(const RECT& anchor,
-                         const RECT& sidebar,
+// Where a pip's hover card lands, in screen pixels: at the lower right of
+// `cursor` (where the card first came up; it does not follow the pointer).
+// Flips to the cursor's left where it would cross the work area's right
+// edge and above it where it would cross the bottom; a final clamp keeps it
+// inside.
+RECT PlaceSpaceHoverCard(POINT cursor,
                          int w,
                          int h,
                          const RECT& work,
-                         int gap,
+                         int dx,
+                         int dy,
+                         int flip_gap,
                          int margin) {
-  int x = (anchor.left + anchor.right) / 2 - w / 2;
-  int y = anchor.top - gap - h;
-  if (y < work.top + margin) {
-    if (sidebar.right > sidebar.left &&
-        sidebar.right + gap + w <= work.right - margin) {
-      x = sidebar.right + gap;
-      y = (anchor.top + anchor.bottom) / 2 - h / 2;
-    } else {
-      y = anchor.bottom + gap;
-    }
+  int x = cursor.x + dx;
+  int y = cursor.y + dy;
+  if (x + w > work.right - margin) {
+    x = cursor.x - flip_gap - w;
+  }
+  if (y + h > work.bottom - margin) {
+    y = cursor.y - flip_gap - h;
   }
   x = std::max(static_cast<int>(work.left) + margin,
                std::min(x, static_cast<int>(work.right) - margin - w));
@@ -560,6 +560,7 @@ void PhiSpacesStrip::UpdateHoverCard(int chip_index) {
     // Mac's already-warm behavior (system tooltips do the same).
     ResolveHoverCard(chip_id);
     card_space_ = chip_id;
+    ::GetCursorPos(&card_cursor_);  // A new owner: a new anchor.
     pending_card_.clear();
     return;
   }
@@ -590,6 +591,9 @@ void PhiSpacesStrip::PromoteHoverCard() {
   }
   ResolveHoverCard(pending);
   card_space_ = pending;
+  // The card opens at the cursor and stays there while this pip keeps it
+  // (the Mac's presentationCursor).
+  ::GetCursorPos(&card_cursor_);
   if (shell) {
     ::InvalidateRect(shell, nullptr, FALSE);
   }
@@ -615,6 +619,7 @@ void PhiSpacesStrip::DismissHoverCard(const std::string& suppress_space_id) {
 
 void PhiSpacesStrip::ResolveHoverCard(const std::string& space_id) {
   card_profile_.clear();
+  card_profile_shown_ = true;
   card_shortcut_ = 0;
   if (!spaces_host_) {
     return;
@@ -658,7 +663,16 @@ void PhiSpacesStrip::ResolveHoverCard(const std::string& space_id) {
   if (profile_id.empty()) {
     return;
   }
-  for (const std::string& summary : spaces_host_->ProfileSummaries()) {
+  const std::vector<std::string> summaries = spaces_host_->ProfileSummaries();
+  // The Mac's showsProfile: the card names the profile only when it tells
+  // the user something. With a single profile every Space is bound to it;
+  // a Space on any other (an agent's fallback) still names it, as does the
+  // card while the list is not to be had.
+  if (summaries.size() == 1 &&
+      summaries[0].substr(0, summaries[0].find('\t')) == profile_id) {
+    card_profile_shown_ = false;
+  }
+  for (const std::string& summary : summaries) {
     const size_t tab = summary.find('\t');
     if (summary.substr(0, tab) != profile_id) {
       continue;
@@ -1438,11 +1452,10 @@ void PhiSpacesStrip::Paint(HDC dc,
   }
 }
 
-// A hovered pip's info card (the Mac's SpaceHoverCard): the Space as a
-// tinted capsule (icon + name), the bound profile, and the Ctrl+N switch
-// shortcut as keycaps, floating just above the pip on a bordered card. The
-// header above the strip is all shell-drawn — no child window clips it —
-// which is why the card anchors UPWARD, like the Mac panel.
+// A hovered pip's info card (the Mac's SpaceHoverCard): the Space's icon
+// and its name on an accent-tinted label, the bound profile (where it tells
+// the user something) and tab count, and the Ctrl+N switch shortcut as a
+// tinted keycap, on a bordered card at the lower right of the cursor.
 void PhiSpacesStrip::EnsureCardFonts() {
   const UINT dpi = static_cast<UINT>(shell_->SpacesScaled(96));
   if (card_fonts_dpi_ == dpi && card_name_font_) {
@@ -1451,7 +1464,7 @@ void PhiSpacesStrip::EnsureCardFonts() {
   ReleaseCardFonts();
   card_name_font_ = PhiFluentFont(dpi, 12, FW_SEMIBOLD);
   card_hint_font_ = PhiFluentFont(dpi, 11);
-  card_key_font_ = PhiFluentFont(dpi, 10);
+  card_key_font_ = PhiFluentFont(dpi, 10, FW_SEMIBOLD);
   card_fonts_dpi_ = dpi;
 }
 
@@ -1488,8 +1501,15 @@ bool PhiSpacesStrip::MeasureHoverCard(HDC dc,
   g.agent = chip->is_agent;
   g.badge = chip->badge;
   g.name_text = chip->label.empty() ? L"Space" : chip->label;
-  // Line 2: "<status> · " for an agent, then "profile · N tabs".
+  // Line 2: "<status> · " for an agent, then "profile · N tabs" — the
+  // profile only where it tells the user something (ResolveHoverCard).
   std::wstring hint;
+  const auto append = [&hint](const std::wstring& part) {
+    if (!hint.empty()) {
+      hint += L" · ";
+    }
+    hint += part;
+  };
   if (chip->is_agent) {
     const char* key = "spaces.hoverCard.status.running";
     switch (chip->badge - 1) {
@@ -1499,12 +1519,13 @@ bool PhiSpacesStrip::MeasureHoverCard(HDC dc,
       case 4: key = "spaces.hoverCard.status.error"; break;
       default: break;
     }
-    hint = PhiStr(key);
-    hint += L" · ";
+    append(PhiStr(key));
   }
-  hint += card_profile_.empty() ? L"Default" : card_profile_;
+  if (card_profile_shown_) {
+    append(card_profile_.empty() ? L"Default" : card_profile_);
+  }
   if (const int tabs = shell_->SpacesTabCount(chip->id); tabs > 0) {
-    hint += L" · " + PhiStrN("spaces.hoverCard.tabs", tabs, {PhiFormatNumber(tabs)});
+    append(PhiStrN("spaces.hoverCard.tabs", tabs, {PhiFormatNumber(tabs)}));
   }
   g.hint_text = hint;
   if (card_shortcut_ > 0) {
@@ -1521,16 +1542,20 @@ bool PhiSpacesStrip::MeasureHoverCard(HDC dc,
     }
     return static_cast<int>(rc.right);
   };
-  // Padding 8 × 10, the 20 dip tile, 8 to the text, the keycap (20 high)
+  // Padding 8 × 10, the 20 dip tile, 8 to the name's tinted label (6 in on
+  // either side of the text, as wide as the name), the keycap (20 high)
   // trailing after 12; min width 200, max 280 — the name ellipsises first.
+  // No line 2 left (one profile, no tabs): one line.
   const int pad_x = scaled(10);
   const int pad_y = scaled(8);
   const int tile = scaled(20);
   const int gap = scaled(8);
+  const int label_pad = scaled(6);
   const int key_w =
       g.keycap_text.empty() ? 0 : measure(card_key_font_, g.keycap_text) + scaled(12);
-  const int name_w = measure(card_name_font_, g.name_text);
-  const int hint_w = measure(card_hint_font_, g.hint_text);
+  const int name_w = measure(card_name_font_, g.name_text) + 2 * label_pad;
+  const int hint_w =
+      g.hint_text.empty() ? 0 : measure(card_hint_font_, g.hint_text) + label_pad;
   const int text_x = pad_x + tile + gap;
   const int min_w = scaled(200);
   const int max_w = std::min(scaled(280),
@@ -1538,12 +1563,12 @@ bool PhiSpacesStrip::MeasureHoverCard(HDC dc,
   int card_w = text_x + std::max(name_w + (key_w ? scaled(12) + key_w : 0), hint_w) + pad_x;
   card_w = std::max(min_w, std::min(max_w, card_w));
   const int line1 = scaled(20);
-  const int line2 = scaled(16);
-  const int card_h = pad_y + line1 + scaled(2) + line2 + pad_y;
+  const int line2 = g.hint_text.empty() ? 0 : scaled(16);
+  const int card_h =
+      pad_y + line1 + (line2 ? scaled(2) + line2 : 0) + pad_y;
 
-  // Measured at the card's own origin; SyncHoverCardPopup places it off
-  // the pip on the screen (PHI-2186).
-  g.anchor = chip->bounds;
+  // Measured at the card's own origin; SyncHoverCardPopup places it at the
+  // cursor on the screen.
   const int left = 0;
   const int top = 0;
   g.card = {left, top, left + card_w, top + card_h};
@@ -1554,11 +1579,18 @@ bool PhiSpacesStrip::MeasureHoverCard(HDC dc,
            top + pad_y + line1};
   }
   g.keycap = key;
-  g.name = {left + text_x, top + pad_y,
-            (key_w ? key.left - scaled(12) : g.card.right - pad_x),
-            top + pad_y + line1};
-  g.hint = {left + text_x, g.name.bottom + scaled(2), g.card.right - pad_x,
-            g.name.bottom + scaled(2) + line2};
+  // The label hugs the name, up to the room before the keycap.
+  const int name_room =
+      (key_w ? key.left - scaled(12) : g.card.right - pad_x) - (left + text_x);
+  g.name_label = {left + text_x, top + pad_y,
+                  left + text_x + std::min(name_w, name_room), top + pad_y + line1};
+  g.name = g.name_label;
+  ::InflateRect(&g.name, -label_pad, 0);
+  // Line 2 lines up with the name's text, not its label.
+  if (line2) {
+    g.hint = {left + text_x + label_pad, g.name.bottom + scaled(2),
+              g.card.right - pad_x, g.name.bottom + scaled(2) + line2};
+  }
   *out = std::move(g);
   return true;
 }
@@ -1571,8 +1603,13 @@ void PhiSpacesStrip::PaintHoverCard(HDC dc,
   const COLORREF ground = palette.flyout;
   StrokeRounded(dc, g.card, ground, palette.border, scaled(kHoverCardRadius));
 
-  // Neutral throughout (the Mac card carries no Space tint): the icon in an
-  // ink 8 % tile, radius 4.
+  // The Mac card's theme tint: the name's label and the keycap take the
+  // window's accent — 14 % of it on the light card, 28 % of its brighter
+  // hover variant on the dark one (14 % all but disappears there) — with
+  // the accent as their ink. The icon stays in its neutral ink 8 % tile,
+  // radius 4.
+  const COLORREF accent = palette.dark ? palette.accent_hover : palette.accent;
+  const COLORREF tint = BlendOver(accent, ground, palette.dark ? 71 : 36);
   FillRounded(dc, g.tile, BlendOver(palette.ink, ground, 20), scaled(4));
   RECT icon_rc = g.tile;
   ::InflateRect(&icon_rc, -scaled(2), -scaled(2));
@@ -1591,25 +1628,35 @@ void PhiSpacesStrip::PaintHoverCard(HDC dc,
       ::SelectObject(dc, previous);
     }
   }
-  // Line 1: the name, 12/600 in `label`; the keycap trailing.
+  // Line 1: the name, 12/600 in the accent on its tinted label; the keycap
+  // trailing.
+  FillRounded(dc, g.name_label, tint, scaled(4));
   HGDIOBJ previous_font = card_name_font_ ? ::SelectObject(dc, card_name_font_) : nullptr;
-  ::SetTextColor(dc, palette.label);
+  ::SetTextColor(dc, accent);
   RECT name_rc = g.name;
   PhiDrawTextAA(dc, g.name_text.c_str(), -1, &name_rc,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
   if (g.keycap.right > g.keycap.left) {
-    // The keycap on the same ink 8 % wash as the tile.
-    StrokeRounded(dc, g.keycap, BlendOver(palette.ink, ground, 20),
-                  palette.stroke_strong, scaled(4));
+    // The keycap on the same tint, in a 1.5 dip ring of the accent at
+    // 70 %, radius 5.
+    PhiFillRoundRectAA(dc, g.keycap, scaled(5), tint);
+    PhiStrokeRoundRectAA(dc, g.keycap, scaled(5), BlendOver(accent, ground, 179),
+                         std::max(1, (shell_->SpacesScaled(3) + 1) / 2));
     if (card_key_font_) {
       ::SelectObject(dc, card_key_font_);
     }
-    ::SetTextColor(dc, palette.label_dim);
+    ::SetTextColor(dc, accent);
     RECT key_rc = g.keycap;
     PhiDrawTextAA(dc, g.keycap_text.c_str(), -1, &key_rc,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
   }
   // Line 2: 11 dip `dim`; an agent's leads with its status dot.
+  if (g.hint.bottom <= g.hint.top) {
+    if (previous_font) {
+      ::SelectObject(dc, previous_font);
+    }
+    return;
+  }
   if (card_hint_font_) {
     ::SelectObject(dc, card_hint_font_);
   }
@@ -1645,40 +1692,20 @@ void PhiSpacesStrip::SyncHoverCardPopup(HDC dc,
     }
     return;
   }
-  // Layout → screen. The floating sidebar's panel shows the expanded layout
-  // from its own offset down, at its own origin.
-  int floating_offset = 0;
-  const HWND panel = shell_->SpacesFloatingPanel(&floating_offset);
-  const auto to_screen = [&](const RECT& layout_rect) {
-    POINT origin = {layout_rect.left, layout_rect.top};
-    if (panel) {
-      origin.y -= floating_offset;
-    }
-    ::ClientToScreen(panel ? panel : shell, &origin);
-    return RECT{origin.x, origin.y,
-                origin.x + (layout_rect.right - layout_rect.left),
-                origin.y + (layout_rect.bottom - layout_rect.top)};
-  };
   const int w = g.card.right - g.card.left;
   const int h = g.card.bottom - g.card.top;
-  const RECT anchor = to_screen(g.anchor);
   MONITORINFO monitor = {sizeof(monitor)};
   RECT work = {0, 0, ::GetSystemMetrics(SM_CXSCREEN),
                ::GetSystemMetrics(SM_CYSCREEN)};
-  if (::GetMonitorInfoW(::MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST),
+  if (::GetMonitorInfoW(::MonitorFromPoint(card_cursor_, MONITOR_DEFAULTTONEAREST),
                         &monitor)) {
     work = monitor.rcWork;
   }
-  // The sidebar's trailing edge, for the side placement; none in the
-  // horizontal layout, whose chip rides the caption row.
-  RECT sidebar = {};
-  if (!rects.horizontal_tabs && rects.sidebar.right > rects.sidebar.left) {
-    sidebar = to_screen(rects.sidebar);
-  }
-  const RECT screen =
-      PlaceSpaceHoverCard(anchor, sidebar, w, h, work,
-                          shell_->SpacesScaled(kHoverCardGap),
-                          shell_->SpacesScaled(kHoverCardScreenMargin));
+  const RECT screen = PlaceSpaceHoverCard(
+      card_cursor_, w, h, work, shell_->SpacesScaled(kHoverCardCursorDx),
+      shell_->SpacesScaled(kHoverCardCursorDy),
+      shell_->SpacesScaled(kHoverCardFlipGap),
+      shell_->SpacesScaled(kHoverCardScreenMargin));
   if (!card_popup_) {
     static const ATOM atom = [] {
       WNDCLASSW cls = {};
@@ -1704,7 +1731,7 @@ void PhiSpacesStrip::SyncHoverCardPopup(HDC dc,
     }
   }
   // Painted at the popup's own origin: every rect re-based on the card.
-  for (RECT* rc : {&g.tile, &g.name, &g.hint, &g.keycap}) {
+  for (RECT* rc : {&g.tile, &g.name_label, &g.name, &g.hint, &g.keycap}) {
     if (rc->right > rc->left) {
       ::OffsetRect(rc, -g.card.left, -g.card.top);
     }
@@ -1747,6 +1774,20 @@ void PhiSpacesStrip::SyncHoverCardPopup(HDC dc,
                    FALSE);
   }
   ::InvalidateRect(card_popup_, nullptr, FALSE);
+}
+
+std::string PhiSpacesStrip::HoverCardJson() const {
+  const bool up = card_popup_ && ::IsWindowVisible(card_popup_) &&
+                  !card_space_.empty();
+  const RECT r = up ? card_popup_rect_ : RECT{};
+  return base::StringPrintf(
+      "{\"spaceId\":\"%s\",\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d,"
+      "\"cursorX\":%d,\"cursorY\":%d,\"profileShown\":%s}",
+      up ? card_space_.c_str() : "", static_cast<int>(r.left),
+      static_cast<int>(r.top), static_cast<int>(r.right - r.left),
+      static_cast<int>(r.bottom - r.top), static_cast<int>(card_cursor_.x),
+      static_cast<int>(card_cursor_.y),
+      up && card_profile_shown_ ? "true" : "false");
 }
 
 void PhiSpacesStrip::PaintHoverCardPopup(HWND popup, HDC dc) {

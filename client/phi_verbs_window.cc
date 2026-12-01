@@ -299,6 +299,12 @@ PhiVerbResult PhiControlDispatcher::VerbWindowLayout(
           shell->MiniPlayerJson(), base::JSON_PARSE_RFC)) {
     out.Set("miniPlayer", std::move(*player));
   }
+  // The Space pip hover card: its screen rect (empty while down), the
+  // cursor it opened at, and whether it names the profile.
+  if (std::optional<base::Value> card = base::JSONReader::Read(
+          shell->SpaceHoverCardJson(), base::JSON_PARSE_RFC)) {
+    out.Set("spaceHoverCard", std::move(*card));
+  }
   // The surface registry's view of this window: origin tab -> kind.
   base::DictValue surfaces;
   for (const auto& [tab, kind] :
