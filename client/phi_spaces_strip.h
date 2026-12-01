@@ -210,8 +210,9 @@ class PhiSpacesStrip {
   // delay timer — an animation clock is the wrong tool for a dwell.
   static constexpr UINT_PTR kHoverCardTimer = 0x516;
   // The card window.layout reports: its screen rect (physical pixels,
-  // empty while down), the cursor it opened at, and whether it names the
-  // profile. JSON.
+  // empty while down), the cursor it opened at, whether it names the
+  // profile, its rows (2 only for an agent's status line), that it shows no
+  // tab count, and its keycap. JSON.
   std::string HoverCardJson() const;
 
   // --- The create-Space form ----------------------------------------------
@@ -313,19 +314,19 @@ class PhiSpacesStrip {
   void SyncHoverCardPopup(HDC dc, const PhiSpacesStripRects& rects);
 
  private:
-  // The measured hover card, at the popup's own origin.
-  // The two-line Fluent flyout (docs/windows-native-ui.md §5.6):
-  //   [icon]  Name                     Ctrl+2
-  //           profile · N tabs
+  // The measured hover card, at the popup's own origin. The Mac's one-row
+  // card (docs/windows-native-ui.md §5.6):
+  //   [Name] [(person) Profile] [Ctrl+2]
+  // with a second line only on an agent pip: "● Running".
   struct CardGeometry {
     RECT card{};
-    RECT tile{};        // The 20 dip icon tile.
-    RECT name_label{};  // Line 1's accent-tinted label, as wide as the name.
-    RECT name{};        // Line 1's text, inside the label.
-    RECT hint{};        // Line 2's text; empty when there is no line 2.
-    RECT keycap{}; // Trailing; empty past the ninth Space.
-    std::wstring icon, name_text, hint_text, keycap_text;
-    bool agent = false;
+    RECT name_label{};  // The accent-tinted label, as wide as the name.
+    RECT name{};        // Its text, inside the label.
+    RECT profile_glyph{};  // The Contact glyph; empty when not named.
+    RECT profile{};        // The profile's name after it.
+    RECT keycap{};  // Trailing; empty past the ninth Space.
+    RECT status{};  // An agent pip's second line; empty otherwise.
+    std::wstring name_text, profile_text, keycap_text, status_text;
     int badge = 0;  // The agent status dot (PhiAgentPipView::Badge + 1).
   };
 
@@ -390,14 +391,15 @@ class PhiSpacesStrip {
   std::string pending_card_;     // Scheduled, awaiting the delay.
   std::string suppressed_card_;  // Clicked; no card until hover-off.
   std::wstring card_profile_;
-  // Whether line 2 names the profile: not with one profile that the Space
-  // is bound to (the Mac's showsProfile).
+  // Whether the card names the profile: not with one profile that the
+  // Space is bound to (the Mac's showsProfile).
   bool card_profile_shown_ = true;
   int card_shortcut_ = 0;  // 1-based Ctrl+N digit; 0 = past the ninth.
   // The cursor (screen pixels) where the current owner's card came up; the
   // card sits at its lower right and stays put while that pip keeps it.
   POINT card_cursor_{};
-  // The flyout's type (name 12/600, hint 11, keycap 10), per DPI.
+  // The card's type (name and profile 12/600, agent status 11, keycap
+  // 10/600), per DPI.
   HFONT card_name_font_ = nullptr;
   HFONT card_hint_font_ = nullptr;
   HFONT card_key_font_ = nullptr;

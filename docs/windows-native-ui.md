@@ -977,34 +977,40 @@ colour distinct from the source Space are preselected, as today.
 
 ### 5.6 The hover flyout (the "hover tip")
 
-Replaces `SpaceHoverCard` (the Mac capsule with a name pill, a dot, the
-profile, a dot, keycaps — one line, radius 12). The new card is a Fluent
-tooltip with two lines:
+Since PHI-2287 the card takes the Mac's `SpaceHoverCard` (5d6f33a1 +
+5288690f) in full: one row, no icon tile, no tab count.
 
 ```
-[icon]  Home                              Ctrl+2
-        Personal profile · 4 tabs
+[Home] (person) Personal  [Ctrl+2]
 ```
 
-and for an agent Space:
+and for an agent Space, the one Windows addition, a second line:
 
 ```
-[bot]   Claude — Research                 Ctrl+4
-        ● Running · Default profile · 3 tabs
+[Claude — Research] (person) Default  [Ctrl+4]
+ ● Running
 ```
 
 * 300 ms dwell (unchanged), instant swap pip-to-pip while warm, dismissed
   on leave, on click (suppressed until the pointer leaves the pip), on drag.
-* Anchored centred under the pip, **4 dip** below the header row, clamped
-  8 from the window edges; radius 8, `flyout` ground, 1 px stroke, flyout shadow,
-  padding 8 × 10, min width 200, max 280 (name ellipsised first).
-* Line 1: icon 16 in its Space colour tile, name 12 / 600 in `label`,
-  keycap trailing (20 high, radius 4, 1 px stroke, 10 dip text).
-* Line 2: 11 dip `dim`, indented under the name; the agent variant leads
-  with the 7 dip status dot and the status word.
-* Same popup window class (`PhiSpaceHoverCard`, layered, `HTTRANSPARENT`);
-  only `MeasureHoverCard` / `PaintHoverCard` change. The tab count is a
-  new field on `PhiSpaceChip` filled by the strip's rebuild from the tree.
+* Placed at the cursor where it first came up, top-left at cursor +
+  (10, 22) dip; it flips to the cursor's left / above it (6 dip off) at the
+  work area's right / bottom edge and stays 4 dip inside. It may cover the
+  pinned tiles under the strip; that is the Mac's behaviour, accepted over
+  PHI-2186's "above the pip" rule.
+* Radius 8, `flyout` ground, 1 px stroke, padding 4; the row is 20 high.
+* The name, 12 / 600, on a label tinted with the accent (14 % light,
+  28 % dark), 6 dip in on either side, at most 220 wide. 4 dip on, the
+  profile (only when there is more than one profile, or the Space is not on
+  the only one): the Contact glyph and the name, unfilled, at most 120 wide.
+  8 dip on, the keycap: 20 high, radius 5, the same tint, a 1.5 dip ring of
+  the accent at 70 %, 10 / 600 text.
+* All of it in the accent: `accent` on the light card; on the dark card the
+  Mac's themeColorOnHover (the accent 5 % brighter in HSB; #368CB7 for the
+  default #1E7099).
+* The agent line: 11 dip `dim`, under the name's text, led by the 7 dip
+  status dot.
+* Same popup window class (`PhiSpaceHoverCard`, layered, `HTTRANSPARENT`).
 
 The tab preview card (`PhiTabPreview`) is restyled to match: radius 8,
 `flyout` ground, 12 padding, title 12 / 600 over URL 11 dim, snapshot

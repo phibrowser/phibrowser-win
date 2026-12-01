@@ -1452,10 +1452,11 @@ void PhiSpacesStrip::Paint(HDC dc,
   }
 }
 
-// A hovered pip's info card (the Mac's SpaceHoverCard): the Space's icon
-// and its name on an accent-tinted label, the bound profile (where it tells
-// the user something) and tab count, and the Ctrl+N switch shortcut as a
-// tinted keycap, on a bordered card at the lower right of the cursor.
+// A hovered pip's info card (the Mac's SpaceHoverCard, one row): the Space
+// name on an accent-tinted label, the bound profile (where it tells the
+// user something) after the Contact glyph, and the Ctrl+N switch shortcut
+// as a tinted keycap, on a bordered card at the lower right of the cursor.
+// An agent pip adds its status on a second line.
 void PhiSpacesStrip::EnsureCardFonts() {
   const UINT dpi = static_cast<UINT>(shell_->SpacesScaled(96));
   if (card_fonts_dpi_ == dpi && card_name_font_) {
@@ -1497,19 +1498,15 @@ bool PhiSpacesStrip::MeasureHoverCard(HDC dc,
   EnsureCardFonts();
   const auto scaled = [this](int units) { return shell_->SpacesScaled(units); };
   CardGeometry g;
-  g.icon = chip->icon;
-  g.agent = chip->is_agent;
   g.badge = chip->badge;
   g.name_text = chip->label.empty() ? L"Space" : chip->label;
-  // Line 2: "<status> · " for an agent, then "profile · N tabs" — the
-  // profile only where it tells the user something (ResolveHoverCard).
-  std::wstring hint;
-  const auto append = [&hint](const std::wstring& part) {
-    if (!hint.empty()) {
-      hint += L" · ";
-    }
-    hint += part;
-  };
+  // The profile only where it tells the user something (ResolveHoverCard).
+  if (card_profile_shown_) {
+    g.profile_text = card_profile_.empty() ? L"Default" : card_profile_;
+  }
+  if (card_shortcut_ > 0) {
+    g.keycap_text = L"Ctrl+" + std::to_wstring(card_shortcut_);
+  }
   if (chip->is_agent) {
     const char* key = "spaces.hoverCard.status.running";
     switch (chip->badge - 1) {
@@ -1519,17 +1516,7 @@ bool PhiSpacesStrip::MeasureHoverCard(HDC dc,
       case 4: key = "spaces.hoverCard.status.error"; break;
       default: break;
     }
-    append(PhiStr(key));
-  }
-  if (card_profile_shown_) {
-    append(card_profile_.empty() ? L"Default" : card_profile_);
-  }
-  if (const int tabs = shell_->SpacesTabCount(chip->id); tabs > 0) {
-    append(PhiStrN("spaces.hoverCard.tabs", tabs, {PhiFormatNumber(tabs)}));
-  }
-  g.hint_text = hint;
-  if (card_shortcut_ > 0) {
-    g.keycap_text = L"Ctrl+" + std::to_wstring(card_shortcut_);
+    g.status_text = PhiStr(key);
   }
 
   const auto measure = [&](HFONT font, const std::wstring& text) {
@@ -1542,58 +1529,89 @@ bool PhiSpacesStrip::MeasureHoverCard(HDC dc,
     }
     return static_cast<int>(rc.right);
   };
-  // Padding 8 × 10, the 20 dip tile, 8 to the name's tinted label (6 in on
-  // either side of the text, as wide as the name), the keycap (20 high)
-  // trailing after 12; min width 200, max 280 — the name ellipsises first.
-  // No line 2 left (one profile, no tabs): one line.
-  const int pad_x = scaled(10);
-  const int pad_y = scaled(8);
-  const int tile = scaled(20);
-  const int gap = scaled(8);
+  // The Mac's metrics: padding 4; one 20 dip row of the name's label (6 in
+  // on either side of the text, at most 220 wide), 4 to the profile (its
+  // 16 dip glyph, 4, the name; 6 in on either side, at most 120), 8 to the
+  // keycap (20 high, at least 20 wide). Labels hug their text and ellipsise
+  // past their maximum; the card is as wide as its row. An agent's status
+  // line sits 2 under the row, in line with the name's text.
+  const int pad = scaled(4);
+  const int row = scaled(20);
   const int label_pad = scaled(6);
+  const int glyph = scaled(16);
+  const int glyph_gap = scaled(4);
+  const int name_w = std::min(measure(card_name_font_, g.name_text) + 2 * label_pad,
+                              scaled(220));
+  const int profile_w =
+      g.profile_text.empty()
+          ? 0
+          : std::min(measure(card_name_font_, g.profile_text) + glyph + glyph_gap +
+                         2 * label_pad,
+                     scaled(120));
   const int key_w =
-      g.keycap_text.empty() ? 0 : measure(card_key_font_, g.keycap_text) + scaled(12);
-  const int name_w = measure(card_name_font_, g.name_text) + 2 * label_pad;
-  const int hint_w =
-      g.hint_text.empty() ? 0 : measure(card_hint_font_, g.hint_text) + label_pad;
-  const int text_x = pad_x + tile + gap;
-  const int min_w = scaled(200);
-  const int max_w = std::min(scaled(280),
-                             static_cast<int>(rects.client.right) - scaled(16));
-  int card_w = text_x + std::max(name_w + (key_w ? scaled(12) + key_w : 0), hint_w) + pad_x;
-  card_w = std::max(min_w, std::min(max_w, card_w));
-  const int line1 = scaled(20);
-  const int line2 = g.hint_text.empty() ? 0 : scaled(16);
-  const int card_h =
-      pad_y + line1 + (line2 ? scaled(2) + line2 : 0) + pad_y;
+      g.keycap_text.empty()
+          ? 0
+          : std::max(scaled(20), measure(card_key_font_, g.keycap_text) + scaled(12));
+  const int dot = scaled(7);
+  const int status_w = g.status_text.empty()
+                           ? 0
+                           : label_pad + dot + scaled(5) +
+                                 measure(card_hint_font_, g.status_text) + label_pad;
+  const int row_w = name_w + (profile_w ? scaled(4) + profile_w : 0) +
+                    (key_w ? scaled(8) + key_w : 0);
+  const int line2 = g.status_text.empty() ? 0 : scaled(16);
+  const int card_w = pad + std::max(row_w, status_w) + pad;
+  const int card_h = pad + row + (line2 ? scaled(2) + line2 + scaled(2) : 0) + pad;
 
   // Measured at the card's own origin; SyncHoverCardPopup places it at the
   // cursor on the screen.
-  const int left = 0;
-  const int top = 0;
-  g.card = {left, top, left + card_w, top + card_h};
-  g.tile = {left + pad_x, top + pad_y, left + pad_x + tile, top + pad_y + tile};
-  RECT key = {};
-  if (key_w) {
-    key = {g.card.right - pad_x - key_w, top + pad_y, g.card.right - pad_x,
-           top + pad_y + line1};
-  }
-  g.keycap = key;
-  // The label hugs the name, up to the room before the keycap.
-  const int name_room =
-      (key_w ? key.left - scaled(12) : g.card.right - pad_x) - (left + text_x);
-  g.name_label = {left + text_x, top + pad_y,
-                  left + text_x + std::min(name_w, name_room), top + pad_y + line1};
+  g.card = {0, 0, card_w, card_h};
+  int x = pad;
+  const int top = pad;
+  g.name_label = {x, top, x + name_w, top + row};
   g.name = g.name_label;
   ::InflateRect(&g.name, -label_pad, 0);
-  // Line 2 lines up with the name's text, not its label.
+  x += name_w;
+  if (profile_w) {
+    x += scaled(4);
+    g.profile_glyph = {x + label_pad, top + (row - glyph) / 2,
+                       x + label_pad + glyph, top + (row - glyph) / 2 + glyph};
+    g.profile = {g.profile_glyph.right + glyph_gap, top,
+                 x + profile_w - label_pad, top + row};
+    x += profile_w;
+  }
+  if (key_w) {
+    x += scaled(8);
+    g.keycap = {x, top, x + key_w, top + row};
+  }
   if (line2) {
-    g.hint = {left + text_x + label_pad, g.name.bottom + scaled(2),
-              g.card.right - pad_x, g.name.bottom + scaled(2) + line2};
+    g.status = {pad + label_pad, top + row + scaled(2), card_w - pad,
+                top + row + scaled(2) + line2};
   }
   *out = std::move(g);
   return true;
 }
+
+namespace {
+
+// The card's accent: the Mac's themeColor in light, themeColorOnHover in
+// dark, where the theme colour is too dim on the dark card. That is the
+// accent one 5 % HSB brightness step up (makeDesignTheme,
+// ThemePalette.accentHoverColor), and DefaultColors' #368CB7 for the default
+// accent #1E7099. A contrast theme keeps its own highlight.
+COLORREF HoverCardAccent(const PhiPalette& palette) {
+  if (!palette.dark || PhiHighContrastActive()) {
+    return palette.accent;
+  }
+  if (palette.accent == PhiRgb(0x1E, 0x70, 0x99)) {
+    return PhiRgb(0x36, 0x8C, 0xB7);
+  }
+  PhiHsb hsb = PhiHsbOf(palette.accent);
+  hsb.brightness = std::min(1.0, hsb.brightness + 0.05);
+  return PhiColorFromHsb(hsb);
+}
+
+}  // namespace
 
 void PhiSpacesStrip::PaintHoverCard(HDC dc,
                                     const CardGeometry& g,
@@ -1603,39 +1621,26 @@ void PhiSpacesStrip::PaintHoverCard(HDC dc,
   const COLORREF ground = palette.flyout;
   StrokeRounded(dc, g.card, ground, palette.border, scaled(kHoverCardRadius));
 
-  // The Mac card's theme tint: the name's label and the keycap take the
-  // window's accent — 14 % of it on the light card, 28 % of its brighter
-  // hover variant on the dark one (14 % all but disappears there) — with
-  // the accent as their ink. The icon stays in its neutral ink 8 % tile,
-  // radius 4.
-  const COLORREF accent = palette.dark ? palette.accent_hover : palette.accent;
+  // The Mac card's theme tint: every label and the keycap take the accent
+  // as their ink; the name's label and the keycap are filled with it at
+  // 14 % on the light card, 28 % on the dark one (14 % all but disappears
+  // there).
+  const COLORREF accent = HoverCardAccent(palette);
   const COLORREF tint = BlendOver(accent, ground, palette.dark ? 71 : 36);
-  FillRounded(dc, g.tile, BlendOver(palette.ink, ground, 20), scaled(4));
-  RECT icon_rc = g.tile;
-  ::InflateRect(&icon_rc, -scaled(2), -scaled(2));
-  const COLORREF icon_ink = palette.label;
-  if (!g.icon.empty() &&
-      PhiDrawCatalogIcon(dc, icon_rc, g.icon, scaled(14), icon_ink)) {
-  } else if (!g.icon.empty() && !PhiIsPrivateGlyph(g.icon) &&
-             PhiDrawColorIcon(dc, icon_rc, g.icon, scaled(14), icon_ink)) {
-  } else {
-    ::SetTextColor(dc, icon_ink);
-    const std::wstring initial = g.name_text.substr(0, 1);
-    HGDIOBJ previous = card_name_font_ ? ::SelectObject(dc, card_name_font_) : nullptr;
-    PhiDrawTextAA(dc, initial.c_str(), -1, &icon_rc,
-                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    if (previous) {
-      ::SelectObject(dc, previous);
-    }
-  }
-  // Line 1: the name, 12/600 in the accent on its tinted label; the keycap
-  // trailing.
   FillRounded(dc, g.name_label, tint, scaled(4));
   HGDIOBJ previous_font = card_name_font_ ? ::SelectObject(dc, card_name_font_) : nullptr;
   ::SetTextColor(dc, accent);
   RECT name_rc = g.name;
   PhiDrawTextAA(dc, g.name_text.c_str(), -1, &name_rc,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+  if (g.profile.right > g.profile.left) {
+    // The profile, unfilled: the Contact glyph (Windows' profile mark, for
+    // the Mac's setting-profile-icon) and the name, both in the accent.
+    PhiDrawIconGlyph(dc, g.profile_glyph, fluent::kContact, scaled(14), accent);
+    RECT profile_rc = g.profile;
+    PhiDrawTextAA(dc, g.profile_text.c_str(), -1, &profile_rc,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+  }
   if (g.keycap.right > g.keycap.left) {
     // The keycap on the same tint, in a 1.5 dip ring of the accent at
     // 70 %, radius 5.
@@ -1645,24 +1650,17 @@ void PhiSpacesStrip::PaintHoverCard(HDC dc,
     if (card_key_font_) {
       ::SelectObject(dc, card_key_font_);
     }
-    ::SetTextColor(dc, accent);
     RECT key_rc = g.keycap;
     PhiDrawTextAA(dc, g.keycap_text.c_str(), -1, &key_rc,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
   }
-  // Line 2: 11 dip `dim`; an agent's leads with its status dot.
-  if (g.hint.bottom <= g.hint.top) {
-    if (previous_font) {
-      ::SelectObject(dc, previous_font);
+  // An agent's second line: its status dot and word, 11 dip `dim`.
+  if (g.status.bottom > g.status.top) {
+    if (card_hint_font_) {
+      ::SelectObject(dc, card_hint_font_);
     }
-    return;
-  }
-  if (card_hint_font_) {
-    ::SelectObject(dc, card_hint_font_);
-  }
-  ::SetTextColor(dc, palette.label_dim);
-  RECT hint_rc = g.hint;
-  if (g.agent) {
+    ::SetTextColor(dc, palette.label_dim);
+    RECT status_rc = g.status;
     const int dot = scaled(7);
     const COLORREF status =
         g.badge == 2   ? palette.label_tertiary                 // Idle.
@@ -1670,13 +1668,13 @@ void PhiSpacesStrip::PaintHoverCard(HDC dc,
         : g.badge == 4 ? RGB(0x0F, 0x7B, 0x0F)                  // Completed.
         : g.badge == 5 ? palette.destructive                    // Error.
                        : RGB(0x0F, 0x7B, 0x0F);                 // Running.
-    RECT dot_rc = {hint_rc.left, (hint_rc.top + hint_rc.bottom - dot) / 2,
-                   hint_rc.left + dot, (hint_rc.top + hint_rc.bottom + dot) / 2};
+    RECT dot_rc = {status_rc.left, (status_rc.top + status_rc.bottom - dot) / 2,
+                   status_rc.left + dot, (status_rc.top + status_rc.bottom + dot) / 2};
     PhiFillEllipseAA(dc, dot_rc, status);
-    hint_rc.left += dot + scaled(5);
+    status_rc.left += dot + scaled(5);
+    PhiDrawTextAA(dc, g.status_text.c_str(), -1, &status_rc,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
   }
-  PhiDrawTextAA(dc, g.hint_text.c_str(), -1, &hint_rc,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
   if (previous_font) {
     ::SelectObject(dc, previous_font);
   }
@@ -1731,7 +1729,8 @@ void PhiSpacesStrip::SyncHoverCardPopup(HDC dc,
     }
   }
   // Painted at the popup's own origin: every rect re-based on the card.
-  for (RECT* rc : {&g.tile, &g.name_label, &g.name, &g.hint, &g.keycap}) {
+  for (RECT* rc : {&g.name_label, &g.name, &g.profile_glyph, &g.profile,
+                   &g.keycap, &g.status}) {
     if (rc->right > rc->left) {
       ::OffsetRect(rc, -g.card.left, -g.card.top);
     }
@@ -1782,12 +1781,15 @@ std::string PhiSpacesStrip::HoverCardJson() const {
   const RECT r = up ? card_popup_rect_ : RECT{};
   return base::StringPrintf(
       "{\"spaceId\":\"%s\",\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d,"
-      "\"cursorX\":%d,\"cursorY\":%d,\"profileShown\":%s}",
+      "\"cursorX\":%d,\"cursorY\":%d,\"profileShown\":%s,\"rows\":%d,"
+      "\"tabCountShown\":false,\"keycap\":\"%s\"}",
       up ? card_space_.c_str() : "", static_cast<int>(r.left),
       static_cast<int>(r.top), static_cast<int>(r.right - r.left),
       static_cast<int>(r.bottom - r.top), static_cast<int>(card_cursor_.x),
       static_cast<int>(card_cursor_.y),
-      up && card_profile_shown_ ? "true" : "false");
+      up && card_profile_shown_ ? "true" : "false",
+      up ? (card_geom_.status_text.empty() ? 1 : 2) : 0,
+      up ? base::WideToUTF8(card_geom_.keycap_text).c_str() : "");
 }
 
 void PhiSpacesStrip::PaintHoverCardPopup(HWND popup, HDC dc) {

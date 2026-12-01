@@ -9781,34 +9781,6 @@
     "zh-Hant": "執行中"
    }
   },
-  "spaces.hoverCard.tabs.one": {
-   "comment": "spaces — the pip hover flyout's second line (docs/windows-native-ui.md §5.6). Plural family: {0} tabs.",
-   "en": "{0} tab",
-   "translations": {
-    "de": "{0} Tab",
-    "es": "{0} pestaña",
-    "fr": "{0} onglet",
-    "ja": "{0} 個のタブ",
-    "ko": "탭 {0}개",
-    "nl": "{0} tabblad",
-    "zh-Hans": "{0} 个标签页",
-    "zh-Hant": "{0} 個分頁"
-   }
-  },
-  "spaces.hoverCard.tabs.other": {
-   "comment": "spaces — the pip hover flyout's second line (docs/windows-native-ui.md §5.6). Plural family: {0} tabs.",
-   "en": "{0} tabs",
-   "translations": {
-    "de": "{0} Tabs",
-    "es": "{0} pestañas",
-    "fr": "{0} onglets",
-    "ja": "{0} 個のタブ",
-    "ko": "탭 {0}개",
-    "nl": "{0} tabbladen",
-    "zh-Hans": "{0} 个标签页",
-    "zh-Hant": "{0} 個分頁"
-   }
-  },
   "sync.reconfigure.confirmation.windows": {
    "comment": "Sync recovery after a server reset or incomplete local cleanup.",
    "en": "This will clear this PC’s sync setup and matching information, then let you set up sync again. Your local browsing data and account’s synced data will be kept.",
