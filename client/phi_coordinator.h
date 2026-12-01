@@ -466,6 +466,7 @@ class PhiCoordinator : public SidebarHost,
   int SidebarTransparency() const override;
   bool TranslucentFrame() const override;
   bool PageMargin() const override;
+  bool SpaceSwitcherAtBottom() const override;
   bool MicaMaterial() const override;
   void NoteSlotActiveSpace(const std::string& space_id) override;
   void NoteSpaceWindow(const std::string& space_id,
@@ -505,6 +506,7 @@ class PhiCoordinator : public SidebarHost,
   void SetSidebarTransparency(int percent) override;
   void SetTranslucentFrame(bool enabled) override;
   void SetPageMargin(bool enabled) override;
+  void SetSpaceSwitcherAtBottom(bool bottom) override;
   void SetMicaMaterial(bool mica) override;
   std::string LanguagePreference() const;
   void SetLanguagePreference(const std::string& tag) override;

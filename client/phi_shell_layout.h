@@ -87,6 +87,17 @@ inline constexpr int kSpaceChipVertical = 28;  // The strip's "big pip" flag.
 inline constexpr int kSpaceChipGap = 4;
 inline constexpr int kSpacesStripPad = kEdgeInset;
 inline constexpr int kSpacesStripHeight = kAddressRowHeight;  // The header row.
+// The bottom Space switcher (the Mac's SidebarSpacesStripFooter, PHI-2287):
+// a row between the Mini Player and the bottom bar, its slots spread across
+// the sidebar 10 dip in from either edge — icons once each slot gets 24
+// (growing to 32), else dots (14 to 24) with the hovered or active Space's
+// slot widened to 22 for its icon (SidebarSpacePagination).
+inline constexpr int kBottomSpacesRowHeight = 40;
+inline constexpr int kBottomSpacesInset = 10;
+inline constexpr int kBottomSpacesMinIcon = 24;
+inline constexpr int kBottomSpacesMaxIcon = 32;
+inline constexpr int kBottomSpacesMinDot = 14;
+inline constexpr int kBottomSpacesExpandedDot = 22;
 // The sidebar stack: header → pinned band spacer, pinned → list spacer.
 inline constexpr int kHeaderSpacer = 8;
 // The sidebar's section labels (Pinned / Bookmarks / Tabs): 12 dip text,
@@ -202,6 +213,11 @@ struct ShellLayoutInputs {
   bool spaces_switch = true;
   // The floating panel keeps a Space row even with a single Space.
   bool floating_panel = false;
+  // Appearance ▸ "Sidebar Space switcher" = Bottom (the Mac's
+  // sidebarSpaceStripPosition): the header drops its Space row and the
+  // switcher sits above the bottom bar. The caller passes false in
+  // Comfortable, which has no sidebar.
+  bool spaces_bottom = false;
   // The agent Space's "<Agent>'s tabs" cue (§5.10) above the tab list;
   // the plain section labels are gone (§4.2).
   bool owned_tabs_label = false;
@@ -250,6 +266,7 @@ struct ShellLayoutInputs {
            a.bookmark_drop_zone == b.bookmark_drop_zone &&
            a.spaces_switch == b.spaces_switch &&
            a.floating_panel == b.floating_panel &&
+           a.spaces_bottom == b.spaces_bottom &&
            a.owned_tabs_label == b.owned_tabs_label &&
            a.space_chip_dip == b.space_chip_dip &&
            a.agent_chip_dip == b.agent_chip_dip &&
@@ -299,6 +316,10 @@ struct ShellLayout {
   SidebarRect back, forward, reload;
   SidebarRect agent_chip;  // §5.10: after the nav trio; empty for none.
   SidebarRect spaces_strip;  // The band the Space chips live in.
+  // The band is the bottom switcher (ShellLayoutInputs::spaces_bottom):
+  // the strip paginates its slots across chips_left..chips_limit, with no
+  // trailing "+".
+  bool spaces_bottom = false;
   SidebarRect url_field;
   SidebarRect favorites;  // Pinned-tab band; empty without pins.
   // The bookmark outline's band — its rows (or the reserved drop zone)

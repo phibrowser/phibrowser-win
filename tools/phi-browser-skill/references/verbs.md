@@ -2124,6 +2124,7 @@ Changes app settings. developerMode / allowAgentUserSpaces / testRig / analytics
 | `sidebarTransparency` | integer | no | — | Acrylic through the sidebar, 0-100 %. |
 | `translucentFrame` | boolean | no | — | The backdrop through the toolbars too. |
 | `pageMargin` | boolean | no | — | The page as a card inset from the window's edges. |
+| `sidebarSpaceStripPosition` | string | no | — | The sidebar Space switcher: top or bottom. |
 | `windowMaterial` | string | no | — | The window backdrop: acrylic or mica. |
 | `restoreLastSession` | boolean | no | — | Session restore. |
 | `peekViewEnabled` | boolean | no | — | Peek's master switch. |

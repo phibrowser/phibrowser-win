@@ -170,6 +170,10 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     return SidebarRect{left, mid - pill_h / 2, left + scaled(in.update_dip),
                        mid + pill_h / 2};
   };
+  // The sidebar header's Space row: with more than one Space (or always on
+  // the floating panel), unless the switcher sits at the bottom.
+  const bool header_row =
+      !in.spaces_bottom && (in.spaces_switch || in.floating_panel);
   // The Space pips in a header band: 28 dip, 4 apart, from the band's
   // edge inset, the "+" trailing them.
   const auto place_spaces = [&](int left, int right, int top, int height) {
@@ -287,8 +291,7 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
       out.forward = control_l(out.back.right + btn_gap, mid);
       out.reload = control_l(out.forward.right + btn_gap, mid);
       out.app_menu = control_r(sidebar - inset, mid);
-      const int address_top = sidebar_top + tb +
-          ((in.spaces_switch || in.floating_panel) ? tb : 0);
+      const int address_top = sidebar_top + tb + (header_row ? tb : 0);
       place_omnibox(inset, sidebar - inset, address_top + tb / 2);
     }
   } else {
@@ -370,7 +373,6 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
 
   // The persistent app header sits above the optional Space strip, then
   // pins, bookmarks, new tab, tabs and the bottom bar.
-  const bool header_row = in.spaces_switch || in.floating_panel;
   if (!hide_sidebar && header_row) {
     place_spaces(0, sidebar, sidebar_top + tb, tb);
   }
@@ -391,11 +393,25 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
                          !in.ai_enabled && !in.bottom_feedback && !bar_chat;
   const int bar_h = bar_empty ? 0 : scaled(kBottomBarHeight);
   const int bar_top = h - scaled(kBottomSpacer) - bar_h;
+  // The bottom Space switcher (the Mac's SidebarSpacesStripFooter) stands
+  // on the bottom bar, under the Mini Player: the media card keeps its own
+  // room above the switcher rather than covering it.
+  int switcher_top = bar_top;
+  if (in.spaces_bottom && in.spaces_switch && !hide_sidebar) {
+    switcher_top = bar_top - scaled(kBottomSpacesRowHeight);
+    out.spaces_bottom = true;
+    out.spaces_strip = {0, switcher_top, sidebar, bar_top};
+    out.chips_left = scaled(kBottomSpacesInset);
+    out.chips_limit = sidebar - scaled(kBottomSpacesInset);
+    out.chips_top = switcher_top;
+    out.add_space = SidebarRect{};
+  }
   // The Mini Player's card sits on the bottom bar (the Mac's media player
   // container above SidebarBottomBar); everything above it measures to its
   // top. Its height animates, so the input carries the current one.
   const int media_top =
-      hide_sidebar ? bar_top : bar_top - scaled(std::max(0, in.media_card_dip));
+      hide_sidebar ? bar_top
+                   : switcher_top - scaled(std::max(0, in.media_card_dip));
   int y = sidebar_header_bottom;
   const int pinned_rows = in.pinned_row_count;
   const int pinned_height =
@@ -465,8 +481,8 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   // The bottom bar: the profile button, downloads (and the memory chip
   // while the AI suite is on) leading, the Feedback pill trailing.
   out.bottom_bar = {0, bar_top, sidebar, bar_top + bar_h};
-  out.media_card = media_top < bar_top
-                       ? SidebarRect{0, media_top, sidebar, bar_top}
+  out.media_card = media_top < switcher_top
+                       ? SidebarRect{0, media_top, sidebar, switcher_top}
                        : SidebarRect{};
   const int bar_mid = bar_top + bar_h / 2;
   int bx = inset;

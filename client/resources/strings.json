@@ -9926,6 +9926,39 @@
    "zh-Hans": "自动",
    "zh-Hant": "自動"
   },
+  "settings.general.spaceSwitcherPosition.bottom": {
+   "de": "Unten",
+   "en": "Bottom",
+   "es": "Abajo",
+   "fr": "En bas",
+   "ja": "下部",
+   "ko": "맨 아래",
+   "nl": "Onderaan",
+   "zh-Hans": "底部",
+   "zh-Hant": "底端"
+  },
+  "settings.general.spaceSwitcherPosition.title": {
+   "de": "Space-Umschalter in der Seitenleiste",
+   "en": "Sidebar Space switcher",
+   "es": "Selector de Espacios de la barra lateral",
+   "fr": "Sélecteur d'Espaces de la barre latérale",
+   "ja": "サイドバーのスペース切り替え",
+   "ko": "사이드바 스페이스 전환기",
+   "nl": "Space-kiezer in zijbalk",
+   "zh-Hans": "侧边栏空间切换器",
+   "zh-Hant": "側邊欄空間切換器"
+  },
+  "settings.general.spaceSwitcherPosition.top": {
+   "de": "Oben",
+   "en": "Top",
+   "es": "Arriba",
+   "fr": "En haut",
+   "ja": "上部",
+   "ko": "맨 위",
+   "nl": "Bovenaan",
+   "zh-Hans": "顶部",
+   "zh-Hant": "頂端"
+  },
   "settings.general.theme.colorTitle": {
    "de": "Farbe",
    "en": "Color",

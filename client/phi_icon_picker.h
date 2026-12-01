@@ -27,11 +27,15 @@ namespace phi_client {
 // "emoji:<id>") or an empty string when the picker was dismissed.
 using PhiSpaceIconChosen = std::function<void(const std::string& storage)>;
 
+//
+// `above` hangs it over the anchor, centred on it, instead of under it
+// (the bottom Space switcher's slots, the Mac's preferredEdge .maxY).
 void PhiOpenSpaceIconPicker(HWND owner,
                             const PhiPalette& palette,
                             const RECT& anchor_screen,
                             const std::string& current_storage,
-                            PhiSpaceIconChosen on_chosen);
+                            PhiSpaceIconChosen on_chosen,
+                            bool above = false);
 
 // The synchronous form (the folder picker's pattern): pumps messages under
 // a PhiModalScope until the picker is gone and returns the choice, or an
@@ -40,7 +44,8 @@ void PhiOpenSpaceIconPicker(HWND owner,
 std::string PhiPickSpaceIcon(HWND owner,
                              const PhiPalette& palette,
                              const RECT& anchor_screen,
-                             const std::string& current_storage);
+                             const std::string& current_storage,
+                             bool above = false);
 
 // The picker's catalogue, for a surface that embeds the grid instead of
 // opening the flyout (Settings › Spaces' editor pane). The flyout reads

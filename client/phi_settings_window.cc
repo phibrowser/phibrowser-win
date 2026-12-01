@@ -1766,6 +1766,22 @@ void PhiSettingsWindow::BuildAppearance(int* y) {
                PhiStr("settings.appearance.pageMargin.hint"), kChipIndent,
                0xE73F);
   AddDividerRow(y);
+  {
+    // Sidebar Space switcher: Top / Bottom (the Mac's
+    // sidebarSpaceStripPosition, after Edge-to-edge content). Comfortable
+    // has no sidebar: the row reads dead there, as the Mac disables it.
+    const size_t first = items_.size();
+    AddPopupRow(y, PhiStr("settings.general.spaceSwitcherPosition.title"),
+                PhiStr(prefs_->SpaceSwitcherAtBottom()
+                           ? "settings.general.spaceSwitcherPosition.bottom"
+                           : "settings.general.spaceSwitcherPosition.top"),
+                "spaceswitchermenu", nullptr, kChipIndent, 0xE90E);
+    const bool live = prefs_->LayoutMode() != PhiLayoutMode::kComfortable;
+    for (size_t i = first; i < items_.size(); ++i) {
+      items_[i].enabled = live;
+    }
+  }
+  AddDividerRow(y);
   // Window material: the DWM backdrop behind the sidebar, the margin and
   // the transparent toolbars. Mica exists on Windows 11 22H2+ only.
   AddPopupRow(y, PhiStr("settings.appearance.windowMaterial.title"),
@@ -7696,6 +7712,26 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
       InstallSkillForAllAgents(hwnd());
     } else if (chosen >= 2 && chosen < 2 + targets.size()) {
       InstallSkillFor(hwnd(), targets[chosen - 2]);
+    }
+  } else if (item.action == "spaceswitchermenu") {
+    // Sidebar Space switcher: Top / Bottom.
+    HMENU menu = ::CreatePopupMenu();
+    if (!menu) {
+      return;
+    }
+    const bool bottom = prefs_->SpaceSwitcherAtBottom();
+    ::AppendMenuW(menu, MF_STRING | (bottom ? 0 : MF_CHECKED), 1,
+                  PhiStr("settings.general.spaceSwitcherPosition.top"));
+    ::AppendMenuW(menu, MF_STRING | (bottom ? MF_CHECKED : 0), 2,
+                  PhiStr("settings.general.spaceSwitcherPosition.bottom"));
+    POINT anchor = {item.bounds.left, item.bounds.bottom};
+    ::ClientToScreen(hwnd(), &anchor);
+    const UINT chosen = static_cast<UINT>(PhiTrackPopupMenu(
+        menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, anchor.x,
+        anchor.y, 0, hwnd(), nullptr));
+    ::DestroyMenu(menu);
+    if (chosen == 1 || chosen == 2) {
+      host_->SetSpaceSwitcherAtBottom(chosen == 2);
     }
   } else if (item.action == "materialmenu") {
     // Window material: Acrylic / Mica (greyed before Windows 11 22H2).

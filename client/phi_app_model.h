@@ -260,6 +260,11 @@ struct PhiSettings {
   // around it, as on the Mac. Collapses while maximized or fullscreen.
   // Windows only; off by default.
   bool page_margin = false;
+  // Appearance ▸ "Sidebar Space switcher" (the Mac's
+  // sidebarSpaceStripPosition, "top" / "bottom", local): the Space switcher
+  // in the sidebar's header or above its bottom bar. Top by default;
+  // Comfortable has no sidebar and ignores it.
+  bool space_switcher_bottom = false;
   // Appearance ▸ "Window material": the DWM system backdrop behind the
   // sidebar, the margin and (with Transparent toolbars) the rows —
   // "acrylic" (DWMSBT_TRANSIENTWINDOW; the accent on Windows 10) or "mica"

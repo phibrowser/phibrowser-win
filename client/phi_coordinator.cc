@@ -4326,6 +4326,14 @@ void PhiCoordinator::SetPageMargin(bool enabled) {
   preferences_.SetPageMargin(enabled);
 }
 
+bool PhiCoordinator::SpaceSwitcherAtBottom() const {
+  return preferences_.SpaceSwitcherAtBottom();
+}
+
+void PhiCoordinator::SetSpaceSwitcherAtBottom(bool bottom) {
+  preferences_.SetSpaceSwitcherAtBottom(bottom);
+}
+
 bool PhiCoordinator::MicaMaterial() const {
   return preferences_.MicaMaterial();
 }
@@ -4887,6 +4895,15 @@ void PhiCoordinator::OnPreferencesChanged(
       }
       registry_.InvalidateAll();
       return;
+    case PreferenceChange::kSpaceSwitcher:
+      // The header's Space row and the bottom switcher trade places in
+      // every window; the open Settings picker follows below.
+      for (PhiShellWindow* controller : registry_.Controllers()) {
+        controller->LayoutContents();
+        controller->ScheduleRefresh();
+      }
+      registry_.InvalidateAll();
+      break;
     case PreferenceChange::kTheme:
     case PreferenceChange::kSaturation:
       // The same fan-out as a Windows light/dark switch (the bus observer

@@ -522,6 +522,10 @@ class ChromePrefsHost {
   // Appearance ▸ "Page margin" (GitHub #13): the page card stands in from
   // the window's edges with the backdrop around it.
   virtual bool PageMargin() const = 0;
+  // Appearance ▸ "Sidebar Space switcher" = Bottom (the Mac's
+  // sidebarSpaceStripPosition): the switcher sits above the sidebar's
+  // bottom bar instead of in its header. Not in Comfortable.
+  virtual bool SpaceSwitcherAtBottom() const = 0;
   // Appearance ▸ "Window material": Mica instead of acrylic.
   virtual bool MicaMaterial() const = 0;
   // Developer ▸ "Allow agents to control Phi": gates the View menu's agent
@@ -1071,8 +1075,14 @@ class PhiShellWindow : public PhiHitSource,
                             const std::string& url);
   // The §5.9 icon picker flyout for `space_id`, hung off `anchor_screen`;
   // a pick applies through the spaces host at once. Pumps its own loop.
+  // `above` hangs it over the anchor (a bottom switcher slot).
   void ShowSpaceIconPicker(const std::string& space_id,
-                           const RECT& anchor_screen);
+                           const RECT& anchor_screen,
+                           bool above = false);
+  // The bottom Space switcher's slot for `space_id` in screen pixels, when
+  // the switcher is at the bottom and shows it: the Change Icon picker
+  // opens above it (the Mac's SidebarSpaceSwitcherView.presentIconPicker).
+  bool BottomSwitcherSlotScreen(const std::string& space_id, RECT* screen);
   // The ACTIVE tab, as the sidebar's rebuild resolved it (surfaces
   // redirected to the page they cover), and its URL. The omnibox, the
   // reader affordance, the native-page route, the feedback context and the
@@ -1331,6 +1341,8 @@ class PhiShellWindow : public PhiHitSource,
   void OnMediaSessionsChanged();
   std::string MiniPlayerJson();
   // The Space pip hover card, for agentSpace.window.layout.
+  // The Space switcher's position, mode and pips (window.layout).
+  std::string SpacesStripJson();
   std::string SpaceHoverCardJson() const;
   // The bottom bar's Downloads button and its live state (cue, progress)
   // for agentSpace.window.layout.
@@ -1517,6 +1529,7 @@ class PhiShellWindow : public PhiHitSource,
     RECT band_divider{};
     RECT back{}, forward{}, reload{};
     RECT spaces_strip{};   // The band the Space chips live in.
+    bool spaces_bottom = false;  // It is the bottom switcher (PHI-2287).
     RECT url_field{};
     RECT favorites{};      // Pinned-tab band (or its reserved drop zone).
     RECT bookmarks{};      // The outline band: rows (or zone) + separator.

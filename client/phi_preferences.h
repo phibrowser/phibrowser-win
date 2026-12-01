@@ -59,6 +59,7 @@ class PhiPreferences : public ChromePrefsHost {
     kNewTabsAtTop,    // New tab placement: every sidebar moves its New Tab row.
     kKeepPinnedLoaded,  // Every sidebar pushes its pinned tabs' state again.
     kBottomBar,       // A bottom-bar button came or went: every slot re-fits.
+    kSpaceSwitcher,   // The Space switcher moved: every slot re-fits.
     kBookmarkRoot,    // A Space's bookmark root: every sidebar rebuilds.
     kSidebarTransparency,  // The acrylic slider: every slot re-applies it.
     kPeek,           // The peek switches: the framework mirror is due.
@@ -138,6 +139,7 @@ class PhiPreferences : public ChromePrefsHost {
   int SidebarTransparency() const override;
   bool TranslucentFrame() const override;
   bool PageMargin() const override;
+  bool SpaceSwitcherAtBottom() const override;
   bool MicaMaterial() const override;
   bool NewTabOpensOmnibox() const override;
   int SidebarWidth() const override;
@@ -208,6 +210,7 @@ class PhiPreferences : public ChromePrefsHost {
   void SetSidebarTransparency(int percent);
   void SetTranslucentFrame(bool enabled);
   void SetPageMargin(bool enabled);
+  void SetSpaceSwitcherAtBottom(bool bottom);
   void SetMicaMaterial(bool mica);
   bool PeekViewEnabled() const { return settings_.peek_view_enabled; }
   void SetPeekViewEnabled(bool enabled);

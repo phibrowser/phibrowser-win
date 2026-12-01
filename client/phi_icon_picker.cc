@@ -75,14 +75,15 @@ class Picker : public PhiPopover {
     }
   }
 
-  bool Open(HWND owner, const RECT& anchor_screen) {
+  bool Open(HWND owner, const RECT& anchor_screen, bool above) {
     ClassSpec spec;
     spec.name = L"PhiSpaceIconPicker";
     Options options;  // Activating, dismiss on inactive or Escape.
     Placement placement;
     placement.anchor = anchor_screen;
-    placement.side = PhiPopoverSide::kBelow;
-    placement.align = PhiPopoverAlign::kLeading;
+    placement.side = above ? PhiPopoverSide::kAbove : PhiPopoverSide::kBelow;
+    placement.align =
+        above ? PhiPopoverAlign::kCenter : PhiPopoverAlign::kLeading;
     placement.gap_dip = 4;
     placement.margin_px = 8;
     SIZE probe = {1, 1};
@@ -573,7 +574,8 @@ void PhiOpenSpaceIconPicker(HWND owner,
                             const PhiPalette& palette,
                             const RECT& anchor_screen,
                             const std::string& current_storage,
-                            PhiSpaceIconChosen on_chosen) {
+                            PhiSpaceIconChosen on_chosen,
+                            bool above) {
   if (!owner || !::IsWindow(owner)) {
     if (on_chosen) {
       on_chosen(std::string());
@@ -582,7 +584,7 @@ void PhiOpenSpaceIconPicker(HWND owner,
   }
   Picker* picker = new Picker(palette, current_storage, std::move(on_chosen));
   picker->DeleteWhenDestroyed();
-  if (!picker->Open(owner, anchor_screen)) {
+  if (!picker->Open(owner, anchor_screen, above)) {
     picker->AnswerUnopened();
     delete picker;  // Never shown: OnNcDestroy will not run.
   }
@@ -591,14 +593,16 @@ void PhiOpenSpaceIconPicker(HWND owner,
 std::string PhiPickSpaceIcon(HWND owner,
                              const PhiPalette& palette,
                              const RECT& anchor_screen,
-                             const std::string& current_storage) {
+                             const std::string& current_storage,
+                             bool above) {
   std::string chosen;
   bool done = false;
   PhiOpenSpaceIconPicker(owner, palette, anchor_screen, current_storage,
                          [&chosen, &done](const std::string& storage) {
                            chosen = storage;
                            done = true;
-                         });
+                         },
+                         above);
   if (done) {
     return chosen;  // The picker never opened.
   }

@@ -29,6 +29,10 @@ namespace {
 using shell_metrics::kSpaceChip;
 using shell_metrics::kSpaceChipGap;
 using shell_metrics::kSpaceChipVertical;
+using shell_metrics::kBottomSpacesExpandedDot;
+using shell_metrics::kBottomSpacesMaxIcon;
+using shell_metrics::kBottomSpacesMinDot;
+using shell_metrics::kBottomSpacesMinIcon;
 
 // The pip's selection card: radius 9 on the 24pt chip, the third-of-a-side
 // the Mac draws.
@@ -97,6 +101,17 @@ RECT PlaceSpaceHoverCard(POINT cursor,
 }
 // The trailing "+"'s reveal (the Mac's 0.15s easeInOut on its opacity).
 constexpr int kAddSpaceFadeMs = 150;
+// The bottom switcher (the Mac's SidebarSpaceSwitcherView): the 5 dip dot
+// and the muted icons at 40 %, the icon's 22 dip box, the selection
+// background's 30 x 28 at most (1 dip inside its slot), the 16 dip edge
+// fades, and a wheel notch's scroll of three narrowest dots.
+constexpr int kPagedDot = 5;
+constexpr int kPagedMutedAlpha = 102;  // 40 % of 255.
+constexpr int kPagedGlyphBox = 22;
+constexpr int kPagedPillWidth = 30;
+constexpr int kPagedPillHeight = 28;
+constexpr int kPagedEdgeFade = 16;
+constexpr int kPagedWheelDots = 3;
 
 // Smoothstep — the curve every one of these clocks eases with.
 double Smoothstep(double linear) {
@@ -238,7 +253,16 @@ int PhiSpacesStrip::SwitchTargets() const {
 }
 
 void PhiSpacesStrip::Rebuild() {
+  // The pip under the pointer, by Space: a dot row widens its slot.
+  std::string hovered_id;
+  if (const int hovered = shell_->SpacesHoveredChip();
+      hovered >= 0 && hovered < static_cast<int>(chips_.size())) {
+    hovered_id = chips_[static_cast<size_t>(hovered)].id;
+  }
   chips_.clear();
+  paged_ = false;
+  dots_ = false;
+  expanded_ = -1;
   overflow_ = false;
   clip_ = RECT{};
   first_index_ = 0;
@@ -290,6 +314,11 @@ void PhiSpacesStrip::Rebuild() {
       chip.icon = pip.icon;  // The driver's brand mark, or the robot.
       row.push_back(std::move(chip));
     }
+  }
+  if (rects.bottom) {
+    // The bottom switcher lays its slots out on its own rules.
+    LayoutPaged(rects, std::move(row), hovered_id);
+    return;
   }
   const int item = shell_->SpacesScaled(rects.chip_size);
   const int gap = shell_->SpacesScaled(kSpaceChipGap);
@@ -409,6 +438,117 @@ void PhiSpacesStrip::Rebuild() {
   }
 }
 
+void PhiSpacesStrip::LayoutPaged(const PhiSpacesStripRects& rects,
+                                 std::vector<PhiSpaceChip> row,
+                                 const std::string& hovered_id) {
+  // The Mac's SidebarSpacePagination: every Space keeps a slot sized to
+  // share the row. Icons once every slot fits the icon minimum (24, growing
+  // to 32); below that dots (14 to 24), one slot widened to 22 for the icon
+  // of the Space under the pointer, or the active one at rest. No "+", and
+  // no placeholder pip: the create form covers the sidebar instead.
+  paged_ = true;
+  add_slot_ = RECT{};
+  const auto scaled = [this](int units) { return shell_->SpacesScaled(units); };
+  const int count = static_cast<int>(row.size());
+  const int left = rects.chips_left;
+  const int viewport = std::max(0, rects.chips_limit - rects.chips_left);
+  if (count == 0 || viewport == 0) {
+    page_scroll_ = page_scroll_max_ = 0;
+    return;
+  }
+  const std::string& active = shell_->SpacesActiveSpace();
+  int active_index = -1;
+  int hovered_index = -1;
+  for (int i = 0; i < count; ++i) {
+    const std::string& id = row[static_cast<size_t>(i)].id;
+    if (id == active) {
+      active_index = i;
+    }
+    if (!hovered_id.empty() && id == hovered_id) {
+      hovered_index = i;
+    }
+  }
+  dots_ = count * scaled(kBottomSpacesMinIcon) > viewport;
+  const int icon_slot =
+      std::min(scaled(kBottomSpacesMaxIcon), viewport / count);
+  const auto widths_for = [&](int expanded) {
+    std::vector<double> widths(static_cast<size_t>(count));
+    if (!dots_) {
+      std::fill(widths.begin(), widths.end(), icon_slot);
+      return widths;
+    }
+    const double shared = static_cast<double>(viewport) / count;
+    const double wide = scaled(kBottomSpacesExpandedDot);
+    if (expanded < 0 || shared >= wide) {
+      std::fill(widths.begin(), widths.end(),
+                std::min<double>(std::max<double>(shared,
+                                                  scaled(kBottomSpacesMinDot)),
+                                 scaled(kBottomSpacesMinIcon)));
+      return widths;
+    }
+    const double rest = count > 1 ? (viewport - wide) / (count - 1) : 0;
+    std::fill(widths.begin(), widths.end(),
+              std::max<double>(rest, scaled(kBottomSpacesMinDot)));
+    widths[static_cast<size_t>(expanded)] = wide;
+    return widths;
+  };
+  const auto total_of = [](const std::vector<double>& widths) {
+    double total = 0;
+    for (double width : widths) {
+      total += width;
+    }
+    return total;
+  };
+  // Only the active Space scrolls into view (when it, the slot count or the
+  // row's width changes); hovering never moves the row, and the wheel's
+  // scroll stands until then.
+  const std::string anchor = active + "|" + std::to_string(count) + "|" +
+                             std::to_string(viewport);
+  if (anchor != page_anchor_) {
+    page_anchor_ = anchor;
+    const std::vector<double> widths = widths_for(active_index);
+    const double max_offset = std::max(0.0, total_of(widths) - viewport);
+    double offset = page_scroll_;
+    if (active_index >= 0) {
+      double min_x = 0;
+      for (int i = 0; i < active_index; ++i) {
+        min_x += widths[static_cast<size_t>(i)];
+      }
+      const double max_x = min_x + widths[static_cast<size_t>(active_index)];
+      if (min_x < offset) {
+        offset = min_x;
+      } else if (max_x > offset + viewport) {
+        offset = max_x - viewport;
+      }
+    }
+    page_scroll_ = static_cast<int>(
+        std::lround(std::min(std::max(0.0, offset), max_offset)));
+  }
+  expanded_ = dots_ ? (hovered_index >= 0 ? hovered_index : active_index) : -1;
+  const std::vector<double> widths = widths_for(expanded_);
+  const double total = total_of(widths);
+  page_scroll_max_ =
+      static_cast<int>(std::ceil(std::max(0.0, total - viewport)));
+  page_scroll_ = std::max(0, std::min(page_scroll_, page_scroll_max_));
+  overflow_ = page_scroll_max_ > 0;
+  // Centred while the row fits, else shifted left by the scroll.
+  double x = overflow_ ? left - page_scroll_ : left + (viewport - total) / 2;
+  const int pill_w = std::min(scaled(kPagedPillWidth), icon_slot - scaled(2));
+  page_pill_ = {pill_w, std::min(scaled(kPagedPillHeight), pill_w)};
+  for (int i = 0; i < count; ++i) {
+    PhiSpaceChip chip = std::move(row[static_cast<size_t>(i)]);
+    const double right = x + widths[static_cast<size_t>(i)];
+    chip.bounds = {static_cast<LONG>(std::lround(x)), rects.strip.top,
+                   static_cast<LONG>(std::lround(right)), rects.strip.bottom};
+    x = right;
+    chips_.push_back(std::move(chip));
+  }
+  if (overflow_) {
+    // Slots scrolled past an edge are hit only where they show.
+    clip_ = {left, rects.strip.top, rects.chips_limit, rects.strip.bottom};
+  }
+}
+
 int PhiSpacesStrip::ChipAt(POINT client_pt) const {
   for (size_t i = 0; i < chips_.size(); ++i) {
     // A peeked pip is hit only on the part that shows (the Mac's
@@ -473,6 +613,30 @@ void PhiSpacesStrip::StepViewport(int step) {
 }
 
 bool PhiSpacesStrip::OnWheel(int wheel_delta) {
+  if (paged_) {
+    // The bottom switcher scrolls by pixels while Spaces overflow (the
+    // Mac's scrollWheel); a row that fits leaves the wheel alone.
+    if (page_scroll_max_ <= 0 || shell_->SpacesDragActive()) {
+      return false;
+    }
+    const int step = shell_->SpacesScaled(kBottomSpacesMinDot) *
+                     kPagedWheelDots;
+    const int next = std::max(
+        0, std::min(page_scroll_ + (wheel_delta < 0 ? step : -step),
+                    page_scroll_max_));
+    if (next != page_scroll_) {
+      page_scroll_ = next;
+      Rebuild();
+      shell_->SpacesForgetHover();
+      shell_->SpacesRehoverAtCursor();
+      if (const HWND shell = shell_->SpacesShellWindow()) {
+        const PhiSpacesStripRects rects = shell_->SpacesRects();
+        ::InvalidateRect(shell, &rects.strip_repaint, FALSE);
+      }
+      shell_->SpacesScheduleRefresh();
+    }
+    return true;
+  }
   // Over the strip the wheel slides the pip viewport by whole pips, one per
   // notch (the Mac's SpacesStripWheelTracker): a notch toward the user
   // reveals later pips, the direction a vertical list would scroll.
@@ -689,7 +853,7 @@ void PhiSpacesStrip::ResolveHoverCard(const std::string& space_id) {
 
 RECT PhiSpacesStrip::FormRect() {
   const PhiSpacesStripRects rects = shell_->SpacesRects();
-  return {rects.sidebar.left, rects.strip.bottom, rects.sidebar.right,
+  return {rects.sidebar.left, rects.form_top, rects.sidebar.right,
           rects.sidebar.bottom};
 }
 
@@ -1103,7 +1267,7 @@ RECT PhiSpacesStrip::SwapPillOrigin(
   // viewport has since put it.
   for (const PhiSpaceChip& chip : chips_) {
     if (chip.id == swap_from_space_) {
-      return PaintedChip(chip.bounds, shell_->SpacesScaled(kSpaceChip));
+      return PillRect(chip.bounds);
     }
   }
   // It scrolled out of the windowed row (or is no longer listed): the pill
@@ -1132,6 +1296,10 @@ RECT PhiSpacesStrip::SwapPillOrigin(
 void PhiSpacesStrip::Paint(HDC dc,
                            const PhiSpacesStripRects& rects,
                            const PhiPalette& palette) {
+  if (paged_) {
+    PaintPaged(dc, rects, palette);
+    return;
+  }
   const COLORREF kRowSelectedBg = palette.selected;
   const COLORREF kLabel = palette.label;
   const COLORREF kLabelDim = palette.label_dim;
@@ -1251,11 +1419,9 @@ void PhiSpacesStrip::Paint(HDC dc,
     // Every pip's icon is the label colour, active or not — the Mac tints
     // them all Color.primary and lets the selected chip alone say which one
     // is current. Only the trailing slot's "+" / "…" is secondary.
-    ::SetTextColor(dc, kLabel);
     // The vertical layouts' pip fills the strip band; its glyph grows with
     // it, at the same proportion the 24pt pip gives its own.
     const bool big_pip = rects.chip_size >= kSpaceChipVertical;
-    const int icon_pt = big_pip ? kSpaceIconVertical : kSpaceIcon;
     // The glyph box is INSET FROM THE PAINTED CHIP, not from the cell: the
     // colour pass repaints its whole rect from a pixel sampled at the
     // rect's corner, so a box reaching the chip's own corners would sample
@@ -1264,54 +1430,7 @@ void PhiSpacesStrip::Paint(HDC dc,
     // keeps the sample inside the radius-8 arc with room for the icon.
     RECT glyph_rc = PaintedChip(chip.bounds, scaled(kSpaceChip));
     ::InflateRect(&glyph_rc, -scaled(3), -scaled(3));
-    // Colour emoji take the same box: the colour pass centres their INK in
-    // it, so the old hand-tuned lift (they ride low in their line box) is
-    // gone — it left the repainted patch sitting higher than the pip it
-    // belongs to.
-    if (!chip.icon.empty() &&
-        PhiDrawCatalogIcon(dc, glyph_rc, chip.icon, scaled(icon_pt), kLabel)) {
-      // The Mac catalog's own artwork, tinted like the glyph would be.
-    } else if (!chip.icon.empty() && !PhiIsPrivateGlyph(chip.icon) &&
-               PhiDrawColorIcon(dc, glyph_rc, chip.icon, scaled(icon_pt),
-                                kLabel)) {
-      // Emoji rendered in COLOUR via DirectWrite; GDI below is the fallback.
-    } else if (!chip.icon.empty() &&
-               (shell_->SpacesEmojiFont() || shell_->SpacesChipIconFont())) {
-      // A private-use glyph is one of the Phi icon catalog's MDL2 stand-ins
-      // (one step above the emoji, so the two align); everything else emoji.
-      // Each face comes in both pip sizes; the small one stands in if the
-      // big one failed to build.
-      HFONT icon_font =
-          PhiIsPrivateGlyph(chip.icon)
-              ? (big_pip && shell_->SpacesPipIconFont()
-                     ? shell_->SpacesPipIconFont()
-                     : shell_->SpacesChipIconFont())
-              : (big_pip && shell_->SpacesPipEmojiFont()
-                     ? shell_->SpacesPipEmojiFont()
-                     : shell_->SpacesEmojiFont());
-      HGDIOBJ previous_icon_font =
-          icon_font ? ::SelectObject(dc, icon_font) : nullptr;
-      PhiDrawTextAA(dc, chip.icon.c_str(), -1, &glyph_rc,
-                    DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-      if (previous_icon_font) {
-        ::SelectObject(dc, previous_icon_font);
-      }
-    } else {
-      // No icon: the name's first character stands in (the pip has no room
-      // for the name itself). It rides the UI font, so the big pip needs the
-      // strip's own text font to keep pace with its glyphs.
-      const std::wstring initial =
-          chip.label.empty() ? std::wstring(L"?") : chip.label.substr(0, 1);
-      HGDIOBJ previous_initial_font =
-          big_pip && shell_->SpacesPipTextFont()
-              ? ::SelectObject(dc, shell_->SpacesPipTextFont())
-              : nullptr;
-      PhiDrawTextAA(dc, initial.c_str(), -1, const_cast<RECT*>(&chip.bounds),
-                    DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-      if (previous_initial_font) {
-        ::SelectObject(dc, previous_initial_font);
-      }
-    }
+    PaintPipGlyph(dc, chip, glyph_rc, big_pip, kLabel);
     if (chip.is_agent) {
       // The Mac's agent grouping: a 1×14 rule in the gap before the first
       // agent pip, and the corner badge — red on an error the user has not
@@ -1331,30 +1450,7 @@ void PhiSpacesStrip::Paint(HDC dc,
         ::FillRect(dc, &rule, rule_brush);
         ::DeleteObject(rule_brush);
       }
-      COLORREF badge = RGB(0x34, 0xC7, 0x59);  // running: systemGreen
-      switch (chip.badge - 1) {
-        case 1:  // idle
-          badge = RGB(0x8E, 0x8E, 0x93);
-          break;
-        case 2:  // the user holds control
-          badge = RGB(0xFF, 0x95, 0x00);
-          break;
-        case 3:  // completed
-          badge = RGB(0x34, 0xC7, 0x59);
-          break;
-        case 4:  // error
-          badge = RGB(0xFF, 0x3B, 0x30);
-          break;
-        default:
-          break;
-      }
-      RECT dot = {pip_rc.right - scaled(10), pip_rc.bottom - scaled(10),
-                  pip_rc.right - scaled(1), pip_rc.bottom - scaled(1)};
-      // A ground-coloured ring lifts the dot off the pip, the Mac's
-      // shadowed badge.
-      FillRounded(dc, dot, palette.ground_top, scaled(5));
-      ::InflateRect(&dot, -scaled(1), -scaled(1));
-      FillRounded(dc, dot, badge, scaled(4));
+      PaintAgentBadge(dc, pip_rc, chip.badge, palette);
     }
   }
   ::RestoreDC(dc, clip_save);
@@ -1450,6 +1546,291 @@ void PhiSpacesStrip::Paint(HDC dc,
       }
     }
   }
+}
+
+void PhiSpacesStrip::PaintPipGlyph(HDC dc,
+                                   const PhiSpaceChip& chip,
+                                   const RECT& glyph_rc_in,
+                                   bool big_pip,
+                                   COLORREF ink) {
+  const auto scaled = [this](int units) { return shell_->SpacesScaled(units); };
+  const int icon_pt = big_pip ? kSpaceIconVertical : kSpaceIcon;
+  RECT glyph_rc = glyph_rc_in;
+  // The name's initial centres in the whole cell where it is the header's
+  // pip, in the glyph's own box in the bottom switcher.
+  RECT text_rc = paged_ ? glyph_rc_in : chip.bounds;
+  ::SetTextColor(dc, ink);
+  // Colour emoji take the same box: the colour pass centres their INK in
+  // it, so the old hand-tuned lift (they ride low in their line box) is
+  // gone — it left the repainted patch sitting higher than the pip it
+  // belongs to.
+  if (!chip.icon.empty() &&
+      PhiDrawCatalogIcon(dc, glyph_rc, chip.icon, scaled(icon_pt), ink)) {
+    // The Mac catalog's own artwork, tinted like the glyph would be.
+  } else if (!chip.icon.empty() && !PhiIsPrivateGlyph(chip.icon) &&
+             PhiDrawColorIcon(dc, glyph_rc, chip.icon, scaled(icon_pt),
+                              ink)) {
+    // Emoji rendered in COLOUR via DirectWrite; GDI below is the fallback.
+  } else if (!chip.icon.empty() &&
+             (shell_->SpacesEmojiFont() || shell_->SpacesChipIconFont())) {
+    // A private-use glyph is one of the Phi icon catalog's MDL2 stand-ins
+    // (one step above the emoji, so the two align); everything else emoji.
+    // Each face comes in both pip sizes; the small one stands in if the
+    // big one failed to build.
+    HFONT icon_font =
+        PhiIsPrivateGlyph(chip.icon)
+            ? (big_pip && shell_->SpacesPipIconFont()
+                   ? shell_->SpacesPipIconFont()
+                   : shell_->SpacesChipIconFont())
+            : (big_pip && shell_->SpacesPipEmojiFont()
+                   ? shell_->SpacesPipEmojiFont()
+                   : shell_->SpacesEmojiFont());
+    HGDIOBJ previous_icon_font =
+        icon_font ? ::SelectObject(dc, icon_font) : nullptr;
+    PhiDrawTextAA(dc, chip.icon.c_str(), -1, &glyph_rc,
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    if (previous_icon_font) {
+      ::SelectObject(dc, previous_icon_font);
+    }
+  } else {
+    // No icon: the name's first character stands in (the pip has no room
+    // for the name itself). It rides the UI font, so the big pip needs the
+    // strip's own text font to keep pace with its glyphs.
+    const std::wstring initial =
+        chip.label.empty() ? std::wstring(L"?") : chip.label.substr(0, 1);
+    HGDIOBJ previous_initial_font =
+        big_pip && shell_->SpacesPipTextFont()
+            ? ::SelectObject(dc, shell_->SpacesPipTextFont())
+            : nullptr;
+    PhiDrawTextAA(dc, initial.c_str(), -1, &text_rc,
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    if (previous_initial_font) {
+      ::SelectObject(dc, previous_initial_font);
+    }
+  }
+}
+
+void PhiSpacesStrip::PaintAgentBadge(HDC dc,
+                                     const RECT& pip_rc,
+                                     int badge_kind,
+                                     const PhiPalette& palette) {
+  const auto scaled = [this](int units) { return shell_->SpacesScaled(units); };
+  COLORREF badge = RGB(0x34, 0xC7, 0x59);  // running: systemGreen
+  switch (badge_kind - 1) {
+    case 1:  // idle
+      badge = RGB(0x8E, 0x8E, 0x93);
+      break;
+    case 2:  // the user holds control
+      badge = RGB(0xFF, 0x95, 0x00);
+      break;
+    case 3:  // completed
+      badge = RGB(0x34, 0xC7, 0x59);
+      break;
+    case 4:  // error
+      badge = RGB(0xFF, 0x3B, 0x30);
+      break;
+    default:
+      break;
+  }
+  RECT dot = {pip_rc.right - scaled(10), pip_rc.bottom - scaled(10),
+              pip_rc.right - scaled(1), pip_rc.bottom - scaled(1)};
+  // A ground-coloured ring lifts the dot off the pip, the Mac's
+  // shadowed badge.
+  FillRounded(dc, dot, palette.ground_top, scaled(5));
+  ::InflateRect(&dot, -scaled(1), -scaled(1));
+  FillRounded(dc, dot, badge, scaled(4));
+}
+
+RECT PhiSpacesStrip::PillRect(const RECT& cell) const {
+  if (!paged_) {
+    return PaintedChip(cell, shell_->SpacesScaled(kSpaceChip));
+  }
+  // The bottom row's selection and hover background: 1 dip inside the
+  // icon slot, 30 x 28 at most, centred in whatever slot it marks.
+  const int mid_x = (cell.left + cell.right) / 2;
+  const int mid_y = (cell.top + cell.bottom) / 2;
+  return {mid_x - page_pill_.cx / 2, mid_y - page_pill_.cy / 2,
+          mid_x - page_pill_.cx / 2 + page_pill_.cx,
+          mid_y - page_pill_.cy / 2 + page_pill_.cy};
+}
+
+void PhiSpacesStrip::PaintPaged(HDC dc,
+                                const PhiSpacesStripRects& rects,
+                                const PhiPalette& palette) {
+  // The Mac's SidebarSpaceSwitcherView: in an icon row the active Space's
+  // icon sits on the selection chip, the hovered one on the hover wash, the
+  // rest at 40 %; in a dot row every slot is a 5 dip dot at 40 % but the
+  // expanded one, which shows its icon. GDI has no layer opacity: the
+  // ground under the row is kept before anything is drawn and blended back
+  // over the muted icons and the faded edges.
+  const auto scaled = [this](int units) { return shell_->SpacesScaled(units); };
+  const RECT view = {rects.chips_left, rects.strip.top, rects.chips_limit,
+                     rects.strip.bottom};
+  const int view_w = view.right - view.left;
+  const int view_h = view.bottom - view.top;
+  if (chips_.empty() || view_w <= 0 || view_h <= 0) {
+    return;
+  }
+  COLORREF ground = ::GetPixel(dc, rects.strip.left + 1,
+                               (rects.strip.top + rects.strip.bottom) / 2);
+  if (ground == CLR_INVALID) {
+    ground = palette.ground_bottom;
+  }
+  HDC ground_dc = ::CreateCompatibleDC(dc);
+  HBITMAP ground_bitmap =
+      ground_dc ? ::CreateCompatibleBitmap(dc, view_w, view_h) : nullptr;
+  HGDIOBJ previous_bitmap =
+      ground_bitmap ? ::SelectObject(ground_dc, ground_bitmap) : nullptr;
+  const bool have_ground =
+      ground_bitmap && ::BitBlt(ground_dc, 0, 0, view_w, view_h, dc, view.left,
+                                view.top, SRCCOPY);
+  // `alpha` of the kept ground back over `r` (clipped to the row).
+  const auto ground_over = [&](RECT r, int alpha) {
+    if (!have_ground || !::IntersectRect(&r, &r, &view)) {
+      return;
+    }
+    const BLENDFUNCTION blend = {AC_SRC_OVER, 0,
+                                 static_cast<BYTE>(std::clamp(alpha, 0, 255)),
+                                 0};
+    ::GdiAlphaBlend(dc, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                    ground_dc, r.left - view.left, r.top - view.top,
+                    r.right - r.left, r.bottom - r.top, blend);
+  };
+
+  const int save = ::SaveDC(dc);
+  ::IntersectClipRect(dc, view.left, view.top, view.right, view.bottom);
+  const std::string& active_space = shell_->SpacesActiveSpace();
+  const int hovered = shell_->SpacesHoveredChip();
+  // The pip the selection marks: the header strip's rule (a watched agent
+  // pip too; in an agent window only agent pips; none while the form is up).
+  const auto selected = [&](const PhiSpaceChip& chip) {
+    if (chip.id != active_space && !(chip.is_agent && chip.open)) {
+      return false;
+    }
+    if (shell_->SpacesIsAgent() && !chip.is_agent) {
+      return false;
+    }
+    return !(creating_ && !chip.is_agent);
+  };
+  if (!dots_) {
+    const COLORREF border =
+        palette.dark ? BlendOver(RGB(0xFF, 0xFF, 0xFF), palette.selected, 51)
+                     : palette.border;
+    for (const PhiSpaceChip& chip : chips_) {
+      if (!selected(chip)) {
+        continue;
+      }
+      RECT pill = PillRect(chip.bounds);
+      if (!chip.is_agent && swap_start_ && !swap_from_space_.empty()) {
+        // The chip slides from the leaving slot on the band's clock.
+        const double t = SwapProgress();
+        const auto mix = [t](LONG from, LONG to) {
+          return from + static_cast<LONG>(std::lround((to - from) * t));
+        };
+        const RECT from = SwapPillOrigin(pill, rects);
+        pill = {mix(from.left, pill.left), mix(from.top, pill.top),
+                mix(from.right, pill.right), mix(from.bottom, pill.bottom)};
+      }
+      StrokeRounded(dc, pill, palette.selected, border,
+                    scaled(kSpaceCardRadius));
+    }
+  }
+  const COLORREF dim = BlendOver(palette.label, ground, kPagedMutedAlpha);
+  std::vector<RECT> muted;
+  for (size_t i = 0; i < chips_.size(); ++i) {
+    const PhiSpaceChip& chip = chips_[i];
+    const int index = static_cast<int>(i);
+    const int mid_x = (chip.bounds.left + chip.bounds.right) / 2;
+    const int mid_y = (chip.bounds.top + chip.bounds.bottom) / 2;
+    if (dots_ && index != expanded_) {
+      const int d = scaled(kPagedDot);
+      const RECT dot = {mid_x - d / 2, mid_y - d / 2, mid_x - d / 2 + d,
+                        mid_y - d / 2 + d};
+      PhiFillEllipseAA(dc, dot, dim);
+      continue;
+    }
+    const bool emphasized = dots_ || index == hovered || selected(chip);
+    if (!dots_ && index == hovered && !selected(chip)) {
+      FillRounded(dc, PillRect(chip.bounds), palette.hover,
+                  scaled(kSpaceCardRadius));
+    }
+    const int box = std::min<int>(scaled(kPagedGlyphBox),
+                                  chip.bounds.right - chip.bounds.left);
+    const RECT glyph_rc = {mid_x - box / 2, mid_y - box / 2,
+                           mid_x - box / 2 + box, mid_y - box / 2 + box};
+    PaintPipGlyph(dc, chip, glyph_rc, /*big_pip=*/true, palette.label);
+    if (chip.is_agent) {
+      PaintAgentBadge(dc, glyph_rc, chip.badge, palette);
+    }
+    if (!emphasized) {
+      muted.push_back(glyph_rc);
+    }
+  }
+  for (const RECT& r : muted) {
+    ground_over(r, 255 - kPagedMutedAlpha);  // The icon left at 40 %.
+  }
+  // Fade an edge only while Spaces are scrolled out past it (the Mac's
+  // edgeFadeMask): the ground over the edge column by column, opaque at
+  // the edge, gone 16 dip in.
+  const int fade = std::min(scaled(kPagedEdgeFade), view_w / 2);
+  for (int x = 0; x < fade; ++x) {
+    const int alpha = 255 * (fade - x) / fade;
+    if (fade_leading()) {
+      ground_over({view.left + x, view.top, view.left + x + 1, view.bottom},
+                  alpha);
+    }
+    if (fade_trailing()) {
+      ground_over({view.right - x - 1, view.top, view.right - x, view.bottom},
+                  alpha);
+    }
+  }
+  ::RestoreDC(dc, save);
+  if (previous_bitmap) {
+    ::SelectObject(ground_dc, previous_bitmap);
+  }
+  if (ground_bitmap) {
+    ::DeleteObject(ground_bitmap);
+  }
+  if (ground_dc) {
+    ::DeleteDC(ground_dc);
+  }
+}
+
+std::string PhiSpacesStrip::StripJson(const PhiSpacesStripRects& rects) const {
+  const auto rect_json = [](const RECT& r) {
+    return base::StringPrintf(
+        "{\"x\":%ld,\"y\":%ld,\"width\":%ld,\"height\":%ld}", r.left, r.top,
+        r.right - r.left, r.bottom - r.top);
+  };
+  std::string pips;
+  for (size_t i = 0; i < chips_.size(); ++i) {
+    const PhiSpaceChip& chip = chips_[i];
+    RECT shown = chip.bounds;
+    if (clip_.right > clip_.left) {
+      ::IntersectRect(&shown, &shown, &clip_);
+    }
+    // `icon`: the slot shows its icon (every pip but a dot row's dots).
+    const bool icon = !dots_ || static_cast<int>(i) == expanded_;
+    pips += base::StringPrintf(
+        "%s{\"id\":\"%s\",\"agent\":%s,\"active\":%s,\"icon\":%s,"
+        "\"rect\":%s,\"visible\":%s}",
+        i ? "," : "", chip.id.c_str(), chip.is_agent ? "true" : "false",
+        chip.id == shell_->SpacesActiveSpace() ? "true" : "false",
+        icon ? "true" : "false", rect_json(chip.bounds).c_str(),
+        rect_json(shown).c_str());
+  }
+  const char* mode = !rects.spaces_switch ? "none"
+                     : !paged_            ? "pips"
+                     : dots_              ? "dots"
+                                          : "icons";
+  return base::StringPrintf(
+      "{\"position\":\"%s\",\"mode\":\"%s\",\"rect\":%s,\"addSpace\":%s,"
+      "\"overflow\":%s,\"fadeLeading\":%s,\"fadeTrailing\":%s,"
+      "\"scroll\":%d,\"expanded\":%d,\"pips\":[%s]}",
+      rects.bottom ? "bottom" : "top", mode, rect_json(rects.strip).c_str(),
+      rect_json(add_slot_).c_str(), overflow_ ? "true" : "false",
+      fade_leading() ? "true" : "false", fade_trailing() ? "true" : "false",
+      paged_ ? page_scroll_ : start_, expanded_, pips.c_str());
 }
 
 // A hovered pip's info card (the Mac's SpaceHoverCard, one row): the Space

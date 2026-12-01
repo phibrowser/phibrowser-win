@@ -183,6 +183,8 @@ class PhiSettingsHost {
   virtual void SetTranslucentFrame(bool enabled) = 0;
   // Appearance ▸ "Page margin" (GitHub #13; Windows only; off by default).
   virtual void SetPageMargin(bool enabled) = 0;
+  // Appearance ▸ "Sidebar Space switcher": Bottom (true) or Top.
+  virtual void SetSpaceSwitcherAtBottom(bool bottom) = 0;
   // Appearance ▸ "Window material": Mica (true) or acrylic (false).
   virtual void SetMicaMaterial(bool mica) = 0;
   // The UI language. An EMPTY tag means "follow the operating system", which

@@ -404,6 +404,10 @@ bool PhiPreferences::PageMargin() const {
   return settings_.page_margin;
 }
 
+bool PhiPreferences::SpaceSwitcherAtBottom() const {
+  return settings_.space_switcher_bottom;
+}
+
 bool PhiPreferences::MicaMaterial() const {
   return settings_.window_material == "mica";
 }
@@ -704,6 +708,15 @@ void PhiPreferences::SetPageMargin(bool enabled) {
   MarkDirty();
   // The backdrop's re-apply also lays every window out again.
   Notify(PreferenceChange::kSidebarTransparency);
+}
+
+void PhiPreferences::SetSpaceSwitcherAtBottom(bool bottom) {
+  if (bottom == settings_.space_switcher_bottom) {
+    return;
+  }
+  settings_.space_switcher_bottom = bottom;
+  MarkDirty();
+  Notify(PreferenceChange::kSpaceSwitcher);
 }
 
 void PhiPreferences::SetMicaMaterial(bool mica) {

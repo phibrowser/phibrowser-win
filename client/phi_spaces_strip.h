@@ -59,6 +59,13 @@ struct PhiSpacesStripRects {
   // False with nothing to switch to (one Space, no agent pips, no form):
   // the strip lays out no pips and no "+".
   bool spaces_switch = true;
+  // The bottom switcher (PHI-2287, the Mac's SidebarSpaceSwitcherView): one
+  // slot per Space spread across chips_left..chips_limit, icons or dots,
+  // no "+" and no placeholder pip.
+  bool bottom = false;
+  // Where the create-Space form's sheet starts: under the header strip, or
+  // under the sidebar's header when the switcher is at the bottom.
+  int form_top = 0;
 };
 
 // What the Spaces strip asks of its shell.
@@ -189,6 +196,23 @@ class PhiSpacesStrip {
   void StepViewport(int step);
   // The wheel over the strip band; true when consumed.
   bool OnWheel(int wheel_delta);
+  // --- The bottom switcher (PHI-2287) ------------------------------------
+  // The row is the bottom switcher: slots instead of pips.
+  bool paged() const { return paged_; }
+  // Its slots are dots (they do not all fit an icon's minimum), the
+  // hovered or active one widened for its icon.
+  bool dots() const { return dots_; }
+  // The slot showing an icon in a dot row (-1 in an icon row): the
+  // hovered Space's, else the active one's.
+  int expanded_chip() const { return expanded_; }
+  // Spaces are scrolled out past the leading / trailing edge, which fade.
+  bool fade_leading() const { return paged_ && page_scroll_ > 0; }
+  bool fade_trailing() const {
+    return paged_ && page_scroll_ < page_scroll_max_;
+  }
+  // The row as window.layout reports it: position, mode, the fades and
+  // each pip's rect (shell client pixels). JSON.
+  std::string StripJson(const PhiSpacesStripRects& rects) const;
   // --- The trailing "+" reveal --------------------------------------------
   // The Mac's slot.isStripRowHovered: the "+" is up only while the pointer
   // is over the strip's ROW.
@@ -352,6 +376,26 @@ class PhiSpacesStrip {
   // scrolled past, so the pill still arrives from the source's direction.
   RECT SwapPillOrigin(const RECT& entering,
                       const PhiSpacesStripRects& rects) const;
+  // The bottom switcher's slots (the Mac's SidebarSpacePagination), from
+  // the full pip row; `hovered_id` widens its dot.
+  void LayoutPaged(const PhiSpacesStripRects& rects,
+                   std::vector<PhiSpaceChip> row,
+                   const std::string& hovered_id);
+  // The selection pill (and hover wash) for a pip's cell: the header's
+  // 28 dip chip, or the bottom row's background.
+  RECT PillRect(const RECT& cell) const;
+  // A pip's glyph (catalog artwork, colour emoji, a font glyph or the
+  // name's initial) in `glyph_rc`, at the pip's icon size, in `ink`.
+  void PaintPipGlyph(HDC dc, const PhiSpaceChip& chip, const RECT& glyph_rc,
+                     bool big_pip, COLORREF ink);
+  // An agent pip's status badge in the corner of `pip_rc`.
+  void PaintAgentBadge(HDC dc, const RECT& pip_rc, int badge,
+                       const PhiPalette& palette);
+  // The bottom row's paint: icons with the selection pill, or dots with
+  // the expanded slot's icon; muted icons and the edge fades blend the
+  // ground back over what was drawn.
+  void PaintPaged(HDC dc, const PhiSpacesStripRects& rects,
+                  const PhiPalette& palette);
   // Restarts the "+" fade animation with `ms` still to run.
   void StartFade(int ms);
   void StopAnimations();
@@ -379,6 +423,18 @@ class PhiSpacesStrip {
   int anchor_visible_ = -1;
   bool overflow_ = false;
   RECT add_slot_{};
+  // The bottom switcher: whether the row is one, its mode, the expanded
+  // slot, the selection background's size, and its horizontal scroll (px)
+  // with the scroll's end. The active slot is scrolled into view when the
+  // active Space, the slot count or the row's width changes; the wheel
+  // scrolls freely in between.
+  bool paged_ = false;
+  bool dots_ = false;
+  int expanded_ = -1;
+  SIZE page_pill_{};
+  int page_scroll_ = 0;
+  int page_scroll_max_ = 0;
+  std::string page_anchor_;
   RECT creating_pip_{};
 
   // The trailing "+"'s reveal fade.

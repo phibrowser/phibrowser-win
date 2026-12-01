@@ -1008,6 +1008,8 @@ constexpr PhiParamField kSettingsSet[] = {
      "The backdrop through the toolbars too."},
     {"pageMargin", kParamBool, kOptional, "",
      "The page as a card inset from the window's edges."},
+    {"sidebarSpaceStripPosition", kParamString, kOptional, "",
+     "The sidebar Space switcher: top or bottom."},
     {"windowMaterial", kParamString, kOptional, "",
      "The window backdrop: acrylic or mica."},
     {"restoreLastSession", kParamBool, kOptional, "", "Session restore."},

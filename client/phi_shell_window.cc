@@ -770,6 +770,7 @@ PhiShellWindow::Layout PhiShellWindow::ToLayout(
   out.forward = PhiToRect(shell.forward);
   out.reload = PhiToRect(shell.reload);
   out.spaces_strip = PhiToRect(shell.spaces_strip);
+  out.spaces_bottom = shell.spaces_bottom;
   out.url_field = PhiToRect(shell.url_field);
   out.favorites = PhiToRect(shell.favorites);
   out.bookmarks = PhiToRect(shell.bookmarks);
@@ -837,6 +838,9 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
   // floating_layout_ set, which restores the expanded layout.
   in.sidebar_hidden = sidebar_collapsed_ && !floating;
   in.floating_panel = floating;
+  in.spaces_bottom = services_.prefs &&
+                     services_.prefs->SpaceSwitcherAtBottom() &&
+                     layout_mode_ != PhiLayoutMode::kComfortable;
   in.owned_tabs_label = !agent_chip_compact_ && !agent_chip_name_.empty();
   in.space_chip_dip = space_chip_dip_;
   in.agent_chip_dip = agent_chip_dip_;
@@ -2616,6 +2620,13 @@ void PhiShellWindow::MenuChangeSpaceIcon() {
   if (!shell_hwnd_ || active_space().empty()) {
     return;
   }
+  // With the switcher at the bottom it opens above the active Space's
+  // slot instead, as the Mac's footer answers the menus' Change Icon.
+  RECT slot = {};
+  if (BottomSwitcherSlotScreen(active_space(), &slot)) {
+    ShowSpaceIconPicker(active_space(), slot, /*above=*/true);
+    return;
+  }
   const RECT button = app_menu_rect();
   POINT top_left = {button.left, button.top};
   POINT bottom_right = {button.right, button.bottom};
@@ -2625,8 +2636,31 @@ void PhiShellWindow::MenuChangeSpaceIcon() {
                       {top_left.x, top_left.y, bottom_right.x, bottom_right.y});
 }
 
+bool PhiShellWindow::BottomSwitcherSlotScreen(const std::string& space_id,
+                                              RECT* screen) {
+  if (!shell_hwnd_ || !BandOnShell()) {
+    return false;
+  }
+  // The rows as they stand now: the menu took the hover, so a dot row's
+  // widened slot is back on the active Space (the Mac anchors there too).
+  spaces_->Rebuild();
+  if (!spaces_->paged()) {
+    return false;
+  }
+  const RECT row = ComputeLayout().spaces_strip;
+  for (const PhiSpaceChip& chip : spaces_->chips()) {
+    RECT shown = {};
+    if (chip.id == space_id && ::IntersectRect(&shown, &chip.bounds, &row)) {
+      *screen = LayoutToScreen(shown);
+      return true;
+    }
+  }
+  return false;
+}
+
 void PhiShellWindow::ShowSpaceIconPicker(const std::string& space_id,
-                                         const RECT& anchor_screen) {
+                                         const RECT& anchor_screen,
+                                         bool above) {
   if (!services_.spaces || !shell_hwnd_) {
     return;
   }
@@ -2640,7 +2674,7 @@ void PhiShellWindow::ShowSpaceIconPicker(const std::string& space_id,
   {
     PhiModalScope modal(shell_hwnd_);  // The picker pumps its own loop.
     picked = PhiPickSpaceIcon(shell_hwnd_, CurrentPalette(), anchor_screen,
-                              current);
+                              current, above);
   }
   if (!picked.empty() && services_.spaces) {
     services_.spaces->SetSpaceIcon(space_id, picked);
@@ -3486,6 +3520,11 @@ PhiSpacesStripRects PhiShellWindow::StripRects(
   rects.chips_limit = layout.chips_limit;
   rects.horizontal_tabs = layout.horizontal_tabs;
   rects.spaces_switch = layout.spaces_switch;
+  rects.bottom = layout.spaces_bottom;
+  // The create form covers the sidebar under its header; a bottom
+  // switcher leaves no room below it (the Mac's anchorsBelowStrip).
+  rects.form_top =
+      layout.spaces_bottom ? layout.favorites.top : layout.spaces_strip.bottom;
   return rects;
 }
 
@@ -4526,8 +4565,17 @@ void PhiShellWindow::SetHover(HoverKind kind, int index) {
   // The model is unchanged: only the element the pointer left and the one
   // it landed on recompose (lane 3 §7 item 3), never the whole shell.
   const RECT before = HoverRect(hover_kind_, hover_index_);
+  const bool chip_hover_moved =
+      kind == HoverKind::kChip || hover_kind_ == HoverKind::kChip;
   hover_kind_ = kind;
   hover_index_ = index;
+  if (spaces_->dots() && chip_hover_moved && shell_hwnd_) {
+    // A bottom switcher's dot row widens the hovered slot for its icon
+    // (the Mac's expandedIndex): its slots move with the hover.
+    spaces_->Rebuild();
+    const RECT strip = ComputeLayout().spaces_strip;
+    ::InvalidateRect(shell_hwnd_, &strip, FALSE);
+  }
   spaces_->UpdateHoverCard(kind == HoverKind::kChip ? index : -1);
   UpdateTabPreview();
   const RECT after = HoverRect(kind, index);
@@ -8849,10 +8897,16 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
       bar->RenameSpace(space);
     } else if (action.is("area.changeIcon")) {
       // The §5.9 flyout, hung off the point the menu opened at (the pip
-      // or the chip under the pointer).
-      const POINT screen = LayoutToScreen(pt);
-      ShowSpaceIconPicker(space,
-                          {screen.x, screen.y, screen.x + 1, screen.y + 1});
+      // or the chip under the pointer) — above the Space's slot when the
+      // switcher is at the bottom.
+      RECT slot = {};
+      if (BottomSwitcherSlotScreen(space, &slot)) {
+        ShowSpaceIconPicker(space, slot, /*above=*/true);
+      } else {
+        const POINT screen = LayoutToScreen(pt);
+        ShowSpaceIconPicker(space,
+                            {screen.x, screen.y, screen.x + 1, screen.y + 1});
+      }
     } else if (action.is("area.deleteSpace")) {
       bar->DeleteSpace(space);
     } else if (action.is("area.closeIncognitoSpace")) {
@@ -12902,6 +12956,11 @@ void PhiShellWindow::OnMediaSessionsChanged() {
 std::string PhiShellWindow::MiniPlayerJson() {
   return mini_player_ ? mini_player_->StateJson(ComputeWindowLayout().media_card)
                       : std::string("{}");
+}
+
+std::string PhiShellWindow::SpacesStripJson() {
+  return spaces_ ? spaces_->StripJson(StripRects(ComputeLayout()))
+                 : std::string("{}");
 }
 
 std::string PhiShellWindow::SpaceHoverCardJson() const {

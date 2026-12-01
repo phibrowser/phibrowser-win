@@ -10498,6 +10498,18 @@
    "comment": "Mac key (translations by key); contextMenu — Bottom Buttons ▸ Feedback button",
    "en": "Feedback"
   },
+  "settings.general.spaceSwitcherPosition.title": {
+   "comment": "Mac key (translations by key); settings — Appearance ▸ row placing the sidebar Space switcher (PHI-2287)",
+   "en": "Sidebar Space switcher"
+  },
+  "settings.general.spaceSwitcherPosition.top": {
+   "comment": "Mac key (translations by key); settings — Appearance ▸ Sidebar Space switcher option: in the sidebar header",
+   "en": "Top"
+  },
+  "settings.general.spaceSwitcherPosition.bottom": {
+   "comment": "Mac key (translations by key); settings — Appearance ▸ Sidebar Space switcher option: above the sidebar's bottom bar",
+   "en": "Bottom"
+  },
   "common.tabAreaContextMenu.bottomButtons.chat": {
    "comment": "Mac key (translations by key); contextMenu — Bottom Buttons ▸ Chat button (Performance)",
    "en": "Chat"

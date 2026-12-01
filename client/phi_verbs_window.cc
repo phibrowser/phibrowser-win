@@ -299,6 +299,13 @@ PhiVerbResult PhiControlDispatcher::VerbWindowLayout(
           shell->MiniPlayerJson(), base::JSON_PARSE_RFC)) {
     out.Set("miniPlayer", std::move(*player));
   }
+  // The Space switcher: "top" (the sidebar header) or "bottom" (above the
+  // bottom bar); its mode ("pips" in the header, "icons" or "dots" at the
+  // bottom), the edge fades while Spaces overflow, and each pip's rect.
+  if (std::optional<base::Value> strip = base::JSONReader::Read(
+          shell->SpacesStripJson(), base::JSON_PARSE_RFC)) {
+    out.Set("spacesStrip", std::move(*strip));
+  }
   // The Space pip hover card: its screen rect (empty while down), the
   // cursor it opened at, and whether it names the profile.
   if (std::optional<base::Value> card = base::JSONReader::Read(
@@ -1175,6 +1182,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsGet(
           coordinator_->settings().sidebar_transparency);
   out.Set("translucentFrame", coordinator_->settings().translucent_frame);
   out.Set("pageMargin", coordinator_->settings().page_margin);
+  out.Set("sidebarSpaceStripPosition",
+          coordinator_->settings().space_switcher_bottom ? "bottom" : "top");
   out.Set("windowMaterial", coordinator_->settings().window_material);
   out.Set("restoreLastSession", coordinator_->settings().restore_last_session);
   out.Set("analyticsEnabled", coordinator_->settings().analytics_enabled);
@@ -1289,6 +1298,15 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
     coordinator_->SetPageMargin(*margin);
     ok = true;
   }
+  if (const std::string* position =
+          ctx.params.FindString("sidebarSpaceStripPosition")) {
+    // "top" or "bottom"; anything else is refused.
+    if (*position != "top" && *position != "bottom") {
+      return PhiVerbOk(false);
+    }
+    coordinator_->SetSpaceSwitcherAtBottom(*position == "bottom");
+    ok = true;
+  }
   if (const std::string* material = ctx.params.FindString("windowMaterial")) {
     // "acrylic" or "mica"; anything else is refused.
     if (*material != "acrylic" && *material != "mica") {
@@ -1390,6 +1408,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
           coordinator_->settings().sidebar_transparency);
   out.Set("translucentFrame", coordinator_->settings().translucent_frame);
   out.Set("pageMargin", coordinator_->settings().page_margin);
+  out.Set("sidebarSpaceStripPosition",
+          coordinator_->settings().space_switcher_bottom ? "bottom" : "top");
   out.Set("windowMaterial", coordinator_->settings().window_material);
   out.Set("restoreLastSession", coordinator_->settings().restore_last_session);
   out.Set("peekViewEnabled", coordinator_->settings().peek_view_enabled);
