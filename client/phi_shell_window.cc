@@ -862,6 +862,8 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
     in.bottom_feedback =
         services_.prefs->BottomBarShows(PhiBottomButton::kFeedback);
     in.bottom_chat = services_.prefs->BottomBarShows(PhiBottomButton::kChat);
+    in.top_bar_chat =
+        services_.prefs->BottomBarShows(PhiBottomButton::kTopBarChat);
   }
   in.field_ext_count = field_ext_count_;
   in.pinned_row_count = pinned_row_count_;
@@ -5330,6 +5332,12 @@ bool PhiShellWindow::SplitPaneRectForTab(int tab_id, RECT* pane) const {
   return false;
 }
 
+bool PhiShellWindow::SplitPeekPageWithOpener(BrowserId browser,
+                                             TabId opener,
+                                             TabId page) {
+  return sidebar_->SplitPageBesideOpener(browser, opener, page);
+}
+
 const char* PhiShellWindow::PeekOpenerKind(int tab_id) const {
   const SidebarTree& tree = sidebar_->tree();
   const auto owner = tree.owner_of.find(tab_id);
@@ -8748,6 +8756,10 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
     in.bottom_chat_offered = layout_mode_ == PhiLayoutMode::kPerformance &&
                              (kPhiAiEnabled || SidecarChatAvailable());
     in.bottom_chat = services_.prefs->BottomBarShows(PhiBottomButton::kChat);
+    // Comfortable's Toolbar Buttons: its toolbar hosts the Chat capsule.
+    in.toolbar_chat_offered = layout_mode_ == PhiLayoutMode::kComfortable &&
+                              (kPhiAiEnabled || SidecarChatAvailable());
+    in.top_chat = services_.prefs->BottomBarShows(PhiBottomButton::kTopBarChat);
   }
   if (!incognito_) {
     in.can_delete_space = services_.spaces->CanDeleteSpace(space);
@@ -8814,6 +8826,10 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
                                           : PhiBottomButton::kFeedback;
     services_.prefs->SetBottomBarShows(button,
                                        !services_.prefs->BottomBarShows(button));
+  } else if (action.is("area.toolbarButton")) {
+    services_.prefs->SetBottomBarShows(
+        PhiBottomButton::kTopBarChat,
+        !services_.prefs->BottomBarShows(PhiBottomButton::kTopBarChat));
   } else if (action.is("area.layout")) {
     // The menu's ids are the layout names; an unknown one changes nothing.
     PhiLayoutMode mode;

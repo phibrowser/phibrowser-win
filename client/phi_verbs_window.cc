@@ -1170,6 +1170,7 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsGet(
           coordinator_->settings().bottom_bar_feedback);
   out.Set("sidebarBottomBarShowsChat",
           coordinator_->settings().bottom_bar_chat);
+  out.Set("topBarShowsChat", coordinator_->settings().top_bar_chat);
   out.Set("sidebarTransparency",
           coordinator_->settings().sidebar_transparency);
   out.Set("translucentFrame", coordinator_->settings().translucent_frame);
@@ -1250,6 +1251,7 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
       {"sidebarBottomBarShowsDownloads", PhiBottomButton::kDownloads},
       {"sidebarBottomBarShowsFeedback", PhiBottomButton::kFeedback},
       {"sidebarBottomBarShowsChat", PhiBottomButton::kChat},
+      {"topBarShowsChat", PhiBottomButton::kTopBarChat},
   };
   for (const auto& entry : kBottomButtons) {
     if (std::optional<bool> shown = ctx.params.FindBool(entry.key)) {
@@ -1383,6 +1385,7 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
           coordinator_->settings().bottom_bar_feedback);
   out.Set("sidebarBottomBarShowsChat",
           coordinator_->settings().bottom_bar_chat);
+  out.Set("topBarShowsChat", coordinator_->settings().top_bar_chat);
   out.Set("sidebarTransparency",
           coordinator_->settings().sidebar_transparency);
   out.Set("translucentFrame", coordinator_->settings().translucent_frame);

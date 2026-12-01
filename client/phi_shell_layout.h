@@ -182,6 +182,10 @@ struct ShellLayoutInputs {
   // The Chat capsule in performance's bar (sidebarBottomBarShowsChat); the
   // other layouts keep Chat in the address row, where this does not reach.
   bool bottom_chat = true;
+  // The Chat capsule in comfortable's toolbar (the Mac's topBarShowsChat,
+  // the tab strip menu's Toolbar Buttons). Hidden, it leaves no slot: the
+  // cluster closes up to the card's edge. Balanced does not read it.
+  bool top_bar_chat = true;
   int field_ext_count = 0;   // Pinned-extension icons inside the capsule.
   int pinned_row_count = 0;  // The pinned grid's rows (0 = no band).
   int bookmark_row_count = 0;  // Visible outline rows (0 = no separator).
@@ -238,6 +242,7 @@ struct ShellLayoutInputs {
            a.bottom_downloads == b.bottom_downloads &&
            a.bottom_feedback == b.bottom_feedback &&
            a.bottom_chat == b.bottom_chat &&
+           a.top_bar_chat == b.top_bar_chat &&
            a.field_ext_count == b.field_ext_count &&
            a.pinned_row_count == b.pinned_row_count &&
            a.bookmark_row_count == b.bookmark_row_count &&

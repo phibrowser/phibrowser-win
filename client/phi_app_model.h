@@ -220,6 +220,9 @@ struct PhiSettings {
   bool bottom_bar_downloads = true;
   bool bottom_bar_feedback = true;
   bool bottom_bar_chat = true;
+  // The Mac's GeneralSettings.topBarShowsChat: comfortable's toolbar Chat
+  // capsule (Toolbar Buttons). On by default; this device only.
+  bool top_bar_chat = true;
   // The Mac's GeneralSettings.doubleClickToCloseTabs: an unmodified
   // double-click on an ordinary tab closes it. Off by default, as on Mac.
   bool double_click_to_close_tabs = false;

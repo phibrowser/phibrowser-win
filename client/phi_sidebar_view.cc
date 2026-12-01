@@ -3994,6 +3994,39 @@ bool PhiSidebarView::SplitTabsNormalized(BrowserId browser,
   return split && *split;
 }
 
+bool PhiSidebarView::SplitPageBesideOpener(BrowserId browser,
+                                           TabId opener,
+                                           TabId page) {
+  if (!framework_ || !opener.valid() || !page.valid() || opener == page) {
+    return false;
+  }
+  // What the opener is bound to, read before the unbinding below.
+  bool pinned = false;
+  if (const auto owner = sidebar_tree_.owner_of.find(opener.value);
+      owner != sidebar_tree_.owner_of.end() &&
+      owner->second.kind == SidebarKey::Kind::kCell) {
+    const SidebarCell* cell = sidebar_tree_.CellFor(owner->second.id);
+    pinned = cell && cell->kind == SidebarStoredKind::kPin;
+  }
+  UnbindStoredTab(browser, opener);
+  UnbindStoredTab(browser, page);
+  if (pinned) {
+    // The Mac's demotePinnedTabLeavingPlaceholder: movePinnedTabOut(to: 0),
+    // the top of the plain list, out of any group. The split forms there.
+    WindowSnapshot strip;
+    if (shell_->SidebarPullSnapshot(browser, &strip)) {
+      for (const TabSnapshot& tab : strip.tabs) {
+        if (tab.id != opener && tab.id != page && tab.tag.empty()) {
+          framework_->MoveTabBefore(browser.value, opener.value,
+                                    tab.id.value, "");
+          break;
+        }
+      }
+    }
+  }
+  return !FormSplitOrdered(browser, opener, page, "vertical", opener).empty();
+}
+
 void PhiSidebarView::DrawFavicon(HDC dc,
                                  const RECT& dest,
                                  const std::vector<unsigned char>& bgra,

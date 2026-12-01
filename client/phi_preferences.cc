@@ -366,6 +366,8 @@ bool PhiPreferences::BottomBarShows(PhiBottomButton button) const {
       return settings_.bottom_bar_feedback;
     case PhiBottomButton::kChat:
       return settings_.bottom_bar_chat;
+    case PhiBottomButton::kTopBarChat:
+      return settings_.top_bar_chat;
   }
   return true;
 }
@@ -602,6 +604,8 @@ void PhiPreferences::SetBottomBarShows(PhiBottomButton button, bool shown) {
                     ? &settings_.bottom_bar_downloads
                 : button == PhiBottomButton::kChat
                     ? &settings_.bottom_bar_chat
+                : button == PhiBottomButton::kTopBarChat
+                    ? &settings_.top_bar_chat
                     : &settings_.bottom_bar_feedback;
   if (*value == shown) {
     return;

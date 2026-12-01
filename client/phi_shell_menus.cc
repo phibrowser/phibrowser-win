@@ -523,6 +523,7 @@ PhiMenuSpec PhiBuildTabAreaMenu(const PhiTabAreaMenuInputs& in) {
     PhiTabAreaMenuInputs rest = in;
     rest.space_only = false;
     rest.bottom_buttons = false;
+    rest.toolbar_chat_offered = false;
     PhiMenuSpec full = PhiBuildTabAreaMenu(rest);
     bool past_layout = false;
     for (PhiMenuItem& item : full.items) {
@@ -539,6 +540,7 @@ PhiMenuSpec PhiBuildTabAreaMenu(const PhiTabAreaMenuInputs& in) {
     PhiTabAreaMenuInputs rest = in;
     rest.space_root = false;
     rest.bottom_buttons = false;
+    rest.toolbar_chat_offered = false;
     PhiMenuSpec full = PhiBuildTabAreaMenu(rest);
     bool in_space_block = false;
     for (PhiMenuItem& item : full.items) {
@@ -591,6 +593,20 @@ PhiMenuSpec PhiBuildTabAreaMenu(const PhiTabAreaMenuInputs& in) {
   items.push_back(PhiMenuItem::Submenu(PhiStr("contextMenu.layout"), std::move(layouts)));
   // The menu's last entry either way.
   const auto append_bottom_buttons = [&] {
+    if (in.toolbar_chat_offered) {
+      PhiMenuItem chat = PhiMenuItem::Command(
+          "area.toolbarButton",
+          PhiStr("common.tabAreaContextMenu.bottomButtons.chat"));
+      chat.target.id = "chat";
+      chat.checked = in.top_chat;
+      std::vector<PhiMenuItem> buttons;
+      buttons.push_back(std::move(chat));
+      items.push_back(PhiMenuItem::Separator());
+      items.push_back(PhiMenuItem::Submenu(
+          PhiStr("common.tabAreaContextMenu.toolbarButtonsSubmenu"),
+          std::move(buttons)));
+      return;
+    }
     if (!in.bottom_buttons) {
       return;
     }

@@ -970,6 +970,13 @@ class PhiSidebarView {
   // Splits `primary` with `secondary`, after dropping any pin or bookmark
   // binding on EITHER pane (a split never lives in a stored cell).
   bool SplitTabsNormalized(BrowserId browser, TabId primary, TabId secondary);
+  // Peek's "Open as Split" (the Mac's openPeekAsSplitWithOpener): `opener`
+  // is made a plain tab first (makeTabNormalOpened) — a pinned one leaves
+  // its cell behind unopened and moves to the top of the tab list, a
+  // bookmark-bound one lets go of its bookmark where it stands — then the
+  // split stands at the opener's place, the opener leading and `page`
+  // beside it.
+  bool SplitPageBesideOpener(BrowserId browser, TabId opener, TabId page);
   // Drops a tab's pin/bookmark binding: the stored row stays put as an
   // unopened one, the tab joins the plain list.
   void UnbindStoredTab(BrowserId browser, TabId tab_id);

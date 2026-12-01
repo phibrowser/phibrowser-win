@@ -117,8 +117,11 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   // trails the cluster, the Mac's HeaderTrailingArea; performance keeps it
   // in the sidebar's bottom bar (the Mac's SidebarBottomBar).
   const bool chat_shown = in.ai_enabled || in.chat_button;
+  // Comfortable's toolbar honours its own Chat switch (the Mac's
+  // showsTopBarChat); balanced's address row keeps the capsule regardless.
+  const bool cluster_chat = chat_shown && (!horizontal || in.top_bar_chat);
   const auto place_cluster = [&](int right, int mid, bool with_ext_strip) {
-    if (chat_shown) {
+    if (cluster_chat) {
       const int pill_h = scaled(kPillHeight);
       out.chat = {right - scaled(kChatWidth), mid - pill_h / 2, right,
                   mid + pill_h / 2};

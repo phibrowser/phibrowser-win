@@ -949,13 +949,20 @@ void PhiPeekPanel::ClickControl(int index) {
     // Split: the same page as a fresh tab, put beside the one that opened
     // the peek — which is what the reader is comparing it against. Both by
     // stable id: OpenTab answers with the new tab's, the opener's is known.
+    // The Mac's rule: the opener turns plain (a pinned one moves to the top
+    // of the list) and the split stands at its place, opener first.
     if (framework_ && !url_.empty()) {
       const TabId fresh =
           framework_->OpenTab(opener_window_id_, Narrow(url_).c_str());
       if (fresh.valid() && opener_tab_id_ > 0) {
-        framework_->CreateSplitViewForTabs(
-            opener_window_id_.value, fresh.value,
-            static_cast<int>(opener_tab_id_), "vertical");
+        const TabId opener{static_cast<int32_t>(opener_tab_id_)};
+        if (opener_) {
+          opener_->SplitPeekPageWithOpener(opener_window_id_, opener, fresh);
+        } else {
+          framework_->CreateSplitViewForTabs(opener_window_id_.value,
+                                             opener.value, fresh.value,
+                                             "vertical");
+        }
       }
     }
     NoteEndReason("opened_as_split");

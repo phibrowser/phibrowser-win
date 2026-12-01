@@ -466,7 +466,10 @@ class SpacesHost {
 // GeneralSettings.sidebarBottomBarShows*). The memory chip is the AI
 // suite's and has no switch here. Chat counts only where the bar hosts it
 // (performance; the other layouts keep it in the address row).
-enum class PhiBottomButton { kProfile, kDownloads, kFeedback, kChat };
+// kTopBarChat is comfortable's toolbar Chat capsule (the Mac's
+// GeneralSettings.topBarShowsChat, the tab strip menu's Toolbar Buttons): a
+// switch of its own, apart from the bar's.
+enum class PhiBottomButton { kProfile, kDownloads, kFeedback, kChat, kTopBarChat };
 
 // The client-wide chrome preferences: layout, palette, previews, the
 // bookmark-bar flags, the sidebar width. PhiPreferences implements it.
@@ -877,6 +880,10 @@ class PhiShellWindow : public PhiHitSource,
   // metric — the Mac's peekOpenerKind: "pinned", "bookmark" or "normal"
   // (a tab in the strip, or one this window's tree does not know).
   const char* PeekOpenerKind(int tab_id) const;
+  // A Peek's "Open as Split": `page` (its page, now a tab) pairs with the
+  // tab that opened it, at that tab's place (PhiSidebarView::
+  // SplitPageBesideOpener).
+  bool SplitPeekPageWithOpener(BrowserId browser, TabId opener, TabId page);
   // Whether the active tab is in Reader View right now (the item's tick, and
   // what makes the toggle mean "leave").
   bool ActiveTabShowsReader() const;

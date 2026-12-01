@@ -10482,6 +10482,10 @@
    "comment": "Mac key (translations by key); contextMenu — sidebar area menu, submenu choosing the bottom bar buttons",
    "en": "Bottom Buttons"
   },
+  "common.tabAreaContextMenu.toolbarButtonsSubmenu": {
+   "comment": "Mac key (translations by key); contextMenu — comfortable's tab strip menu, submenu choosing the toolbar buttons",
+   "en": "Toolbar Buttons"
+  },
   "common.tabAreaContextMenu.bottomButtons.profile": {
    "comment": "Mac key (translations by key); contextMenu — Bottom Buttons ▸ profile button",
    "en": "Profile"

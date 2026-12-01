@@ -281,6 +281,14 @@ struct PhiTabAreaMenuInputs {
   // Chat: performance, with the Sidecar's capsule available.
   bool bottom_chat_offered = false;
   bool bottom_chat = true;
+  // Comfortable's "Toolbar Buttons" in the same place (the Mac's c592b83d
+  // and 73b37ca2, topBarShows*): which buttons the toolbar shows. Of the
+  // Mac's rows only Chat has a button in this toolbar (Profile, Downloads,
+  // Memory and Feedback live elsewhere or not at all here), so the submenu
+  // comes only with the Chat capsule: comfortable, the Sidecar's Chat
+  // available.
+  bool toolbar_chat_offered = false;
+  bool top_chat = true;
 };
 PhiMenuSpec PhiBuildTabAreaMenu(const PhiTabAreaMenuInputs& in);
 

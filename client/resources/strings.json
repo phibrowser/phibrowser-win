@@ -3852,6 +3852,17 @@
    "zh-Hans": "重新打开关闭的标签页\tCtrl+Shift+T",
    "zh-Hant": "重新開啟已關閉的分頁\tCtrl+Shift+T"
   },
+  "common.tabAreaContextMenu.toolbarButtonsSubmenu": {
+   "de": "Symbolleisten-Tasten",
+   "en": "Toolbar Buttons",
+   "es": "Botones de la barra de herramientas",
+   "fr": "Boutons de la barre d'outils",
+   "ja": "ツールバーのボタン",
+   "ko": "도구 막대 버튼",
+   "nl": "Knoppen in knoppenbalk",
+   "zh-Hans": "工具栏按钮",
+   "zh-Hant": "工具列按鈕"
+  },
   "common.tabMultiSelectionContextMenu.addToBookmarksAction": {
    "de": "Zu Lesezeichen hinzufügen",
    "en": "Add to Bookmark",
