@@ -10275,6 +10275,21 @@
    "comment": "Mac key (translations by key); the Clear All Tabs toast's Undo button, phi_coordinator.cc.",
    "en": "Undo"
   },
+  "tabs.strip.morePinnedTabs": {
+   "comment": "sidebar — the comfortable strip's chevron that lists the pinned tabs a narrow window cut off (accessibility name; the Mac's pinnedOverflowButton), used at phi_sidebar_view.cc",
+   "en": "More Pinned Tabs",
+   "translations": {
+    "de": "Weitere angeheftete Tabs",
+    "es": "Más pestañas fijadas",
+    "fr": "Plus d'onglets épinglés",
+    "ja": "その他の固定タブ",
+    "ko": "고정된 탭 더 보기",
+    "nl": "Meer vastgezette tabbladen",
+    "pt-BR": "Mais abas fixadas",
+    "zh-Hans": "更多固定标签页",
+    "zh-Hant": "更多固定分頁"
+   }
+  },
   "tabs.strip.overflowButton": {
    "comment": "sidebar — the comfortable strip's overflow chevron (accessibility name), used at phi_sidebar_view.cc",
    "en": "More tabs",

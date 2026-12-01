@@ -1135,6 +1135,10 @@ class PhiShellWindow : public PhiHitSource,
   // Shows the Space's browser, hiding the current one. False if unknown.
   bool ShowSpace(const std::string& space_id);
   bool HasSpace(const std::string& space_id) const;
+  // A Kiosk page just opened as `browser`'s active tab by "Open in <Space>":
+  // placed as an ordinary new tab is (at the top of the list with "Open new
+  // tabs at top", the Mac's scheduleSpaceTabMove).
+  void PlaceKioskArrival(BrowserId browser);
   // A switcher's pick by Space id — a pip, a Spaces menu row, Ctrl+N,
   // Next/Previous Space — over everything this window presents (the
   // Mac's slot.presentedSpaces): a user Space shows (attached already, or
@@ -1294,6 +1298,12 @@ class PhiShellWindow : public PhiHitSource,
   // it shows its sticky hairline, for the layout verb.
   RECT new_tab_row_rect() const;
   bool new_tab_row_separator() const;
+  // Comfortable's strip buttons, for the layout verb: the "+", the
+  // overflow chevron before it and the pinned chevron of a cut pinned
+  // section (each empty when not laid out).
+  RECT add_tab_button_rect() const;
+  RECT strip_overflow_rect() const;
+  RECT pinned_overflow_rect() const;
   // The separator row heading the tab list and its Clear button (empty
   // while hidden), and whether a click's playback is running.
   RECT tabs_separator_rect() const;
@@ -1929,7 +1939,7 @@ class PhiShellWindow : public PhiHitSource,
   RECT HoverRect(HoverKind kind, int index);
   void SetHover(HoverKind kind, int index);
   // The chrome buttons a kNav hover indexes, in PaintChrome's order.
-  std::array<RECT, 23> NavHoverTable(const Layout& layout) const;
+  std::array<RECT, 24> NavHoverTable(const Layout& layout) const;
   // The 12/600 face the Space chip, the agent chip and the Feedback pill
   // share; built on demand and rebuilt when the DPI moves.
   HFONT EnsureChipNameFont();
@@ -2376,6 +2386,7 @@ class PhiShellWindow : public PhiHitSource,
   HWND SidebarContentWindow() const override;
   void SidebarStartNewTab() override;
   void SidebarShowSpaceRootMenu(const RECT& button) override;
+  void SidebarShowPinnedOverflowMenu(const RECT& button) override;
   void SidebarPublishHits(std::vector<PhiHit> hits) override;
   // The sidebar's slice of a per-turn Layout.
   PhiSidebarRects BandRects(const Layout& layout) const;

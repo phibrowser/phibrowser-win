@@ -2124,6 +2124,7 @@ Changes app settings. developerMode / allowAgentUserSpaces / testRig / analytics
 | `peekPanelSize` | string | no | — | Peek panel width: large, medium or small. |
 | `openKioskOnCtrlAltClick` | boolean | no | — | Ctrl+Alt-click a link opens a Kiosk. |
 | `newTabBehavior` | string | no | — | omnibox or newTabPage. |
+| `newTabsAtTop` | boolean | no | — | Open new tabs at the top of the list (not in Comfortable). |
 | `developerMode` | boolean | no | — | Never agent-settable. |
 | `section` | string | no | — | Show this settings pane. |
 | `profileId` | string | no | — | Whose browsing settings. |

@@ -136,6 +136,10 @@ inline constexpr int kStripPinSize = 28;
 inline constexpr int kStripPinGap = 2;
 inline constexpr int kStripPinToTabs = 6;
 inline constexpr int kStripPinFavicon = 16;
+// The chevron that stands for the pins a narrow strip cuts off (the Mac's
+// pinnedOverflowButton): 16pt wide while pins remain, so each pin leaving
+// makes room on its own, a pin's width once it stands for all of them.
+inline constexpr int kStripPinOverflowWidth = 16;
 // Tab groups: the Mac's 32pt TabGroupHeaderView on TabGroupCellView's card —
 // the hover wash under a 1pt border hairline, radius 8; the group colour
 // lives only in the header's dot. Members sit 4pt in from the header and
@@ -711,6 +715,10 @@ class PhiSidebarShell {
   // dropped below `button` (shell client coordinates). Returns once the menu
   // has closed.
   virtual void SidebarShowSpaceRootMenu(const RECT& button) = 0;
+  // Comfortable's pinned chevron (Mac 414b5468): the pins the narrow strip
+  // cut, favicon and title, dropped below `button`; choosing one opens or
+  // focuses it as its cell would. Returns once the menu has closed.
+  virtual void SidebarShowPinnedOverflowMenu(const RECT& button) = 0;
   // The rows, as accessibility sees them (docs/architecture-review.md §3.6,
   // ranked finding 31): the shell publishes them on its window.
   virtual void SidebarPublishHits(std::vector<PhiHit> hits) = 0;
@@ -847,6 +855,14 @@ class PhiSidebarView {
   // Its ordinal in the shell's nav-hover table (PhiShellWindow::
   // NavHoverTable), whose hover wash the chevron paints with.
   static constexpr int kStripOverflowNavOrdinal = 21;
+  // Comfortable's pinned chevron, where a narrow strip cut its pinned
+  // section (Mac 414b5468): the pins past it are left out, whole, so the
+  // active tab and the "+" keep their room; a click lists them in a menu.
+  // Empty while every pin fits.
+  const RECT& pinned_overflow_button() const {
+    return pinned_overflow_button_;
+  }
+  static constexpr int kPinnedOverflowNavOrdinal = 23;
   // The ACTIVE tab, after the tree's surface -> origin redirection, and its
   // URL — what the omnibox, the reader affordance and the native-page route
   // all read.
@@ -1244,6 +1260,10 @@ class PhiSidebarView {
   int strip_first_ = 0;
   int strip_first_max_ = 0;
   RECT strip_overflow_button_{};
+  RECT pinned_overflow_button_{};
+  // Where the strip's pinned section ends (its last shown pin, or the
+  // chevron after a cut): the normal tabs start kStripPinToTabs after it.
+  int strip_pins_right_ = 0;
   // The scroll state is per Space (a switch must not land the incoming
   // Space's list at the leaving one's offset): saved under the Space it
   // belongs to, restored when that Space shows again.

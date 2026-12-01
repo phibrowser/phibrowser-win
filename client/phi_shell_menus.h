@@ -87,6 +87,11 @@ struct PhiMenuItem {
   // supplies chords by key for everything else.
   std::wstring hint;
   std::wstring shortcut;
+  // A page's favicon in the icon column (the pinned chevron's rows):
+  // premultiplied BGRA, width * height * 4 bytes; empty for none.
+  std::vector<unsigned char> favicon;
+  int favicon_width = 0;
+  int favicon_height = 0;
   std::vector<PhiMenuItem> items;
 
   static PhiMenuItem Separator();

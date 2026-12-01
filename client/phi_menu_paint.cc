@@ -727,6 +727,15 @@ bool PhiMenuOnDrawItem(HWND owner,
       PhiDrawIconGlyph(dc, icon, fluent::kCheckMark, Scale(12, dpi),
                        disabled ? label_ink : palette.accent);
     }
+  } else if (!row->favicon.empty() && row->favicon_width > 0 &&
+             row->favicon_height > 0 &&
+             row->favicon.size() ==
+                 static_cast<size_t>(row->favicon_width) *
+                     static_cast<size_t>(row->favicon_height) * 4) {
+    PhiDrawBgra(dc,
+                PhiFaviconDrawRect(icon, row->favicon_width,
+                                   row->favicon_height),
+                row->favicon.data(), row->favicon_width, row->favicon_height);
   } else if (row->mask) {
     const std::vector<unsigned char> bgra =
         PhiTintedIconBgra(*row->mask, label_ink, icon_px);

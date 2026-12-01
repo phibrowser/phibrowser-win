@@ -47,6 +47,11 @@ struct PhiMenuRow {
   // A Space picture instead: catalog artwork or an emoji, drawn through the
   // icon pipeline. Wins over `icon`.
   std::wstring picture;
+  // A page's favicon instead (premultiplied BGRA, width * height * 4
+  // bytes), drawn to the icon column's size. Wins over `icon`.
+  std::vector<unsigned char> favicon;
+  int favicon_width = 0;
+  int favicon_height = 0;
   // A template mask (phi_mac_icons.h) instead of `icon`, tinted with the
   // label's ink at the icon column's size: artwork the icon face lacks.
   // The icons are function statics, so a plain pointer never dangles.

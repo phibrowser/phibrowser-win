@@ -248,6 +248,11 @@ PhiVerbResult PhiControlDispatcher::VerbWindowLayout(
   // edge, with its hairline while rows scroll under it (newTabsAtTop).
   out.Set("newTabRow", RectDict(shell->new_tab_row_rect()));
   out.Set("newTabRowSeparator", shell->new_tab_row_separator());
+  // Comfortable's strip: the "+", the overflow chevron before it, and the
+  // chevron standing for the pins a narrow window cut (empty when none).
+  out.Set("addTab", RectDict(shell->add_tab_button_rect()));
+  out.Set("stripOverflow", RectDict(shell->strip_overflow_rect()));
+  out.Set("pinnedOverflow", RectDict(shell->pinned_overflow_rect()));
   // The separator row heading the tab list, its Clear button (empty while
   // hidden: the pointer off the sidebar, or nothing to clear), the bin's
   // playback, and the Space's cleanup history (Undo and Redo steps).
@@ -1174,6 +1179,7 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsGet(
   out.Set("peekPanelSize", coordinator_->settings().peek_panel_size);
   out.Set("openKioskOnCtrlAltClick",
           coordinator_->settings().open_kiosk_on_ctrl_alt_click);
+  out.Set("newTabsAtTop", coordinator_->NewTabsAtTop());
   out.Set("pinScope", PhiPinScopeName(coordinator_->tab_store().pin_scope()));
   // With a profileId, the per-profile browsing settings too.
   if (const std::string* profile_id = ctx.params.FindString("profileId")) {
@@ -1314,6 +1320,10 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
     coordinator_->SetOpenKioskOnCtrlAltClick(*kiosk);
     ok = true;
   }
+  if (std::optional<bool> at_top = ctx.params.FindBool("newTabsAtTop")) {
+    coordinator_->SetNewTabsAtTop(*at_top);
+    ok = true;
+  }
   if (const std::string* behavior = ctx.params.FindString("newTabBehavior")) {
     if (*behavior == "omnibox" || *behavior == "newTabPage") {
       coordinator_->SetNewTabBehavior(*behavior == "omnibox"
@@ -1381,6 +1391,7 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
   out.Set("peekPanelSize", coordinator_->settings().peek_panel_size);
   out.Set("openKioskOnCtrlAltClick",
           coordinator_->settings().open_kiosk_on_ctrl_alt_click);
+  out.Set("newTabsAtTop", coordinator_->NewTabsAtTop());
   out.Set("newTabBehavior",
           coordinator_->NewTabBehavior() == PhiNewTabBehavior::kOmnibox
               ? "omnibox"

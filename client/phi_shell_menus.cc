@@ -1029,6 +1029,9 @@ bool AppendSpec(HMENU menu,
                                            item.enabled);
     row->height_dip = 32;
     row->picture = item.glyph;
+    row->favicon = item.favicon;
+    row->favicon_width = item.favicon_width;
+    row->favicon_height = item.favicon_height;
     row->hint = item.hint;
     row->shortcut = item.shortcut;
     if (!item.hint.empty()) {

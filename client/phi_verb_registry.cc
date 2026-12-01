@@ -1004,6 +1004,8 @@ constexpr PhiParamField kSettingsSet[] = {
     {"openKioskOnCtrlAltClick", kParamBool, kOptional, "",
      "Ctrl+Alt-click a link opens a Kiosk."},
     {"newTabBehavior", kParamString, kOptional, "", "omnibox or newTabPage."},
+    {"newTabsAtTop", kParamBool, kOptional, "",
+     "Open new tabs at the top of the list (not in Comfortable)."},
     {"developerMode", kParamBool, kOptional, "", "Never agent-settable."},
     {"section", kParamString, kOptional, "", "Show this settings pane."},
     {"profileId", kParamString, kOptional, "", "Whose browsing settings."},

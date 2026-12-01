@@ -1183,6 +1183,18 @@ RECT PhiShellWindow::new_tab_row_rect() const {
   return sidebar_->new_tab_row();
 }
 
+RECT PhiShellWindow::add_tab_button_rect() const {
+  return sidebar_->add_tab_button();
+}
+
+RECT PhiShellWindow::strip_overflow_rect() const {
+  return sidebar_->strip_overflow_button();
+}
+
+RECT PhiShellWindow::pinned_overflow_rect() const {
+  return sidebar_->pinned_overflow_button();
+}
+
 bool PhiShellWindow::new_tab_row_separator() const {
   return sidebar_->new_tab_row_separator();
 }
@@ -1914,7 +1926,8 @@ bool PhiShellWindow::CaptionStripTakesPoint(POINT client_pt) {
   // Comfortable's band IS the tab strip, and the strip is the shell's: the
   // band asks whether anything drawn there is under the pointer.
   if (::PtInRect(&sidebar_->add_tab_button(), client_pt) ||
-      ::PtInRect(&sidebar_->strip_overflow_button(), client_pt)) {
+      ::PtInRect(&sidebar_->strip_overflow_button(), client_pt) ||
+      ::PtInRect(&sidebar_->pinned_overflow_button(), client_pt)) {
     return true;
   }
   for (const TabRow& row : sidebar_->tabs()) {
@@ -3375,6 +3388,38 @@ void PhiShellWindow::SidebarShowSpaceRootMenu(const RECT& button) {
                   /*space_only=*/false, std::string(), /*space_root=*/true);
 }
 
+void PhiShellWindow::SidebarShowPinnedOverflowMenu(const RECT& button) {
+  // The pins the narrow strip cut, copied out by value first: the menu's
+  // loop can dispatch a rebuild (the Mac's showPinnedOverflowMenu).
+  PhiMenuSpec spec;
+  for (const ShortcutRow& pin : sidebar_->pinned()) {
+    if (pin.frame.right > pin.frame.left) {
+      continue;  // In view on the strip.
+    }
+    const std::wstring title =
+        pin.title.empty() ? base::UTF8ToWide(pin.url) : pin.title;
+    PhiMenuItem item =
+        PhiMenuItem::Command("pinnedOverflow.open", PhiEscapeMenuText(title));
+    item.target.id = pin.guid;
+    item.target.url = pin.url;
+    item.favicon = pin.favicon;
+    item.favicon_width = pin.favicon_width;
+    item.favicon_height = pin.favicon_height;
+    spec.items.push_back(std::move(item));
+  }
+  if (spec.empty()) {
+    return;
+  }
+  // Dropped 4 DIP under the chevron's leading edge, as the Space root's.
+  const PhiMenuAction action = PhiRunPopupMenu(
+      spec, PopupAt({button.left, button.bottom + Scaled(4)},
+                    TPM_LEFTALIGN | TPM_TOPALIGN));
+  NoteButtonMenuClosed(button);  // A press on it closed it: no reopen.
+  if (action.is("pinnedOverflow.open")) {
+    OpenOrFocusPinned(action.target.id, action.target.url);
+  }
+}
+
 // The rows, as assistive technology reads them. The list is THE data source
 // the UIA provider (phi_uia.h) walks — one fragment per hit, named, typed
 // and invokable through the same messages a mouse click sends.
@@ -4362,7 +4407,7 @@ PhiDragBitmap PhiShellWindow::CaptureChromeRect(const RECT& client_rect) {
 
 
 
-std::array<RECT, 23> PhiShellWindow::NavHoverTable(
+std::array<RECT, 24> PhiShellWindow::NavHoverTable(
     const Layout& layout) const {
   // The nav buttons' hover washes (back/forward/reload/search).
   // The first six MUST stay in the paint table's order — PaintChrome keys
@@ -4380,7 +4425,8 @@ std::array<RECT, 23> PhiShellWindow::NavHoverTable(
   // 20 is the Update reminder pill; 21 comfortable's strip overflow
   // chevron (PhiSidebarView::kStripOverflowNavOrdinal); 22 the bottom
   // bar's profile (avatar) button — hovered for its tooltip only, it has
-  // no wash (§4.2).
+  // no wash (§4.2); 23 comfortable's pinned chevron
+  // (PhiSidebarView::kPinnedOverflowNavOrdinal).
   return {layout.back,        layout.forward,    layout.reload,
           layout.search_tabs, sidebar_->add_tab_button(),   layout.app_menu,
           RECT{},             layout.memory,     layout.feedback,
@@ -4388,7 +4434,8 @@ std::array<RECT, 23> PhiShellWindow::NavHoverTable(
           RECT{},             layout.reader,     layout.sidebar_toggle,
           RECT{},             layout.agent_chip, layout.sidebar_downloads,
           layout.copy_link,   layout.site_menu,  layout.update,
-          sidebar_->strip_overflow_button(),     layout.sidebar_profile};
+          sidebar_->strip_overflow_button(),     layout.sidebar_profile,
+          sidebar_->pinned_overflow_button()};
 }
 
 // The client rect a hovered element's wash covers, empty for none — so a
@@ -5107,6 +5154,24 @@ void PhiShellWindow::OmniboxPlaceOrdinaryNewTab(BrowserId window, int index) {
         candidate.surface == phi_framework::TabSurface::kContent) {
       framework_->PlaceNewTabBefore(window.value, arrival->id.value,
                                     candidate.id.value);
+      return;
+    }
+  }
+}
+
+void PhiShellWindow::PlaceKioskArrival(BrowserId browser) {
+  if (!framework_ || !browser.valid()) {
+    return;
+  }
+  const phi_framework::WindowSnapshotView* view = framework_->Snapshot(browser);
+  if (!view) {
+    return;
+  }
+  const phi_framework::WindowSnapshot snapshot =
+      phi_framework::ToOwnedSnapshot(*view);
+  for (const phi_framework::TabSnapshot& tab : snapshot.tabs) {
+    if (tab.active) {
+      OmniboxPlaceOrdinaryNewTab(browser, tab.index);
       return;
     }
   }

@@ -67,6 +67,11 @@ SidebarKey OverflowChevronKey() {
   return SidebarKey::Space("@strip-overflow");
 }
 
+// The pinned chevron of a cut strip (Mac 414b5468), the same way.
+SidebarKey PinnedChevronKey() {
+  return SidebarKey::Space("@pinned-overflow");
+}
+
 using phi_framework::SplitSnapshot;
 using phi_framework::TabSnapshot;
 using phi_framework::WindowSnapshot;
@@ -132,6 +137,7 @@ using sidebar_metrics::kPinnedMinWidth;
 using sidebar_metrics::kRowPad;
 using sidebar_metrics::kStripPinFavicon;
 using sidebar_metrics::kStripPinGap;
+using sidebar_metrics::kStripPinOverflowWidth;
 using sidebar_metrics::kStripPinSize;
 using sidebar_metrics::kStripPinToTabs;
 using sidebar_metrics::kAutoScrollEdge;
@@ -595,6 +601,13 @@ bool PhiSidebarView::OnStoredRowClick(POINT pt) {
   }
   if (::PtInRect(&space_root_.bounds, pt)) {
     ToggleSpaceRoot();
+    return true;
+  }
+  if (::PtInRect(&pinned_overflow_button_, pt)) {
+    // The menu's loop runs inside this call; a rebuild under it is fine
+    // (the shell lists the cut pins by value).
+    shell_->SidebarShowPinnedOverflowMenu(pinned_overflow_button_);
+    shell_->SidebarScheduleRefresh();
     return true;
   }
   for (const ShortcutRow& pin : pinned_) {
@@ -1149,6 +1162,11 @@ void PhiSidebarView::PublishHits(const PhiSidebarRects& layout) {
         PhiHitRole::kListItem, pin.active);
     note_focus(pin.key, before);
   }
+  // Comfortable's pinned chevron (empty unless the strip cut its pins).
+  const size_t before_pinned_chevron = hits_.size();
+  add(pinned_overflow_button_, kPinKey - 1,
+      PhiStr("tabs.strip.morePinnedTabs"), PhiHitRole::kButton, false);
+  note_focus(PinnedChevronKey(), before_pinned_chevron);
   if (space_root_.shown) {
     // Announced as the group it opens, its expanded state on the selection
     // flag, like a folder.
@@ -1587,8 +1605,9 @@ void PhiSidebarView::Rebuild() {
   int x = layout.tabs_left;
   int y = layout.tabs_top;
   if (layout.horizontal_tabs && !pinned_.empty()) {
-    // The strip's pinned section leads; normal chips start after it.
-    x = pinned_.back().bounds.right + Scaled(kStripPinToTabs);
+    // The strip's pinned section leads (cut to its chevron in a narrow
+    // window); normal chips start after it.
+    x = strip_pins_right_ + Scaled(kStripPinToTabs);
   }
   // Chrome's strip shares its room out: tabs take their ideal width while
   // they fit and shrink toward the minimum as more open. Fixed widths meant
@@ -2284,6 +2303,7 @@ void PhiSidebarView::RebuildShortcuts(const PhiSidebarRects& layout,
   space_root_.frame = RECT{};
   space_root_.bounds = RECT{};
   space_root_.more_box = RECT{};
+  pinned_overflow_button_ = RECT{};
   pinned_.clear();
   bookmarks_.clear();
   if (!sidebar_host_ || incognito() || agent_ ||
@@ -2491,6 +2511,56 @@ void PhiSidebarView::RebuildShortcuts(const PhiSidebarRects& layout,
       pin.bounds = {x, mid_y - cell / 2, x + w, mid_y + cell / 2};
       pin.frame = pin.bounds;
       x += w + Scaled(kStripPinGap);
+    }
+    // A narrow window cuts the pinned section (the Mac's pinnedOverflowCut,
+    // 414b5468): the normal tabs keep the room for the active tab at its
+    // minimum width — and, with others beside it, the strip's own overflow
+    // chevron — and the "+" (tabs_limit holds that back already). Only
+    // whole pins stay, at least the last one goes, and a chevron stands
+    // where they were; the cut ones keep their rows with empty bounds, as
+    // a row scrolled out does, so the menus and the keyboard still see them.
+    strip_pins_right_ = pinned_.empty() ? layout.tabs_left
+                                        : static_cast<int>(
+                                              pinned_.back().bounds.right);
+    int normal_items = 0;
+    int normal_min = 0;
+    for (const SidebarContentNode& node : sidebar_tree_.content) {
+      if (node.kind == SidebarNodeKind::kGroup || node.hidden) {
+        continue;
+      }
+      ++normal_items;
+      if (node.active) {
+        normal_min = Scaled(kHTabActiveMinWidth) +
+                     (StripUnits(node) - 1) * Scaled(kHTabMinWidth);
+      }
+    }
+    if (normal_items > 0) {
+      normal_min = std::max(normal_min, Scaled(kHTabMinWidth));
+      if (normal_items > 1) {
+        normal_min += Scaled(kNavButton) + Scaled(kTopBarSpacing);
+      }
+    }
+    const int budget =
+        layout.tabs_limit - Scaled(kStripPinToTabs) - normal_min;
+    if (!pinned_.empty() && strip_pins_right_ > budget) {
+      const int slim = Scaled(kStripPinOverflowWidth);
+      const int gap = Scaled(kStripPinGap);
+      size_t kept = 0;
+      while (kept + 1 < pinned_.size() &&
+             pinned_[kept].bounds.right + gap + slim <= budget) {
+        ++kept;
+      }
+      const int left = kept > 0 ? static_cast<int>(
+                                      pinned_[kept - 1].bounds.right) + gap
+                                : layout.tabs_left;
+      pinned_overflow_button_ = {left, mid_y - cell / 2,
+                                 left + (kept > 0 ? slim : cell),
+                                 mid_y + cell / 2};
+      for (size_t i = kept; i < pinned_.size(); ++i) {
+        pinned_[i].bounds = RECT{};
+        pinned_[i].frame = RECT{};
+      }
+      strip_pins_right_ = pinned_overflow_button_.right;
     }
     const int by = layout.favorites.bottom;
     for (ShortcutRow& row : bookmarks_) {
@@ -2770,6 +2840,9 @@ std::vector<DropRow> PhiSidebarView::PinnedDropRows() const {
   // The stored rows' FRAMES: where they sit, scrolled — the same geometry
   // the slide targets (PinnedGridWalk) are walked in.
   for (const ShortcutRow& pin : pinned_) {
+    if (rows_horizontal_ && pin.frame.right <= pin.frame.left) {
+      break;  // A narrow strip cut the rest (always a tail): no slots there.
+    }
     DropRow row;
     row.key = pin.key;
     row.bounds = {pin.frame.left, pin.frame.top, pin.frame.right,
@@ -3323,7 +3396,12 @@ void PhiSidebarView::PaintActiveArrow(HDC dc, const PhiPalette& palette) const {
 std::vector<SidebarKey> PhiSidebarView::KeyboardOrder() const {
   std::vector<SidebarKey> order;
   for (const ShortcutRow& pin : pinned_) {
-    order.push_back(pin.key);
+    if (!rows_horizontal_ || pin.frame.right > pin.frame.left) {
+      order.push_back(pin.key);  // Not the pins a narrow strip cut.
+    }
+  }
+  if (pinned_overflow_button_.right > pinned_overflow_button_.left) {
+    order.push_back(PinnedChevronKey());
   }
   if (space_root_.frame.right > space_root_.frame.left) {
     order.push_back(SpaceRootKey());
@@ -3367,6 +3445,9 @@ RECT PhiSidebarView::KeyRect(const SidebarKey& key) const {
   }
   if (key == OverflowChevronKey()) {
     return strip_overflow_button_;
+  }
+  if (key == PinnedChevronKey()) {
+    return pinned_overflow_button_;
   }
   for (const std::vector<ShortcutRow>* rows : {&pinned_, &bookmarks_}) {
     for (const ShortcutRow& row : *rows) {
@@ -3448,6 +3529,11 @@ void PhiSidebarView::ActivateKey(const SidebarKey& key, bool toggle) {
   if (key == OverflowChevronKey()) {
     // As its click: the tab search palette lists every tab.
     PhiSearchTabsPanel::Toggle(shell_->SidebarOwner());
+    return;
+  }
+  if (key == PinnedChevronKey()) {
+    shell_->SidebarShowPinnedOverflowMenu(pinned_overflow_button_);
+    shell_->SidebarScheduleRefresh();
     return;
   }
   switch (key.kind) {
@@ -4278,6 +4364,9 @@ void PhiSidebarView::PaintBand(HDC dc,
         pin_sliding && static_cast<int>(pin_order_index) == drag_index;
     if (pin_dragged && !drag_capture) {
       continue;  // It rides the drag image window; its slot is the gap.
+    }
+    if (layout.horizontal_tabs && pin.frame.right <= pin.frame.left) {
+      continue;  // Cut from a narrow strip: its chevron stands for it.
     }
     // Siblings glide by their slide offsets (both axes — a grid gap wraps
     // rows); the dragged cell is only ever painted here at home, lifted,
@@ -5363,6 +5452,15 @@ void PhiSidebarView::PaintBand(HDC dc,
                          hot ? PhiButtonState::kHover : PhiButtonState::kRest,
                          palette, palette.label, Scaled(fluent::kIconToolbar),
                          Scaled(fluent::kButtonRadius));
+    }
+    if (pinned_overflow_button_.right > pinned_overflow_button_.left) {
+      // The pinned chevron: the Mac's 10pt chevron.right on a 6pt-radius
+      // wash, its hover the shell's (kPinnedOverflowNavOrdinal).
+      const bool hot = hover_kind == HoverKind::kNav &&
+                       hover_index == kPinnedOverflowNavOrdinal;
+      PhiPaintIconButton(dc, pinned_overflow_button_, fluent::kChevronRight,
+                         hot ? PhiButtonState::kHover : PhiButtonState::kRest,
+                         palette, palette.label, Scaled(10), Scaled(6));
     }
   }
 }

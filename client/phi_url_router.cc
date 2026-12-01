@@ -316,8 +316,14 @@ void PhiUrlRouter::RouteUrlToSpace(const std::string& space_id,
       continue;
     }
     controller->ShowSpace(space_id);
-    framework_.OpenTabBypassingSpaceRouting(
-        controller->active_browser_id().value, url.c_str());
+    const BrowserId target = controller->active_browser_id();
+    framework_.OpenTabBypassingSpaceRouting(target.value, url.c_str());
+    if (moving_kiosk.valid()) {
+      // A Kiosk page moved into the Space takes the destination's new-tab
+      // placement ("Open new tabs at top"), the Mac's scheduleSpaceTabMove
+      // (f0a2b3d0). The open just made it the browser's active tab.
+      controller->PlaceKioskArrival(target);
+    }
     if (controller->shell_hwnd()) {
       ::SetForegroundWindow(controller->shell_hwnd());
     }

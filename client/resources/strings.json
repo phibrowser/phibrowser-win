@@ -15735,6 +15735,18 @@
    "zh-Hans": "撤销",
    "zh-Hant": "復原"
   },
+  "tabs.strip.morePinnedTabs": {
+   "de": "Weitere angeheftete Tabs",
+   "en": "More Pinned Tabs",
+   "es": "Más pestañas fijadas",
+   "fr": "Plus d'onglets épinglés",
+   "ja": "その他の固定タブ",
+   "ko": "고정된 탭 더 보기",
+   "nl": "Meer vastgezette tabbladen",
+   "pt-BR": "Mais abas fixadas",
+   "zh-Hans": "更多固定标签页",
+   "zh-Hant": "更多固定分頁"
+  },
   "tabs.strip.overflowButton": {
    "de": "Weitere Tabs",
    "en": "More tabs",
