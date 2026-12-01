@@ -7,6 +7,7 @@
 #include <array>
 
 #include "client/phi_bookmark_manager.h"
+#include "client/phi_history_page.h"
 #include "client/phi_new_tab_page.h"
 #include "client/phi_shell_window.h"
 
@@ -19,6 +20,7 @@ PhiNativePagesHost::~PhiNativePagesHost() = default;
 
 void PhiNativePagesHost::Shutdown() {
   bookmark_manager_.reset();
+  history_page_.reset();
   for (auto& page : pages_) {
     page.reset();
   }
@@ -26,6 +28,10 @@ void PhiNativePagesHost::Shutdown() {
 
 bool PhiNativePagesHost::bookmark_page_mounted() const {
   return bookmark_manager_ && bookmark_manager_->visible();
+}
+
+bool PhiNativePagesHost::history_page_mounted() const {
+  return history_page_ && history_page_->visible();
 }
 
 bool PhiNativePagesHost::PageMounted(int slot) const {
@@ -51,6 +57,9 @@ HWND PhiNativePagesHost::PageCovering(const RECT& screen_rect) const {
   };
   if (bookmark_page_mounted() && covers(bookmark_manager_->hwnd())) {
     return bookmark_manager_->hwnd();
+  }
+  if (history_page_mounted() && covers(history_page_->hwnd())) {
+    return history_page_->hwnd();
   }
   for (int slot = 0; slot < kSlots; ++slot) {
     if (PageMounted(slot) && covers(pages_[slot]->hwnd())) {
@@ -141,6 +150,15 @@ bool PhiNativePagesHost::WantsBookmarkPage() const {
          PhiBookmarkManager::IsManagerUrl(shell_->NativePagesActiveUrl());
 }
 
+// The History route (PHI-2287): chrome://history and its Archived Tabs
+// path. Off the record it still mounts, to say History is unavailable there
+// (the Mac's unavailable state).
+bool PhiNativePagesHost::WantsHistoryPage() const {
+  return !shell_->NativePagesIsAgent() &&
+         !shell_->NativePagesContentFullscreen() &&
+         PhiHistoryPage::IsHistoryUrl(shell_->NativePagesActiveUrl());
+}
+
 // The new-tab route outside a split: the ACTIVE tab sits on a new-tab URL
 // — or the browser has no tabs at all (placeholder mode), where the page's
 // omnibox is the way back in.
@@ -199,6 +217,22 @@ void PhiNativePagesHost::SyncBookmarkPage() {
   } else {
     bookmark_manager_->Show();
   }
+}
+
+void PhiNativePagesHost::SyncHistoryPage() {
+  if (!WantsHistoryPage()) {
+    if (history_page_) {
+      history_page_->Hide();
+    }
+    return;
+  }
+  if (!history_page_) {
+    history_page_ = std::make_unique<PhiHistoryPage>(shell_->NativePagesOwner());
+  }
+  history_page_->Show(
+      PhiHistoryPage::IsArchiveUrl(shell_->NativePagesActiveUrl()),
+        shell_->NativePagesActiveTabId());
+  ::UpdateWindow(history_page_->hwnd());
 }
 
 void PhiNativePagesHost::SyncNtpSlot(int slot, const Placement& want) {
@@ -302,6 +336,7 @@ void PhiNativePagesHost::MountNtpForReveal() {
 
 void PhiNativePagesHost::Sync() {
   SyncBookmarkPage();
+  SyncHistoryPage();
   SyncNtp();
 }
 
@@ -312,6 +347,13 @@ void PhiNativePagesHost::SyncIfRouteChanged() {
   }
   const bool mounted = bookmark_page_mounted();
   bool post = mounted != WantsBookmarkPage();
+  post = post || history_page_mounted() != WantsHistoryPage();
+  if (history_page_mounted() && WantsHistoryPage()) {
+    // Visits <-> Archived Tabs is a route change too.
+    history_page_->Show(
+        PhiHistoryPage::IsArchiveUrl(shell_->NativePagesActiveUrl()),
+        shell_->NativePagesActiveTabId());
+  }
   const std::array<Placement, kSlots> want = ComputePlacements();
   const int active = shell_->NativePagesActiveTabId();
   for (int slot = 0; slot < kSlots; ++slot) {
@@ -349,6 +391,9 @@ void PhiNativePagesHost::Reposition() {
   if (bookmark_page_mounted()) {
     bookmark_manager_->Reposition();
   }
+  if (history_page_mounted()) {
+    history_page_->Reposition();
+  }
   if (!ntp_mounted()) {
     return;
   }
@@ -369,6 +414,9 @@ void PhiNativePagesHost::Reposition() {
 }
 
 void PhiNativePagesHost::Refresh() {
+  if (history_page_mounted()) {
+    history_page_->Refresh();
+  }
   for (int slot = 0; slot < kSlots; ++slot) {
     if (PageMounted(slot)) {
       pages_[slot]->Refresh();

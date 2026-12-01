@@ -17,6 +17,7 @@
 #include "client/phi_client_analytics.h"
 #include "client/phi_dwrite.h"
 #include "client/phi_folder_icons.h"
+#include "client/phi_history_page.h"
 #include "client/phi_i18n.h"
 #include "client/phi_mac_icons.h"
 #include "client/phi_new_tab_page.h"
@@ -137,6 +138,10 @@ std::string PhiTabDisplayTitle(const std::string& title,
                                const std::string& pending_url) {
   if (PhiBookmarkManager::IsManagerUrl(url)) {
     return "Bookmarks";
+  }
+  // The native History page's tab (the Mac's HistoryRoute.tabTitle).
+  if (PhiHistoryPage::IsHistoryUrl(url)) {
+    return base::WideToUTF8(PhiStr("history.tab.title"));
   }
   const std::string name =
       !title.empty() ? title

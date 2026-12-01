@@ -54,6 +54,7 @@
 #include "client/phi_search_tabs_panel.h"
 #include "client/phi_space_theme_panel.h"
 #include "client/phi_bookmark_manager.h"
+#include "client/phi_history_page.h"
 #include "client/phi_backdrop.h"
 #include "client/phi_client_analytics.h"
 #include "client/phi_create_space_panel.h"
@@ -6008,7 +6009,8 @@ std::optional<PhiColor> PhiShellWindow::ComputeActivePageColor() const {
   const PhiWindowModel::Tab* tab =
       model_->FindTab(active_browser_id(), active_tab_id());
   if (!tab || !tab->has_page_color || PhiNewTabPage::IsNewTabUrl(tab->url) ||
-      PhiBookmarkManager::IsManagerUrl(tab->url)) {
+      PhiBookmarkManager::IsManagerUrl(tab->url) ||
+      PhiHistoryPage::IsHistoryUrl(tab->url)) {
     return std::nullopt;
   }
   const uint32_t argb = tab->page_color_argb;
@@ -6500,7 +6502,8 @@ void PhiShellWindow::RevealSwappedContent() {
   }
   if (had_reveal && layout_mode_ != PhiLayoutMode::kComfortable &&
       (native_pages_->ntp_mounted() ||
-       native_pages_->bookmark_page_mounted())) {
+       native_pages_->bookmark_page_mounted() ||
+       native_pages_->history_page_mounted())) {
     // The card as the screen shows it now holds over the swap: an area a
     // native page uncovers stays empty until the entering child's next
     // commit — a black frame. (The comfortable slide lands from its own

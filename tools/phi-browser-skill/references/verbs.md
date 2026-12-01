@@ -101,7 +101,7 @@ These are what protocol 1 puts in `error`; protocol 2 reports the code beside th
 
 ## Verbs
 
-168 rows, 164 distinct names.
+174 rows, 170 distinct names.
 
 ### The agent-Space lifecycle
 
@@ -583,6 +583,107 @@ What the site menu reads for the active tab; can set its row.
 | --- | --- | --- | --- | --- |
 | `windowId` | integer | no | — | The slot (default: focused). |
 | `blocking` | boolean | no | — | Set the site row first, as clicking it does. |
+
+#### `agentSpace.history.page`
+
+The native History page's state; with `action`, drives it first.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`, `window_not_open`, `not_mounted`, `invalid_payload`
+
+| field | type | required | also accepts | meaning |
+| --- | --- | --- | --- | --- |
+| `windowId` | integer | no | — | The slot (default: focused). |
+| `action` | string | no | — | filter, select, delete, open, restore, clear, expand, context, closeContext or refresh. |
+| `keyword` | string | no | — | filter: the search. |
+| `host` | string | no | — | filter: the website. |
+| `range` | string | no | — | filter: all, today, yesterday, week or custom. |
+| `begin` | string | no | — | filter custom: YYYY-MM-DD. |
+| `end` | string | no | — | filter custom: YYYY-MM-DD. |
+| `grouped` | boolean | no | — | filter: group repeated visits. |
+| `source` | string | no | — | filter (archives): '', kiosk or a Space id. |
+| `ids` | string[] | no | — | select: the row keys. |
+| `all` | boolean | no | — | select: every loaded row. |
+| `spaceId` | string | no | — | restore: the Space. |
+| `period` | integer | no | — | clear: 0 last hour … 4 all time. |
+| `includeSiteData` | boolean | no | — | clear: cookies and cached files too. |
+| `groupId` | string | no | — | expand: the group. |
+| `visitId` | string | no | — | context: the anchor visit. |
+
+#### `agentSpace.history.query`
+
+One native History query straight to Chromium.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`
+
+| field | type | required | also accepts | meaning |
+| --- | --- | --- | --- | --- |
+| `profileId` | string | yes | — | A profile's on-disk name. |
+| `kind` | string | no | — | visits, groups, groupVisits or context. |
+| `keyword` | string | no | — | Title and URL words. |
+| `host` | string | no | — | One exact host. |
+| `begin` | number | no | — | Seconds since 1970; 0 = open. |
+| `end` | number | no | — | The snapshot cutoff (now). |
+| `dayStarts` | list | no | — | groups: the local days. |
+| `groupId` | string | no | — | groupVisits: the group. |
+| `anchorVisitId` | string | no | — | context: the anchor. |
+| `older` | boolean | no | — | context: older pages. |
+| `cursor` | string | no | — | The previous page's cursor. |
+| `limit` | integer | no | — | Page size. |
+
+#### `agentSpace.archive.list`
+
+The Archived Tabs entries and the Auto Archive settings.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`
+
+| field | type | required | also accepts | meaning |
+| --- | --- | --- | --- | --- |
+| `profileId` | string | no | — | One profile's entries. |
+
+#### `agentSpace.archive.set`
+
+Sets a profile's Archive tabs after, or the Kiosk setting.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`, `invalid_payload`
+
+| field | type | required | also accepts | meaning |
+| --- | --- | --- | --- | --- |
+| `profileId` | string | no | — | A profile's on-disk name. |
+| `minutes` | integer | no | — | Archive tabs after (0 Off, 720, 1440, 4320, 10080, 43200). |
+| `kioskMinutes` | integer | no | — | Kiosk windows (0 Off, 60, 360, 720). |
+
+#### `agentSpace.archive.run`
+
+Runs an Auto Archive scan now, on a skewed clock.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`
+
+| field | type | required | also accepts | meaning |
+| --- | --- | --- | --- | --- |
+| `skewMs` | integer | no | — | Read the clock and every tab's idle time this much later. |
+
+#### `agentSpace.archive.restore`
+
+Restores Archived Tabs entries into a Space.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`, `invalid_payload`
+
+| field | type | required | also accepts | meaning |
+| --- | --- | --- | --- | --- |
+| `ids` | string[] | yes | — | Archive entry ids. |
+| `spaceId` | string | yes | — | The Space to restore into. |
 
 #### `agentSpace.shortcuts.list`
 

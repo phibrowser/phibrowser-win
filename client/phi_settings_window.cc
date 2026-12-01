@@ -61,12 +61,49 @@
 #include "client/phi_prompt.h"
 #include "client/phi_skill_installer.h"
 #include "client/phi_space_manager.h"
+#include "client/phi_tab_archive.h"
 #include "client/phi_uia.h"
 #include "client/phi_url_router.h"
 
 namespace phi_client {
 
 namespace {
+
+// The Mac's TabArchivePreference.Interval and KioskArchivePreference.Interval
+// labels (minutes; negative = seconds, a developer value with no label).
+std::wstring TabArchiveIntervalLabel(int minutes) {
+  switch (minutes) {
+    case 720:
+      return PhiStr("tabArchive.settings.twelveHours");
+    case 1440:
+      return PhiStr("tabArchive.settings.oneDay");
+    case 4320:
+      return PhiStr("tabArchive.settings.threeDays");
+    case 10080:
+      return PhiStr("tabArchive.settings.oneWeek");
+    case 43200:
+      return PhiStr("tabArchive.settings.thirtyDays");
+    case 0:
+      return PhiStr("tabArchive.settings.off");
+    default:
+      return std::to_wstring(minutes);
+  }
+}
+
+std::wstring KioskArchiveIntervalLabel(int minutes) {
+  switch (minutes) {
+    case 60:
+      return PhiStr("settings.navigations.kiosk.autoArchive.oneHour");
+    case 360:
+      return PhiStr("settings.navigations.kiosk.autoArchive.sixHours");
+    case 720:
+      return PhiStr("settings.navigations.kiosk.autoArchive.twelveHours");
+    case 0:
+      return PhiStr("settings.navigations.kiosk.autoArchive.off");
+    default:
+      return std::to_wstring(minutes);
+  }
+}
 
 constexpr wchar_t kClassName[] = L"PhiSettingsWindow";
 
@@ -2783,6 +2820,23 @@ void PhiSettingsWindow::BuildNavigation(int* y) {
                PhiStr("settings.navigations.kiosk.ctrlAlt.description"),
                kChipIndent, 0xE765);
   AddDividerRow(y);
+  // The Mac's Kiosk auto archive (PHI-2287, 52a6f6e2): app-wide; idle
+  // Kiosks close into the Archived Tabs of the Space Open in would use.
+  {
+    const int minutes = PhiTabArchive::Instance()
+                            ? PhiTabArchive::Instance()->KioskMinutes()
+                            : 0;
+    const char* label =
+        minutes == 60    ? "settings.navigations.kiosk.autoArchive.oneHour"
+        : minutes == 360 ? "settings.navigations.kiosk.autoArchive.sixHours"
+        : minutes == 720
+            ? "settings.navigations.kiosk.autoArchive.twelveHours"
+            : "settings.navigations.kiosk.autoArchive.off";
+    AddPopupRow(y, PhiStr("settings.navigations.kiosk.autoArchive.title"),
+                PhiStr(label), "kioskautoarchive", nullptr, kChipIndent,
+                0xE7B8);
+  }
+  AddDividerRow(y);
   AddSubHint(y, PhiStr("settings.navigations.kiosk.otherEntryPoints"));
   EndSection(y);
 
@@ -2953,6 +3007,19 @@ void PhiSettingsWindow::AddProfileBody(
       pill.kind = ItemKind::kPopup;
       pill.text = label;
       pill.action = "foliooverride";
+      pill.payload = id;
+      pill.bounds = area;
+      items_.push_back(std::move(pill));
+    }
+    // The Mac's "Archive tabs after" (PHI-2287, TabArchiveSettingsView):
+    // Auto Archive for this profile, Off by default.
+    if (PhiTabArchive* archive = PhiTabArchive::Instance()) {
+      const RECT area = AddDetailRow(y, PhiStr("tabArchive.settings.title"),
+                                     kPillHeight, kDetailFieldWidth);
+      Item pill;
+      pill.kind = ItemKind::kPopup;
+      pill.text = TabArchiveIntervalLabel(archive->IdleMinutes(id));
+      pill.action = "tabarchive";
       pill.payload = id;
       pill.bounds = area;
       items_.push_back(std::move(pill));
@@ -7544,6 +7611,46 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
   } else if (item.action == "autopeeksamesite") {
     host_->SetAutoPeekSameSiteLinks(!item.on);
     ScheduleRebuild();
+  } else if (item.action == "tabarchive" ||
+             item.action == "kioskautoarchive") {
+    PhiTabArchive* archive = PhiTabArchive::Instance();
+    HMENU menu = archive ? ::CreatePopupMenu() : nullptr;
+    if (!menu) {
+      return;
+    }
+    const bool kiosk = item.action == "kioskautoarchive";
+    std::vector<int> choices;
+    if (kiosk) {
+      choices.assign(std::begin(PhiTabArchive::kKioskIntervals),
+                     std::end(PhiTabArchive::kKioskIntervals));
+    } else {
+      choices.assign(std::begin(PhiTabArchive::kIntervals),
+                     std::end(PhiTabArchive::kIntervals));
+    }
+    const int current =
+        kiosk ? archive->KioskMinutes() : archive->IdleMinutes(item.payload);
+    for (size_t i = 0; i < choices.size(); ++i) {
+      const std::wstring label =
+          kiosk ? KioskArchiveIntervalLabel(choices[i])
+                : TabArchiveIntervalLabel(choices[i]);
+      ::AppendMenuW(menu,
+                    MF_STRING | (current == choices[i] ? MF_CHECKED : 0),
+                    static_cast<UINT>(i + 1), label.c_str());
+    }
+    POINT anchor = {item.bounds.left, item.bounds.bottom};
+    ::ClientToScreen(hwnd(), &anchor);
+    const UINT chosen = static_cast<UINT>(PhiTrackPopupMenu(
+        menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, anchor.x,
+        anchor.y, 0, hwnd(), nullptr));
+    ::DestroyMenu(menu);
+    if (chosen >= 1 && chosen <= choices.size()) {
+      if (kiosk) {
+        archive->SetKioskMinutes(choices[chosen - 1]);
+      } else {
+        archive->SetIdleMinutes(item.payload, choices[chosen - 1]);
+      }
+      ScheduleRebuild();
+    }
   } else if (item.action == "peeksize") {
     HMENU menu = ::CreatePopupMenu();
     if (!menu) {

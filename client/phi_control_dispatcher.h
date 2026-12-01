@@ -561,6 +561,14 @@ class PhiControlDispatcher : public PhiControlDelegate {
   PhiVerbResult VerbContentBlockingGet(const PhiVerbContext& ctx);
   PhiVerbResult VerbContentBlockingSet(const PhiVerbContext& ctx);
   PhiVerbResult VerbContentBlockingSiteMenu(const PhiVerbContext& ctx);
+  // Native History and Auto Archive (phi_verbs_history.cc, PHI-2287), test
+  // rig only.
+  PhiVerbResult VerbHistoryPage(const PhiVerbContext& ctx);
+  PhiVerbResult VerbHistoryQuery(const PhiVerbContext& ctx);
+  PhiVerbResult VerbArchiveList(const PhiVerbContext& ctx);
+  PhiVerbResult VerbArchiveSet(const PhiVerbContext& ctx);
+  PhiVerbResult VerbArchiveRun(const PhiVerbContext& ctx);
+  PhiVerbResult VerbArchiveRestore(const PhiVerbContext& ctx);
   // phi_verbs_account.cc: the Auth0 session (test rig only).
   PhiVerbResult VerbAccountStatus(const PhiVerbContext& ctx);
   PhiVerbResult VerbAccountSignIn(const PhiVerbContext& ctx);

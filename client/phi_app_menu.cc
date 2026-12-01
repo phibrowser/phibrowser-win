@@ -97,7 +97,6 @@ constexpr IdcRoute kIdcRoutes[] = {
     {kCmdInspect, IDC_DEV_TOOLS_INSPECT, true},
     {kCmdJsConsole, IDC_DEV_TOOLS_CONSOLE, true},
     {kCmdHome, IDC_HOME},
-    {kCmdShowFullHistory, IDC_SHOW_HISTORY},
     {kCmdDuplicateTab, IDC_DUPLICATE_TAB},
     {kCmdMuteSite, IDC_WINDOW_MUTE_SITE},
     {kCmdTaskManager, IDC_TASK_MANAGER},
@@ -285,6 +284,9 @@ void PhiAppMenu::BuildStatic() {
   rows_.AppendSeparator(history_);
   row(history_, kCmdShowFullHistory, "appMenu.showFullHistory",
       fluent::kHistory, false);
+  // The Mac's View Archive, under Show Full History.
+  row(history_, kCmdViewArchive, "app.historyMenu.viewArchive", nullptr,
+      false);
 
   // Layout ▸: the colour appearance (the Mac's View ▸ Appearance, above its
   // layout section), the three layouts (radio), the sidebar, the bookmarks bar.
@@ -686,6 +688,8 @@ void PhiAppMenu::RefreshHistory() {
   const PhiAppMenuNavState nav = services_->MenuNavState();
   SetEnabled(history_, kCmdBack, nav.can_go_back);
   SetEnabled(history_, kCmdForward, nav.can_go_forward);
+  // No archive off the record (the Mac's viewArchive validation).
+  SetEnabled(history_, kCmdViewArchive, !services_->MenuIncognito());
 }
 
 void PhiAppMenu::AppendBookmarkRows(HMENU menu, const std::string& parent_guid,
@@ -1425,6 +1429,18 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
           PhiStrF("menuBar.tabsBookmarkedToast", {std::to_wstring(added)}));
       return true;
     }
+    case kCmdShowFullHistory:
+    case kCmdViewArchive:
+      // URL-driven, as on Mac (IDC_SHOW_HISTORY opens phi://history in a new
+      // tab): the native History page mounts over that tab. Off the record
+      // the page says History is unavailable there.
+      if (c->MenuFramework() && target.valid()) {
+        c->MenuFramework()->NewTab(target.value,
+                                   id == kCmdViewArchive
+                                       ? "chrome://history/archived"
+                                       : "chrome://history/");
+      }
+      return true;
     case kCmdBookmarkManager:
       // URL-driven, as on Mac: the manager IS a tab on the bookmark route,
       // and the client mounts its native page over that tab's content.

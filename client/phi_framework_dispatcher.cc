@@ -8,6 +8,7 @@
 #include "client/phi_agent_space_manager.h"
 #include "client/phi_client_logging.h"
 #include "client/phi_coordinator.h"
+#include "client/phi_history_service.h"
 #include "client/phi_profile_service.h"
 #include "client/phi_session_restore.h"
 #include "client/phi_surface_coordinator.h"
@@ -352,6 +353,17 @@ void PhiFrameworkDispatcher::OnContentBlockingReply(int64_t request_id,
 void PhiFrameworkDispatcher::OnContentBlockingChanged(
     const char* profile_id) {
   coordinator_.ContentBlocking().OnFrameworkChanged(profile_id);
+}
+
+void PhiFrameworkDispatcher::OnHistoryReply(int64_t request_id,
+                                            int status,
+                                            const char* payload) {
+  PhiHistoryService::Get().OnReply(request_id, status, payload);
+}
+
+void PhiFrameworkDispatcher::OnHistoryChanged(const char* profile_id,
+                                              int change) {
+  PhiHistoryService::Get().OnChanged(profile_id, change);
 }
 
 }  // namespace phi_client

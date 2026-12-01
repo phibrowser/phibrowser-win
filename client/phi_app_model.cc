@@ -175,6 +175,12 @@ void DecodePreferences(const base::DictValue& dict, PhiSettings* out) {
   out->open_kiosk_on_ctrl_alt_click =
       dict.FindBool("openKioskOnCommandOptionClick")
           .value_or(out->open_kiosk_on_ctrl_alt_click);
+  out->kiosk_auto_archive_interval =
+      dict.FindInt("kioskAutoArchiveInterval")
+          .value_or(out->kiosk_auto_archive_interval);
+  out->kiosk_auto_archive_enabled_at = static_cast<int64_t>(
+      dict.FindDouble("kioskAutoArchiveEnabledAt")
+          .value_or(static_cast<double>(out->kiosk_auto_archive_enabled_at)));
   if (const std::string* folder = dict.FindString("PhiSaveForLaterFolder")) {
     out->folio_folder = *folder;
   }
@@ -409,6 +415,11 @@ base::DictValue PhiStoreTraits<PhiSettings>::Encode(const PhiSettings& value) {
   root.Set("autoPeekSameSiteLinksEnabled", value.auto_peek_same_site_links);
   root.Set("peekPanelSize", value.peek_panel_size);
   root.Set("openKioskOnCommandOptionClick", value.open_kiosk_on_ctrl_alt_click);
+  if (value.kiosk_auto_archive_interval != 0) {
+    root.Set("kioskAutoArchiveInterval", value.kiosk_auto_archive_interval);
+    root.Set("kioskAutoArchiveEnabledAt",
+             static_cast<double>(value.kiosk_auto_archive_enabled_at));
+  }
   if (!value.folio_folder.empty()) {
     root.Set("PhiSaveForLaterFolder", value.folio_folder);
   }

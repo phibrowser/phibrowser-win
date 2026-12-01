@@ -139,6 +139,11 @@ class PhiFrameworkDispatcher : public phi_framework::PhiFrameworkDelegate {
                               bool success,
                               const char* payload) override;
   void OnContentBlockingChanged(const char* profile_id) override;
+  // PHI-2287: native History (ABI 12).
+  void OnHistoryReply(int64_t request_id,
+                      int status,
+                      const char* payload) override;
+  void OnHistoryChanged(const char* profile_id, int change) override;
 
  private:
   // The composition root that owns this. Non-owning back-pointer.

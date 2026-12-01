@@ -283,6 +283,12 @@ struct PhiSettings {
   // with Ctrl+Alt held (the Mac's Cmd+Opt) opens in a Kiosk window. On by
   // default, as on Mac.
   bool open_kiosk_on_ctrl_alt_click = true;
+  // The Mac's kioskAutoArchiveInterval / kioskAutoArchiveEnabledAt
+  // (PHI-2287, 52a6f6e2): Navigations ▸ Kiosk ▸ "Archive inactive Kiosk
+  // windows after", in minutes (0 = Off), app-wide; turning it on starts
+  // every Kiosk's idle time then (ms since 1970, 0 while Off).
+  int kiosk_auto_archive_interval = 0;
+  int64_t kiosk_auto_archive_enabled_at = 0;
   // Folio (docs/folio-port.md), the Mac's PhiPreferences.SaveForLater:
   // the global folder (empty = Documents\PhiFolio), per-profile overrides
   // keyed by profile id, and the opt-in for site-action auto-saves.

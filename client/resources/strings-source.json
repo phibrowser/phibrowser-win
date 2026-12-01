@@ -10712,6 +10712,10 @@
    "comment": "Mac key (translations by key); the ⋯ menu row and the Shortcuts pane row Capture Area… (Ctrl+Shift+2)",
    "en": "Capture Area…"
   },
+  "app.historyMenu.viewArchive": {
+   "comment": "Mac key (translations by key); app menu History submenu (phi_app_menu.cc): History menu - Opens archived tabs in the History page",
+   "en": "View Archive"
+  },
   "browser.screenshot.saveAction": {
    "comment": "Mac key (translations by key); page screenshots (docs/page-screenshots.md): the capture toast's Save button",
    "en": "Save"
@@ -10871,6 +10875,420 @@
   "browser.screenshot.delete": {
    "comment": "Mac key (translations by key); page screenshots (docs/page-screenshots.md): editor toolbar or menu label",
    "en": "Delete"
+  },
+  "history.archive.deletedSpaceName": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Source Space of an archived tab that no longer exists; the argument is its name when archived",
+   "en": "{0} (Deleted)"
+  },
+  "history.archiveFilter.all": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Archived Tabs filter menu: show archives from every source",
+   "en": "All"
+  },
+  "history.archiveFilter.kiosk": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Archived Tabs filter menu: show only archives from Kiosk windows",
+   "en": "Kiosk"
+  },
+  "history.calendar.endDate": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Accessibility value of the last day of the chosen range",
+   "en": "End date"
+  },
+  "history.calendar.startDate": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Accessibility value of the first day of the chosen range",
+   "en": "Start date"
+  },
+  "history.calendar.title.visits": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Calendar title on the Visits tab",
+   "en": "Visit dates"
+  },
+  "history.clear.allTime": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Clear History time range",
+   "en": "All time"
+  },
+  "history.clear.fourWeeks": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Clear History time range",
+   "en": "Last 4 weeks"
+  },
+  "history.clear.lastDay": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Clear History time range",
+   "en": "Last 24 hours"
+  },
+  "history.clear.lastHour": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Clear History time range",
+   "en": "Last hour"
+  },
+  "history.clear.lastWeek": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Clear History time range",
+   "en": "Last 7 days"
+  },
+  "history.clearHistory.cancelButton": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Cancel Clear History",
+   "en": "Cancel"
+  },
+  "history.clearHistory.confirmButton": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Confirm Clear History",
+   "en": "Clear History"
+  },
+  "history.clearHistory.includeSiteData": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Clear History option to clear site data and cache",
+   "en": "Also clear cookies and cached files"
+  },
+  "history.clearHistory.includeSiteDataHint": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Consequence of clearing cookies and site data",
+   "en": "Signs you out of most sites."
+  },
+  "history.clearHistory.openButton": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Button next to the search field that opens Clear History",
+   "en": "Clear History…"
+  },
+  "history.clearHistory.timeRange": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Clear History time range picker label",
+   "en": "Time range:"
+  },
+  "history.clearHistory.title": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Clear History sheet title",
+   "en": "Clear History"
+  },
+  "history.context.showEarlier": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Load earlier visits in the nearby visits sheet",
+   "en": "Show Earlier"
+  },
+  "history.context.showLater": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Load later visits in the nearby visits sheet",
+   "en": "Show Later"
+  },
+  "history.context.subtitle": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Explains how the nearby visits sheet is ordered",
+   "en": "Ordered by time. Search and filters don't apply here."
+  },
+  "history.context.title": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Title of the sheet listing visits before and after one visit",
+   "en": "Visits Around This"
+  },
+  "history.dateRange.all": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Date filter covering every date",
+   "en": "Any Time"
+  },
+  "history.dateRange.custom": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Date filter with a custom range",
+   "en": "Custom"
+  },
+  "history.dateRange.today": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Date filter covering today",
+   "en": "Today"
+  },
+  "history.dateRange.week": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Date filter covering the last 7 days",
+   "en": "Last 7 Days"
+  },
+  "history.dateRange.yesterday": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Date filter covering yesterday",
+   "en": "Yesterday"
+  },
+  "history.delete.confirmButton": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Confirm deletion",
+   "en": "Delete"
+  },
+  "history.delete.confirmMessage": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Delete confirmation message",
+   "en": "This action can't be undone."
+  },
+  "history.delete.confirmTitle.archives": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Delete confirmation title for archives",
+   "en": "Delete {0} archived tabs?"
+  },
+  "history.delete.confirmTitle.visits": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Delete confirmation title",
+   "en": "Delete {0} items from History?"
+  },
+  "history.empty.message.archives": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Empty Archived tab message",
+   "en": "Tabs closed by Auto Archive will appear here."
+  },
+  "history.empty.message.visits": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Empty Visits tab message",
+   "en": "Pages you visit will appear here."
+  },
+  "history.empty.title.archives": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Empty Archived tab title",
+   "en": "No Archived Tabs"
+  },
+  "history.empty.title.visits": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Empty Visits tab title",
+   "en": "No History"
+  },
+  "history.error.archiveSpaceMissing": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Restoring an archived tab whose source Space was deleted",
+   "en": "The original Space no longer exists. Choose another Space in the same Profile."
+  },
+  "history.error.deletionDisallowed": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Policy forbids deleting history",
+   "en": "Your organization doesn't allow deleting history."
+  },
+  "history.error.invalidDates": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Invalid custom date range",
+   "en": "The end date must be on or after the start date."
+  },
+  "history.error.invalidHost": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Website filter is not a usable host",
+   "en": "Enter an exact website hostname or an HTTP(S) URL. Wildcards are not supported."
+  },
+  "history.error.invalidQuery": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Chromium rejected the query",
+   "en": "This search couldn't be run. Change the filters and try again."
+  },
+  "history.error.missingAnchor": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Visit used for nearby visits was deleted",
+   "en": "This visit no longer exists."
+  },
+  "history.error.missingProfile": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Profile of the page is not loaded",
+   "en": "This Profile is unavailable. No other Profile was used."
+  },
+  "history.error.staleCursor": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Paging failed because history changed",
+   "en": "These results changed. Refresh to continue; your filters will be kept."
+  },
+  "history.error.tooMany": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Selection or open limit reached",
+   "en": "Select no more than 500 records, and open no more than 50 pages at once."
+  },
+  "history.error.unavailable": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - History service unavailable",
+   "en": "History is temporarily unavailable. Try again."
+  },
+  "history.error.unsafeURL": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Address with an unsupported scheme",
+   "en": "This address cannot be opened. Only HTTP, HTTPS and file URLs are supported."
+  },
+  "history.list.today": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Day header for today",
+   "en": "Today"
+  },
+  "history.list.visitCount": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Number of visits in a collapsed page row",
+   "en": "{0} visits"
+  },
+  "history.list.yesterday": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Day header for yesterday",
+   "en": "Yesterday"
+  },
+  "history.loadError.title": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Title when results fail to load",
+   "en": "Couldn't Load History"
+  },
+  "history.menu.copyLink": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Copy a page URL",
+   "en": "Copy Link"
+  },
+  "history.menu.delete": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Delete the selected record",
+   "en": "Delete…"
+  },
+  "history.menu.hideVisits": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Collapse a page's repeated visits",
+   "en": "Hide Visits"
+  },
+  "history.menu.openInNewTab": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Open a visited page in a new tab",
+   "en": "Open in New Tab"
+  },
+  "history.menu.openSelectedInNewTabs": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Open the selected visits in new tabs",
+   "en": "Open {0} in New Tabs"
+  },
+  "history.menu.restore": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Restore an archived tab",
+   "en": "Restore"
+  },
+  "history.menu.showAllVisits": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Expand a page's repeated visits",
+   "en": "Show All {0} Visits"
+  },
+  "history.menu.showOnlyHost": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Filter results to this website",
+   "en": "Show Only {0}"
+  },
+  "history.menu.showVisitsAround": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Show visits before and after this one",
+   "en": "Show Visits Around This"
+  },
+  "history.message.clearFailed": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Clear History failed",
+   "en": "Couldn't clear history: {0}"
+  },
+  "history.message.cleared": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Clear History finished",
+   "en": "History cleared"
+  },
+  "history.message.deleteFailed": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Deletion request failed",
+   "en": "Couldn't delete: {0}"
+  },
+  "history.message.deletedCount": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Number of deleted records",
+   "en": "Deleted {0}"
+  },
+  "history.message.dismiss": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Close the status message",
+   "en": "Dismiss"
+  },
+  "history.message.selectionLimited": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Select All stopped at the 500-record limit",
+   "en": "Selected the first 500 loaded records. Process these before selecting more."
+  },
+  "history.noResults.title": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - No results while a website filter is active",
+   "en": "No Results"
+  },
+  "history.noResults.websiteFilterHint": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Why a website filter can show no results",
+   "en": "The website filter matches the exact domain. Subdomains aren't included."
+  },
+  "history.openFailure.message": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Status after some pages failed to open or restore",
+   "en": "Some pages didn't open."
+  },
+  "history.options.groupVisits": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Options menu toggle grouping visits to the same page",
+   "en": "Group Repeated Visits"
+  },
+  "history.page.websitePlaceholder": {
+   "comment": "Windows only: the native History page (phi_history_page.cc), placeholder of the website (exact host) filter field beside the date chips; the Mac puts this filter in its options popover",
+   "en": "Website",
+   "translations": {
+    "de": "Website",
+    "es": "Sitio web",
+    "fr": "Site web",
+    "ja": "ウェブサイト",
+    "ko": "웹사이트",
+    "nl": "Website",
+    "zh-Hans": "网站",
+    "zh-Hant": "網站"
+   }
+  },
+  "history.refreshSuggestion": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Link reloading results after new activity",
+   "en": "New activity · Refresh"
+  },
+  "history.restore.cancelButton": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Close the restore destination sheet without restoring",
+   "en": "Cancel"
+  },
+  "history.restore.chooseSpaceTitle": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Title of the sheet restoring archived tabs whose source Space was deleted",
+   "en": "Choose a Space"
+  },
+  "history.restore.confirmButton": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Confirm restoring archived tabs into the chosen Space",
+   "en": "Restore"
+  },
+  "history.search.placeholder": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Placeholder of the search field",
+   "en": "Search History"
+  },
+  "history.selection.count": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Selection bar title; %lld is the number of selected records",
+   "en": "{0} Selected"
+  },
+  "history.selection.deleting": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Selection bar status while records are deleted",
+   "en": "Deleting…"
+  },
+  "history.selection.open": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Selection bar button opening the selected visits",
+   "en": "Open"
+  },
+  "history.selection.restore": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Selection bar button restoring the selected archived tabs",
+   "en": "Restore"
+  },
+  "history.tab.archives": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Tab listing archived tabs",
+   "en": "Archived"
+  },
+  "history.tab.title": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Title shown for the native history tab",
+   "en": "History"
+  },
+  "history.tab.visits": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Tab listing visited pages",
+   "en": "Visits"
+  },
+  "history.tabPicker.label": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Accessibility label of the Visits and Archived picker",
+   "en": "Source"
+  },
+  "history.title": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Page title",
+   "en": "History"
+  },
+  "history.unavailable.message": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Explains why History isn't shown in a private window",
+   "en": "Open History from a regular window. Private browsing doesn't keep history."
+  },
+  "history.unavailable.title": {
+   "comment": "Mac key (translations by key); native History page (phi_history_page.cc): History - Title when the page is opened from a private window",
+   "en": "History Unavailable"
+  },
+  "settings.navigations.kiosk.autoArchive.off": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Navigations settings - Kiosk auto archive option that keeps inactive Kiosk windows open",
+   "en": "Off"
+  },
+  "settings.navigations.kiosk.autoArchive.oneHour": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Navigations settings - Archive a Kiosk window after one hour of inactivity",
+   "en": "1 hour"
+  },
+  "settings.navigations.kiosk.autoArchive.sixHours": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Navigations settings - Archive a Kiosk window after six hours of inactivity",
+   "en": "6 hours"
+  },
+  "settings.navigations.kiosk.autoArchive.title": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Navigations settings - Row title for choosing how long an unused Kiosk window stays open before it is archived",
+   "en": "Archive inactive Kiosk windows after"
+  },
+  "settings.navigations.kiosk.autoArchive.twelveHours": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Navigations settings - Archive a Kiosk window after twelve hours of inactivity",
+   "en": "12 hours"
+  },
+  "tabArchive.settings.off": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Profile settings - Disable automatic tab archiving",
+   "en": "Off"
+  },
+  "tabArchive.settings.oneDay": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Profile settings - Auto archive after one idle day",
+   "en": "1 day"
+  },
+  "tabArchive.settings.oneWeek": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Profile settings - Auto archive after seven idle days",
+   "en": "7 days"
+  },
+  "tabArchive.settings.thirtyDays": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Profile settings - Auto archive after thirty idle days",
+   "en": "30 days"
+  },
+  "tabArchive.settings.threeDays": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Profile settings - Auto archive after three idle days",
+   "en": "3 days"
+  },
+  "tabArchive.settings.title": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Profile settings - Automatic idle tab archiving",
+   "en": "Archive tabs after"
+  },
+  "tabArchive.settings.twelveHours": {
+   "comment": "Mac key (translations by key); Settings window (phi_settings_window.cc): Profile settings - Auto archive after twelve idle hours",
+   "en": "12 hours"
+  },
+  "tabArchive.toast.confirmation.one": {
+   "comment": "Mac key (plural family, translations by key); Auto Archive toast (phi_tab_archive.cc). {0} = the count. Auto Archive toast - %d is the number of tabs successfully archived in this scan",
+   "en": "{0} tab auto archived."
+  },
+  "tabArchive.toast.confirmation.other": {
+   "comment": "Mac key (plural family, translations by key); Auto Archive toast (phi_tab_archive.cc). {0} = the count. Auto Archive toast - %d is the number of tabs successfully archived in this scan",
+   "en": "{0} tabs auto archived."
+  },
+  "tabArchive.toast.viewArchive": {
+   "comment": "Mac key (translations by key); Auto Archive toast (phi_tab_archive.cc): Auto Archive toast - Button opening the Archived section of History",
+   "en": "View Archive"
   }
  }
 }

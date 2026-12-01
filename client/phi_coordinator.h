@@ -60,6 +60,8 @@
 
 namespace phi_client {
 
+class PhiTabArchive;
+
 class PhiControlDispatcher;
 
 // The client's implementation of the framework delegate — the Windows twin of
@@ -699,6 +701,11 @@ class PhiCoordinator : public SidebarHost,
   PhiWindowRegistry& registry() { return registry_; }
   PhiSurfaceRegistry& surfaces() { return surface_coordinator_.registry(); }
   PhiTabStore& tab_store() { return tab_store_; }
+  // Auto Archive and Archived Tabs (PHI-2287, the Mac's
+  // TabArchiveCoordinator).
+  PhiTabArchive& tab_archive() { return *tab_archive_; }
+  // The framework, once ready (null before OnFrameworkReady).
+  phi_framework::PhiFramework* framework() const { return framework_; }
   // The agent Spaces, the shadow windows and the operating mask
   // (docs/architecture-review.md §3.4). The verb ladder's seams below are
   // one-line forwarders onto it.
@@ -1450,6 +1457,7 @@ class PhiCoordinator : public SidebarHost,
   // <UserData>\Phi\users\<account>. Declared before tab_store_, which
   // reads the store.
   store::LocalStore local_store_;
+  std::unique_ptr<PhiTabArchive> tab_archive_;
   PhiAccountDefaults account_defaults_;
   // The account whose data is open (kGuestAccountId for Guest Mode and the
   // pre-login placeholder), and the user-data-dir it lives under.

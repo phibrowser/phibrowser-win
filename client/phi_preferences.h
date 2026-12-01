@@ -228,6 +228,15 @@ class PhiPreferences : public ChromePrefsHost {
     return settings_.open_kiosk_on_ctrl_alt_click;
   }
   void SetOpenKioskOnCtrlAltClick(bool enabled);
+  // Navigations ▸ Kiosk ▸ auto archive (PHI-2287): minutes, 0 = Off.
+  // Turning it on stamps the enable time `now_ms`; Off clears it.
+  int KioskAutoArchiveInterval() const {
+    return settings_.kiosk_auto_archive_interval;
+  }
+  int64_t KioskAutoArchiveEnabledAt() const {
+    return settings_.kiosk_auto_archive_enabled_at;
+  }
+  void SetKioskAutoArchiveInterval(int minutes, int64_t now_ms);
   // Folio (docs/folio-port.md), the Mac's PhiPreferences.SaveForLater.
   // The global folder, never empty: Documents\PhiFolio when unset.
   std::string FolioGlobalFolder() const;

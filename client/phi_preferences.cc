@@ -775,6 +775,21 @@ void PhiPreferences::SetOpenKioskOnCtrlAltClick(bool enabled) {
   Notify(PreferenceChange::kKiosk);
 }
 
+void PhiPreferences::SetKioskAutoArchiveInterval(int minutes,
+                                                 int64_t now_ms) {
+  if (minutes == settings_.kiosk_auto_archive_interval) {
+    return;
+  }
+  if (minutes == 0) {
+    settings_.kiosk_auto_archive_enabled_at = 0;
+  } else if (settings_.kiosk_auto_archive_interval == 0) {
+    settings_.kiosk_auto_archive_enabled_at = now_ms;
+  }
+  settings_.kiosk_auto_archive_interval = minutes;
+  MarkDirty();
+  Notify(PreferenceChange::kKiosk);
+}
+
 std::string PhiPreferences::FolioGlobalFolder() const {
   return settings_.folio_folder.empty() ? PhiFolioDefaultFolder()
                                         : settings_.folio_folder;

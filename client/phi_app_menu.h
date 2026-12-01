@@ -180,6 +180,9 @@ enum : UINT {
   // docs/page-screenshots.md): the rebindable Ctrl+Shift+1 / Ctrl+Shift+2.
   kCmdCaptureFullPage,
   kCmdCaptureArea,
+  // History ▸ View Archive (PHI-2287, the Mac's app.historyMenu.viewArchive):
+  // Archived Tabs in the native History page.
+  kCmdViewArchive,
   // Layout ▸ Show sidebar — the same toggle as kCmdToggleSidebar, listed
   // under its own name so the remote surface can address the row.
   kCmdShowBookmarksBar = kCmdAlwaysShowBookmarkBar,

@@ -41,6 +41,8 @@
 #include "client/phi_features.h"
 #include "client/phi_file_io.h"
 #include "client/phi_guest_migration_win.h"
+#include "client/phi_history_service.h"
+#include "client/phi_tab_archive.h"
 #include "client/phi_fonts.h"
 #include "client/phi_i18n.h"
 #include "client/phi_icons.h"
@@ -71,6 +73,7 @@ PhiCoordinator* g_coordinator = nullptr;
 
 PhiCoordinator::PhiCoordinator() : tab_store_(local_store_) {
   g_coordinator = this;
+  tab_archive_ = std::make_unique<PhiTabArchive>(*this);
   // Every secondary window follows the app palette from here on.
   PhiSetPopupPalette(&preferences_.palette());
   // The preferences' fan-out (windows, framework mirrors, telemetry, the
@@ -239,6 +242,8 @@ void PhiCoordinator::OnFrameworkReady(phi_framework::PhiFramework* framework,
   // Chromium profiles (docs/architecture-review.md §3.4): the async
   // creation with tokens, the listing reads and the per-profile settings.
   profile_service_ = std::make_unique<PhiProfileService>(*framework_, *this);
+  // Native History (PHI-2287): the History page's reads and deletions.
+  PhiHistoryService::Get().Init(framework_);
   // Content blocking reads and writes through the framework from here on;
   // the launch snapshot's mirror is read below, with the settings.
   content_blocking_.Init(framework_, user_data_dir_utf8
@@ -581,6 +586,9 @@ bool PhiCoordinator::Transition(AppPhase next, const char* reason) {
   LOG(INFO) << "[PhiLifecycle] " << AppPhaseName(phase_) << " -> "
             << AppPhaseName(next) << " (" << reason << ")";
   phase_ = next;
+  if (next >= AppPhase::kClosing && tab_archive_) {
+    tab_archive_->Stop();  // Quitting suspends Auto Archive (the Mac's).
+  }
   return true;
 }
 
@@ -2545,6 +2553,8 @@ void PhiCoordinator::OnRestoreSettled(const char* reason) {
     // Nothing sits between the two today; kept as distinct phases so a
     // post-settle step (a deferred migration, say) has a slot to land in.
     Transition(AppPhase::kRunning, "settled");
+    // Auto Archive scans live windows only, once the session is back.
+    tab_archive_->Start();
   }
   if (windowless_restore_in_flight_ && msg_hwnd_) {
     // A held open must find the restored or rescued window, so a rescue shell
@@ -3966,6 +3976,8 @@ void PhiCoordinator::OpenDataAccount(const std::string& account_id,
                  << local_store_.last_error() << ")";
     }
   }
+  // Archived Tabs are the account's, beside its LocalStore (never synced).
+  tab_archive_->OpenAccount(dir.empty() ? std::wstring() : dir + L"\\localDB");
   account_defaults_.Load(dir);
   // The account-scoped preferences (sidebar width, shortcuts) follow.
   preferences_.BindAccount(&account_defaults_);
@@ -4564,6 +4576,8 @@ bool PhiCoordinator::DeleteProfileById(const std::string& profile_id) {
   // An agent-only profile's mark goes with it (the dedicated one is made
   // afresh on the next agentProfile request).
   preferences_.ForgetAgentOnlyProfile(profile_id);
+  // Its Archived Tabs go with it (the Mac deletes them with the profile).
+  tab_archive_->RemoveProfile(profile_id);
   return true;
 }
 

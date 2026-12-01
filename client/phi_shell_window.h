@@ -937,6 +937,9 @@ class PhiShellWindow : public PhiHitSource,
   // The window model the rows are built from — what a satellite reads
   // instead of parsing the framework's tab JSON.
   const PhiWindowModel* model() const { return model_; }
+  // The native pages over the content card (the rig reads the History
+  // page through it, PHI-2287). Null before the shell is built.
+  PhiNativePagesHost* native_pages() const { return native_pages_.get(); }
   // The feedback form about this window's focused tab (the Mac's
   // showFeedbackWindow).
   void OpenFeedback();

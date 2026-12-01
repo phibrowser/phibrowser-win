@@ -16,6 +16,7 @@
 namespace phi_client {
 
 class PhiBookmarkManager;
+class PhiHistoryPage;
 class PhiNewTabPage;
 class PhiShellWindow;
 
@@ -130,6 +131,10 @@ class PhiNativePagesHost {
 
   // Whether either page is currently mounted over the content card.
   bool bookmark_page_mounted() const;
+  // The native History page (PHI-2287) is up over the content card.
+  bool history_page_mounted() const;
+  // The History page, for the rig's verbs; null until first mounted.
+  PhiHistoryPage* history_page() const { return history_page_.get(); }
   // Any new-tab page is up (the card's, or a pane's).
   bool ntp_mounted() const;
   // The mounted page that alone covers `screen_rect` (all of it), or null:
@@ -170,10 +175,12 @@ class PhiNativePagesHost {
 
   // The two route predicates. Pure functions of the shell's state.
   bool WantsBookmarkPage() const;
+  bool WantsHistoryPage() const;
   bool WantsNtp() const;
   // The new-tab route per slot, from the shell's state.
   std::array<Placement, kSlots> ComputePlacements() const;
   void SyncBookmarkPage();
+  void SyncHistoryPage();
   void SyncNtpSlot(int slot, const Placement& want);
   // The page whose tab is the active one (or the card's page). Null when
   // none is mounted.
@@ -188,6 +195,7 @@ class PhiNativePagesHost {
   // Owns this host and outlives it.
   RAW_PTR_EXCLUSION PhiNativePagesShell* const shell_;
   std::unique_ptr<PhiBookmarkManager> bookmark_manager_;
+  std::unique_ptr<PhiHistoryPage> history_page_;
   std::array<std::unique_ptr<PhiNewTabPage>, kSlots> pages_;
 };
 

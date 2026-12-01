@@ -26,6 +26,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "client/phi_bookmark_manager.h"
+#include "client/phi_history_page.h"
 #include "client/phi_i18n.h"
 #include "client/phi_new_tab_page.h"
 #include "client/phi_screenshot_area.h"
@@ -828,7 +829,8 @@ bool PageOk(PhiShellWindow* shell, std::string* error) {
   // A native page covers the web contents: the capture would not show
   // what the user sees (the Mac disables its native new-tab page too).
   if (t->url.empty() || PhiNewTabPage::IsNewTabUrl(t->url) ||
-      PhiBookmarkManager::IsManagerUrl(t->url)) {
+      PhiBookmarkManager::IsManagerUrl(t->url) ||
+      PhiHistoryPage::IsHistoryUrl(t->url)) {
     *error = "native_page";
     return false;
   }
