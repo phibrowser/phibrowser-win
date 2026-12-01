@@ -51,6 +51,9 @@ struct PendingCreation {
   std::string task_id;     // kAgent / kShadow: the skill's taskId.
   std::string agent_name;  // kAgent: the driver's name for the watch pill.
   bool persistent = false;  // kAgent
+  // kAgent / kShadow: asked for with agentProfile:true, so the reply echoes
+  // it (a driver refuses a build that bound a user profile instead).
+  bool agent_profile = false;
   // kShadow: the onboarding window's embedded browser — hosted by that
   // window (the hosted login rides in it), never by a shell or the agent
   // manager.

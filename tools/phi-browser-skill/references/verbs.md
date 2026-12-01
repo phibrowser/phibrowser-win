@@ -74,6 +74,10 @@ These are what protocol 1 puts in `error`; protocol 2 reports the code beside th
 | `unknown_download` | `invalid_payload` |
 | `unknown_target` | `invalid_payload` |
 | `duplicate_name` | `invalid_payload` |
+| `unknown_profile` | `invalid_payload` |
+| `profile_agent_only` | `invalid_payload` |
+| `profile_not_agent_only` | `invalid_payload` |
+| `profile_in_use` | `busy` |
 | `unknown_theme` | `invalid_payload` |
 | `invalid_color` | `invalid_payload` |
 | `invalid_icon` | `invalid_payload` |
@@ -154,6 +158,7 @@ Binds a task to an agent Space, creating its hidden window when there is none (o
 | --- | --- | --- | --- | --- |
 | `taskId` | string | yes | — | The task to bind or create. |
 | `profileId` | string | no | `profileName` | The profile the Space runs in. |
+| `agentProfile` | boolean | no | — | Run in the agents' dedicated, agent-only profile (made on first use, hidden from the user's lists); overrides profileId and is echoed. |
 | `persistent` | boolean | no | — | Keep the window when the task completes. |
 | `agentName` | string | no | — | The driving agent's product name ("Claude Code", "Codex", "Pi", …): the Space's pip wears that agent's mark and the watch pill names it. |
 
@@ -293,7 +298,7 @@ Opens a tab in the task's agent Space.
 
 #### `agentSpace.listProfiles`
 
-The profiles an agent Space may be created in.
+The profiles an agent Space may be created in, each marked agentSpacesAllowed and agentOnly.
 
 - **Capabilities**: `agentSpace`
 - **Scope**: app-wide.
@@ -430,6 +435,7 @@ Binds a task to a hidden background window, creating it when there is none.
 | --- | --- | --- | --- | --- |
 | `taskId` | string | yes | — | The task to bind or create. |
 | `profileId` | string | no | `profileName` | The profile. |
+| `agentProfile` | boolean | no | — | Open in the agents' dedicated, agent-only profile; overrides profileId and is echoed. |
 | `incognito` | boolean | no | — | Fixed at creation; a re-bind that disagrees is refused. |
 
 #### `agentSpace.shadow.openTab`
@@ -724,7 +730,7 @@ Creates a Space with a pinned theme; answers the themeId and iconName that lande
 - **Capabilities**: `userSpaceWrite`
 - **Scope**: app-wide.
 - Mutates the user's state (arms the agent drive context).
-- **Errors**: `invalid_payload`, `unknown_theme`, `invalid_color`, `invalid_icon`, `user_space_operations_disabled`
+- **Errors**: `invalid_payload`, `unknown_theme`, `invalid_color`, `invalid_icon`, `profile_agent_only`, `user_space_operations_disabled`
 
 | field | type | required | also accepts | meaning |
 | --- | --- | --- | --- | --- |
@@ -890,7 +896,7 @@ Renames, re-icons or re-themes a Space in one call, validating every field befor
 
 #### `agentSpace.profiles.list`
 
-The browser's profiles.
+The browser's profiles, each marked agentOnly.
 
 - **Capabilities**: `agentSpace`
 - **Scope**: app-wide.
@@ -899,7 +905,7 @@ The browser's profiles.
 
 #### `agentSpace.profiles.create`
 
-Creates a profile and answers with the basename the browser gave it.
+Creates a profile (a user one, or agentOnly) and answers with the basename the browser gave it.
 
 - **Capabilities**: `userSpaceWrite`
 - **Scope**: app-wide.
@@ -909,6 +915,7 @@ Creates a profile and answers with the basename the browser gave it.
 | field | type | required | also accepts | meaning |
 | --- | --- | --- | --- | --- |
 | `name` | string | no | `displayName` | The display name. |
+| `agentOnly` | boolean | no | — | An agent-only profile: hidden from every user-facing list and never synced; echoed. |
 
 #### `agentSpace.profiles.rename`
 
@@ -925,16 +932,16 @@ Renames a profile.
 
 #### `agentSpace.profiles.delete`
 
-Erases a profile and its data — the test rig only, and only with confirm:true.
+Erases an agent-only profile and its data (refused while an agent Space or shadow window uses it); a user profile only from the test rig, with confirm:true.
 
-- **Capabilities**: `userSpaceWrite`, `destructive`
+- **Capabilities**: `userSpaceWrite`
 - **Scope**: app-wide.
-- **Errors**: `test_rig_only`, `confirm_required`, `user_space_operations_disabled`
+- **Errors**: `profile_in_use`, `profile_not_agent_only`, `unknown_profile`, `delete_failed`, `confirm_required`, `user_space_operations_disabled`
 
 | field | type | required | also accepts | meaning |
 | --- | --- | --- | --- | --- |
 | `id` | string | no | `profileId` | The profile. |
-| `confirm` | boolean | no | — | Required: deleting a profile erases its data on disk. |
+| `confirm` | boolean | no | — | Required for a user profile (the test rig's path): deleting a profile erases its data on disk. |
 
 ### URL routing rules
 

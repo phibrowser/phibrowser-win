@@ -69,6 +69,10 @@ constexpr ReasonCode kReasonCodes[] = {
     {"unknown_download", PhiErrorCode::kInvalidPayload},
     {"unknown_target", PhiErrorCode::kInvalidPayload},
     {"duplicate_name", PhiErrorCode::kInvalidPayload},
+    {"unknown_profile", PhiErrorCode::kInvalidPayload},
+    {"profile_agent_only", PhiErrorCode::kInvalidPayload},
+    {"profile_not_agent_only", PhiErrorCode::kInvalidPayload},
+    {"profile_in_use", PhiErrorCode::kBusy},
     {"unknown_theme", PhiErrorCode::kInvalidPayload},
     {"invalid_color", PhiErrorCode::kInvalidPayload},
     {"invalid_icon", PhiErrorCode::kInvalidPayload},
@@ -523,6 +527,9 @@ constexpr PhiParamField kAgentCreate[] = {
     {"taskId", kParamString, kRequired, "", "The task to bind or create."},
     {"profileId", kParamString, kOptional, "profileName",
      "The profile the Space runs in."},
+    {"agentProfile", kParamBool, kOptional, "",
+     "Run in the agents' dedicated, agent-only profile (made on first use, "
+     "hidden from the user's lists); overrides profileId and is echoed."},
     {"persistent", kParamBool, kOptional, "",
      "Keep the window when the task completes."},
     {"agentName", kParamString, kOptional, "",
@@ -609,6 +616,9 @@ constexpr PhiParamField kReader[] = {
 constexpr PhiParamField kShadowCreate[] = {
     {"taskId", kParamString, kRequired, "", "The task to bind or create."},
     {"profileId", kParamString, kOptional, "profileName", "The profile."},
+    {"agentProfile", kParamBool, kOptional, "",
+     "Open in the agents' dedicated, agent-only profile; overrides "
+     "profileId and is echoed."},
     {"incognito", kParamBool, kOptional, "",
      "Fixed at creation; a re-bind that disagrees is refused."},
 };
@@ -714,6 +724,9 @@ constexpr PhiParamField kSpacesUpdate[] = {
 };
 constexpr PhiParamField kProfileName[] = {
     {"name", kParamString, kOptional, "displayName", "The display name."},
+    {"agentOnly", kParamBool, kOptional, "",
+     "An agent-only profile: hidden from every user-facing list and never "
+     "synced; echoed."},
 };
 constexpr PhiParamField kProfileRename[] = {
     {"id", kParamString, kOptional, "profileId", "The profile."},
@@ -722,7 +735,8 @@ constexpr PhiParamField kProfileRename[] = {
 constexpr PhiParamField kProfileDelete[] = {
     {"id", kParamString, kOptional, "profileId", "The profile."},
     {"confirm", kParamBool, kOptional, "",
-     "Required: deleting a profile erases its data on disk."},
+     "Required for a user profile (the test rig's path): deleting a "
+     "profile erases its data on disk."},
 };
 constexpr PhiParamField kUrlRuleAdd[] = {
     {"spaceId", kParamString, kRequired, "space",
@@ -1233,7 +1247,8 @@ base::span<const PhiVerbSpec> PhiControlDispatcher::Registry() {
        "Opens a tab in the task's agent Space."},
       {"agentSpace.listProfiles", "", kScopeNone, kAgentSpace, kVerbPlain, {},
        false, false, &Call<&PhiControlDispatcher::VerbAgentListProfiles>, "",
-       "The profiles an agent Space may be created in."},
+       "The profiles an agent Space may be created in, each marked "
+       "agentSpacesAllowed and agentOnly."},
       {"agentSpace.panelSize", "", kTask, kAgentSpace, kVerbPlain, kTaskOnly,
        false, false, &Call<&PhiControlDispatcher::VerbAgentPanelSize>,
        "unknown_task no_visible_panel",
@@ -1400,7 +1415,7 @@ base::span<const PhiVerbSpec> PhiControlDispatcher::Registry() {
        kVerbMutates, kSpacesCreate, false, false,
        &Call<&PhiControlDispatcher::VerbSpacesCreate>,
        "invalid_payload unknown_theme invalid_color invalid_icon "
-       "user_space_operations_disabled",
+       "profile_agent_only user_space_operations_disabled",
        "Creates a Space with a pinned theme; answers the themeId and "
        "iconName that landed."},
       {"agentSpace.spaces.switch", "", kScopeNone, kUserSpaceWrite,
@@ -1474,23 +1489,25 @@ base::span<const PhiVerbSpec> PhiControlDispatcher::Registry() {
       // --- Profiles ---------------------------------------------------------
       {"agentSpace.profiles.list", "", kScopeNone, kAgentSpace, kVerbPlain, {},
        false, false, &Call<&PhiControlDispatcher::VerbProfilesList>, "",
-       "The browser's profiles."},
+       "The browser's profiles, each marked agentOnly."},
       {"agentSpace.profiles.create", "", kScopeNone, kUserSpaceWrite,
        kVerbPlain, kProfileName, false, true,
        &Call<&PhiControlDispatcher::VerbProfilesCreate>,
        "duplicate_name user_space_operations_disabled create_timeout",
-       "Creates a profile and answers with the basename the browser gave "
-       "it."},
+       "Creates a profile (a user one, or agentOnly) and answers with the "
+       "basename the browser gave it."},
       {"agentSpace.profiles.rename", "", kScopeNone, kUserSpaceWrite,
        kVerbPlain, kProfileRename, false, false,
        &Call<&PhiControlDispatcher::VerbProfilesRename>,
        "user_space_operations_disabled", "Renames a profile."},
-      {"agentSpace.profiles.delete", "", kScopeNone,
-       kUserSpaceWrite | kDestructive, kVerbPlain, kProfileDelete, false,
-       false, &Call<&PhiControlDispatcher::VerbProfilesDelete>,
-       "test_rig_only confirm_required user_space_operations_disabled",
-       "Erases a profile and its data — the test rig only, and only with "
-       "confirm:true."},
+      {"agentSpace.profiles.delete", "", kScopeNone, kUserSpaceWrite,
+       kVerbPlain, kProfileDelete, false, false,
+       &Call<&PhiControlDispatcher::VerbProfilesDelete>,
+       "profile_in_use profile_not_agent_only unknown_profile delete_failed "
+       "confirm_required user_space_operations_disabled",
+       "Erases an agent-only profile and its data (refused while an agent "
+       "Space or shadow window uses it); a user profile only from the test "
+       "rig, with confirm:true."},
 
       // --- URL routing rules ------------------------------------------------
       {"agentSpace.urlRules.list", "", kScopeNone, kUserSpaceRead, kVerbPlain,

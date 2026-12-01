@@ -976,6 +976,52 @@ void PhiPreferences::SetAgentProfileAllowed(const std::string& profile_id,
   Notify(PreferenceChange::kAgentUserSpaces);
 }
 
+bool PhiPreferences::IsAgentProfile(const std::string& profile_id,
+                                    const std::string& display_name) const {
+  if (display_name == kAgentProfileName) {
+    return true;
+  }
+  if (profile_id.empty()) {
+    return false;
+  }
+  const auto& ids = settings_.agent_only_profile_ids;
+  return profile_id == settings_.agent_profile_id ||
+         std::find(ids.begin(), ids.end(), profile_id) != ids.end();
+}
+
+void PhiPreferences::MarkAgentOnlyProfile(const std::string& profile_id,
+                                          bool dedicated) {
+  if (profile_id.empty()) {
+    return;
+  }
+  std::vector<std::string>& ids = settings_.agent_only_profile_ids;
+  bool changed = false;
+  if (std::find(ids.begin(), ids.end(), profile_id) == ids.end()) {
+    ids.push_back(profile_id);
+    changed = true;
+  }
+  if (dedicated && settings_.agent_profile_id != profile_id) {
+    settings_.agent_profile_id = profile_id;
+    changed = true;
+  }
+  if (changed) {
+    LOG(INFO) << "[PhiAgent] profile " << profile_id << " is agent-only"
+              << (dedicated ? " (the dedicated agent profile)" : "");
+    MarkDirty();
+  }
+}
+
+void PhiPreferences::ForgetAgentOnlyProfile(const std::string& profile_id) {
+  bool changed = std::erase(settings_.agent_only_profile_ids, profile_id) > 0;
+  if (!profile_id.empty() && settings_.agent_profile_id == profile_id) {
+    settings_.agent_profile_id.clear();
+    changed = true;
+  }
+  if (changed) {
+    MarkDirty();
+  }
+}
+
 void PhiPreferences::SetAnalyticsEnabled(bool enabled) {
   if (enabled == settings_.analytics_enabled) {
     return;

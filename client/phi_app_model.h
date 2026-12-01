@@ -316,6 +316,16 @@ struct PhiSettings {
   // which is what the Mac's set does. Never settable over the control
   // channel — an agent cannot widen its own reach.
   std::vector<std::string> disallowed_agent_profile_ids;
+  // Profiles that belong to agents rather than the user (the Mac's
+  // AgentSpaces.agentOnlyProfileIds): the dedicated agent profile and each
+  // one an agent made with agentSpace.profiles.create {agentOnly:true}.
+  // Hidden from every user-facing profile list and never synced. Keyed by
+  // basename, so a rename keeps the mark; the profile's deletion drops it.
+  std::vector<std::string> agent_only_profile_ids;
+  // The agents' dedicated profile (the Mac's agentFallbackProfileId), found
+  // again after a rename; empty until it is first created. Always also in
+  // agent_only_profile_ids.
+  std::string agent_profile_id;
   bool test_rig = false;
   // Where a pinned tab lives (the Mac's PinnedTabScope). The TAB STORE is
   // its truth (its rows re-own themselves when it changes, so the value

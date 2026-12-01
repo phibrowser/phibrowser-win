@@ -112,7 +112,11 @@ class PhiAgentSpaceManager {
   // both registries directly (the same documented exception
   // PhiSpaceManager::mutable_model() is).
   PhiAgentSpaces& spaces() { return spaces_; }
+  const PhiAgentSpaces& spaces() const { return spaces_; }
   std::map<std::string, ShadowWindow>& shadows() { return shadows_; }
+  const std::map<std::string, ShadowWindow>& shadows() const {
+    return shadows_;
+  }
   // Which of the user's own tabs an agent currently holds.
   PhiAgentDriveRegistry& drives() { return drives_; }
   const PhiAgentDriveRegistry& drives() const { return drives_; }

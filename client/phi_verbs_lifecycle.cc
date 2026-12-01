@@ -64,8 +64,10 @@ constexpr CapabilityName kCapabilityNames[] = {
 // "Profiles agents can use". A named profile is itself (the caller checks
 // it). "" would let the framework pick its default (the first loaded
 // profile, else the first of any) — possibly one the user switched off —
-// so it resolves here instead, in the framework's order, to the first
-// profile agents may use. Empty when none qualifies.
+// so it resolves here instead, in the framework's order, to the first USER
+// profile agents may use (never an agent-only one: the default is the
+// user's own profile). Empty when none qualifies, which sends the create to
+// the dedicated agent profile.
 std::string ResolveAgentProfile(phi_framework::PhiFramework* framework,
                                 const PhiPreferences& preferences,
                                 const std::string& requested) {
@@ -81,7 +83,9 @@ std::string ResolveAgentProfile(phi_framework::PhiFramework* framework,
   for (const base::Value& v : parsed->GetList()) {
     const base::DictValue* d = v.GetIfDict();
     const std::string* id = d ? d->FindString("id") : nullptr;
-    if (!id || id->empty() || !preferences.AgentProfileAllowed(*id)) {
+    const std::string* name = d ? d->FindString("name") : nullptr;
+    if (!id || id->empty() || !preferences.AgentProfileAllowed(*id) ||
+        preferences.IsAgentProfile(*id, name ? *name : std::string())) {
       continue;
     }
     if (d->FindBool("loaded").value_or(false)) {
@@ -92,6 +96,36 @@ std::string ResolveAgentProfile(phi_framework::PhiFramework* framework,
     }
   }
   return first_allowed;
+}
+
+// Requests the hidden agent or shadow window `pending` describes in
+// `profile_id`; an EMPTY id means the agents' dedicated profile, which does
+// not exist yet: it is created first (agent-only, recorded before anything
+// can list it) and the window follows in it (Then::kAgentWindow). Either
+// way the reply slot `pending` carries is answered — with the window, or
+// create_failed / create_timeout.
+void RequestAgentWindow(PhiCoordinator* coordinator,
+                        phi_framework::WindowKind kind,
+                        const std::string& profile_id,
+                        bool incognito,
+                        PendingCreation pending) {
+  if (!profile_id.empty()) {
+    coordinator->RequestCreation(kind, profile_id, incognito, BrowserId(),
+                                 std::move(pending));
+    return;
+  }
+  LOG(INFO) << "[PhiAgent] creating the dedicated agent profile for "
+            << pending.task_id;
+  PhiCoordinator::PendingProfile profile;
+  profile.display_name = PhiPreferences::kAgentProfileName;
+  profile.then = PhiCoordinator::PendingProfile::Then::kAgentWindow;
+  profile.pending_reply_id = pending.pending_reply_id;
+  profile.agent_only = true;
+  profile.agent_profile = true;
+  profile.window_kind = kind;
+  profile.incognito = incognito;
+  profile.creation = std::move(pending);
+  coordinator->RequestProfile(std::move(profile));
 }
 
 }  // namespace
@@ -201,6 +235,10 @@ PhiVerbResult PhiControlDispatcher::VerbCapabilities(
 PhiVerbResult PhiControlDispatcher::VerbAgentCreate(
     const PhiVerbContext& ctx) {
   const std::string task_id = ctx.params.String("taskId");
+  // The Mac's agentProfile: bind the Space to the agents' dedicated,
+  // agent-only profile (created on first use, reused after) instead of a
+  // user profile; it takes precedence over a profile name.
+  const bool agent_profile = ctx.params.Bool("agentProfile", false);
   // Re-bind to an existing agent Space if its window is still alive AND
   // still has a tab. A window whose tabs were all closed is a ZOMBIE: on
   // the Mac it is already gone (a tabless window closes), and the skill's
@@ -247,28 +285,48 @@ PhiVerbResult PhiControlDispatcher::VerbAgentCreate(
               existing->ownership == PhiAgentSpaces::Ownership::kUser
                   ? "user"
                   : "agent");
+      // Echoed so a driver can tell a build that predates the option (and
+      // bound a user profile). A re-bind keeps the Space's own profile.
+      if (agent_profile) {
+        out.Set("agentProfile", true);
+      }
       return PhiVerbResult::Ok(std::move(out));
     }
     coordinator_->agent_spaces().Remove(
         task_id);  // Stale record; recreate below.
   }
-  const std::string profile_id = ResolveAgentProfile(
-      framework_, coordinator_->preferences(),
-      ctx.params.String("profileId"));
+  const std::string requested = ctx.params.String("profileId");
+  std::string profile_id;
+  if (!agent_profile) {
+    profile_id = ResolveAgentProfile(framework_, coordinator_->preferences(),
+                                     requested);
+  }
   const bool persistent = ctx.params.Bool("persistent", false);
   // Developer ▸ "Profiles agents can use". The refusal lands HERE and not
   // at the re-bind above: a Space already open in a profile the user has
   // since switched off keeps working, exactly as the pane's description
-  // promises — only the next new Space is stopped. The default profile was
-  // resolved above, so it is checked too.
-  if (profile_id.empty() ||
-      !coordinator_->preferences().AgentProfileAllowed(profile_id)) {
+  // promises — only the next new Space is stopped. A default request that
+  // found no usable profile is neither refused nor failed: it falls back to
+  // the dedicated agent profile (the Mac's needsTemporary), which is not
+  // gated by the per-profile switch — the user cannot see it to block it,
+  // and it holds none of their browsing.
+  const bool use_agent_profile =
+      agent_profile || (requested.empty() && profile_id.empty());
+  if (!use_agent_profile &&
+      (profile_id.empty() ||
+       !coordinator_->preferences().AgentProfileAllowed(profile_id))) {
     LOG(INFO) << "[PhiAgent] refused an agent Space in profile "
               << profile_id << " (switched off in Settings)";
     return PhiVerbResult::Fail("profile_not_agent_allowed");
   }
   if (!framework_) {
     return PhiVerbResult::Fail("create_failed");
+  }
+  if (use_agent_profile) {
+    profile_id = coordinator_->FindAgentProfile();
+    if (profile_id.empty() && coordinator_->AgentProfileCreationPending()) {
+      return PhiVerbResult::Fail("busy");  // The profile is on its way.
+    }
   }
   if (coordinator_->registry().HasPendingTask(task_id)) {
     return PhiVerbResult::Fail("busy");  // Its window is already on its way.
@@ -284,6 +342,7 @@ PhiVerbResult PhiControlDispatcher::VerbAgentCreate(
   // shows it so a watching user sees WHO holds the Space, not just "an
   // agent" (the Mac's AgentDriverBadge).
   pending.agent_name = ctx.params.String("agentName");
+  pending.agent_profile = agent_profile;
   // The reply slot is handed to the waiter whatever happens: a refused
   // request answers it create_failed inside RequestCreation, and the
   // pipe thread collects that the same way it collects a success.
@@ -293,9 +352,8 @@ PhiVerbResult PhiControlDispatcher::VerbAgentCreate(
   // Owned from the request on: the window arrives later, and the owner's
   // CDP session must see it the moment the reply says so.
   RecordTask(ctx.principal, task_id);
-  coordinator_->RequestCreation(phi_framework::WindowKind::kAgent, profile_id,
-                                /*incognito=*/false, BrowserId(),
-                                std::move(pending));
+  RequestAgentWindow(coordinator_, phi_framework::WindowKind::kAgent,
+                     profile_id, /*incognito=*/false, std::move(pending));
   return PhiVerbResult::Deferred(reply_id);
 }
 
@@ -542,6 +600,10 @@ PhiVerbResult PhiControlDispatcher::VerbAgentListProfiles(
         // and shadow.create make (the skill's listProfiles contract).
         e.Set("agentSpacesAllowed",
               id && coordinator_->preferences().AgentProfileAllowed(*id));
+        // A profile that belongs to agents (the dedicated agent profile,
+        // or one made with agentOnly:true): hidden from the user's lists.
+        e.Set("agentOnly", id && coordinator_->preferences().IsAgentProfile(
+                                     *id, name ? *name : std::string()));
         profiles.Append(std::move(e));
       }
     }
@@ -770,6 +832,8 @@ PhiVerbResult PhiControlDispatcher::VerbShadowCreate(
   const std::string task_id = ctx.params.String("taskId");
   const bool incognito = ctx.params.Bool("incognito", false);
   const std::string profile_id = ctx.params.String("profileId");
+  // Same agentProfile option as agentSpace.create.
+  const bool agent_profile = ctx.params.Bool("agentProfile", false);
   // Re-binding to a live shadow window of the same taskId is a success,
   // not a conflict, so a driver's next round reattaches. Its incognito-ness
   // is fixed at creation.
@@ -785,6 +849,9 @@ PhiVerbResult PhiControlDispatcher::VerbShadowCreate(
       out.Set("windowId",
               static_cast<double>(existing->second.window_id.value));
       out.Set("incognito", existing->second.incognito);
+      if (agent_profile) {
+        out.Set("agentProfile", true);  // Echoed like incognito.
+      }
       return PhiVerbResult::Ok(std::move(out));
     }
     coordinator_->shadow_windows().erase(
@@ -796,13 +863,28 @@ PhiVerbResult PhiControlDispatcher::VerbShadowCreate(
   // Developer ▸ "Profiles agents can use" binds shadow windows as it binds
   // agent Spaces (an Incognito one too: it is that profile's off-the-record
   // session). Like agentSpace.create, only a NEW window is refused.
-  const std::string resolved_profile =
-      ResolveAgentProfile(framework_, coordinator_->preferences(), profile_id);
-  if (resolved_profile.empty() ||
-      !coordinator_->preferences().AgentProfileAllowed(resolved_profile)) {
+  std::string resolved_profile =
+      agent_profile ? std::string()
+                    : ResolveAgentProfile(framework_,
+                                          coordinator_->preferences(),
+                                          profile_id);
+  // A default request with no usable profile falls back to the dedicated
+  // agent profile, as agentSpace.create does.
+  const bool use_agent_profile =
+      agent_profile || (profile_id.empty() && resolved_profile.empty());
+  if (!use_agent_profile &&
+      (resolved_profile.empty() ||
+       !coordinator_->preferences().AgentProfileAllowed(resolved_profile))) {
     LOG(INFO) << "[PhiAgent] refused a shadow window in profile "
               << resolved_profile << " (switched off in Settings)";
     return PhiVerbResult::Fail("profile_not_agent_allowed");
+  }
+  if (use_agent_profile) {
+    resolved_profile = coordinator_->FindAgentProfile();
+    if (resolved_profile.empty() &&
+        coordinator_->AgentProfileCreationPending()) {
+      return PhiVerbResult::Fail("busy");  // The profile is on its way.
+    }
   }
   if (coordinator_->registry().HasPendingTask(task_id)) {
     return PhiVerbResult::Fail("busy");  // Its window is already on its way.
@@ -812,13 +894,14 @@ PhiVerbResult PhiControlDispatcher::VerbShadowCreate(
   PendingCreation pending;
   pending.task_id = task_id;
   pending.needs_user_space_switch = !(ctx.principal.caps & kHost);
+  pending.agent_profile = agent_profile;
   pending.pending_reply_id =
       RegisterPendingReply(/*document=*/false, /*include_html=*/false);
   const int reply_id = pending.pending_reply_id;
   RecordTask(ctx.principal, task_id);  // Owned from the request on.
-  coordinator_->RequestCreation(phi_framework::WindowKind::kShadow,
-                                resolved_profile, incognito, BrowserId(),
-                                std::move(pending));  // Answers if refused.
+  RequestAgentWindow(coordinator_, phi_framework::WindowKind::kShadow,
+                     resolved_profile, incognito,
+                     std::move(pending));  // Answers if refused.
   return PhiVerbResult::Deferred(reply_id);
 }
 

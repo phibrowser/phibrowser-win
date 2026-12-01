@@ -245,7 +245,8 @@ void PhiCoordinator::OnFrameworkReady(phi_framework::PhiFramework* framework,
                                          : std::wstring());
   content_blocking_.SetKnownProfiles([this] {
     std::set<std::string> ids;
-    for (const PhiProfileSummary& profile : profile_service_->Profiles()) {
+    for (const PhiProfileSummary& profile :
+         profile_service_->AllProfiles()) {
       ids.insert(profile.id);
     }
     return ids;
@@ -739,7 +740,67 @@ bool PhiCoordinator::AnySpaceUsesProfile(const std::string& profile_id) const {
       return true;
     }
   }
+  // An agent Space or a shadow window browsing in it (the Mac's
+  // profile_in_use for agent profiles): its window would lose its profile.
+  for (const auto& [task_id, space] : agent_manager_.spaces().entries()) {
+    if (space.profile_id == profile_id) {
+      return true;
+    }
+  }
+  for (const auto& [task_id, shadow] : agent_manager_.shadows()) {
+    if (shadow.profile_id == profile_id) {
+      return true;
+    }
+  }
   return false;
+}
+
+void PhiCoordinator::OpenAgentWindowOnProfile(PendingProfile request,
+                                              const std::string& profile_id) {
+  // The dedicated agent profile now exists: the agent or shadow window the
+  // create verb asked for follows in it, answering the same deferred reply.
+  RequestCreation(request.window_kind, profile_id, request.incognito,
+                  BrowserId(), std::move(request.creation));
+}
+
+std::string PhiCoordinator::FindAgentProfile() {
+  // By its recorded id (it may have been renamed), else by the reserved
+  // name — which re-records it, so a profile found that way stays hidden
+  // under any later name.
+  const std::string recorded = preferences_.AgentProfileId();
+  std::string by_name;
+  for (const PhiProfileSummary& profile : profile_service_->AllProfiles()) {
+    if (!recorded.empty() && profile.id == recorded) {
+      return profile.id;
+    }
+    if (by_name.empty() && profile.name == PhiPreferences::kAgentProfileName) {
+      by_name = profile.id;
+    }
+  }
+  if (!by_name.empty()) {
+    MarkAgentOnlyProfile(by_name, /*dedicated=*/true);
+  }
+  return by_name;
+}
+
+bool PhiCoordinator::AgentProfileCreationPending() const {
+  for (const PendingProfile& pending : profile_service_->pending()) {
+    if (pending.agent_profile) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool PhiCoordinator::IsAgentProfile(const std::string& profile_id,
+                                    const std::string& display_name) const {
+  return preferences_.IsAgentProfile(profile_id, display_name);
+}
+
+void PhiCoordinator::MarkAgentOnlyProfile(const std::string& profile_id,
+                                          bool dedicated) {
+  preferences_.MarkAgentOnlyProfile(profile_id, dedicated);
+  NoteProfilesChanged();
 }
 
 void PhiCoordinator::UpdateSweepTimer() {
@@ -4488,7 +4549,13 @@ void PhiCoordinator::RehomeSpaceData(const std::string& space_id,
 }
 
 bool PhiCoordinator::DeleteProfileById(const std::string& profile_id) {
-  return profile_service_->DeleteProfileById(profile_id);
+  if (!profile_service_->DeleteProfileById(profile_id)) {
+    return false;
+  }
+  // An agent-only profile's mark goes with it (the dedicated one is made
+  // afresh on the next agentProfile request).
+  preferences_.ForgetAgentOnlyProfile(profile_id);
+  return true;
 }
 
 bool PhiCoordinator::RenameProfileById(const std::string& profile_id,
@@ -5967,7 +6034,7 @@ std::vector<keys::LocalProfile> PhiCoordinator::SyncLocalProfiles() {
     return out;
   }
   // phi::ListProfiles already leaves out the reserved (Phi Chat) profile;
-  // Windows has no agent fallback profile to exclude.
+  // agent-only profiles are left out here — they are never synced.
   std::optional<base::Value> list = base::JSONReader::Read(
       framework_->ListProfilesJson(), base::JSON_PARSE_RFC);
   if (!list || !list->is_list()) {
@@ -5977,7 +6044,8 @@ std::vector<keys::LocalProfile> PhiCoordinator::SyncLocalProfiles() {
     const base::DictValue* d = entry.GetIfDict();
     const std::string* id = d ? d->FindString("id") : nullptr;
     const std::string* name = d ? d->FindString("name") : nullptr;
-    if (id && !id->empty()) {
+    if (id && !id->empty() &&
+        !preferences_.IsAgentProfile(*id, name ? *name : std::string())) {
       // Chromium's "Default" basename is this device's Default profile
       // (the Mac's LocalStore.defaultProfileId): the one that registers as
       // the account default and pairs only with one.
@@ -6902,6 +6970,9 @@ void PhiCoordinator::HostAgentWindow(BrowserId browser,
       pending.kind == phi_framework::WindowKind::kAgent, pending.task_id,
       browser, pending.profile_id, pending.agent_name, pending.persistent,
       incognito, now_ms, &reply);
+  if (pending.agent_profile) {
+    reply.Set("agentProfile", true);
+  }
   if (pending.kind == phi_framework::WindowKind::kAgent) {
     // The Mac's "agent task record is created" — its window is up.
     CaptureAnalytics(kAnalyticsModuleAgent, kEventAgentTaskStarted,

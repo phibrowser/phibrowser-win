@@ -274,6 +274,23 @@ class PhiPreferences : public ChromePrefsHost {
   // refusals, so a profile made later starts allowed (the Mac's set).
   bool AgentProfileAllowed(const std::string& profile_id) const;
   void SetAgentProfileAllowed(const std::string& profile_id, bool allowed);
+  // Agent-only profiles (the Mac's PHI-2264): profiles that belong to
+  // agents, hidden from every user-facing profile list and never synced.
+  // The dedicated agent profile is created under kAgentProfileName (a name
+  // a user would not pick, so matching it never hides a user's profile).
+  static constexpr char kAgentProfileName[] = "Phi Agent (reserved)";
+  // THE test for "does this profile belong to agents": the reserved name,
+  // or a recorded agent-only id.
+  bool IsAgentProfile(const std::string& profile_id,
+                      const std::string& display_name) const;
+  // The dedicated agent profile's id, empty until it is first created.
+  const std::string& AgentProfileId() const {
+    return settings_.agent_profile_id;
+  }
+  // Records `profile_id` as agent-only; `dedicated` also makes it THE agent
+  // profile. Forget drops the mark once the profile is deleted.
+  void MarkAgentOnlyProfile(const std::string& profile_id, bool dedicated);
+  void ForgetAgentOnlyProfile(const std::string& profile_id);
   bool AnalyticsEnabled() const { return settings_.analytics_enabled; }
   void SetAnalyticsEnabled(bool enabled);
 

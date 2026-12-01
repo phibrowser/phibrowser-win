@@ -205,6 +205,18 @@ void DecodePreferences(const base::DictValue& dict, PhiSettings* out) {
       }
     }
   }
+  if (const base::ListValue* agent_only =
+          dict.FindList("PhiAgentOnlyProfileIds")) {
+    out->agent_only_profile_ids.clear();
+    for (const base::Value& entry : *agent_only) {
+      if (const std::string* id = entry.GetIfString()) {
+        out->agent_only_profile_ids.push_back(*id);
+      }
+    }
+  }
+  if (const std::string* id = dict.FindString("PhiAgentFallbackProfileId")) {
+    out->agent_profile_id = *id;
+  }
   out->test_rig = dict.FindBool("testRig").value_or(out->test_rig);
   // appLanguagePreference: "system" (the model's "") or a catalog tag.
   if (const std::string* language = dict.FindString("appLanguagePreference")) {
@@ -422,6 +434,14 @@ base::DictValue PhiStoreTraits<PhiSettings>::Encode(const PhiSettings& value) {
     blocked.Append(id);
   }
   root.Set("PhiAgentDisallowedProfileIds", std::move(blocked));
+  base::ListValue agent_only;
+  for (const std::string& id : value.agent_only_profile_ids) {
+    agent_only.Append(id);
+  }
+  root.Set("PhiAgentOnlyProfileIds", std::move(agent_only));
+  if (!value.agent_profile_id.empty()) {
+    root.Set("PhiAgentFallbackProfileId", value.agent_profile_id);
+  }
   root.Set("testRig", value.test_rig);
   root.Set("PhiPinnedTabScope", PhiPinScopeName(value.pin_scope));
   root.Set("analyticsEnabled", value.analytics_enabled);

@@ -3083,7 +3083,9 @@ void PhiSettingsWindow::AddProfileBody(
   {
     *y += Scaled(kRowPadding);
     const bool is_default = id == "Default";
-    const bool deletable = !is_default && bound == 0;
+    // In use also counts an agent Space or a shadow window browsing in it
+    // (an agent profile's users, which no Space lists).
+    const bool deletable = !is_default && bound == 0 && !profiles_->InUse(id);
     Item button;
     button.kind = ItemKind::kButton;
     button.text = PhiStr("appMenu.deleteProfile");
@@ -3101,16 +3103,35 @@ void PhiSettingsWindow::AddProfileBody(
 }
 
 void PhiSettingsWindow::BuildProfiles(int* y) {
+  // The user's own profiles; the agents' (PhiProfileService::AgentProfiles)
+  // stay hidden until the eye button reveals them in their own section
+  // below (the Mac's PHI-2264 ProfilesSettingsView).
   const std::vector<PhiProfileSummary> profiles = profiles_->Profiles();
+  const std::vector<PhiProfileSummary> agent_profiles =
+      profiles_->AgentProfiles();
   const std::vector<PhiSpaceSummary> spaces = spaces_->Summaries();
   const bool searching = !search_filter_.empty();
   if (!searching) {
     Item heading;
     heading.kind = ItemKind::kSectionTitle;
     heading.text = PhiStr("settings.profiles.yourProfilesHeading");
-    heading.bounds = {content_left_, *y, content_right_ - Scaled(140),
+    heading.bounds = {content_left_, *y, content_right_ - Scaled(184),
                       *y + Scaled(kPillHeight)};
     items_.push_back(std::move(heading));
+    // The eye: shows or hides the agent profiles section. Disabled while
+    // there is nothing to show (and nothing shown to hide).
+    Item eye;
+    eye.kind = ItemKind::kToolButton;
+    eye.text = std::wstring(1, show_agent_profiles_ ? wchar_t(0xED1A)
+                                                    : wchar_t(0xE890));
+    eye.a11y = PhiStr(show_agent_profiles_
+                          ? "settings.profiles.hideAgentProfilesTooltip"
+                          : "settings.profiles.showAgentProfilesTooltip");
+    eye.action = "agentprofiles";
+    eye.enabled = show_agent_profiles_ || !agent_profiles.empty();
+    eye.bounds = {content_right_ - Scaled(124 + 8 + 36), *y,
+                  content_right_ - Scaled(124 + 8), *y + Scaled(kPillHeight)};
+    items_.push_back(std::move(eye));
     Item add;
     add.kind = ItemKind::kButton;
     add.text = std::wstring(L"\uE710 ") +
@@ -3126,48 +3147,63 @@ void PhiSettingsWindow::BuildProfiles(int* y) {
       RGB(0x0F, 0x6C, 0xBD), RGB(0x0B, 0x6A, 0x0B), RGB(0xCA, 0x50, 0x10),
       RGB(0x88, 0x17, 0x98), RGB(0xC2, 0x39, 0x62), RGB(0x03, 0x83, 0x87),
   };
-  // One card stacks every profile's expander row (design "Settings ·
-  // Profiles"); the open one's body sits under its header.
-  BeginSection(y, nullptr);
-  *y -= Scaled(kRowPadding);
   size_t at = 0;
-  bool first = true;
-  for (const PhiProfileSummary& profile : profiles) {
-    const std::wstring name = base::UTF8ToWide(profile.name);
-    const COLORREF tint = kTints[at++ % std::size(kTints)];
-    std::wstring used;
-    int bound = 0;
-    for (const PhiSpaceSummary& space : spaces) {
-      if (space.profile_id == profile.id) {
-        ++bound;
-        used += (used.empty() ? L"" : L", ") + base::UTF8ToWide(space.name);
+  // One card stacks a list's expander rows (design "Settings · Profiles");
+  // the open one's body sits under its header.
+  const auto add_card = [&](const std::vector<PhiProfileSummary>& list) {
+    BeginSection(y, nullptr);
+    *y -= Scaled(kRowPadding);
+    bool first = true;
+    for (const PhiProfileSummary& profile : list) {
+      const std::wstring name = base::UTF8ToWide(profile.name);
+      const COLORREF tint = kTints[at++ % std::size(kTints)];
+      std::wstring used;
+      int bound = 0;
+      for (const PhiSpaceSummary& space : spaces) {
+        if (space.profile_id == profile.id) {
+          ++bound;
+          used += (used.empty() ? L"" : L", ") + base::UTF8ToWide(space.name);
+        }
+      }
+      if (searching && !SearchMatches(name.c_str(), used.c_str())) {
+        continue;
+      }
+      ++filter_hits_;
+      // The count is a plural family ({0} = the count, {1} = the names).
+      std::wstring hint =
+          bound == 0 ? std::wstring(PhiStr("settings.profiles.unusedStatus"))
+                     : PhiStrN("settings.profiles.usedByHint", bound, {used});
+      if (!first) {
+        Item divider;
+        divider.kind = ItemKind::kDivider;
+        divider.bounds = {content_left_ + 1, *y, content_right_ - 1, *y + 1};
+        items_.push_back(std::move(divider));
+      }
+      first = false;
+      const bool expanded = !searching && selected_profile_ == profile.id;
+      AddExpander(y, name, hint, std::wstring(), true, tint, expanded,
+                  profile.id == "Default", "selectprofile", profile.id);
+      if (expanded) {
+        AddProfileBody(y, profile, spaces);
       }
     }
-    if (searching && !SearchMatches(name.c_str(), used.c_str())) {
-      continue;
-    }
-    ++filter_hits_;
-    // The count is a plural family ({0} = the count, {1} = the names).
-    std::wstring hint =
-        bound == 0 ? std::wstring(PhiStr("settings.profiles.unusedStatus"))
-                   : PhiStrN("settings.profiles.usedByHint", bound, {used});
-    if (!first) {
-      Item divider;
-      divider.kind = ItemKind::kDivider;
-      divider.bounds = {content_left_ + 1, *y, content_right_ - 1, *y + 1};
-      items_.push_back(std::move(divider));
-    }
-    first = false;
-    const bool expanded = !searching && selected_profile_ == profile.id;
-    AddExpander(y, name, hint, std::wstring(), true, tint, expanded,
-                profile.id == "Default", "selectprofile", profile.id);
-    if (expanded) {
-      AddProfileBody(y, profile, spaces);
-    }
-  }
-  EndSection(y);
+    EndSection(y);
+  };
+  add_card(profiles);
   if (!searching) {
     AddHint(y, PhiStr("settings.profiles.footerHint"));
+  }
+  if (!searching && show_agent_profiles_ && !agent_profiles.empty()) {
+    *y += Scaled(kSectionGap);
+    Item heading;
+    heading.kind = ItemKind::kSectionTitle;
+    heading.text = PhiStr("settings.profiles.agentSectionTitle");
+    heading.bounds = {content_left_, *y, content_right_,
+                      *y + Scaled(kSectionTitleHeight)};
+    items_.push_back(std::move(heading));
+    *y += Scaled(kSectionTitleHeight) + Scaled(kTitleToCard);
+    AddHint(y, PhiStr("settings.profiles.agentSectionHint"));
+    add_card(agent_profiles);
   }
 }
 
@@ -4204,6 +4240,12 @@ void PhiSettingsWindow::Rebuild() {
   if (unmounted(section_.c_str())) {
     section_ = "general";  // The page vanished under us, as on Mac.
     SyncTitle();
+  }
+  // Agent profiles are hidden each time the Profiles pane opens: shown only
+  // while the user asks (the Mac's showsAgentProfiles @State).
+  if (section_ != built_section_) {
+    built_section_ = section_;
+    show_agent_profiles_ = false;
   }
 
   search_filter_.clear();
@@ -7765,6 +7807,8 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
   } else if (item.action == "selectprofile") {
     selected_profile_ =
         selected_profile_ == item.payload ? "" : item.payload;
+  } else if (item.action == "agentprofiles") {
+    show_agent_profiles_ = !show_agent_profiles_;
   } else if (item.action == "spaceprofile") {
     // The Profile ComboBox: a menu of the profiles, the bound one checked.
     HMENU menu = ::CreatePopupMenu();
@@ -8411,7 +8455,7 @@ void PhiSettingsWindow::BeginInlineRename(const std::string& kind,
       return;
     }
   } else if (kind == "profile") {
-    for (const PhiProfileSummary& profile : profiles_->Profiles()) {
+    for (const PhiProfileSummary& profile : profiles_->AllProfiles()) {
       if (profile.id == id) {
         text = base::UTF8ToWide(profile.name);
       }
@@ -8484,13 +8528,16 @@ std::wstring PhiSettingsWindow::InlineRenameError(
                        static_cast<long long>(kPhiMaxNameCodePoints))});
   }
   if (rename_kind_ == "profile" && !text.empty()) {
-    // The Mac's displayNameExists: another profile's name, any case.
-    for (const PhiProfileSummary& profile : profiles_->Profiles()) {
-      if (profile.id != rename_id_ &&
-          ::CompareStringOrdinal(base::UTF8ToWide(profile.name).c_str(), -1,
-                                 text.c_str(), -1, TRUE) == CSTR_EQUAL) {
-        return PhiStr("settings.profiles.nameField.duplicateError");
-      }
+    // The Mac's displayNameExists: another profile's name, any case —
+    // among the user's profiles (plus the agent profile's reserved name)
+    // for a user profile, among every profile for an agent's.
+    bool agent_profile = false;
+    for (const PhiProfileSummary& profile : profiles_->AgentProfiles()) {
+      agent_profile = agent_profile || profile.id == rename_id_;
+    }
+    if (profiles_->NameTaken(base::WideToUTF8(text), rename_id_,
+                             agent_profile)) {
+      return PhiStr("settings.profiles.nameField.duplicateError");
     }
   }
   return std::wstring();
@@ -8559,7 +8606,7 @@ bool PhiSettingsWindow::EndInlineRename(bool commit) {
         }
       }
     } else if (kind == "profile") {
-      for (const PhiProfileSummary& profile : profiles_->Profiles()) {
+      for (const PhiProfileSummary& profile : profiles_->AllProfiles()) {
         if (profile.id == id && profile.name != name) {
           host_->RenameProfileById(id, name);
         }

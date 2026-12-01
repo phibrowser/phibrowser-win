@@ -7652,6 +7652,34 @@
     "zh-Hant": "設定檔各自管理自己的設定。"
    }
   },
+  "settings.profiles.agentSectionHint": {
+   "comment": "Mac key; settings — Settings window (phi_settings_window.cc): explanation under the Agent Profiles section header on the Profiles page",
+   "en": "Used by agents for their own browsing. Hidden from your profile lists.",
+   "interim": {
+    "de": "Von Agenten für ihr eigenes Browsen verwendet. In deinen Profillisten ausgeblendet.",
+    "es": "Los agentes los usan para su propia navegación. Ocultos en tus listas de perfiles.",
+    "fr": "Utilisés par les agents pour leur propre navigation. Masqués dans vos listes de profils.",
+    "ja": "エージェントが自身のブラウジングに使用します。プロファイルの一覧には表示されません。",
+    "ko": "에이전트가 자체 브라우징에 사용합니다. 프로필 목록에는 표시되지 않습니다.",
+    "nl": "Gebruikt door agents voor hun eigen browsen. Verborgen in je profiellijsten.",
+    "zh-Hans": "供智能体自行浏览使用。不会出现在你的个人资料列表中。",
+    "zh-Hant": "供 AI 代理自行瀏覽使用。不會出現在你的設定檔清單中。"
+   }
+  },
+  "settings.profiles.agentSectionTitle": {
+   "comment": "Mac key; settings — Settings window (phi_settings_window.cc): header of the Profiles page section with the profiles agents use, shown after the user's own profiles",
+   "en": "Agent Profiles",
+   "interim": {
+    "de": "Agentenprofile",
+    "es": "Perfiles de agentes",
+    "fr": "Profils d'agents",
+    "ja": "エージェントのプロファイル",
+    "ko": "에이전트 프로필",
+    "nl": "Agentprofielen",
+    "zh-Hans": "智能体个人资料",
+    "zh-Hant": "AI 代理設定檔"
+   }
+  },
   "settings.profiles.createDialog.createButton": {
    "comment": "Mac key (translations by key); the New Profile prompt's confirming button (phi_app_menu.cc, phi_settings_window.cc, phi_create_space_panel.cc)",
    "en": "Create"
@@ -7818,6 +7846,20 @@
     "zh-Hant": "設定檔是一組獨立的 Cookie、瀏覽記錄、擴充功能和已儲存資料。每個空間都在一個設定檔中執行；預設設定檔無法刪除。"
    }
   },
+  "settings.profiles.hideAgentProfilesTooltip": {
+   "comment": "Mac key; settings — Settings window (phi_settings_window.cc): tooltip of the Profiles page's eye button that hides the agent profiles section",
+   "en": "Hide agent profiles",
+   "interim": {
+    "de": "Agentenprofile ausblenden",
+    "es": "Ocultar perfiles de agentes",
+    "fr": "Masquer les profils d'agents",
+    "ja": "エージェントのプロファイルを非表示",
+    "ko": "에이전트 프로필 숨기기",
+    "nl": "Agentprofielen verbergen",
+    "zh-Hans": "隐藏智能体个人资料",
+    "zh-Hant": "隱藏 AI 代理設定檔"
+   }
+  },
   "settings.profiles.listTitle": {
    "comment": "settings — used at phi_settings_window.cc:1587",
    "en": "Your Profiles"
@@ -7843,6 +7885,20 @@
   "settings.profiles.searchEngine.unavailableStatus": {
    "comment": "Mac key (translations by key); settings — Settings window (phi_settings_window.cc)",
    "en": "Unavailable"
+  },
+  "settings.profiles.showAgentProfilesTooltip": {
+   "comment": "Mac key; settings — Settings window (phi_settings_window.cc): tooltip of the Profiles page's eye button that shows the profiles agents created for their own work",
+   "en": "Show agent profiles",
+   "interim": {
+    "de": "Agentenprofile anzeigen",
+    "es": "Mostrar perfiles de agentes",
+    "fr": "Afficher les profils d'agents",
+    "ja": "エージェントのプロファイルを表示",
+    "ko": "에이전트 프로필 표시",
+    "nl": "Agentprofielen tonen",
+    "zh-Hans": "显示智能体个人资料",
+    "zh-Hant": "顯示 AI 代理設定檔"
+   }
   },
   "settings.profiles.unusedStatus": {
    "comment": "settings — used at phi_settings_window.cc:1618",

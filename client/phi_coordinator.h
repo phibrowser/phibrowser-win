@@ -733,6 +733,16 @@ class PhiCoordinator : public SidebarHost,
   const std::deque<PendingProfile>& pending_profiles() const {
     return profile_service_->pending();
   }
+  // Whether a Space, an agent Space or a shadow window still uses
+  // `profile_id` — such a profile is not deletable.
+  bool ProfileInUse(const std::string& profile_id) const {
+    return AnySpaceUsesProfile(profile_id);
+  }
+  // The agents' dedicated, agent-only profile (the Mac's
+  // ensureAgentProfile lookup), or empty when it does not exist yet; and
+  // whether its creation is already on its way.
+  std::string FindAgentProfile();
+  bool AgentProfileCreationPending() const;
   // Files a CreateProfile and asks the framework for it.
   void RequestProfile(PendingProfile pending) {
     profile_service_->RequestProfile(std::move(pending));
@@ -1555,6 +1565,12 @@ class PhiCoordinator : public SidebarHost,
                              const std::string& profile_id) override;
   void NoteProfilesChanged() override;
   bool AnySpaceUsesProfile(const std::string& profile_id) const override;
+  void OpenAgentWindowOnProfile(PendingProfile request,
+                                const std::string& profile_id) override;
+  bool IsAgentProfile(const std::string& profile_id,
+                      const std::string& display_name) const override;
+  void MarkAgentOnlyProfile(const std::string& profile_id,
+                            bool dedicated) override;
 
   // --- Agent Spaces, shadow windows and the operating mask ----------------
   // (docs/architecture-review.md §3.4, lane 1 §1.2 clusters 12 and 18.)

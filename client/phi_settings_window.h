@@ -818,6 +818,10 @@ class PhiSettingsWindow : public PhiSecondaryWindow,
   // Master-list selections (the Mac remembers per pane).
   std::string selected_space_;
   std::string selected_profile_;
+  // Settings › Profiles: whether the Agent Profiles section is revealed
+  // (off each time the pane opens), and the pane the last build showed.
+  bool show_agent_profiles_ = false;
+  std::string built_section_;
   // Settings › Spaces: the list's first shown row and whether the next
   // build scrolls the selection into it; the editor's picker tab (-1
   // follows the Space's icon, 0 Icon, 1 Emoji), search text and grid

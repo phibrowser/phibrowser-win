@@ -17,6 +17,7 @@
 #include "client/phi_ids.h"
 #include "client/phi_settings_types.h"
 #include "client/phi_sync_status.h"
+#include "client/phi_window_registry.h"
 
 namespace phi_framework {
 class PhiFramework;
@@ -46,12 +47,25 @@ class PhiProfileService {
       kFillForm,   // The create-Space form's picker selects it.
       kReplyOnly,  // profiles.create: answer the waiting verb.
       kSyncPairing,  // The sync setup's "Create on this PC": adopt into it.
+      // agentSpace.create / shadow.create {agentProfile:true} found no
+      // dedicated agent profile: the window `creation` asks for follows
+      // in the new one.
+      kAgentWindow,
     };
     std::string display_name;
     SlotId slot;
     Then then = Then::kReplyOnly;
     int pending_reply_id = 0;
     uint64_t deadline_tick = 0;
+    // An agent-only profile (agentSpace.profiles.create {agentOnly:true},
+    // or the dedicated agent profile when `agent_profile`): recorded as
+    // such the moment it lands, before anything can list it or reply.
+    bool agent_only = false;
+    bool agent_profile = false;
+    // Then::kAgentWindow: the window to request once the profile exists.
+    phi_framework::WindowKind window_kind = phi_framework::WindowKind::kAgent;
+    bool incognito = false;
+    PendingCreation creation;
   };
 
   // What the service needs from the app once a creation lands, plus the two
@@ -69,6 +83,16 @@ class PhiProfileService {
     // basename) and the slot enters it.
     virtual void OpenSpaceOnNewProfile(SlotId slot,
                                        const std::string& profile_id) = 0;
+    // Then::kAgentWindow — the dedicated agent profile landed: request the
+    // agent or shadow window `request` was waiting to open in it.
+    virtual void OpenAgentWindowOnProfile(PendingProfile request,
+                                          const std::string& profile_id) = 0;
+    // Agent-only profiles (PhiPreferences::IsAgentProfile): hidden from the
+    // user-facing reads below; the mark is recorded through the second.
+    virtual bool IsAgentProfile(const std::string& profile_id,
+                                const std::string& display_name) const = 0;
+    virtual void MarkAgentOnlyProfile(const std::string& profile_id,
+                                      bool dedicated) = 0;
     // Then::kSyncPairing — the sync setup window's requested profile landed
     // (`profile_id` empty: the creation failed or timed out).
     virtual void SyncPairingProfileCreated(const std::string& display_name,
@@ -109,15 +133,33 @@ class PhiProfileService {
   void ExpirePending(uint64_t now_ms, const char* timeout_reply);
 
   // --- Reads ---------------------------------------------------------------
-  // Every profile the framework knows, id and display name.
+  // The USER's profiles, id and display name: every profile the framework
+  // knows except the agent-only ones (the Mac's userAssignableProfiles) —
+  // what every user-facing list, picker, count and sync reads.
   std::vector<PhiProfileSummary> Profiles() const;
-  // The same list as "<id>\t<name>" rows — the SHELL host's spelling
+  // Every profile, agent-only ones included: the agent verbs' view.
+  std::vector<PhiProfileSummary> AllProfiles() const;
+  // Only the agent-only profiles: Settings ▸ Profiles' revealed section.
+  std::vector<PhiProfileSummary> AgentProfiles() const;
+  // Whether `name` is taken (any case) for a profile named by the user
+  // (`for_agent` false: the user's profiles, plus the reserved agent-profile
+  // name) or by an agent for an agent-only one (`for_agent`: every
+  // profile). `excluding` skips the profile being renamed.
+  bool NameTaken(const std::string& name,
+                 const std::string& excluding,
+                 bool for_agent) const;
+  // The user-facing list as "<id>\t<name>" rows — the SHELL host's spelling
   // (SpacesHost::ProfileSummaries, which the create-Space form, the menu
   // bar and the Kiosk chooser read). Built from Profiles(); the settings
   // panes take the structs.
   std::vector<std::string> ProfileSummaries() const;
   // The display name the framework reports for `profile_id`, or empty.
   std::string ProfileDisplayName(const std::string& profile_id) const;
+  // Whether a Space, an agent Space or a shadow window still uses
+  // `profile_id` — such a profile is not deletable.
+  bool InUse(const std::string& profile_id) const {
+    return host_.AnySpaceUsesProfile(profile_id);
+  }
   // Whether the framework knows `profile_id` (the rename callback is
   // fire-and-forget, so the check has to happen on this side).
   bool KnowsProfile(const std::string& profile_id) const;

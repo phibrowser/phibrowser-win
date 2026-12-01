@@ -193,6 +193,12 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesCreate(
   if (profile_id.empty()) {
     profile_id = "Default";  // A Space always binds exactly one profile.
   }
+  // A user Space must not be bound to a profile the user cannot see (the
+  // Mac's profile_agent_only).
+  if (coordinator_->preferences().IsAgentProfile(
+          profile_id, coordinator_->ProfileDisplayName(profile_id))) {
+    return PhiVerbResult::Fail("profile_agent_only");
+  }
   // An agent's payload is validated before anything is written: an unknown
   // theme, colour or icon fails the create instead of storing a Space that
   // renders blank or in the wrong colour. Every agent-made Space owns a
@@ -614,6 +620,17 @@ PhiVerbResult PhiControlDispatcher::VerbProfilesList(
     std::optional<base::Value> v = base::JSONReader::Read(
         framework_->ListProfilesJson(), base::JSON_PARSE_RFC);
     if (v && v->is_list()) {
+      // Every profile, each marked whether it belongs to agents (hidden
+      // from the user's lists), as agentSpace.listProfiles marks them.
+      for (base::Value& entry : v->GetList()) {
+        if (base::DictValue* d = entry.GetIfDict()) {
+          const std::string* id = d->FindString("id");
+          const std::string* name = d->FindString("name");
+          d->Set("agentOnly",
+                 id && coordinator_->preferences().IsAgentProfile(
+                           *id, name ? *name : std::string()));
+        }
+      }
       out.Set("profiles", std::move(*v));
     }
   }
@@ -630,19 +647,16 @@ PhiVerbResult PhiControlDispatcher::VerbProfilesCreate(
     // Nothing to ask and nothing to name: the bare refusal, as before.
     return PhiVerbResult::Refuse(PhiErrorCode::kInvalidPayload);
   }
+  // The Mac's agentOnly: a profile that belongs to agents — hidden from
+  // every user-facing list, never synced — instead of a user profile.
+  const bool agent_only = ctx.params.Bool("agentOnly", false);
   // Creation is fire-and-forget in the framework, so the duplicate
   // display-name refusal has to happen here — against the profiles that
-  // exist AND the ones already on their way.
-  std::optional<base::Value> profiles = base::JSONReader::Read(
-      framework_->ListProfilesJson(), base::JSON_PARSE_RFC);
-  if (profiles && profiles->is_list()) {
-    for (const base::Value& v : profiles->GetList()) {
-      const base::DictValue* d = v.GetIfDict();
-      const std::string* existing = d ? d->FindString("name") : nullptr;
-      if (existing && *existing == name) {
-        return PhiVerbResult::Fail("duplicate_name");
-      }
-    }
+  // exist AND the ones already on their way. A user profile is checked
+  // against the user's own profiles (plus the agent profile's reserved
+  // name), an agent-only one against every profile.
+  if (coordinator_->profiles().NameTaken(name, std::string(), agent_only)) {
+    return PhiVerbResult::Fail("duplicate_name");
   }
   for (const PhiCoordinator::PendingProfile& pending :
        coordinator_->pending_profiles()) {
@@ -656,6 +670,7 @@ PhiVerbResult PhiControlDispatcher::VerbProfilesCreate(
   PhiCoordinator::PendingProfile pending;
   pending.display_name = name;
   pending.then = PhiCoordinator::PendingProfile::Then::kReplyOnly;
+  pending.agent_only = agent_only;
   pending.pending_reply_id =
       RegisterPendingReply(/*document=*/false, /*include_html=*/false);
   const int reply_id = pending.pending_reply_id;
@@ -673,23 +688,45 @@ PhiVerbResult PhiControlDispatcher::VerbProfilesRename(
 
 PhiVerbResult PhiControlDispatcher::VerbProfilesDelete(
     const PhiVerbContext& ctx) {
-  // Deleting a profile erases its data on disk. The skill contract
+  const std::string id = ctx.params.String("id");
+  // An AGENT-ONLY profile (the dedicated agent profile, or one made with
+  // agentOnly:true) is the agents' to delete, so they can clean up the
+  // isolated profiles they make (the Mac's PHI-2264): no rig, no confirm.
+  // Refused while an agent Space, a shadow window or a Space still uses it
+  // — complete() / close those first. Never synced, so local only.
+  if (!id.empty() && coordinator_->profiles().KnowsProfile(id) &&
+      coordinator_->preferences().IsAgentProfile(
+          id, coordinator_->ProfileDisplayName(id))) {
+    if (coordinator_->ProfileInUse(id)) {
+      return PhiVerbResult::Fail("profile_in_use");
+    }
+    if (!coordinator_->DeleteProfileById(id)) {
+      return PhiVerbResult::Fail("delete_failed");
+    }
+    base::DictValue out;
+    out.Set("profileId", id);
+    return PhiVerbResult::Ok(std::move(out));
+  }
+  // A USER profile erases the user's data on disk. The skill contract
   // (references/management.md) promises agents can create and rename
-  // profiles but never delete them, so from the pipe this is a test-rig
-  // verb only; and even the rig has to say `confirm:true`, the nod the
-  // Settings pane asks the user for.
+  // profiles but never delete the user's, so from the pipe this is a
+  // test-rig verb only; and even the rig has to say `confirm:true`, the nod
+  // the Settings pane asks the user for. Without the rig, an agent learns
+  // which rule refused it (the Mac's profile_not_agent_only).
   // testRig counts only in a --dev-hooks build (see EvaluatePipeCaps).
   bool test_rig = false;
   if constexpr (kPhiDevHooks) {
     test_rig = coordinator_->settings().test_rig;
   }
   if (ctx.caller == ControlCaller::kPipe && !test_rig) {
-    return PhiVerbResult::Fail(PhiErrorCode::kTestRigOnly);
+    return PhiVerbResult::Fail(coordinator_->profiles().KnowsProfile(id)
+                                   ? "profile_not_agent_only"
+                                   : "unknown_profile");
   }
   if (!ctx.params.Bool("confirm", false)) {
     return PhiVerbResult::Fail(PhiErrorCode::kConfirmRequired);
   }
-  return PhiVerbOk(coordinator_->DeleteProfileById(ctx.params.String("id")));
+  return PhiVerbOk(coordinator_->DeleteProfileById(id));
 }
 
 // --- URL routing rules -------------------------------------------------------------
