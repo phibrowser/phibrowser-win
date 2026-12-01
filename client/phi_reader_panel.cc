@@ -154,9 +154,12 @@ void PhiReaderPanel::Reposition() {
     in_pane_ = false;
     SetPanelBounds(strip);
     PositionContent();
-    // Rounded like the page card beside it: the hosted browser is a child,
-    // so the panel takes a corner fringe rather than a shaped layer.
-    SetCornerFringe(origin_->ContentCornerRadius(), 0xF, QueryPalette().card);
+    // The Mac's chat bar: no card and no edge. The chat stands on the
+    // window's ground: the Sidecar's page is clear, its view paints no
+    // white (the fork, IS_PHI_ABI_CLIENT), and its browser's ground is the
+    // shell's own, translucent over the backdrop.
+    ClearCornerFringe();
+    PushSidecarGround();
     Invalidate();
     return;
   }
@@ -345,9 +348,38 @@ int64_t PhiReaderPanel::surface_tab_id() const {
   return surface_tab_id_;
 }
 
+void PhiReaderPanel::PushSidecarGround() {
+  if (!framework_ || !origin_) {
+    return;
+  }
+  phi_framework::SplitViewStyle style;
+  style.background_argb = origin_->SidecarGroundArgb();
+  if (ground_pushed_ && style.background_argb == pushed_ground_argb_) {
+    return;
+  }
+  ground_pushed_ = true;
+  pushed_ground_argb_ = style.background_argb;
+  framework_->SetSplitViewStyle(window_id_.value, style);
+}
+
 void PhiReaderPanel::Paint(HDC dc, const RECT&) {
   RECT client = {};
   ::GetClientRect(hwnd(), &client);
+  if (sidecar_ && origin_) {
+    // Under the hosted browser, where its ground is translucent: nothing
+    // of ours over the window's backdrop (GDI's transparent black), or,
+    // without one, the shell's opaque ground.
+    if (origin_->sidebar_backdrop_enabled()) {
+      ::FillRect(dc, &client,
+                 static_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH)));
+    } else {
+      HBRUSH ground = ::CreateSolidBrush(
+          PhiPaletteGroundAt(origin_->CurrentPalette(), 0.5));
+      ::FillRect(dc, &client, ground);
+      ::DeleteObject(ground);
+    }
+    return;
+  }
   const PhiPalette palette = QueryPalette();
   HBRUSH ground = ::CreateSolidBrush(palette.ground_top);
   ::FillRect(dc, &client, ground);

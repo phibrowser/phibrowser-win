@@ -3758,6 +3758,19 @@ void PhiShellWindow::SetSidecarPaneShown(bool shown) {
   }
 }
 
+uint32_t PhiShellWindow::SidecarGroundArgb() {
+  // The ground the sidebar paints beside the pane, at the pane's middle: a
+  // multi-colour palette grades down the window, and a browser's ground is
+  // one colour. Translucent over the backdrop, as the split gutters are.
+  const PhiPalette palette = CurrentPalette();
+  const PhiColor ground = PhiPaletteGroundAt(palette, 0.5);
+  const uint32_t rgb = (static_cast<uint32_t>(GetRValue(ground)) << 16) |
+                       (static_cast<uint32_t>(GetGValue(ground)) << 8) |
+                       static_cast<uint32_t>(GetBValue(ground));
+  return sidebar_backdrop_ ? PhiBackdropColor(rgb, palette.dark)
+                           : 0xFF000000u | rgb;
+}
+
 RECT PhiShellWindow::SidecarPaneRect() {
   if (!sidecar_pane_shown_) {
     return RECT{};

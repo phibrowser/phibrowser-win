@@ -103,6 +103,9 @@ class PhiReaderPanel : public PhiSurfacePanel, public PhiPanel {
   // shape; registration, the `this` binding, the back buffer, the dpi and
   // the teardown come from the base (phi_window.h).
   void Paint(HDC dc, const RECT& dirty) override;
+  // SPIKE, Sidecar: hands this panel's browser the shell's ground (its
+  // SplitViewStyle background), which shows through the clear chat page.
+  void PushSidecarGround();
   void OnSize(int width, int height) override;
   PhiPalette QueryPalette() const override;
   void OnThemeChanged() override;
@@ -123,6 +126,9 @@ class PhiReaderPanel : public PhiSurfacePanel, public PhiPanel {
   int64_t origin_tab_id_ = 0;
   RAW_PTR_EXCLUSION PhiShellWindow* origin_ = nullptr;
   RAW_PTR_EXCLUSION phi_framework::PhiFramework* framework_ = nullptr;
+  // The ground last handed to this panel's browser (PushSidecarGround).
+  bool ground_pushed_ = false;
+  uint32_t pushed_ground_argb_ = 0;
   RAW_PTR_EXCLUSION const PhiWindowModel* model_ = nullptr;
   RAW_PTR_EXCLUSION PhiCoordinator* coordinator_ = nullptr;
   // The last URL seen on the hosted page, so the navigate-away test fires

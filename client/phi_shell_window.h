@@ -946,6 +946,8 @@ class PhiShellWindow : public PhiHitSource,
   bool sidecar_pane_shown() const { return sidecar_pane_shown_; }
   // The pane's client-coordinate rect; empty while no pane is open.
   RECT SidecarPaneRect();
+  // SPIKE: the Sidecar pane browser's ground, 0xAARRGGBB straight alpha.
+  uint32_t SidecarGroundArgb();
   // Whether `tab_id` is a pane of the split on screen; `*pane` is then its
   // client-coordinate rect, empty until Chromium has laid the panes out
   // (OnContentBoundsChanged follows). What a reader over one pane covers.
