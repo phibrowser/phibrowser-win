@@ -938,6 +938,15 @@ class PhiShellWindow : public PhiHitSource,
   uint64_t TabSeenStamp(TabId tab) const;
   // The content card's client-coordinate rect (the group overview covers it).
   RECT ContentRect();
+  // Edge-to-edge Performance's drag notch is shown under `screen_pt`, or a
+  // press on it is moving the window (PhiCaptionBand::IsWindowDragHandle):
+  // Peek's outside click lets it through.
+  bool IsWindowDragHandle(POINT screen_pt) const;
+  // The content card's corners as they show: `radius` in pixels, and which
+  // of them round (PhiRoundRectCoverage's bits) — by the corner caps on an
+  // opaque sidebar, by the framework's own clip on the backdrop. The agent
+  // ring follows them.
+  unsigned ContentCorners(int* radius);
   // SPIKE (2026-11-30, Athena Sidecar on Windows): while the active tab's
   // Sidecar chat pane is open, the page card narrows by kSidecarPaneDip and
   // the pane stands in the strip right of it, as the Mac's chat bar does.

@@ -73,8 +73,13 @@ class OverlayHost {
   virtual void ComposeSprite() = 0;
 };
 
-// The 2 dip brand ring inside the page pane (§5.10): four bars in a
-// shaped layer, so the page between them stays live and clickable.
+// The 2 dip brand ring inside the page pane (§5.10): a layer whose alpha
+// is the band between the page's outline and the same outline 2 dip in, so
+// the page inside it stays live and clickable. Where the page's corner is
+// rounded (PhiShellWindow::ContentCorners) the band follows the arc: its
+// outer edge on the page's own curve, its inner one on the curve 2 dip in
+// (the Mac's f250bd42, PHI-2224) — square bars there broke off at the
+// corner caps, or stood out past the framework's clip as a square corner.
 class Ring : public PhiPanel {
  public:
   Ring() = default;
@@ -84,7 +89,7 @@ class Ring : public PhiPanel {
     ClassSpec spec;
     spec.name = L"PhiAgentRing";
     Options options;
-    options.shaped_layer = true;
+    options.layered = true;
     options.click_through = true;
     options.ex_style = WS_EX_NOPARENTNOTIFY;
     const RECT nothing = {0, 0, 0, 0};
@@ -92,32 +97,43 @@ class Ring : public PhiPanel {
   }
   void set_ink(COLORREF ink) { ink_ = ink; }
   void set_thickness(int px) { thickness_ = px; }
+  // The page's corner radius in pixels and which corners round
+  // (PhiRoundRectCoverage's bits).
+  void set_corners(int radius, unsigned corners) {
+    radius_ = radius;
+    corners_ = corners;
+  }
 
  protected:
-  void Paint(HDC dc, const RECT&) override {
+  void ComposeLayer() override {
     RECT client = {};
     ::GetClientRect(hwnd(), &client);
-    HBRUSH brush = ::CreateSolidBrush(ink_);
-    ::FillRect(dc, &client, brush);
-    ::DeleteObject(brush);
-  }
-  void LayerShapes(int width, int height,
-                   std::vector<PhiLayerShape>* out) const override {
-    const int t = std::max(1, thickness_);
-    PhiLayerShape top, bottom, left, right;
-    top.bounds = {0, 0, width, t};
-    bottom.bounds = {0, height - t, width, height};
-    left.bounds = {0, 0, t, height};
-    right.bounds = {width - t, 0, width, height};
-    out->push_back(top);
-    out->push_back(bottom);
-    out->push_back(left);
-    out->push_back(right);
+    const int width = client.right;
+    const int height = client.bottom;
+    const double t = std::max(1, thickness_);
+    const double r = corners_ ? radius_ : 0;
+    PhiCommitShapedLayer(
+        hwnd(), width, height,
+        [&](HDC dc) {
+          HBRUSH brush = ::CreateSolidBrush(ink_);
+          ::FillRect(dc, &client, brush);
+          ::DeleteObject(brush);
+        },
+        [&](double x, double y) {
+          const double outer =
+              PhiRoundRectCoverage(x, y, width, height, r, corners_);
+          const double inner = PhiRoundRectCoverage(
+              x - t, y - t, width - 2 * t, height - 2 * t,
+              std::max(0.0, r - t), corners_);
+          return std::clamp(outer - inner, 0.0, 1.0);
+        });
   }
 
  private:
   COLORREF ink_ = RGB(0x1E, 0x9E, 0x4A);
   int thickness_ = 2;
+  int radius_ = 0;
+  unsigned corners_ = 0;
 };
 
 // The FOG: a constant-alpha layered barrier over the whole content area. It
@@ -359,9 +375,12 @@ class Overlay : public OverlayHost {
     fog_.RaisePanel();
     ring_.set_ink(StatusColor());
     ring_.set_thickness(Scaled(kRingDip));
+    int radius = 0;
+    const unsigned corners = controller_->ContentCorners(&radius);
+    ring_.set_corners(radius, corners);
     ring_.SetPanelBounds(content);
     ring_.RaisePanel();
-    ring_.Invalidate();  // A shaped layer composes on its next paint.
+    ring_.Invalidate();  // The layer composes on its next paint.
     sprite_.SetPanelBounds(content);
     sprite_.ShowPanel();
     ComposeSprite();

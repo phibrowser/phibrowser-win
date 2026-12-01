@@ -474,6 +474,11 @@ bool PhiPeekPanel::ClickDismisses(POINT screen_point) const {
   if (!shell) {
     return true;
   }
+  if (opener_->IsWindowDragHandle(screen_point)) {
+    // The drag notch sits over the page's top centre, not the card: a
+    // press on it moves the window (the Mac's isWindowDragHandle).
+    return false;
+  }
   POINT pt = screen_point;
   ::ScreenToClient(shell, &pt);
   const RECT content = opener_->ContentRect();

@@ -1916,6 +1916,7 @@ PhiCaptionRects PhiShellWindow::CaptionRects() {
     // panel's hover edge); the rest of its column is card or margin.
     rects.sidebar.right = layout.content.left;
   }
+  rects.page = layout.content;
   rects.page_margin = layout.page_margin;
   rects.tabs_top = layout.tabs_top;
   rects.horizontal_tabs = layout.horizontal_tabs;
@@ -3804,6 +3805,38 @@ void PhiShellWindow::OpenFeedback() {
 
 RECT PhiShellWindow::ContentRect() {
   return ComputeWindowLayout().content;
+}
+
+unsigned PhiShellWindow::ContentCorners(int* radius) {
+  const Layout layout = ComputeWindowLayout();
+  *radius = Scaled(kContentRadius);
+  if (browsers_->content_fullscreen() || browsers_->shell_fullscreen()) {
+    return 0;
+  }
+  // PhiRoundRectCoverage's bits: top-left, top-right, bottom-left,
+  // bottom-right. The lower-left corner always rounds; the upper ones only
+  // where nothing of the shell's stands above the page (Performance).
+  const bool top = layout.mode == PhiLayoutMode::kPerformance;
+  const bool right_inset = layout.content.right < layout.client.right;
+  unsigned corners = 1u << 2;
+  if (sidebar_backdrop_) {
+    // The framework's own clip (MultiContentsView, PHI-2238): never at the
+    // window's own edge, which DWM rounds.
+    if (top && layout.content.left > layout.client.left) corners |= 1u << 0;
+    if (top && right_inset) corners |= 1u << 1;
+    if (right_inset || layout.content.bottom < layout.client.bottom) {
+      corners |= 1u << 3;
+    }
+  } else {
+    // The corner caps (PlaceContentChildren, PositionCornerCaps).
+    if (top) corners |= (1u << 0) | (1u << 1);
+    if (right_inset) corners |= 1u << 3;
+  }
+  return corners;
+}
+
+bool PhiShellWindow::IsWindowDragHandle(POINT screen_pt) const {
+  return caption_band_ && caption_band_->IsWindowDragHandle(screen_pt);
 }
 
 void PhiShellWindow::SetSidecarPaneShown(bool shown) {
@@ -9947,6 +9980,12 @@ void PhiShellWindow::UpdatePaneGrip(const std::vector<NativePane>& panes,
   }
   const NativePane* over = nullptr;
   for (const NativePane& pane : panes) {
+    if (caption_band_->NotchCovers(pane.rect)) {
+      // The top pane of a stacked split: edge-to-edge Performance's drag
+      // notch comes down where its grip would (the Mac's
+      // hidesTopMoveHandle).
+      continue;
+    }
     RECT band = pane.rect;
     band.bottom = std::min(band.bottom, band.top + Scaled(kPaneGripBand));
     ::MapWindowPoints(shell_hwnd_, nullptr, reinterpret_cast<POINT*>(&band), 2);

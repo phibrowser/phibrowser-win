@@ -4,11 +4,14 @@
 #include "client/phi_caption_band.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <cstdlib>
 
 #include <shellapi.h>
 #include <windowsx.h>
 
+#include "base/auto_reset.h"
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
 #include "client/phi_backdrop.h"
@@ -46,6 +49,7 @@ PhiCaptionBand::PhiCaptionBand(PhiCaptionShell* shell) : shell_(shell) {}
 
 PhiCaptionBand::~PhiCaptionBand() {
   if (::IsWindow(island_)) ::DestroyWindow(island_);
+  if (::IsWindow(notch_)) ::DestroyWindow(notch_);
 }
 
 void PhiCaptionBand::Install(HWND shell_hwnd) {
@@ -125,6 +129,7 @@ RECT PhiCaptionBand::DrawerRect() {
 }
 
 void PhiCaptionBand::SyncIsland() {
+  SyncNotch();
   const auto rects = shell_->CaptionRects();
   if (rects.mode != PhiLayoutMode::kPerformance ||
       ::IsRectEmpty(&rects.caption_close) || shell_->CaptionShellFullscreen()) {
@@ -330,6 +335,308 @@ LRESULT CALLBACK PhiCaptionBand::IslandProc(HWND hwnd, UINT msg,
     case WM_CAPTURECHANGED:
       self->pressed_caption_ = 0;
       return 0;
+    case WM_ERASEBKGND:
+      return 1;
+  }
+  return ::DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+// --- Edge-to-edge Performance's window drag notch (PHI-2240) ---------------
+//
+// The Mac's WindowDragNotchView (c5d28145, 588f14f2, cec010d2). Performance
+// with no page margin puts the hosted page flush with the window's top:
+// nothing there drags the window. Resting the pointer on the page's top
+// edge (a band kNotchBandDip high, the page's width) for kNotchRevealMs
+// slides a small tab down from the window's top at the page's centre; it
+// goes back kNotchHideMs after the pointer leaves. Pressing it hands the
+// press to the shell as a caption press (Windows' own move loop: Aero Snap,
+// the shake, a drag off a maximized window), a double-click maximizes or
+// restores. A shaped, layered CHILD of the shell like the drawer, raised
+// with it above the page, Peek and Reader. Hidden it is not shown at all, so
+// the page keeps every click; the hover is read off the cursor on a clock,
+// as the floating sidebar's edge is (the page child gets the pointer's
+// moves, not the shell).
+
+namespace {
+constexpr UINT_PTR kNotchPollTimer = 3;
+constexpr UINT_PTR kNotchSlideTimer = 4;
+constexpr UINT kNotchPollMs = 40;
+constexpr int kNotchWidthDip = 96;
+constexpr int kNotchHeightDip = 18;
+constexpr int kNotchShoulderDip = 4;
+constexpr int kNotchRadiusDip = 8;
+constexpr int kNotchBandDip = 20;
+constexpr ULONGLONG kNotchRevealMs = 150;
+constexpr ULONGLONG kNotchHideMs = 300;
+constexpr double kNotchSlideInMs = 200.0;
+constexpr double kNotchSlideOutMs = 140.0;
+
+// The notch's outline at (x, y) in a `w` x `h` window: the tab's body, its
+// lower corners rounded by `r`, and the two concave shoulders of `s` that
+// run it into the window's top edge.
+double NotchCoverage(double x, double y, double w, double h, double r,
+                     double s) {
+  double cover = PhiRoundRectCoverage(x - s, y, w - 2 * s, h, r,
+                                      (1u << 2) | (1u << 3));
+  if (y < s) {
+    // The shoulders: outside the circle of `s` centred one shoulder out
+    // from the body's side, at the shoulder's foot.
+    const double xs = x < w / 2 ? x : w - x;
+    if (xs < s) {
+      const double d = std::hypot(xs, y - s);
+      cover = std::max(cover, std::clamp(d - s + 0.5, 0.0, 1.0));
+    }
+  }
+  return cover;
+}
+}  // namespace
+
+void PhiCaptionBand::SyncNotch() {
+  const auto rects = shell_->CaptionRects();
+  const int width = shell_->CaptionScaled(kNotchWidthDip + 2 * kNotchShoulderDip);
+  const bool use = rects.mode == PhiLayoutMode::kPerformance &&
+                   rects.page_margin == 0 && !shell_->CaptionShellFullscreen() &&
+                   rects.page.right - rects.page.left > width &&
+                   rects.page.bottom > rects.pane.top;
+  if (!use) {
+    if (notch_in_use_) {
+      notch_in_use_ = false;
+      ::KillTimer(notch_, kNotchPollTimer);
+      SetNotchShown(false, /*animated=*/false);
+    }
+    return;
+  }
+  if (!notch_) {
+    WNDCLASSW wc = {};
+    wc.lpfnWndProc = NotchProc;
+    wc.hInstance = ::GetModuleHandleW(nullptr);
+    wc.hCursor = ::LoadCursorW(nullptr, IDC_ARROW);
+    wc.lpszClassName = L"PhiDragNotch";
+    ::RegisterClassW(&wc);
+    notch_ = ::CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE,
+        wc.lpszClassName, L"Move window", WS_CHILD,
+        0, 0, 0, 0, shell_hwnd_, nullptr, wc.hInstance, this);
+    if (!notch_) return;
+  }
+  const RECT area = {rects.page.left, rects.pane.top, rects.page.right,
+                     rects.pane.top + shell_->CaptionScaled(kNotchBandDip)};
+  if (!::EqualRect(&area, &notch_area_)) {
+    // A resize or a zoom can move the band from under a pointer that
+    // never moved: the notch goes at once (the Mac's
+    // dismissNotchForWindowChange), and comes back on the next hover.
+    notch_area_ = area;
+    if (notch_shown_ && !notch_pressing_) SetNotchShown(false, false);
+  }
+  if (!notch_in_use_) {
+    notch_in_use_ = true;
+    ::SetTimer(notch_, kNotchPollTimer, kNotchPollMs, nullptr);
+  }
+  if (notch_t_ > 0.0) {
+    PaintNotch();  // The theme may have moved.
+    PlaceNotch();  // Above whatever was raised over the page.
+  }
+}
+
+void PhiCaptionBand::PaintNotch() {
+  if (!notch_) return;
+  const int s = shell_->CaptionScaled(kNotchShoulderDip);
+  const int width = shell_->CaptionScaled(kNotchWidthDip) + 2 * s;
+  const int height = shell_->CaptionScaled(kNotchHeightDip);
+  const auto p = shell_->CaptionPalette();
+  // The Mac's tint: the window's background with a quarter of the theme's
+  // colour, at 72 %; the grip in the primary text colour, opaque.
+  const COLORREF tint = PhiBlend(p.accent, p.window_bg, 64);
+  const int radius = shell_->CaptionScaled(kNotchRadiusDip);
+  const RECT grip = {width / 2 - shell_->CaptionScaled(14),
+                     shell_->CaptionScaled(7),
+                     width / 2 + shell_->CaptionScaled(14),
+                     shell_->CaptionScaled(7) + std::max(2, shell_->CaptionScaled(3))};
+  PhiCommitShapedLayer(notch_, width, height, [&](HDC dc) {
+    RECT all = {0, 0, width, height};
+    HBRUSH brush = ::CreateSolidBrush(tint);
+    ::FillRect(dc, &all, brush);
+    ::DeleteObject(brush);
+    PhiFillRoundRectAA(dc, grip, (grip.bottom - grip.top) / 2, p.label);
+  }, [&](double x, double y) {
+    const double shape = NotchCoverage(x, y, width, height,
+                                       std::min(radius, height), s);
+    const bool on_grip = x >= grip.left && x < grip.right &&
+                         y >= grip.top && y < grip.bottom;
+    return shape * (on_grip ? 1.0 : 0.72);
+  });
+}
+
+void PhiCaptionBand::PlaceNotch() {
+  if (!notch_) return;
+  if (notch_t_ <= 0.0 && !notch_shown_) {
+    ::ShowWindow(notch_, SW_HIDE);
+    return;
+  }
+  const int s = shell_->CaptionScaled(kNotchShoulderDip);
+  const int width = shell_->CaptionScaled(kNotchWidthDip) + 2 * s;
+  const int height = shell_->CaptionScaled(kNotchHeightDip);
+  // Hidden, it stands just above the client area, which clips it; it
+  // slides down from there.
+  const int top = notch_area_.top -
+                  static_cast<int>((height + 1) * (1.0 - notch_t_) + 0.5);
+  const int left = (notch_area_.left + notch_area_.right - width) / 2;
+  ::SetWindowPos(notch_, HWND_TOP, left, top, width, height,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+void PhiCaptionBand::SetNotchShown(bool shown, bool animated) {
+  notch_hover_since_ = 0;
+  notch_leave_since_ = 0;
+  if (!notch_) return;
+  if (notch_shown_ != shown) {
+    notch_shown_ = shown;
+    if (shown) PaintNotch();
+  }
+  if (!animated || !AnimationsOn()) {
+    ::KillTimer(notch_, kNotchSlideTimer);
+    notch_t_ = shown ? 1.0 : 0.0;
+    PlaceNotch();
+    return;
+  }
+  notch_from_ = notch_t_;
+  notch_slide_start_ = ::GetTickCount64();
+  ::SetTimer(notch_, kNotchSlideTimer, 10, nullptr);
+  PlaceNotch();
+}
+
+void PhiCaptionBand::StepNotch() {
+  const double span = notch_shown_ ? kNotchSlideInMs : kNotchSlideOutMs;
+  double k = std::min(
+      1.0, static_cast<double>(::GetTickCount64() - notch_slide_start_) / span);
+  // Ease out coming down, ease in going up.
+  k = notch_shown_ ? 1.0 - (1.0 - k) * (1.0 - k) * (1.0 - k) : k * k * k;
+  const double target = notch_shown_ ? 1.0 : 0.0;
+  notch_t_ = notch_from_ + (target - notch_from_) * k;
+  if (k >= 1.0) {
+    notch_t_ = target;
+    ::KillTimer(notch_, kNotchSlideTimer);
+  }
+  PlaceNotch();
+}
+
+void PhiCaptionBand::NotchTick() {
+  if (!notch_in_use_ || notch_pressing_) return;
+  POINT pt = {};
+  RECT band = notch_area_;
+  bool inside = false;
+  if (::IsWindowVisible(shell_hwnd_) && !::IsIconic(shell_hwnd_) &&
+      ::GetCursorPos(&pt)) {
+    ::MapWindowPoints(shell_hwnd_, nullptr, reinterpret_cast<POINT*>(&band), 2);
+    // Only through this window's own page, Peek or notch: not through
+    // another window over it, nor on the drawer's lip.
+    const HWND under = ::WindowFromPoint(pt);
+    inside = ::PtInRect(&band, pt) && under != island_ &&
+             ::GetAncestor(under, GA_ROOT) == shell_hwnd_;
+  }
+  const ULONGLONG now = ::GetTickCount64();
+  if (inside) {
+    notch_leave_since_ = 0;
+    if (notch_shown_) return;
+    // Not for a pointer that came in with a button down: a selection or a
+    // drag of the page's own.
+    if (::GetAsyncKeyState(::GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON
+                                                             : VK_LBUTTON) &
+        0x8000) {
+      notch_hover_since_ = 0;
+      return;
+    }
+    if (!notch_hover_since_) {
+      notch_hover_since_ = now;
+    } else if (now - notch_hover_since_ >= kNotchRevealMs) {
+      SetNotchShown(true, /*animated=*/true);
+    }
+    return;
+  }
+  notch_hover_since_ = 0;
+  if (!notch_shown_) return;
+  if (!notch_leave_since_) {
+    notch_leave_since_ = now;
+  } else if (now - notch_leave_since_ >= kNotchHideMs) {
+    SetNotchShown(false, /*animated=*/true);
+  }
+}
+
+void PhiCaptionBand::PressNotch(POINT screen_pt) {
+  const ULONGLONG now = ::GetTickCount64();
+  const bool second =
+      notch_last_press_ &&
+      now - notch_last_press_ <= ::GetDoubleClickTime() &&
+      std::abs(screen_pt.x - notch_last_press_pt_.x) <=
+          ::GetSystemMetrics(SM_CXDOUBLECLK) / 2 &&
+      std::abs(screen_pt.y - notch_last_press_pt_.y) <=
+          ::GetSystemMetrics(SM_CYDOUBLECLK) / 2;
+  if (second) {
+    // A title bar's double-click: maximize, or restore.
+    notch_last_press_ = 0;
+    FireCaptionButton(shell_hwnd_, HTMAXBUTTON);
+    return;
+  }
+  notch_last_press_ = now;
+  notch_last_press_pt_ = screen_pt;
+  // The window's own caption press: Windows runs the move loop (and Snap)
+  // from here until the release.
+  const base::AutoReset<bool> pressing(&notch_pressing_, true);
+  ::ReleaseCapture();
+  ::SendMessageW(shell_hwnd_, WM_NCLBUTTONDOWN, HTCAPTION,
+                 MAKELPARAM(screen_pt.x, screen_pt.y));
+}
+
+bool PhiCaptionBand::IsWindowDragHandle(POINT screen_pt) const {
+  if (!notch_in_use_ || !notch_) return false;
+  if (notch_pressing_) return true;
+  RECT r = {};
+  return notch_shown_ && ::IsWindowVisible(notch_) &&
+         ::GetWindowRect(notch_, &r) && ::PtInRect(&r, screen_pt);
+}
+
+bool PhiCaptionBand::NotchCovers(const RECT& client_rect) const {
+  if (!notch_in_use_) return false;
+  // Under the whole notch: a pane beside the page's centre line (a split
+  // side by side) keeps its grip.
+  const int cx = (notch_area_.left + notch_area_.right) / 2;
+  const int half = shell_->CaptionScaled(kNotchWidthDip) / 2;
+  return client_rect.top < notch_area_.bottom &&
+         client_rect.bottom > notch_area_.top &&
+         client_rect.left <= cx - half && cx + half <= client_rect.right;
+}
+
+LRESULT CALLBACK PhiCaptionBand::NotchProc(HWND hwnd, UINT msg, WPARAM wp,
+                                           LPARAM lp) {
+  auto* self = reinterpret_cast<PhiCaptionBand*>(
+      ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  if (msg == WM_NCCREATE) {
+    self = static_cast<PhiCaptionBand*>(
+        reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams);
+    ::SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+  }
+  if (!self) return ::DefWindowProcW(hwnd, msg, wp, lp);
+  switch (msg) {
+    case WM_TIMER:
+      if (wp == kNotchPollTimer) {
+        self->NotchTick();
+      } else if (wp == kNotchSlideTimer) {
+        self->StepNotch();
+      }
+      return 0;
+    case WM_NCHITTEST:
+      return HTCLIENT;
+    case WM_MOUSEACTIVATE:
+      // A title bar's press: it brings a background window forward, and
+      // leaves the focus where it is in a window already in front.
+      return ::GetForegroundWindow() == self->shell_hwnd_
+                 ? MA_NOACTIVATE
+                 : ::DefWindowProcW(hwnd, msg, wp, lp);
+    case WM_LBUTTONDOWN: {
+      POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+      ::ClientToScreen(hwnd, &pt);
+      self->PressNotch(pt);
+      return 0;
+    }
     case WM_ERASEBKGND:
       return 1;
   }

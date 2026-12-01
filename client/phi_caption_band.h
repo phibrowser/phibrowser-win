@@ -52,6 +52,9 @@ struct PhiCaptionRects {
   // (GitHub #13): the margin is the window's frame and drags it.
   RECT pane{};
   RECT sidebar{};
+  // Where the hosted page itself goes: the pane less the Sidecar pane
+  // beside it. Edge-to-edge Performance's drag notch centres on it.
+  RECT page{};
   int page_margin = 0;
   // Comfortable drops its caption glyphs onto the tab strip's line.
   int tabs_top = 0;
@@ -97,8 +100,24 @@ class PhiCaptionBand {
   void Install(HWND shell_hwnd);
   // Performance's window-button drawer: a shaped child above the page at the
   // window's top-right corner, closed to its lip until the pointer reaches
-  // it (PHI-2238). Placed, shown or hidden to match the layout.
+  // it (PHI-2238). Placed, shown or hidden to match the layout. The drag
+  // notch (below) goes with it.
   void SyncIsland();
+
+  // Edge-to-edge Performance's window drag notch (the Mac's
+  // WindowDragNotchView, PHI-2240): with no page margin and the page
+  // reaching the window's top, nothing there is the window's to drag. A
+  // small tab slides down at the page's top centre while the pointer rests
+  // on the page's top edge; pressing it drags the window (Aero Snap and
+  // all), a double-click maximizes or restores.
+  bool NotchInUse() const { return notch_in_use_; }
+  // The notch is shown and `screen_pt` is on it, or a press on it is
+  // running the move loop: a click there is no click on the page (Peek
+  // stays open).
+  bool IsWindowDragHandle(POINT screen_pt) const;
+  // A split pane at the page's top under the whole notch: its move grip
+  // would sit where the notch comes down (the Mac's hidesTopMoveHandle).
+  bool NotchCovers(const RECT& client_rect) const;
 
   // Paints the band's own contents over the ground the shell already laid:
   // the trailing hairline and the three caption buttons — those only when
@@ -155,6 +174,27 @@ class PhiCaptionBand {
   POINT IslandToShell(HWND island, LPARAM lp) const;
   HWND island_ = nullptr;
   bool drawer_open_ = false;
+  // The drag notch.
+  static LRESULT CALLBACK NotchProc(HWND, UINT, WPARAM, LPARAM);
+  void SyncNotch();
+  void PaintNotch();
+  void PlaceNotch();
+  void SetNotchShown(bool shown, bool animated);
+  void NotchTick();
+  void StepNotch();
+  void PressNotch(POINT screen_pt);
+  HWND notch_ = nullptr;
+  bool notch_in_use_ = false;
+  bool notch_shown_ = false;
+  bool notch_pressing_ = false;
+  RECT notch_area_{};     // The page's top edge (client), its full width.
+  double notch_t_ = 0.0;  // 0 up out of view .. 1 all the way down.
+  double notch_from_ = 0.0;
+  ULONGLONG notch_slide_start_ = 0;
+  ULONGLONG notch_hover_since_ = 0;
+  ULONGLONG notch_leave_since_ = 0;
+  ULONGLONG notch_last_press_ = 0;
+  POINT notch_last_press_pt_{};
   double drawer_t_ = 0.0;  // 0 closed (the lip only) .. 1 pulled out.
   double slide_from_ = 0.0;
   ULONGLONG slide_start_ = 0;
