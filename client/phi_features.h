@@ -20,6 +20,11 @@ namespace phi_client {
 // NOT the agent Space, the skill relay, or anything else under agentSpace.*:
 // those are automation, not the AI suite, and they stay live.
 inline constexpr bool kPhiAiEnabled = false;
+// Athena's Sidecar extension (athena/sidecar). While it is installed the
+// bottom bar shows the Chat capsule, which toggles its pane, even with the
+// rest of the AI suite off.
+inline constexpr char kPhiSidecarExtensionId[] =
+    "fenmfiepnpdlhplemgijlimpbebebljo";
 // Folio (the Mac's Save for Later, docs/folio-port.md): Save to Folio, Open
 // Folio, the Settings rows and the extension's file broker. The Mac rides a
 // PostHog flag ("folio"); this client has no remote flags, so it is a

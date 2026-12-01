@@ -2655,6 +2655,10 @@ bool PhiCoordinator::IsReaderActive(int tab_id, const std::string& url) const {
   return surface_coordinator_.IsReaderActive(tab_id, url);
 }
 
+void PhiCoordinator::RequestToggleSidecar(int tab_id) {
+  surface_coordinator_.ToggleSidecar(TabId{tab_id});
+}
+
 void PhiCoordinator::RequestToggleReaderView(int tab_id,
                                              const std::string& url,
                                              const char* entry_point) {
@@ -6776,9 +6780,14 @@ bool PhiCoordinator::HostSurfacePanel(
     LOG(INFO) << "[PhiClient] reader panel " << browser.value << " over tab "
               << creation.opener_tab.value << " in window "
               << creation.opener_window.value;
+    // SPIKE: a Sidecar chat pane rides the same move, told apart by the
+    // origin the surface coordinator is panelling right now.
+    const bool sidecar =
+        surface_coordinator_.pending_sidecar_origin() == creation.opener_tab;
     surfaces().Attach(std::make_unique<PhiReaderPanel>(
         browser.value, hwnd, creation.opener_window.value,
-        creation.opener_tab.value, opener, framework_, &window_model_, this));
+        creation.opener_tab.value, opener, framework_, &window_model_, this,
+        sidecar));
     return true;
   }
   // A Peek: floats inside its opener window's content card rather than
@@ -7578,6 +7587,8 @@ void PhiCoordinator::RetireClosingBrowser(BrowserId browser) {
     // Repaint by the origin WINDOW: the origin tab may be hidden in a pin or
     // bookmark cell, which no visible-row lookup would find — and when it
     // was already active, re-activating it raises no tab notification.
+    // SPIKE: a closed Sidecar pane gives the page its width back.
+    surface_coordinator_.UpdateReaderPanelsForWindow(gone->origin_window_id);
     if (PhiShellWindow* origin =
             registry_.ControllerForBrowser(gone->origin_window_id)) {
       origin->ScheduleRefresh();

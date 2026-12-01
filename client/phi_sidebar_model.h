@@ -87,7 +87,10 @@ struct SidebarStoredItem {
   int extra = 0;            // Split cells: panes after B (0 to 2).
 };
 
-enum class SidebarSurface { kContent, kPeek, kReader };
+// kSidecar (SPIKE, 2026-11-30): the Sidecar chat pane beside a tab. It is
+// never a row decoration: the registry leaves it out of Surfaces() and of
+// ForOrigin(kContent).
+enum class SidebarSurface { kContent, kPeek, kReader, kSidecar };
 struct SidebarLiveTab {
   int id = 0;      // Stable session identity. Never use a strip index as a key.
   int index = -1;  // Valid only within this snapshot.

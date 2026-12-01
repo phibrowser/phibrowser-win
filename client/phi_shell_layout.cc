@@ -113,7 +113,17 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   // menu · Extensions · the pinned-extension slots. No Downloads button
   // (Jixiang, 2026-09-20): downloads live in the sidebar's bottom bar, the
   // app menu and Ctrl+J. Returns the cluster's left edge.
+  // With the navigation at the top (balanced, comfortable) the Chat capsule
+  // trails the cluster, the Mac's HeaderTrailingArea; performance keeps it
+  // in the sidebar's bottom bar (the Mac's SidebarBottomBar).
+  const bool chat_shown = in.ai_enabled || in.chat_button;
   const auto place_cluster = [&](int right, int mid, bool with_ext_strip) {
+    if (chat_shown) {
+      const int pill_h = scaled(kPillHeight);
+      out.chat = {right - scaled(kChatWidth), mid - pill_h / 2, right,
+                  mid + pill_h / 2};
+      right = out.chat.left - scaled(kGroupGap);
+    }
     out.app_menu = control_r(right, mid);
     out.extensions = control_r(out.app_menu.left - btn_gap, mid);
     int left = out.extensions.left;
@@ -323,7 +333,7 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     // The divider centres between the cluster's last control and the
     // caption buttons: place the cluster, then the seam.
     const int cluster_left = place_cluster(cluster_right, mid, true);
-    place_band_divider(out.app_menu);
+    place_band_divider(chat_shown ? out.chat : out.app_menu);
     // The omnibox fills what is left, minus the reserved drag gutter —
     // after the agent chip (§5.10) when one is up.
     int field_left = out.reload.right + scaled(kGroupGap);
@@ -470,7 +480,7 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     bx += btn + btn_gap;
   }
   int br = sidebar - inset;
-  if (in.ai_enabled) {
+  if (chat_shown && performance) {
     const int chat_top = bar_mid - scaled(kPillHeight) / 2;
     out.chat = {br - scaled(kChatWidth), chat_top, br,
                 chat_top + scaled(kPillHeight)};
@@ -505,7 +515,9 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     out.sidebar_downloads = zero;
     out.memory = zero;
     out.feedback = zero;
-    out.chat = zero;
+    if (performance) {
+      out.chat = zero;  // The header's capsule stays with the header.
+    }
     out.tabs_limit = out.tabs_top;  // No tab rows either.
   }
   return out;

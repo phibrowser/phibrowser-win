@@ -474,6 +474,7 @@ class PhiCoordinator : public SidebarHost,
                           bool distillable) override;
   bool IsReaderOfferable(int tab_id, const std::string& url) const override;
   bool IsReaderActive(int tab_id, const std::string& url) const override;
+  void RequestToggleSidecar(int tab_id) override;
   void RequestToggleReaderView(int tab_id,
                                const std::string& url,
                                const char* entry_point) override;

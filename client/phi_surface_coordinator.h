@@ -126,6 +126,24 @@ class PhiSurfaceCoordinator {
   // origin's page. False when there is no such tab to move.
   bool PanelizeReaderSurface(TabId origin_tab_id);
   bool HasReaderPanelForOrigin(TabId origin_tab_id) const;
+  // SPIKE (2026-11-30): the Sidecar chat pane beside `origin_tab_id`. Opens
+  // the extension's sidebar page as a tab, moves it into a panel browser
+  // (MoveTabToReaderPanel, which moves any tab) and hosts that as a
+  // kSidecar surface; a second call closes it.
+  void ToggleSidecar(TabId origin_tab_id);
+  // The origin being panelled while MoveTabToReaderPanel runs: the panel's
+  // browser is announced re-entrantly, and this is how the coordinator
+  // tells a Sidecar pane from a reader there.
+  TabId pending_sidecar_origin() const { return pending_sidecar_origin_; }
+  // SPIKE: the Sidecar pane `tab` sees in `window`: its own, else its
+  // split's. The Mac's chatIdentifier: a split shares exactly one chat, so
+  // switching the focused pane does not switch or hide it.
+  PhiSurfacePanel* SidecarFor(BrowserId window, TabId tab) const;
+  // SPIKE: the Sidecar's own toggleChatSidebar, which the fork forwards as
+  // an app message with the calling tab's window: its close button (from
+  // inside the pane) or an open-in-sidebar (from a page or the new tab
+  // page). `payload_json` is {"windowId": n, "show"?: bool}.
+  void HandleToggleChatSidebar(const std::string& payload_json);
   void CloseReaderPanelForOrigin(TabId origin_tab_id);
   // Closes every surface of `kind` (kContent = all kinds) attached to the
   // tab: the panel browsers close, and OnBrowserWindowClosing forgets them.
@@ -268,6 +286,17 @@ class PhiSurfaceCoordinator {
   // Peek and Reader View panels — browsers of their own, hosted over an
   // origin tab's page, one lifecycle for both kinds.
   PhiSurfaceRegistry surfaces_;
+  TabId pending_sidecar_origin_;  // SPIKE: see pending_sidecar_origin().
+  // SPIKE: each Sidecar owner's split partners as last seen, so a pane that
+  // closes hands its pane to a surviving partner (the Mac's closeTab
+  // migrating the split's chat). Kept one pass after the split dissolves:
+  // Chromium may drop the split a push before the closing tab.
+  struct SidecarPeers {
+    std::vector<int> partners;
+    int dissolved_at_pass = -1;  // -1 while the split stands.
+  };
+  std::map<int, SidecarPeers> sidecar_peers_;
+  std::map<BrowserId, int> sidecar_passes_;  // Visibility passes per window.
   // Panels whose page left reader.html, with the url to re-open, until the
   // deferred expand runs.
   std::map<BrowserId, std::string> pending_reader_expands_;

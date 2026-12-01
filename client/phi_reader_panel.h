@@ -57,7 +57,8 @@ class PhiReaderPanel : public PhiSurfacePanel, public PhiPanel {
                  PhiShellWindow* origin,
                  phi_framework::PhiFramework* framework,
                  const PhiWindowModel* model,
-                 PhiCoordinator* coordinator);
+                 PhiCoordinator* coordinator,
+                 bool sidecar = false);
   ~PhiReaderPanel() override;
 
   PhiReaderPanel(const PhiReaderPanel&) = delete;
@@ -76,6 +77,7 @@ class PhiReaderPanel : public PhiSurfacePanel, public PhiPanel {
   // browser is handed a placeholder new-tab page, which is a DIFFERENT tab,
   // not a navigation of this one.
   void BindSurfaceTab(int64_t surface_tab_id) override;
+  void RebindOrigin(int64_t origin_tab_id) override;
 
   // Puts the panel above the origin's browser child, without disturbing the
   // corner caps that have to sit above IT (see PhiShellWindow::
@@ -130,6 +132,11 @@ class PhiReaderPanel : public PhiSurfacePanel, public PhiPanel {
   bool expanded_ = false;
   // Covering the origin's split pane rather than the whole content card.
   bool in_pane_ = false;
+  // SPIKE (2026-11-30): the Sidecar chat pane, not a reader. It stands in
+  // the strip the shell leaves right of the page (PhiShellWindow::
+  // SidecarPaneRect), never covers the page, and its page is the
+  // extension's sidebar, so it is never handed back as a tab.
+  bool sidecar_ = false;
 };
 
 }  // namespace phi_client

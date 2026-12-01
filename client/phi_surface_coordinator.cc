@@ -65,6 +65,10 @@ bool PhiSurfaceCoordinator::HandleExtensionMessage(
     const std::string& sender_id,
     const std::string& type,
     const std::string& payload_json) {
+  if (type == "toggleChatSidebar") {
+    HandleToggleChatSidebar(payload_json);
+    return true;  // Nothing waits for an answer (no request id).
+  }
   return reader_.HandleExtensionMessage(request_id, sender_id, type,
                                         payload_json);
 }
@@ -307,6 +311,117 @@ bool PhiSurfaceCoordinator::PanelizeReaderSurface(TabId origin_tab_id) {
   return true;
 }
 
+PhiSurfacePanel* PhiSurfaceCoordinator::SidecarFor(BrowserId window,
+                                                   TabId tab) const {
+  if (!tab.valid()) {
+    return nullptr;
+  }
+  if (PhiSurfacePanel* own = surfaces_.ForOrigin(tab, SidebarSurface::kSidecar);
+      own && !PendingClose(BrowserId{own->window_id()})) {
+    return own;
+  }
+  for (const int partner : SplitPartnersOf(window, tab)) {
+    PhiSurfacePanel* shared =
+        surfaces_.ForOrigin(TabId{partner}, SidebarSurface::kSidecar);
+    if (shared && !PendingClose(BrowserId{shared->window_id()})) {
+      return shared;
+    }
+  }
+  return nullptr;
+}
+
+void PhiSurfaceCoordinator::ToggleSidecar(TabId origin_tab_id) {
+  if (!framework_ || !origin_tab_id.valid()) {
+    return;
+  }
+  PhiShellWindow* window = host_.WindowShowingTab(origin_tab_id);
+  if (!window) {
+    return;
+  }
+  const BrowserId browser = window->active_browser_id();
+  // In a split the pane is the split's: whichever pane asks closes it. A
+  // new one binds to the pane that asked (the Mac's chatIdentifier).
+  if (PhiSurfacePanel* shared = SidecarFor(browser, origin_tab_id)) {
+    CloseSurfacesForOrigin(TabId{static_cast<int32_t>(shared->origin_tab_id())},
+                           SidebarSurface::kSidecar);
+    return;
+  }
+  // The Mac's aiChatPanelURL (BrowserState.swift): the Sidecar's sidebar
+  // page for this tab. Extension tab ids are session tab ids.
+  const std::string url =
+      "chrome-extension://fenmfiepnpdlhplemgijlimpbebebljo/index.html"
+      "?is_sidebar=1&tabId=" +
+      std::to_string(origin_tab_id.value);
+  const TabId surface = framework_->OpenTab(browser, url.c_str());
+  if (!surface.valid()) {
+    LOG(WARNING) << "[PhiClient] sidecar: could not open its page";
+    return;
+  }
+  pending_sidecar_origin_ = origin_tab_id;
+  const BrowserId panel{framework_->MoveTabToReaderPanel(
+      browser.value, surface.value, origin_tab_id.value)};
+  pending_sidecar_origin_ = TabId();
+  if (!panel.valid()) {
+    LOG(WARNING) << "[PhiClient] sidecar: could not panel tab "
+                 << surface.value;
+    framework_->CloseTabById(browser.value, surface.value);
+    return;
+  }
+  LOG(INFO) << "[PhiClient] sidecar pane " << panel.value << " beside tab "
+            << origin_tab_id.value;
+  if (PhiSurfacePanel* panelled = surfaces_.Find(panel)) {
+    panelled->BindSurfaceTab(surface.value);
+  }
+  framework_->ActivateTabById(browser.value, origin_tab_id.value);
+  window->ScheduleRefresh();
+}
+
+void PhiSurfaceCoordinator::HandleToggleChatSidebar(
+    const std::string& payload_json) {
+  const std::optional<base::DictValue> payload =
+      base::JSONReader::ReadDict(payload_json, base::JSON_PARSE_RFC);
+  if (!payload) {
+    return;
+  }
+  // The tab whose pane this is: a Sidecar pane's own window names its
+  // origin; any other window, its tab in front, or that tab's split's
+  // owner when another pane holds the split's pane.
+  TabId origin;
+  bool open = false;
+  if (const std::optional<int> window = payload->FindInt("windowId");
+      window && *window > 0) {
+    const PhiSurfacePanel* panel = surfaces_.Find(BrowserId{*window});
+    if (panel && panel->kind() == SidebarSurface::kSidecar) {
+      origin = TabId{static_cast<int32_t>(panel->origin_tab_id())};
+      open = true;
+    } else if (const phi_framework::TabSnapshot* active =
+                   window_model_.ActiveTab(BrowserId{*window})) {
+      origin = active->id;
+      if (const PhiSurfacePanel* shared =
+              SidecarFor(BrowserId{*window}, origin)) {
+        origin = TabId{static_cast<int32_t>(shared->origin_tab_id())};
+        open = true;
+      }
+    }
+  }
+  if (!origin.valid()) {
+    return;
+  }
+  const bool want = payload->FindBool("show").value_or(!open);
+  LOG(INFO) << "[PhiClient] sidecar toggle from the extension: tab "
+            << origin.value << (want ? " open" : " close");
+  if (want == open) {
+    return;
+  }
+  if (open) {
+    // The pane's own page is still inside this call: close on the next turn.
+    DeferCloseSurfacesForOrigin(origin, SidebarSurface::kSidecar, "closed",
+                                /*hands_back_strip=*/true);
+    return;
+  }
+  ToggleSidecar(origin);
+}
+
 bool PhiSurfaceCoordinator::HasReaderPanelForOrigin(TabId origin_tab_id) const {
   return surfaces_.ForOrigin(origin_tab_id, SidebarSurface::kReader) != nullptr;
 }
@@ -465,10 +580,36 @@ void PhiSurfaceCoordinator::UpdateReaderPanelsForWindow(BrowserId window_id) {
   std::vector<PhiSurfacePanel*> live;
   std::map<int, int> peeks;  // Opener tab -> the peek's own tab.
   std::set<int> readers;     // Origin tabs with a reader over them.
+  const int pass = ++sidecar_passes_[window_id];
   for (PhiSurfacePanel* panel : surfaces_.OverWindow(window_id)) {
-    const int origin = static_cast<int>(panel->origin_tab_id());
+    int origin = static_cast<int>(panel->origin_tab_id());
     if (PendingClose(BrowserId{panel->window_id()})) {
       continue;  // Closing on the next turn: already out of the picture.
+    }
+    if (panel->kind() == SidebarSurface::kSidecar &&
+        !window_model_.FindTab(window_id, TabId{origin})) {
+      // SPIKE: the owner pane closed or left. The Mac's closeTab hands the
+      // split's chat to the surviving pane instead of closing it.
+      const auto peers = sidecar_peers_.find(origin);
+      int survivor = 0;
+      if (peers != sidecar_peers_.end() &&
+          (peers->second.dissolved_at_pass < 0 ||
+           pass - peers->second.dissolved_at_pass <= 1)) {
+        for (const int partner : peers->second.partners) {
+          if (window_model_.FindTab(window_id, TabId{partner}) &&
+              !surfaces_.ForOrigin(TabId{partner}, SidebarSurface::kSidecar)) {
+            survivor = partner;
+            break;
+          }
+        }
+      }
+      sidecar_peers_.erase(origin);
+      if (survivor) {
+        LOG(INFO) << "[PhiClient] sidecar pane follows split partner "
+                  << survivor << " (tab " << origin << " left)";
+        panel->RebindOrigin(survivor);
+        origin = survivor;
+      }
     }
     if (!window_model_.FindTab(window_id, TabId{origin})) {
       panel->NoteEndReason("opener_closed");
@@ -492,10 +633,50 @@ void PhiSurfaceCoordinator::UpdateReaderPanelsForWindow(BrowserId window_id) {
   const PhiVisiblePeek peek = PhiVisiblePeekFor(focused, partners, peeks);
   const std::vector<int> shown_readers =
       PhiVisibleReaderOrigins(focused, partners, peeks, readers);
+  // SPIKE: the Sidecar panes. A split shares one (the Mac's
+  // reconcileSplitChatBinding): when a split forms around two, the focused
+  // pane's stays, else the first pane's, and the others close. Each owner's
+  // partners are noted for a hand-over when it leaves.
+  std::vector<int> split_sidecars;
+  for (PhiSurfacePanel* panel : live) {
+    if (panel->kind() != SidebarSurface::kSidecar) {
+      continue;
+    }
+    const int origin = static_cast<int>(panel->origin_tab_id());
+    if (origin == focused ||
+        std::find(partners.begin(), partners.end(), origin) != partners.end()) {
+      split_sidecars.push_back(origin);
+    }
+    std::vector<int> peers = SplitPartnersOf(window_id, TabId{origin});
+    SidecarPeers& noted = sidecar_peers_[origin];
+    if (!peers.empty()) {
+      noted.partners = std::move(peers);
+      noted.dissolved_at_pass = -1;
+    } else if (!noted.partners.empty() && noted.dissolved_at_pass < 0) {
+      noted.dissolved_at_pass = pass;
+    }
+  }
+  int shown_sidecar = 0;
+  if (!split_sidecars.empty()) {
+    shown_sidecar = std::find(split_sidecars.begin(), split_sidecars.end(),
+                              focused) != split_sidecars.end()
+                        ? focused
+                        : split_sidecars.front();
+    for (const int extra : split_sidecars) {
+      if (extra != shown_sidecar) {
+        LOG(INFO) << "[PhiClient] sidecar: split keeps tab " << shown_sidecar
+                  << "'s pane, closing tab " << extra << "'s";
+        DeferCloseSurfacesForOrigin(TabId{extra}, SidebarSurface::kSidecar,
+                                    "closed", /*hands_back_strip=*/false);
+      }
+    }
+  }
   for (PhiSurfacePanel* panel : live) {
     const int origin = static_cast<int>(panel->origin_tab_id());
     const bool shown =
-        panel->kind() == SidebarSurface::kPeek
+        panel->kind() == SidebarSurface::kSidecar
+            ? origin == shown_sidecar  // The focused tab's or its split's.
+        : panel->kind() == SidebarSurface::kPeek
             ? origin == peek.opener
             : std::find(shown_readers.begin(), shown_readers.end(), origin) !=
                   shown_readers.end();
@@ -503,6 +684,15 @@ void PhiSurfaceCoordinator::UpdateReaderPanelsForWindow(BrowserId window_id) {
       panel->Reposition();
     }
     panel->SetSurfaceShown(shown && on_screen);
+  }
+  if (on_screen) {
+    // SPIKE: the shell narrows the page while the focused tab's Sidecar
+    // pane is up. A change re-lays the window out, which runs this pass
+    // again with the pane's strip in place.
+    const bool sidecar_shown = shown_sidecar != 0;
+    if (PhiShellWindow* shell = host_.WindowShowingTab(active_tab)) {
+      shell->SetSidecarPaneShown(sidecar_shown);
+    }
   }
   for (const BrowserId panel_id : orphaned) {
     LOG(INFO) << "[PhiClient] surface " << panel_id.value

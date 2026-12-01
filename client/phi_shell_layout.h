@@ -170,6 +170,10 @@ struct ShellLayoutInputs {
   bool bookmark_bar = false;      // The bar takes the content's first band.
   bool reader_offerable = false;  // The address capsule gets a reader slot.
   bool ai_enabled = false;        // The Chat / memory controls exist at all.
+  // The Chat capsule alone, without the rest of the AI suite: the Sidecar
+  // extension is installed and the window is not incognito (the Mac's
+  // shouldHideChat). It toggles the Sidecar pane.
+  bool chat_button = false;
   // The bottom bar's buttons the user can hide (the sidebar menu's Bottom
   // Buttons). A hidden one leaves no slot: its neighbours close up.
   bool bottom_profile = true;
@@ -226,7 +230,7 @@ struct ShellLayoutInputs {
            a.content_fullscreen == b.content_fullscreen &&
            a.bookmark_bar == b.bookmark_bar &&
            a.reader_offerable == b.reader_offerable &&
-           a.ai_enabled == b.ai_enabled &&
+           a.ai_enabled == b.ai_enabled && a.chat_button == b.chat_button &&
            a.bottom_profile == b.bottom_profile &&
            a.bottom_downloads == b.bottom_downloads &&
            a.bottom_feedback == b.bottom_feedback &&

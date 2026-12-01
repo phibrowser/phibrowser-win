@@ -28,7 +28,8 @@ PhiReaderPanel::PhiReaderPanel(int64_t window_id,
                                PhiShellWindow* origin,
                                phi_framework::PhiFramework* framework,
                                const PhiWindowModel* model,
-                               PhiCoordinator* coordinator)
+                               PhiCoordinator* coordinator,
+                               bool sidecar)
     : window_id_(BrowserId{window_id}),
       browser_hwnd_(browser_hwnd),
       origin_window_id_(BrowserId{origin_window_id}),
@@ -36,7 +37,14 @@ PhiReaderPanel::PhiReaderPanel(int64_t window_id,
       origin_(origin),
       framework_(framework),
       model_(model),
-      coordinator_(coordinator) {
+      coordinator_(coordinator),
+      sidecar_(sidecar) {
+  if (sidecar_) {
+    // SPIKE: the Sidecar's page never takes the strip (ToggleSidecar puts
+    // the origin back in front), so closing it leaves focus where it is:
+    // in a split, on whichever pane the user is in (the Mac's chat toggle).
+    set_hands_back_strip(false);
+  }
   HWND shell = origin_ ? origin_->shell_hwnd() : nullptr;
   if (!shell) {
     LOG(ERROR) << "[PhiClient] reader panel has no origin shell";
@@ -88,7 +96,7 @@ PhiReaderPanel::PhiReaderPanel(int64_t window_id,
 }
 
 SidebarSurface PhiReaderPanel::kind() const {
-  return SidebarSurface::kReader;
+  return sidecar_ ? SidebarSurface::kSidecar : SidebarSurface::kReader;
 }
 int64_t PhiReaderPanel::window_id() const {
   return window_id_.value;
@@ -96,6 +104,12 @@ int64_t PhiReaderPanel::window_id() const {
 int64_t PhiReaderPanel::origin_window_id() const {
   return origin_window_id_.value;
 }
+void PhiReaderPanel::RebindOrigin(int64_t origin_tab_id) {
+  if (sidecar_) {
+    origin_tab_id_ = origin_tab_id;
+  }
+}
+
 int64_t PhiReaderPanel::origin_tab_id() const {
   return origin_tab_id_;
 }
@@ -130,6 +144,22 @@ void PhiReaderPanel::Reposition() {
     return;
   }
   SyncDpiFromParent();
+  if (sidecar_) {
+    // SPIKE: the strip right of the (narrowed) page. Empty while the shell
+    // has no pane open — the panel is hidden then anyway.
+    const RECT strip = origin_->SidecarPaneRect();
+    if (::IsRectEmpty(&strip)) {
+      return;
+    }
+    in_pane_ = false;
+    SetPanelBounds(strip);
+    PositionContent();
+    // Rounded like the page card beside it: the hosted browser is a child,
+    // so the panel takes a corner fringe rather than a shaped layer.
+    SetCornerFringe(origin_->ContentCornerRadius(), 0xF, QueryPalette().card);
+    Invalidate();
+    return;
+  }
   // The page below the address row, never the row itself: since the
   // Windows-native layout (docs/windows-native-ui.md §4) the row carries the
   // caption buttons and the tool cluster, which stay in reach while reading
@@ -173,7 +203,7 @@ void PhiReaderPanel::Reposition() {
 }
 
 void PhiReaderPanel::ApplyCardShape() {
-  if (!alive()) {
+  if (!alive() || sidecar_) {
     return;
   }
   if (in_pane_) {
@@ -212,6 +242,10 @@ void PhiReaderPanel::ApplyCardShape() {
 
 void PhiReaderPanel::OnThemeChanged() {
   PhiPanel::OnThemeChanged();
+  if (sidecar_) {
+    Reposition();  // The fringe keeps the colour it was made with.
+    return;
+  }
   ApplyCardShape();  // The pane fringe keeps the colour it was made with.
 }
 
@@ -228,7 +262,7 @@ void PhiReaderPanel::SetSurfaceShown(bool shown) {
   }
   if (shown) {
     ShowPanel();
-    if (origin_ && !in_pane_) {
+    if (origin_ && !in_pane_ && !sidecar_) {
       origin_->RaiseCornerCaps();
     }
   } else {
@@ -254,6 +288,11 @@ void PhiReaderPanel::RefreshState() {
     snapshot = &pulled;
   }
   if (!snapshot || snapshot->tabs.size() != 1) {
+    return;
+  }
+  if (sidecar_) {
+    // SPIKE: the Sidecar's page is the extension's sidebar; nothing in it is
+    // a link out of a reading surface. Never expand it into a tab.
     return;
   }
   const phi_framework::TabSnapshot& row = snapshot->tabs.front();

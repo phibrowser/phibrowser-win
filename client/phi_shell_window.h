@@ -179,6 +179,8 @@ class SidebarHost {
   virtual void RequestToggleReaderView(int tab_id,
                                        const std::string& url,
                                        const char* entry_point) = 0;
+  // SPIKE: opens or closes the Sidecar chat pane beside the tab.
+  virtual void RequestToggleSidecar(int tab_id) = 0;
   // Folio (docs/folio-port.md): whether Save to Folio is offered for the
   // tab, the save itself (Mirage runs it), and Open Folio.
   virtual bool CanSaveToFolio(int tab_id) const = 0;
@@ -935,6 +937,15 @@ class PhiShellWindow : public PhiHitSource,
   uint64_t TabSeenStamp(TabId tab) const;
   // The content card's client-coordinate rect (the group overview covers it).
   RECT ContentRect();
+  // SPIKE (2026-11-30, Athena Sidecar on Windows): while the active tab's
+  // Sidecar chat pane is open, the page card narrows by kSidecarPaneDip and
+  // the pane stands in the strip right of it, as the Mac's chat bar does.
+  // Set by the surface coordinator after each visibility pass; a change
+  // re-lays the window out.
+  void SetSidecarPaneShown(bool shown);
+  bool sidecar_pane_shown() const { return sidecar_pane_shown_; }
+  // The pane's client-coordinate rect; empty while no pane is open.
+  RECT SidecarPaneRect();
   // Whether `tab_id` is a pane of the split on screen; `*pane` is then its
   // client-coordinate rect, empty until Chromium has laid the panes out
   // (OnContentBoundsChanged follows). What a reader over one pane covers.
@@ -1543,6 +1554,7 @@ class PhiShellWindow : public PhiHitSource,
   ShellLayoutInputs layout_inputs_;
   Layout layout_cache_;
   bool layout_cache_valid_ = false;
+  bool sidecar_pane_shown_ = false;  // SPIKE: see SetSidecarPaneShown.
   // The two inputs that cost host round-trips (BookmarkBarVisible reads
   // two prefs; ActiveTabReaderOfferable asks the reader bridge), captured
   // by RefreshLayoutInputs at the points they can change — the rebuild,
@@ -2216,6 +2228,7 @@ class PhiShellWindow : public PhiHitSource,
   void MenuStepTab(int direction) override;
   void MenuToggleSidebar(bool from_accelerator) override;
   void MenuToggleReader(bool from_accelerator) override;
+  void MenuToggleChatbar() override;
   bool MenuAgentHoldsInput() const override;
   void MenuToggleDownloads() override;
   void MenuToggleSearchTabs() override;
@@ -2570,6 +2583,9 @@ class PhiShellWindow : public PhiHitSource,
   bool agent_ = false;
   // Off-the-record shell: fixed-dark, no Spaces/pins/bookmarks, unrouted.
   bool incognito_ = false;
+  // The Sidecar extension is in this profile's list (RefreshFieldExtensions):
+  // the bottom bar's Chat capsule shows.
+  bool sidecar_installed_ = false;
   // Behind the onboarding gate: created but not shown (see ShowHeldShell).
   bool shell_hidden_ = false;
   // PresentBehindOnFirstShow: the next PresentBrowser shows the shell

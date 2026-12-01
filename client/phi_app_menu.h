@@ -300,6 +300,9 @@ class PhiAppMenuShell {
   // `from_accelerator`: the chord rather than the View menu row (the
   // reader's usage metric names the two differently).
   virtual void MenuToggleReader(bool from_accelerator) = 0;
+  // SPIKE: the Sidecar chat pane for the active tab (the Mac's Toggle
+  // Chatbar, Cmd-Shift-S; Ctrl+Shift+S here).
+  virtual void MenuToggleChatbar() = 0;
   virtual void MenuToggleDownloads() = 0;
   virtual void MenuToggleSearchTabs() = 0;
   // The Library overlay (phi_library.h), on the window's last section.

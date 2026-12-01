@@ -68,6 +68,9 @@ class PhiSurfacePanel {
   virtual void Raise() = 0;
   // Reader only: the surface tab moved in after construction. Default no-op.
   virtual void BindSurfaceTab(int64_t surface_tab_id) {}
+  // SPIKE, Sidecar only: the surface now belongs to another tab of the same
+  // window (its split's surviving pane). Default no-op.
+  virtual void RebindOrigin(int64_t origin_tab_id) {}
   // The tab the surface shows (its own browser's), 0 while unknown — what
   // the sidebar's row tile draws the favicon of (windows-native-ui.md §5.8).
   virtual int64_t surface_tab_id() const;

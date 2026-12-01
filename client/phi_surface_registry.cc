@@ -57,7 +57,9 @@ PhiSurfacePanel* PhiSurfaceRegistry::ForOrigin(TabId origin_tab_id,
   }
   for (const auto& [id, panel] : panels_) {
     if (panel->origin_tab_id() == origin_tab_id.value &&
-        (kind == SidebarSurface::kContent || panel->kind() == kind)) {
+        (kind == SidebarSurface::kContent
+             ? panel->kind() != SidebarSurface::kSidecar
+             : panel->kind() == kind)) {
       return panel.get();
     }
   }
@@ -83,7 +85,8 @@ std::map<int, SidebarSurface> PhiSurfaceRegistry::Surfaces(
   // shows.
   for (const auto& [id, panel] : panels_) {
     if (panel->origin_window_id() != origin_window_id.value ||
-        panel->origin_tab_id() == 0) {
+        panel->origin_tab_id() == 0 ||
+        panel->kind() == SidebarSurface::kSidecar) {
       continue;
     }
     const int tab = static_cast<int>(panel->origin_tab_id());

@@ -854,6 +854,7 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
   in.bookmark_bar = layout_bookmark_bar_;
   in.reader_offerable = layout_reader_;
   in.ai_enabled = kPhiAiEnabled;
+  in.chat_button = sidecar_installed_ && !incognito_;
   if (services_.prefs) {
     in.bottom_profile = services_.prefs->BottomBarShows(PhiBottomButton::kProfile);
     in.bottom_downloads =
@@ -1106,6 +1107,12 @@ void PhiShellWindow::PaintAgentChip(HDC dc, const RECT& rect,
   }
 }
 
+namespace {
+// SPIKE: the Sidecar pane's width and its gap to the page card, in dip.
+constexpr int kSidecarPaneDip = 400;
+constexpr int kSidecarPaneGapDip = 6;
+}  // namespace
+
 PhiShellWindow::Layout PhiShellWindow::ComputeLayout(bool include_floating) {
   // A value, cached by its inputs: the geometry is recomputed only when
   // something it depends on moved (a resize, a DPI change, a mode or pref
@@ -1119,14 +1126,20 @@ PhiShellWindow::Layout PhiShellWindow::ComputeLayout(bool include_floating) {
     layout_cache_ = ToLayout(ComputeShellLayout(inputs));
     layout_cache_valid_ = true;
   }
+  Layout out = layout_cache_;
+  if (sidecar_pane_shown_ && !inputs.content_fullscreen) {
+    // SPIKE: room for the Sidecar pane right of the page card.
+    const int room = Scaled(kSidecarPaneDip + kSidecarPaneGapDip);
+    if (out.content.right - out.content.left > room + Scaled(200)) {
+      out.content.right -= room;
+    }
+  }
   if (!LeadingSlotShown()) {
     // Nothing to lead the field with: no slot, the text at the field's own
     // inset, as on the Mac.
-    Layout out = layout_cache_;
     out.page_icon = RECT{};
-    return out;
   }
-  return layout_cache_;
+  return out;
 }
 
 PhiShellWindow::Layout PhiShellWindow::ComputeWindowLayout() {
@@ -1865,6 +1878,7 @@ PhiCaptionRects PhiShellWindow::CaptionRects() {
   rects.update = layout.update;
   rects.sidebar_toggle = layout.sidebar_toggle;
   rects.app_menu = layout.app_menu;
+  rects.chat = layout.chat;
   rects.url_field = layout.url_field;
   rects.agent_chip = layout.agent_chip;
   rects.field_ext_strip = layout.field_ext_strip;
@@ -2369,6 +2383,13 @@ bool PhiShellWindow::MenuAgentHoldsInput() const {
 
 void PhiShellWindow::MenuToggleReader(bool from_accelerator) {
   ToggleReaderView(from_accelerator ? "shortcut" : "view_menu");
+}
+
+void PhiShellWindow::MenuToggleChatbar() {
+  if (!services_.sidebar || !active_tab_id().valid()) {
+    return;
+  }
+  services_.sidebar->RequestToggleSidecar(active_tab_id().value);
 }
 
 void PhiShellWindow::MenuToggleDownloads() {
@@ -3721,6 +3742,28 @@ RECT PhiShellWindow::ContentRect() {
   return ComputeWindowLayout().content;
 }
 
+void PhiShellWindow::SetSidecarPaneShown(bool shown) {
+  if (shown == sidecar_pane_shown_) {
+    return;
+  }
+  sidecar_pane_shown_ = shown;
+  layout_cache_valid_ = false;
+  LayoutContents();
+  if (shell_hwnd_) {
+    ::InvalidateRect(shell_hwnd_, nullptr, FALSE);
+  }
+}
+
+RECT PhiShellWindow::SidecarPaneRect() {
+  if (!sidecar_pane_shown_) {
+    return RECT{};
+  }
+  const RECT content = ComputeWindowLayout().content;  // Already narrowed.
+  const int left = content.right + Scaled(kSidecarPaneGapDip);
+  return RECT{left, content.top, left + Scaled(kSidecarPaneDip),
+              content.bottom};
+}
+
 void PhiShellWindow::ToggleSidebar(bool from_key) {
   // Hiding with the shortcut while the pointer is on the column turns the
   // column into the floating panel where it is: the pointer is still on the
@@ -4613,6 +4656,7 @@ std::wstring PhiShellWindow::ChromeTipAt(POINT pt) {
       {layout.sidebar_profile, "profile.button.accessibilityLabel"},
       {layout.sidebar_downloads, "app.downloads"},
       {layout.feedback, "appMenu.reportIssue"},
+      {layout.chat, "sidebar.chat"},
   };
   for (const auto& tip : kTips) {
     if (tip.rect.right > tip.rect.left && ::PtInRect(&tip.rect, pt)) {
@@ -6399,6 +6443,7 @@ bool PhiShellWindow::SetBounds(int x, int y, int w, int h) {
 
 void PhiShellWindow::RefreshFieldExtensions() {
   std::vector<FieldExtension> next;
+  bool sidecar = false;
   const BrowserId browser = active_browser_id();
   if (framework_ && browser.valid()) {
     std::optional<base::Value> parsed = base::JSONReader::Read(
@@ -6409,11 +6454,11 @@ void PhiShellWindow::RefreshFieldExtensions() {
       std::vector<std::pair<int, FieldExtension>> pinned;
       for (const base::Value& value : parsed->GetList()) {
         const base::DictValue* dict = value.GetIfDict();
-        if (!dict || !dict->FindBool("pinned").value_or(false)) {
-          continue;
+        const std::string* id = dict ? dict->FindString("id") : nullptr;
+        if (id && *id == kPhiSidecarExtensionId) {
+          sidecar = true;  // The Chat capsule's gate.
         }
-        const std::string* id = dict->FindString("id");
-        if (!id) {
+        if (!id || !dict->FindBool("pinned").value_or(false)) {
           continue;
         }
         FieldExtension ext;
@@ -6449,6 +6494,7 @@ void PhiShellWindow::RefreshFieldExtensions() {
   // Repaint only on a REAL change: this runs from paint-triggered rebuilds,
   // where an unconditional invalidate would loop.
   const bool changed =
+      sidecar != sidecar_installed_ ||
       next.size() != field_extensions_.size() ||
       !std::equal(next.begin(), next.end(), field_extensions_.begin(),
                   [](const FieldExtension& a, const FieldExtension& b) {
@@ -6457,6 +6503,7 @@ void PhiShellWindow::RefreshFieldExtensions() {
                   });
   field_extensions_ = std::move(next);
   field_ext_count_ = static_cast<int>(field_extensions_.size());
+  sidecar_installed_ = sidecar;
   if (changed && shell_hwnd_) {
     omnibox_->Position();  // The EDIT yields the strip's width.
     ::InvalidateRect(shell_hwnd_, nullptr, FALSE);
@@ -7051,6 +7098,21 @@ void PhiShellWindow::OnChromeClick(int x, int y) {
   }
   if (::PtInRect(&layout.feedback, pt)) {
     OpenFeedback();  // The sidebar's Feedback capsule (SidebarBottomBar).
+    return;
+  }
+  if (::PtInRect(&layout.chat, pt)) {
+    // The Mac ChatButton's onChatTap: feature_entry_tapped, then the chat
+    // bar's toggle (the Sidecar pane, as View > Toggle Chatbar). The
+    // capsule is the sidebar's in performance, the header's otherwise.
+    if (services_.window) {
+      services_.window->CaptureAnalytics(
+          kAnalyticsModuleFeature, kEventFeatureEntryTapped,
+          PhiFeatureEntryProperties("chat",
+                                    layout_mode_ == PhiLayoutMode::kPerformance
+                                        ? "sidebar"
+                                        : "web_content_header"));
+    }
+    MenuToggleChatbar();
     return;
   }
   if (::PtInRect(&layout.extensions, pt)) {
@@ -11423,13 +11485,13 @@ void PhiShellWindow::PaintChrome(HDC dc,
   // Downloads button (32 × 32, radius 4, a 16 dip glyph) with the memory
   // chip beside it while the AI suite is on, and the Feedback pill trails
   // (26 high, stroke_strong capsule, 16 glyph + 6 + the 12/600 label). The
-  // Chat capsule (accent ground that darkens on hover) is AI-only and out
-  // of the design for now. There is still NO settings gear here — Settings
-  // is a row of the profile menu and of the app menu, as on Mac.
-  // Ordinals into NavHoverTable, where the bottom bar's run starts at 6
-  // (the retired address-row Downloads slot, memory, feedback, chat,
-  // extensions); the bar's own Downloads button is the appended 17 and the
-  // profile button 22.
+  // Chat capsule (accent ground that darkens on hover) shows while the
+  // Sidecar extension is installed (or the AI suite is on). There is still NO
+  // settings gear here — Settings is a row of the profile menu and of the app
+  // menu, as on Mac. Ordinals into NavHoverTable, where the bottom bar's run
+  // starts at 6 (the retired address-row Downloads slot, memory, feedback,
+  // chat, extensions); the bar's own Downloads button is the appended 17 and
+  // the profile button 22.
   const auto bottom_hot = [&](int ordinal) {
     return hover_kind_ == HoverKind::kNav && hover_index_ == 6 + ordinal;
   };

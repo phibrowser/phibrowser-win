@@ -1242,6 +1242,9 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
     case kCmdToggleReader:
       c->MenuToggleReader(from_accelerator);
       return true;
+    case kCmdToggleChatbar:
+      c->MenuToggleChatbar();
+      return true;
     case kCmdLibrary:
       c->MenuToggleLibrary();
       return true;

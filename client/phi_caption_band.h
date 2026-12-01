@@ -35,7 +35,7 @@ struct PhiCaptionRects {
   RECT band_divider{};
   // The band's own controls: they take their own clicks, so the drag space
   // must not swallow them.
-  RECT back{}, forward{}, reload{}, search_tabs{}, app_menu{};
+  RECT back{}, forward{}, reload{}, search_tabs{}, app_menu{}, chat{};
   // The Update reminder pill, before search (empty without an update).
   RECT update{};
   // The vertical layout's leading sidebar toggle.

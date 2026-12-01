@@ -122,6 +122,10 @@ constexpr RebindableShortcut kRebindableShortcuts[] = {
     // is Chromium's hard reload on both platforms.
     {"toggleReader", "View", "settings.shortcuts.command.toggleReaderView",
      kCmdToggleReader, {'R', true, false, true}},
+    // SPIKE (2026-11-30): the Mac's Toggle Chatbar (Cmd-Shift-S) opens the
+    // Sidecar chat pane beside the active tab.
+    {"toggleChatbar", "View", "app.viewMenu.toggleChatbar", kCmdToggleChatbar,
+     {'S', true, true, false}},
     {"toggleBookmarkBar", "View",
      "settings.shortcuts.command.toggleBookmarkBar", kCmdAlwaysShowBookmarkBar,
      {'B', true, true, false}},
