@@ -854,7 +854,7 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
   in.bookmark_bar = layout_bookmark_bar_;
   in.reader_offerable = layout_reader_;
   in.ai_enabled = kPhiAiEnabled;
-  in.chat_button = sidecar_installed_ && !incognito_;
+  in.chat_button = SidecarChatAvailable();
   if (services_.prefs) {
     in.bottom_profile = services_.prefs->BottomBarShows(PhiBottomButton::kProfile);
     in.bottom_downloads =
@@ -2386,7 +2386,11 @@ void PhiShellWindow::MenuToggleReader(bool from_accelerator) {
 }
 
 void PhiShellWindow::MenuToggleChatbar() {
-  if (!services_.sidebar || !active_tab_id().valid()) {
+  // Only where the Chat button shows: without the Sidecar there is no page
+  // to put in the pane, and an incognito window has no chat (the Mac's
+  // shouldHideChat).
+  if (!SidecarChatAvailable() || !services_.sidebar ||
+      !active_tab_id().valid()) {
     return;
   }
   services_.sidebar->RequestToggleSidecar(active_tab_id().value);

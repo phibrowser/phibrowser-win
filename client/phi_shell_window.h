@@ -2586,6 +2586,11 @@ class PhiShellWindow : public PhiHitSource,
   // The Sidecar extension is in this profile's list (RefreshFieldExtensions):
   // the bottom bar's Chat capsule shows.
   bool sidecar_installed_ = false;
+  // The Chat button shows and Toggle Chatbar runs: the Sidecar is installed
+  // and the window is not incognito.
+  bool SidecarChatAvailable() const {
+    return sidecar_installed_ && !incognito_;
+  }
   // Behind the onboarding gate: created but not shown (see ShowHeldShell).
   bool shell_hidden_ = false;
   // PresentBehindOnFirstShow: the next PresentBrowser shows the shell
