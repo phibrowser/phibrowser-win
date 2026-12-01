@@ -464,8 +464,9 @@ class SpacesHost {
 
 // A button of the sidebar's bottom bar the user can show or hide (the Mac's
 // GeneralSettings.sidebarBottomBarShows*). The memory chip is the AI
-// suite's and has no switch here.
-enum class PhiBottomButton { kProfile, kDownloads, kFeedback };
+// suite's and has no switch here. Chat counts only where the bar hosts it
+// (performance; the other layouts keep it in the address row).
+enum class PhiBottomButton { kProfile, kDownloads, kFeedback, kChat };
 
 // The client-wide chrome preferences: layout, palette, previews, the
 // bookmark-bar flags, the sidebar width. PhiPreferences implements it.
@@ -1283,6 +1284,12 @@ class PhiShellWindow : public PhiHitSource,
   RECT profile_rect();
   // The Update reminder pill (empty without an update), for the layout verb.
   RECT update_rect();
+  // The sidebar's bottom bar (no height when it has nothing to show), its
+  // Feedback pill and the Chat capsule (the bar's in performance, the
+  // address row's otherwise), for the layout verb.
+  RECT bottom_bar_rect();
+  RECT feedback_rect();
+  RECT chat_rect();
   // The sidebar's "+ New Tab" row where the last rebuild put it, and whether
   // it shows its sticky hairline, for the layout verb.
   RECT new_tab_row_rect() const;

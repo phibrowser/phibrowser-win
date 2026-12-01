@@ -3786,6 +3786,17 @@
    "zh-Hans": "为所有标签页添加书签",
    "zh-Hant": "將所有分頁加入書籤"
   },
+  "common.tabAreaContextMenu.bottomButtons.chat": {
+   "de": "Chat",
+   "en": "Chat",
+   "es": "Chat",
+   "fr": "Chat",
+   "ja": "チャット",
+   "ko": "채팅",
+   "nl": "Chat",
+   "zh-Hans": "对话",
+   "zh-Hant": "對話"
+  },
   "common.tabAreaContextMenu.bottomButtons.downloads": {
    "de": "Downloads",
    "en": "Downloads",

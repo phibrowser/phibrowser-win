@@ -379,8 +379,14 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   const int sidebar_header_bottom = sidebar_top + tb + (header_row ? tb : 0) +
                                     (performance ? tb : 0);
   // The bottom bar's top, up front: the stored bands' cap is a share of the
-  // room between the header and it.
-  const int bar_h = scaled(kBottomBarHeight);
+  // room between the header and it. Chat rides in the bar in performance
+  // only (the Mac's barHostsChat), unless the user hid it there. A bar with
+  // nothing to show takes no row (the Mac's d496ea70): the tab list and
+  // its sticky New Tab row reach the sidebar's bottom edge.
+  const bool bar_chat = chat_shown && performance && in.bottom_chat;
+  const bool bar_empty = !in.bottom_profile && !in.bottom_downloads &&
+                         !in.ai_enabled && !in.bottom_feedback && !bar_chat;
+  const int bar_h = bar_empty ? 0 : scaled(kBottomBarHeight);
   const int bar_top = h - scaled(kBottomSpacer) - bar_h;
   // The Mini Player's card sits on the bottom bar (the Mac's media player
   // container above SidebarBottomBar); everything above it measures to its
@@ -480,7 +486,7 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     bx += btn + btn_gap;
   }
   int br = sidebar - inset;
-  if (chat_shown && performance) {
+  if (bar_chat) {
     const int chat_top = bar_mid - scaled(kPillHeight) / 2;
     out.chat = {br - scaled(kChatWidth), chat_top, br,
                 chat_top + scaled(kPillHeight)};

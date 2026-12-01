@@ -188,6 +188,11 @@ PhiVerbResult PhiControlDispatcher::VerbWindowLayout(
   }
   // The Update reminder pill; empty unless an update is on offer.
   out.Set("update", RectDict(shell->update_rect()));
+  // The sidebar's bottom bar (zero height with nothing to show), its
+  // Feedback pill, and the Chat capsule wherever the layout puts it.
+  out.Set("bottomBar", RectDict(shell->bottom_bar_rect()));
+  out.Set("feedback", RectDict(shell->feedback_rect()));
+  out.Set("chat", RectDict(shell->chat_rect()));
   // The in-field Copy link / site-menu pair (laid out always, painted only
   // while the field is hovered).
   out.Set("copyLink", RectDict(shell->copy_link_rect()));
@@ -1142,6 +1147,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsGet(
           coordinator_->settings().bottom_bar_downloads);
   out.Set("sidebarBottomBarShowsFeedback",
           coordinator_->settings().bottom_bar_feedback);
+  out.Set("sidebarBottomBarShowsChat",
+          coordinator_->settings().bottom_bar_chat);
   out.Set("sidebarTransparency",
           coordinator_->settings().sidebar_transparency);
   out.Set("translucentFrame", coordinator_->settings().translucent_frame);
@@ -1220,6 +1227,7 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
       {"sidebarBottomBarShowsProfile", PhiBottomButton::kProfile},
       {"sidebarBottomBarShowsDownloads", PhiBottomButton::kDownloads},
       {"sidebarBottomBarShowsFeedback", PhiBottomButton::kFeedback},
+      {"sidebarBottomBarShowsChat", PhiBottomButton::kChat},
   };
   for (const auto& entry : kBottomButtons) {
     if (std::optional<bool> shown = ctx.params.FindBool(entry.key)) {
@@ -1347,6 +1355,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
           coordinator_->settings().bottom_bar_downloads);
   out.Set("sidebarBottomBarShowsFeedback",
           coordinator_->settings().bottom_bar_feedback);
+  out.Set("sidebarBottomBarShowsChat",
+          coordinator_->settings().bottom_bar_chat);
   out.Set("sidebarTransparency",
           coordinator_->settings().sidebar_transparency);
   out.Set("translucentFrame", coordinator_->settings().translucent_frame);

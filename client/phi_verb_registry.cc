@@ -984,6 +984,8 @@ constexpr PhiParamField kSettingsSet[] = {
      "The bottom bar's Downloads button."},
     {"sidebarBottomBarShowsFeedback", kParamBool, kOptional, "",
      "The bottom bar's Feedback button."},
+    {"sidebarBottomBarShowsChat", kParamBool, kOptional, "",
+     "The bottom bar's Chat button (Performance)."},
     {"sidebarTransparency", kParamInt, kOptional, "",
      "Acrylic through the sidebar, 0-100 %."},
     {"translucentFrame", kParamBool, kOptional, "",

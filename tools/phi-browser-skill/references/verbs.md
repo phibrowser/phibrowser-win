@@ -2112,6 +2112,7 @@ Changes app settings. developerMode / allowAgentUserSpaces / testRig / analytics
 | `sidebarBottomBarShowsProfile` | boolean | no | — | The bottom bar's profile button. |
 | `sidebarBottomBarShowsDownloads` | boolean | no | — | The bottom bar's Downloads button. |
 | `sidebarBottomBarShowsFeedback` | boolean | no | — | The bottom bar's Feedback button. |
+| `sidebarBottomBarShowsChat` | boolean | no | — | The bottom bar's Chat button (Performance). |
 | `sidebarTransparency` | integer | no | — | Acrylic through the sidebar, 0-100 %. |
 | `translucentFrame` | boolean | no | — | The backdrop through the toolbars too. |
 | `pageMargin` | boolean | no | — | The page as a card inset from the window's edges. |

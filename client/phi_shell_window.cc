@@ -861,6 +861,7 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
         services_.prefs->BottomBarShows(PhiBottomButton::kDownloads);
     in.bottom_feedback =
         services_.prefs->BottomBarShows(PhiBottomButton::kFeedback);
+    in.bottom_chat = services_.prefs->BottomBarShows(PhiBottomButton::kChat);
   }
   in.field_ext_count = field_ext_count_;
   in.pinned_row_count = pinned_row_count_;
@@ -1164,6 +1165,18 @@ RECT PhiShellWindow::sidebar_toggle_rect() {
 
 RECT PhiShellWindow::update_rect() {
   return ComputeLayout().update;
+}
+
+RECT PhiShellWindow::bottom_bar_rect() {
+  return ComputeLayout().bottom_bar;
+}
+
+RECT PhiShellWindow::feedback_rect() {
+  return ComputeLayout().feedback;
+}
+
+RECT PhiShellWindow::chat_rect() {
+  return ComputeLayout().chat;
 }
 
 RECT PhiShellWindow::new_tab_row_rect() const {
@@ -8584,6 +8597,11 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
         services_.prefs->BottomBarShows(PhiBottomButton::kDownloads);
     in.bottom_feedback =
         services_.prefs->BottomBarShows(PhiBottomButton::kFeedback);
+    // Balanced keeps Chat in the address row: the bar hosts it in
+    // performance only.
+    in.bottom_chat_offered = layout_mode_ == PhiLayoutMode::kPerformance &&
+                             (kPhiAiEnabled || SidecarChatAvailable());
+    in.bottom_chat = services_.prefs->BottomBarShows(PhiBottomButton::kChat);
   }
   if (!incognito_) {
     in.can_delete_space = services_.spaces->CanDeleteSpace(space);
@@ -8644,10 +8662,10 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
     }
   } else if (action.is("area.bottomButton")) {
     const PhiBottomButton button =
-        action.target.id == "profile"
-            ? PhiBottomButton::kProfile
-            : action.target.id == "downloads" ? PhiBottomButton::kDownloads
-                                              : PhiBottomButton::kFeedback;
+        action.target.id == "profile"     ? PhiBottomButton::kProfile
+        : action.target.id == "downloads" ? PhiBottomButton::kDownloads
+        : action.target.id == "chat"      ? PhiBottomButton::kChat
+                                          : PhiBottomButton::kFeedback;
     services_.prefs->SetBottomBarShows(button,
                                        !services_.prefs->BottomBarShows(button));
   } else if (action.is("area.layout")) {

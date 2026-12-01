@@ -364,6 +364,8 @@ bool PhiPreferences::BottomBarShows(PhiBottomButton button) const {
       return settings_.bottom_bar_downloads;
     case PhiBottomButton::kFeedback:
       return settings_.bottom_bar_feedback;
+    case PhiBottomButton::kChat:
+      return settings_.bottom_bar_chat;
   }
   return true;
 }
@@ -596,9 +598,11 @@ void PhiPreferences::SetKeepPinnedTabsLoaded(bool enabled) {
 void PhiPreferences::SetBottomBarShows(PhiBottomButton button, bool shown) {
   bool* value = button == PhiBottomButton::kProfile
                     ? &settings_.bottom_bar_profile
-                    : button == PhiBottomButton::kDownloads
-                          ? &settings_.bottom_bar_downloads
-                          : &settings_.bottom_bar_feedback;
+                : button == PhiBottomButton::kDownloads
+                    ? &settings_.bottom_bar_downloads
+                : button == PhiBottomButton::kChat
+                    ? &settings_.bottom_bar_chat
+                    : &settings_.bottom_bar_feedback;
   if (*value == shown) {
     return;
   }

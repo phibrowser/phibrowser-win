@@ -598,16 +598,22 @@ PhiMenuSpec PhiBuildTabAreaMenu(const PhiTabAreaMenuInputs& in) {
       const char* id;
       const char* label;
       bool shown;
+      bool offered;
     } kButtons[] = {
         {"profile", "common.tabAreaContextMenu.bottomButtons.profile",
-         in.bottom_profile},
+         in.bottom_profile, true},
         {"downloads", "common.tabAreaContextMenu.bottomButtons.downloads",
-         in.bottom_downloads},
+         in.bottom_downloads, true},
         {"feedback", "common.tabAreaContextMenu.bottomButtons.feedback",
-         in.bottom_feedback},
+         in.bottom_feedback, true},
+        {"chat", "common.tabAreaContextMenu.bottomButtons.chat",
+         in.bottom_chat, in.bottom_chat_offered},
     };
     std::vector<PhiMenuItem> buttons;
     for (const auto& entry : kButtons) {
+      if (!entry.offered) {
+        continue;
+      }
       PhiMenuItem item =
           PhiMenuItem::Command("area.bottomButton", PhiStr(entry.label));
       item.target.id = entry.id;

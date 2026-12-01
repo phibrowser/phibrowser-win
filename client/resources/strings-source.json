@@ -10447,6 +10447,10 @@
    "comment": "Mac key (translations by key); contextMenu — Bottom Buttons ▸ Feedback button",
    "en": "Feedback"
   },
+  "common.tabAreaContextMenu.bottomButtons.chat": {
+   "comment": "Mac key (translations by key); contextMenu — Bottom Buttons ▸ Chat button (Performance)",
+   "en": "Chat"
+  },
   "settings.advanced.keepPinnedTabsLoaded.toggle": {
    "comment": "Mac key (translations by key); settings — Advanced ▸ Tabs, keep pinned tabs loaded switch",
    "en": "Keep pinned tabs loaded"
