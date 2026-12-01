@@ -443,15 +443,15 @@
    "zh-Hant": "重新命名空間…"
   },
   "app.activeSpaceContextMenu.themeSubmenuTitle": {
-   "de": "Design bearbeiten",
-   "en": "Edit Theme",
-   "es": "Editar tema",
-   "fr": "Modifier le thème",
-   "ja": "テーマを編集",
-   "ko": "테마 편집",
-   "nl": "Wijzig thema",
-   "zh-Hans": "编辑主题",
-   "zh-Hant": "編輯主題"
+   "de": "Design bearbeiten…",
+   "en": "Edit theme…",
+   "es": "Editar tema…",
+   "fr": "Modifier le thème…",
+   "ja": "テーマを編集…",
+   "ko": "테마 편집…",
+   "nl": "Wijzig thema…",
+   "zh-Hans": "编辑主题…",
+   "zh-Hant": "編輯主題…"
   },
   "app.agentAccessRequest": {
    "de": "Zugriffsanfrage eines Agenten",
@@ -1321,6 +1321,17 @@
    "nl": "URL-regels…",
    "zh-Hans": "网址规则…",
    "zh-Hant": "網址規則…"
+  },
+  "app.tabAreaMenu.changeIcon": {
+   "de": "Space-Symbol ändern…",
+   "en": "Change Space icon…",
+   "es": "Cambiar el icono del Espacio…",
+   "fr": "Modifier l'icône de l'Espace…",
+   "ja": "スペースのアイコンを変更…",
+   "ko": "스페이스 아이콘 변경…",
+   "nl": "Wijzig Space-symbool…",
+   "zh-Hans": "更改空间图标…",
+   "zh-Hant": "變更空間圖示…"
   },
   "app.tabMenu.splitWithNewTab": {
    "de": "Split View mit neuem Tab",
@@ -2555,12 +2566,12 @@
    "zh-Hant": "網站設定"
   },
   "browser.bookmarkShortcut.alreadySavedToast": {
-   "de": "Bereits in Lesezeichen",
+   "de": "Bereits als Lesezeichen gesichert",
    "en": "Already Bookmarked",
-   "es": "Ya está en Marcadores",
+   "es": "Ya está en marcadores",
    "fr": "Déjà dans les favoris",
-   "ja": "すでにブックマークされています",
-   "ko": "이미 북마크에 있음",
+   "ja": "すでにブックマークに追加されています",
+   "ko": "이미 북마크에 추가돼 있어요",
    "nl": "Staat al in bladwijzers",
    "zh-Hans": "已在书签中",
    "zh-Hant": "已在書籤中"
@@ -2572,17 +2583,17 @@
    "fr": "Modifier",
    "ja": "編集",
    "ko": "편집",
-   "nl": "Bewerken",
+   "nl": "Wijzig",
    "zh-Hans": "编辑",
    "zh-Hant": "編輯"
   },
   "browser.bookmarkShortcut.savedToast": {
    "de": "Zu Lesezeichen hinzugefügt",
    "en": "Added to Bookmarks",
-   "es": "Añadido a Marcadores",
+   "es": "Agregado a marcadores",
    "fr": "Ajouté aux favoris",
    "ja": "ブックマークに追加しました",
-   "ko": "북마크에 추가됨",
+   "ko": "북마크에 추가됐어요",
    "nl": "Toegevoegd aan bladwijzers",
    "zh-Hans": "已添加到书签",
    "zh-Hant": "已加入書籤"
@@ -5965,15 +5976,15 @@
    "zh-Hant": "編輯…"
   },
   "library.spaces.editTheme": {
-   "de": "Design bearbeiten",
-   "en": "Edit Theme",
-   "es": "Editar tema",
-   "fr": "Modifier le thème",
-   "ja": "テーマを編集",
-   "ko": "테마 편집",
-   "nl": "Wijzig thema",
-   "zh-Hans": "编辑主题",
-   "zh-Hant": "編輯主題"
+   "de": "Design bearbeiten…",
+   "en": "Edit Theme…",
+   "es": "Editar tema…",
+   "fr": "Modifier le thème…",
+   "ja": "テーマを編集…",
+   "ko": "테마 편집…",
+   "nl": "Wijzig thema…",
+   "zh-Hans": "编辑主题…",
+   "zh-Hant": "編輯主題…"
   },
   "library.spaces.moreActions": {
    "de": "Weitere Aktionen",
@@ -11161,7 +11172,7 @@
   },
   "settings.profiles.dataLinks.clearBrowsingData": {
    "de": "Browserdaten löschen",
-   "en": "Clear Browsing Data",
+   "en": "Clear browsing data",
    "es": "Borrar datos de navegación",
    "fr": "Effacer les données de navigation",
    "ja": "閲覧データを消去",
@@ -11216,7 +11227,7 @@
   },
   "settings.profiles.dataLinks.privacyAndSecurity": {
    "de": "Datenschutz und Sicherheit",
-   "en": "Privacy and Security",
+   "en": "Privacy and security",
    "es": "Privacidad y seguridad",
    "fr": "Confidentialité et sécurité",
    "ja": "プライバシーとセキュリティ",
@@ -11238,7 +11249,7 @@
   },
   "settings.profiles.dataLinks.sectionTitle": {
    "de": "Deine Daten und Einstellungen",
-   "en": "Your Data and Settings",
+   "en": "Your data and settings",
    "es": "Tus datos y tu configuración",
    "fr": "Vos données et paramètres",
    "ja": "データと設定",
@@ -11282,7 +11293,7 @@
   },
   "settings.profiles.details.downloadLocationLabel": {
    "de": "Download-Speicherort",
-   "en": "Download Location",
+   "en": "Download location",
    "es": "Ubicación de descarga",
    "fr": "Emplacement de téléchargement",
    "ja": "ダウンロード先",
@@ -11304,7 +11315,7 @@
   },
   "settings.profiles.details.folioLabel": {
    "de": "Folio-Ordner",
-   "en": "Folio Folder",
+   "en": "Folio folder",
    "es": "Carpeta de Folio",
    "fr": "Dossier Folio",
    "ja": "Folioフォルダ",
@@ -11315,7 +11326,7 @@
   },
   "settings.profiles.details.searchEngineLabel": {
    "de": "Suchmaschine",
-   "en": "Search Engine",
+   "en": "Search engine",
    "es": "Motor de búsqueda",
    "fr": "Moteur de recherche",
    "ja": "検索エンジン",
@@ -13776,17 +13787,6 @@
    "nl": "Wis niet-geselecteerde tabbladen",
    "zh-Hans": "清理未选中的标签页",
    "zh-Hant": "清除未選取的分頁"
-  },
-  "sidebar.setTheme": {
-   "de": "Design festlegen",
-   "en": "Set Theme",
-   "es": "Establecer tema",
-   "fr": "Définir le thème",
-   "ja": "テーマを設定",
-   "ko": "테마 설정",
-   "nl": "Thema instellen",
-   "zh-Hans": "设置主题",
-   "zh-Hant": "設定主題"
   },
   "sidebar.spaceChooser.currentStatus": {
    "de": "Aktuell",

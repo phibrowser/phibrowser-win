@@ -652,10 +652,13 @@ PhiMenuSpec PhiBuildTabAreaMenu(const PhiTabAreaMenuInputs& in) {
       PhiMenuItem::Command("area.renameSpace", PhiStr("contextMenu.renameSpace"));
   rename.enabled = !in.incognito_space;
   items.push_back(std::move(rename));
-  items.push_back(PhiMenuItem::Command("area.changeIcon", PhiStr("contextMenu.changeIcon")));
-  // Set Theme opens the Mac's editor panel (swatch row + saturation slider)
-  // rather than a list of theme names.
-  PhiMenuItem theme = PhiMenuItem::Command("area.setTheme", PhiStr("sidebar.setTheme"));
+  // The Mac's tab-area wording: "Change Space Icon…", "Edit Theme…".
+  items.push_back(
+      PhiMenuItem::Command("area.changeIcon", PhiStr("app.tabAreaMenu.changeIcon")));
+  // Edit theme… opens the Mac's editor panel (swatch row + saturation
+  // slider) rather than a list of theme names.
+  PhiMenuItem theme = PhiMenuItem::Command(
+      "area.setTheme", PhiStr("app.activeSpaceContextMenu.themeSubmenuTitle"));
   theme.enabled = !in.incognito_space;
   items.push_back(std::move(theme));
   items.push_back(PhiMenuItem::Submenu(
