@@ -94,6 +94,13 @@ class PhiDragImage {
   static void ShowCard(const PhiDragCard& card,
                        const PhiPalette& palette,
                        POINT cursor);
+  // The page card as the new tab a drop would open instead (`card`: its
+  // placeholder), while a tab hovers over its own page — the Mac's
+  // setDragImageShowsNewTab. Composed once per drag, like the page card;
+  // ShowCard brings the page card back.
+  static void ShowNewTabCard(const PhiDragCard& card,
+                             const PhiPalette& palette,
+                             POINT cursor);
   // Follows the cursor. Cheap: the composed surface is retained.
   static void MoveTo(POINT cursor);
   // Puts the image's top-left at `origin` (screen) instead of under the

@@ -2348,9 +2348,11 @@ void PhiShellWindow::MenuSplitWithNewTab() {
   const TabId anchor = MenuActiveTab();
   // Under the Omnibox behaviour the card picks the pane, with no preview of a
   // blank one: a window hosted as a whole has no pane to show before the split.
-  // A tab that is already a pane gets a new-tab pane right after it, with no
-  // card (the Mac's openNewTabIntoSplit).
-  if (!ActiveTabIsSplit() && omnibox_->StartSplitWithNewTab(anchor)) {
+  // A tab that is already a pane takes the chosen page as the pane right
+  // after it (the Mac's splitFocusedTabWithNewTab, a0437c8d); the commit's
+  // pairing joins it there, and a split grown to four meanwhile takes none.
+  // Under New Tab Page it gets a new-tab pane there at once.
+  if (omnibox_->StartSplitWithNewTab(anchor)) {
     return;
   }
   const BrowserId browser = active_browser_id();
@@ -10121,10 +10123,13 @@ void PhiShellWindow::EndPaneDrag(bool commit) {
   if (pane < 0) {
     return;
   }
+  // The pane takes its width along to its new slot (the Mac's
+  // landPaneMove); the menus' move rows keep the widths where they are.
   if (row.PaneCount() == 2) {
-    sidebar_->Apply(SidebarSwapPanes{row.key});
+    sidebar_->Apply(SidebarSwapPanes{row.key, /*carry_shares=*/true});
   } else {
-    sidebar_->Apply(SidebarMovePane{row.key, pane, drag.target});
+    sidebar_->Apply(
+        SidebarMovePane{row.key, pane, drag.target, /*carry_shares=*/true});
   }
 }
 

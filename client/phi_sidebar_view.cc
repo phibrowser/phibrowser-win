@@ -3622,13 +3622,19 @@ void PhiSidebarView::OpenStoredSplit(const ShortcutRow& row) {
 std::string PhiSidebarView::FormSplitOrdered(BrowserId browser,
                                                   TabId primary_id,
                                                   TabId secondary_id,
-                                                  const char* layout) {
+                                                  const char* layout,
+                                                  TabId anchor_id) {
   if (!framework_ || !primary_id.valid() || !secondary_id.valid() ||
-      primary_id == secondary_id) {
+      primary_id == secondary_id ||
+      (anchor_id != primary_id && anchor_id != secondary_id)) {
     return std::string();
   }
+  // Chromium builds the split around the tab it is handed first: that one
+  // stays put and the other moves up beside it (the Mac's createSplit
+  // anchorTabId, PHI-2222).
+  const TabId other_id = anchor_id == primary_id ? secondary_id : primary_id;
   std::string split(framework_->CreateSplitViewForTabs(
-      browser.value, primary_id.value, secondary_id.value, layout));
+      browser.value, anchor_id.value, other_id.value, layout));
   if (split.empty()) {
     return split;
   }

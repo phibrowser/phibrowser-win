@@ -404,6 +404,11 @@ class PhiSidebarDragSession {
   int image_morph_width_ = 0;
   bool card_built_ = false;   // The card is composed once per drag.
   PhiDragCard card_;
+  // The dragged row is the focused tab itself, unsplit: over its own page a
+  // drop opens a new tab beside it, so the card shows that new tab there
+  // (the Mac's showsNewTabCard). Answered when the card is built.
+  bool self_drag_ = false;
+  bool image_new_tab_ = false;  // The card on screen is the new tab's.
   RECT home_screen_{};  // The element's rect at lift-off, for the slide.
   RECT strip_home_{};   // The same in client coordinates (the strip's proxy).
   POINT strip_grip_{};  // Where inside it the cursor lifted it.

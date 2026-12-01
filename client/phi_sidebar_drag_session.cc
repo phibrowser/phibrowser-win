@@ -1495,6 +1495,8 @@ void PhiSidebarDragSession::BeginDragImage(POINT pt) {
   image_inside_ = true;
   card_built_ = false;
   card_ = PhiDragCard();
+  self_drag_ = false;
+  image_new_tab_ = false;
   POINT screen = pt;
   ::ClientToScreen(shell_hwnd(), &screen);
   PhiDragImage::Begin(shell_hwnd(), shell_->SidebarDpi(), row,
@@ -1538,8 +1540,11 @@ void PhiSidebarDragSession::SyncDragImage(POINT pt) {
     ::ClientToScreen(shell_hwnd(), &origin);
     PhiDragImage::PlaceAt(origin);
   };
+  // Over its own page the focused tab shows as the new tab a drop opens.
+  const bool new_tab = !inside && self_drag_ && band_ == PhiDropBand::kContent;
   if (inside == image_inside_ && morph == image_morph_ &&
-      (morph == Morph::kNone || shape_w == image_morph_width_)) {
+      (morph == Morph::kNone || shape_w == image_morph_width_) &&
+      (inside || new_tab == image_new_tab_)) {
     if (on_strip) {
       place_on_strip();
     } else {
@@ -1549,6 +1554,7 @@ void PhiSidebarDragSession::SyncDragImage(POINT pt) {
   }
   image_inside_ = inside;
   image_morph_ = morph;
+  image_new_tab_ = false;
   if (morph != Morph::kNone) {
     image_morph_width_ = shape_w;
     PhiDragImage::ShowMorph(morph == Morph::kCell
@@ -1571,6 +1577,25 @@ void PhiSidebarDragSession::SyncDragImage(POINT pt) {
     card_built_ = true;
     PhiDragImage::Conceal();
     card_ = BuildDragCard();
+    if (kind_ == PhiDragKind::kTab && Index() >= 0 &&
+        Index() < static_cast<int>(view_->tabs().size())) {
+      const TabRow& row = view_->tabs()[static_cast<size_t>(Index())];
+      const TabId focused =
+          focus_tab_id_.valid() ? focus_tab_id_ : view_->active_tab_id();
+      self_drag_ = row.b_index < 0 && row.id.valid() && row.id == focused;
+    }
+  }
+  if (self_drag_ && band_ == PhiDropBand::kContent) {
+    // Its placeholder, the way the sidebar's New Tab row names it.
+    PhiDragCard fresh;
+    fresh.a.title = PhiStr("sidebar.newTabRow.title");
+    const std::vector<unsigned char>& logo = PhiLogoBgra256();
+    if (logo.size() == 256u * 256u * 4u) {
+      fresh.a.favicon = {logo, 256, 256};
+    }
+    image_new_tab_ = true;
+    PhiDragImage::ShowNewTabCard(fresh, shell_->SidebarPalette(), screen);
+    return;
   }
   PhiDragImage::ShowCard(card_, shell_->SidebarPalette(), screen);
 }
@@ -2462,16 +2487,17 @@ void PhiSidebarDragSession::CommitSplitDrop(PhiDragKind kind,
   TabId dragged_id;
   if (kind == PhiDragKind::kTab) {
     if (source_id == focused_id) {
-      // Dragged = focused: a fresh new-tab page becomes the partner and takes
-      // the slot OPPOSITE the drop, since the dragged tab visually lands
-      // where the cursor is.
+      // Dragged = focused: a fresh new-tab page becomes the partner. Like any
+      // other dragged item it takes the dropped side and the page makes way
+      // for it there, the split standing where the tab stood (PHI-2190).
       view_->UnbindStoredTab(browser, focused_id);
       const TabId fresh = open_tab(std::string());
       if (!fresh.valid()) {
         return;
       }
-      view_->FormSplitOrdered(browser, dropped_primary ? focused_id : fresh,
-                       dropped_primary ? fresh : focused_id, layout);
+      view_->FormSplitOrdered(browser, dropped_primary ? fresh : focused_id,
+                              dropped_primary ? focused_id : fresh, layout,
+                              focused_id);
       return;
     }
     dragged_id = source_id;
@@ -2489,7 +2515,8 @@ void PhiSidebarDragSession::CommitSplitDrop(PhiDragKind kind,
       return;
     }
     view_->FormSplitOrdered(browser, dropped_primary ? focused_id : fresh,
-                     dropped_primary ? fresh : focused_id, layout);
+                            dropped_primary ? fresh : focused_id, layout,
+                            focused_id);
     return;
   } else {
     // A closed row — or a pinned one whose live tab is the focused pane:
@@ -2511,8 +2538,10 @@ void PhiSidebarDragSession::CommitSplitDrop(PhiDragKind kind,
   // split-formation paths runs over both panes).
   view_->UnbindStoredTab(browser, focused_id);
   view_->UnbindStoredTab(browser, dragged_id);
+  // The split stands where the focused tab stood (PHI-2222).
   view_->FormSplitOrdered(browser, dropped_primary ? dragged_id : focused_id,
-                   dropped_primary ? focused_id : dragged_id, layout);
+                          dropped_primary ? focused_id : dragged_id, layout,
+                          focused_id);
 }
 
 int PhiSidebarDragSession::DragInsertSlot(POINT pt) {

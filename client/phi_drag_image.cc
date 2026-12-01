@@ -389,6 +389,19 @@ class Image : public PhiWindow {
     Present(card_, Origin(cursor));
   }
 
+  void ShowNewTabCard(const PhiDragCard& card,
+                      const PhiPalette& palette,
+                      POINT cursor) {
+    if (new_tab_card_.empty()) {
+      new_tab_card_ = ComposeCard(card, palette, image_dpi_);
+    }
+    if (new_tab_card_.empty()) {
+      return;  // Nothing to show instead; the image stays as it is.
+    }
+    mode_ = Mode::kNewTabCard;
+    Present(new_tab_card_, Origin(cursor));
+  }
+
   void MoveTo(POINT cursor) {
     if (sliding_ || !alive()) {
       return;
@@ -458,7 +471,7 @@ class Image : public PhiWindow {
   }
 
  private:
-  enum class Mode { kRow, kMorph, kCard };
+  enum class Mode { kRow, kMorph, kCard, kNewTabCard };
 
   // Where the image's top-left goes for `cursor`: the row keeps the grip
   // the cursor lifted it by; the card hangs mostly ABOVE the cursor — the
@@ -467,6 +480,10 @@ class Image : public PhiWindow {
   POINT Origin(POINT cursor) const {
     if (mode_ == Mode::kCard && !card_.empty()) {
       return {cursor.x - card_.width / 2, cursor.y - card_.height * 3 / 4};
+    }
+    if (mode_ == Mode::kNewTabCard && !new_tab_card_.empty()) {
+      return {cursor.x - new_tab_card_.width / 2,
+              cursor.y - new_tab_card_.height * 3 / 4};
     }
     if (mode_ == Mode::kMorph && !morph_.empty()) {
       return {cursor.x - morph_.width / 2, cursor.y - morph_.height / 2};
@@ -501,6 +518,7 @@ class Image : public PhiWindow {
   Mode mode_ = Mode::kRow;
   Surface row_;
   Surface card_;  // Composed on first use, then cached for the drag.
+  Surface new_tab_card_;  // The same, for a tab over its own page.
   Surface morph_;  // The other band's shape, recomposed on a size change.
   POINT grip_{};
   bool sliding_ = false;
@@ -546,6 +564,15 @@ void PhiDragImage::ShowCard(const PhiDragCard& card,
                             POINT cursor) {
   if (Image::instance && !Image::instance->sliding()) {
     Image::instance->ShowCard(card, palette, cursor);
+  }
+}
+
+// static
+void PhiDragImage::ShowNewTabCard(const PhiDragCard& card,
+                                  const PhiPalette& palette,
+                                  POINT cursor) {
+  if (Image::instance && !Image::instance->sliding()) {
+    Image::instance->ShowNewTabCard(card, palette, cursor);
   }
 }
 

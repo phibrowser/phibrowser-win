@@ -931,12 +931,13 @@ class PhiSidebarView {
   // Drops a tab's pin/bookmark binding: the stored row stays put as an
   // unopened one, the tab joins the plain list.
   void UnbindStoredTab(BrowserId browser, TabId tab_id);
-  // Pairs two live tabs into a split with `primary_id` leading. Returns the
-  // split id.
+  // Pairs two live tabs into a split with `primary_id` leading, standing
+  // where `anchor_id` (one of the two) stands. Returns the split id.
   std::string FormSplitOrdered(BrowserId browser,
                                TabId primary_id,
                                TabId secondary_id,
-                               const char* layout);
+                               const char* layout,
+                               TabId anchor_id);
 
   // --- Drag (PhiSidebarDragSession) ---------------------------------------
   // Arms a drag on `key`. The session lives from here to the commit or the

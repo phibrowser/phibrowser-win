@@ -1561,6 +1561,25 @@ bool PhiCoordinator::Apply(int64_t slot_number,
     }
     return std::string();
   };
+  // A pane dragged by its grip takes its share of the split along, where
+  // Chromium keeps shares with their slots (the Mac's landPaneMove): the
+  // shares read before the move go back afterwards, reordered as the panes
+  // were.
+  const auto shares_of = [&](int tab, std::string* split_id) {
+    const phi_framework::SplitSnapshot* split =
+        tab != 0 ? window_model_.SplitOfTab(browser, TabId{tab}) : nullptr;
+    if (!split) {
+      return std::vector<double>();
+    }
+    *split_id = split->id;
+    return PhiSplitFractions(*split);
+  };
+  const auto put_shares = [&](const std::string& split_id,
+                              const std::vector<double>& shares) {
+    framework_->UpdateSplitFractions(browser.value, split_id.c_str(),
+                                     shares.data(),
+                                     static_cast<int>(shares.size()));
+  };
   // A key's tab, opening a closed cell when the command needs a live one.
   const auto live_or_open = [&](const SidebarKey& key) {
     int tab = TabOfKey(tree, key, 0);
@@ -1667,9 +1686,18 @@ bool PhiCoordinator::Apply(int64_t slot_number,
               return false;  // The Mac's reverseTabsInSplit, likewise.
             }
             const std::string split_id = split_of(cmd.key);
+            std::string carried_split;
+            std::vector<double> carried =
+                cmd.carry_shares ? shares_of(TabOfKey(tree, cmd.key, 0),
+                                             &carried_split)
+                                 : std::vector<double>();
             bool ok = false;
             if (!split_id.empty()) {
               ok = framework_->SwapSplitView(browser.value, split_id.c_str());
+            }
+            if (ok && carried.size() >= 2 && carried_split == split_id) {
+              std::reverse(carried.begin(), carried.end());
+              put_shares(split_id, carried);
             }
             if (cmd.key.kind == SidebarKey::Kind::kCell) {
               // The stored panes and their tags follow the live order.
@@ -1698,12 +1726,24 @@ bool PhiCoordinator::Apply(int64_t slot_number,
             // The Mac's moveTabInSplit: refused for a stored split and for
             // a slot the split does not have.
             const int tab = TabOfKey(tree, cmd.key, cmd.pane);
+            std::string carried_split;
+            std::vector<double> carried =
+                cmd.carry_shares ? shares_of(tab, &carried_split)
+                                 : std::vector<double>();
             const bool ok = tab != 0 && cmd.slot >= 0 &&
                             cmd.slot < kSidebarMaxPanes &&
                             TabOfKey(tree, cmd.key, cmd.slot) != 0 &&
                             !stored_split_row(cmd.key) &&
                             framework_->MoveTabInSplitById(
                                 browser, TabId{tab}, cmd.slot);
+            const auto from = static_cast<size_t>(cmd.pane);
+            const auto to = static_cast<size_t>(cmd.slot);
+            if (ok && from < carried.size() && to < carried.size()) {
+              const double share = carried[from];
+              carried.erase(carried.begin() + from);
+              carried.insert(carried.begin() + to, share);
+              put_shares(carried_split, carried);
+            }
             refresh();
             return ok;
           },

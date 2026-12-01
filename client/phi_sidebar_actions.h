@@ -65,6 +65,9 @@ struct SidebarBreakSplit {
 };
 struct SidebarSwapPanes {
   SidebarKey key;
+  // A pane dragged by its grip takes its width with it; a menu swap keeps
+  // the widths where they are.
+  bool carry_shares = false;
 };
 // Take one pane out of a split row: a pair dissolves, a wider split keeps
 // the rest and the tab lands right after it.
@@ -77,6 +80,7 @@ struct SidebarMovePane {
   SidebarKey key;  // kSplit row.
   int pane = 0;
   int slot = 0;
+  bool carry_shares = false;  // As SidebarSwapPanes.
 };
 struct SidebarSetLayout {
   SidebarKey key;  // kSplit row (live) or a split cell (stored + live).
