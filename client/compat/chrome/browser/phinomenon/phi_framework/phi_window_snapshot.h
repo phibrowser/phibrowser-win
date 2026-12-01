@@ -36,6 +36,7 @@ struct TabSnapshot {
   uint32_t page_color_argb = 0;
   bool audible = false;
   bool audio_muted = false;
+  std::string visible_url;
 };
 
 struct SplitSnapshot {
@@ -92,7 +93,7 @@ inline WindowSnapshot ToOwnedSnapshot(const WindowSnapshotView& view) {
         {tab.id, tab.index, tab.title, tab.url, tab.tag, tab.split_id,
          tab.group_id, tab.active, tab.loading, tab.unloaded, tab.surface,
          tab.origin, tab.has_page_color, tab.page_color_argb, tab.audible,
-         tab.audio_muted});
+         tab.audio_muted, tab.visible_url});
   }
   owned.splits.reserve(view.split_count);
   for (size_t i = 0; i < view.split_count; ++i) {

@@ -168,6 +168,28 @@ struct WindowCreation {
   // The token RequestBrowser returned for this window; 0 when the window
   // was not requested through it.
   RequestToken request_token;
+  // Appended (ABI 12, the Mac's mainBrowserWindowCreated: restoredSpaceId /
+  // restoredClosedWindowId / windowCloseId / isWindowCloseFront). Set only
+  // while the tab-restore stack (Undo Close, Recently Closed) re-creates a
+  // closed window, and for a parked window an Undo Close materializes with
+  // its Window: the Space the window had been registered under
+  // (SetWindowSpace, kept in the restore entry), "" otherwise. Valid only
+  // for the duration of the callback -- copy it.
+  const char* restored_space_id = "";
+  // The id the closed window had (the restore entry's stamp), 0 when unknown.
+  // Not a session-restore key: unlike restored_from it names a window the
+  // undo stack has just rebuilt, never a saved slot. The framework has
+  // already dropped a parked ghost of that id; the client drops its record.
+  int32_t restored_closed_window_id = 0;
+  // The window close (SetWindowClose) the entry was recorded under, "" when
+  // the window did not close as part of a whole Phi window. Every window
+  // reporting the same id belongs in one Phi window until
+  // OnWindowCloseSetSettled(id). Valid only for the duration of the
+  // callback -- copy it.
+  const char* window_close_id = "";
+  // The member that Phi window was presenting when it closed. It arrives
+  // first of its set.
+  bool is_window_close_front = false;
 };
 
 // A window the client asks the framework to create. Only kSpace, kAgent,
@@ -215,7 +237,7 @@ struct TabSnapshotView {
   TabId id;
   int index = -1;  // Strip position; valid only within this snapshot.
   const char* title = "";
-  const char* url = "";
+  const char* url = "";       // Last committed; "" before the first commit.
   const char* tag = "";       // The client's custom_value; "" = untagged.
   const char* split_id = "";  // "" = not in a split.
   const char* group_id = "";  // "" = ungrouped.
@@ -239,6 +261,14 @@ struct TabSnapshotView {
   // either). A change of either is a WindowChangeReason::kAudio push.
   bool audible = false;
   bool audio_muted = false;
+  // Appended (ABI 12, the Mac's TabMetadata.url): the address the tab is
+  // showing. Unlike `url` it includes a pending navigation once Chromium
+  // would display it, so a tab opened on a link has an address before the
+  // server answers. Phi's own extension pages read as their chrome://
+  // address (chrome://conversation/<id>, chrome://skills, ...). Show this;
+  // keep `url` for whatever stores, binds or compares a page. The active
+  // tab's equals nav.url.
+  const char* visible_url = "";
 };
 
 struct SplitSnapshotView {
@@ -265,7 +295,7 @@ struct GroupSnapshotView {
 };
 
 struct NavStateView {
-  const char* url = "";
+  const char* url = "";  // The active tab's TabSnapshotView::visible_url.
   const char* title = "";
   bool can_go_back = false;
   bool can_go_forward = false;
@@ -719,6 +749,53 @@ class PHI_ABI_INTERFACE PhiFrameworkDelegate {
   // RequestContentBlockingSettings. A posted task, coalesced per profile;
   // sent only after the client's first content blocking request.
   virtual void OnContentBlockingChanged(const char* profile_id) {}
+
+  // --- Load progress (ABI 12) -----------------------------------------------
+  // Appended (the Mac's onLoadProgressChanged: / WebContentWrapper
+  // loadProgress): the main frame's load progress of tab `tab_id` in
+  // `window_id`, 0.0 to 1.0, as Chromium reports it (at most about every
+  // 100 ms while it loads, plus the 0 and the 1.0). The Mac draws the page's
+  // progress bar from it and stops the tab row's loading shimmer at 0.99. A
+  // notification under rule 1: from a posted task, after the change,
+  // coalesced per tab (only the latest value is sent), and nothing for a tab
+  // that is gone by then. Not part of the snapshot and no OnWindowChanged:
+  // TabSnapshotView::loading stays the loading state, and the two arrive in
+  // no fixed order.
+  virtual void OnTabLoadProgress(int64_t window_id,
+                                 int64_t tab_id,
+                                 double progress) {}
+
+  // --- Undo Close of a whole Phi window (ABI 12) ----------------------------
+  // Appended (the Mac's windowCloseSetDidSettle:): every member of the window
+  // close `close_id` that one Undo Close restores has been created, the
+  // parked ones it materialized included (each announced through
+  // OnBrowserWindowCreated with WindowCreation::window_close_id). A window
+  // arriving later with the same id starts a new Phi window. Sent
+  // synchronously, after the last member's OnBrowserWindowCreated and from
+  // inside the restore: do not create or close windows in it (post a task).
+  // `close_id` is valid for the call only; copy it.
+  virtual void OnWindowCloseSetSettled(const char* close_id) {}
+
+  // PHI-2287 history: (ABI 12, the Mac's native History replies and
+  // historyChangedForProfile:change:).
+  // The answer to one PhiFramework native History request (QueryHistory,
+  // DeleteHistoryVisits, ExistingHistoryVisits, ClearHistoryData), exactly
+  // once and from a posted task, never inside the call that started it.
+  // `status` is the Mac's PhiHistoryStatus: 0 ok, 1 invalid profile (empty,
+  // unknown, unloaded, off the record or the chat profile; never another
+  // profile), 2 invalid query, 3 invalid cursor (another query's, history
+  // deleted since, or an earlier session: refresh), 4 missing anchor, 5 too
+  // many ids (over 500), 6 unavailable, 7 cancelled, 8 disallowed (the
+  // AllowDeletingBrowserHistory policy). `payload` is the call's JSON ("{}"
+  // or "" on failure). Valid for the call only; copy it.
+  virtual void OnHistoryReply(int64_t request_id,
+                              int status,
+                              const char* payload) {}
+  // The visible history of `profile_id` (its on-disk basename) gained a visit
+  // (`change` 0) or lost visits (1, which also invalidates every cursor of
+  // the profile). Sent only once that profile has served a QueryHistory; a
+  // posted task, coalesced per profile. No visit details.
+  virtual void OnHistoryChanged(const char* profile_id, int change) {}
 };
 
 // Client → framework. Implemented by the framework and handed to the client
@@ -1972,6 +2049,110 @@ class PHI_ABI_INTERFACE PhiFramework {
   // profile that loads later takes it as it loads. Incognito keeps Chromium's
   // own rule (dark menus, pages follow the device).
   virtual void SetAppearance(int appearance) = 0;
+
+  // --- Undo Close of a whole Phi window (ABI 12) ----------------------------
+  // A parked window (a ghost, GhostWindowsJson) that belongs to a Phi window
+  // closing as a whole. Views read during the call.
+  struct WindowCloseGhost {
+    int32_t window_id = 0;        // the ghost's id, as GhostWindowsJson
+    const char* space_id = "";    // the Space it is parked for
+    const char* profile_id = "";  // its profile's on-disk basename
+  };
+  // The Mac's setWindowCloseId:forWindowIds:frontWindowId:parkedGhosts:.
+  // Call it when the user closes a whole Phi window, BEFORE the first of its
+  // browsers starts to close, so the tab-restore entry each records carries
+  // `close_id`: Undo Close of any of them then brings back all of them, the
+  // `front_window_id` one first, and materializes `ghosts` with them.
+  // `window_ids` are the Phi window's Space instances (not agent or shadow
+  // windows); `close_id` is any string unique to this close (the Mac sends a
+  // UUID). After a beforeunload veto, call it again with an EMPTY `close_id`
+  // for the windows that stayed and the same `ghosts`: that takes the record
+  // back, so a later close of one of them comes back on its own. Ghosts the
+  // framework does not hold, and off-the-record windows, are left out. The
+  // arrays are read during the call.
+  virtual void SetWindowClose(const char* close_id,
+                              const int64_t* window_ids,
+                              int window_count,
+                              int64_t front_window_id,
+                              const WindowCloseGhost* ghosts,
+                              int ghost_count) = 0;
+  // The Mac's markWindowRecordsNothingOnClose:. Closing `window_id` after this
+  // puts nothing on the recently-closed list: not the window, not its tabs or
+  // groups. For a member an Undo Close brought back that has no Space left to
+  // go into; mark it, then close it (CloseBrowserWindow). Never cleared.
+  virtual void MarkWindowRecordsNothingOnClose(int64_t window_id) = 0;
+
+  // PHI-2287 history: native History (ABI 12) -------------------------------
+  // The Mac bridge's native History calls (fork 3422cca0) for one loaded
+  // regular profile, named by its on-disk basename; there is no fallback to
+  // another profile and off-the-record history is never served. Filtering,
+  // counting, grouping and paging run on the history backend. Each call
+  // returns a request id (> 0) and answers once through
+  // PhiFrameworkDelegate::OnHistoryReply. Times are seconds since 1970.
+  //
+  // QueryHistory's `query_json` is one object:
+  //   {"kind":"visits"|"groups"|"groupVisits"|"context",
+  //    "keyword":"…","host":"…","begin":s,"end":s,"dayStarts":[s,…],
+  //    "groupId":"…","anchorVisitId":"…","older":true,
+  //    "cursor":"","limit":n}
+  // `begin` 0 is unbounded; `end` is the query's snapshot cutoff (required,
+  // not in the future): visits at or after it never appear in any of its
+  // pages. `keyword` matches title and URL with Chromium's history word
+  // matching; `host` is "" or one exact host (NormalizeHistoryHost), never
+  // its subdomains. `cursor` is "" for the first page and otherwise the
+  // `nextCursor` of the same query ("" on the last page).
+  //   visits: single visits, newest first; `limit` 1…150.
+  //   groups: visits grouped by full URL and local day (`dayStarts`, the
+  //     starts of the local days, strictly ascending, at most 4000, the
+  //     first at or before `begin`, which must not be 0), ordered by each
+  //     group's latest matching visit.
+  //   groupVisits: the matching visits of `groupId`, newest first; pass the
+  //     filter and dayStarts of the groups query that returned it.
+  //   context: visits next to `anchorVisitId` before `end`, ignoring keyword,
+  //     host and dates; `older` pages run newest first, the others oldest
+  //     first, both starting at the anchor and excluding it; `limit` 1…50.
+  // Reply payload: {"visits":[{"id":"…","url":"…","title":"…","time":s}],
+  //   "nextCursor":"…"} or, for groups, {"groups":[{"id":"…","dayStart":s,
+  //   "count":n,"latest":{visit}}],"nextCursor":"…"}. A visit id is opaque
+  //   and valid only for the profile that returned it.
+  virtual int64_t QueryHistory(const char* profile_id,
+                               const char* query_json) = 0;
+  // Completes the request with status 7 if it is still running.
+  virtual void CancelHistoryRequest(const char* profile_id,
+                                    int64_t request_id) = 0;
+  // Deletes exactly these visits (a JSON array of at most 500 ids), never
+  // other visits of the same URL or day, and fires Chromium's history
+  // deletion observers. Local only: no sync delete directive. Status 8 when
+  // policy forbids deleting history. Reply payload: {"deleted":[…],
+  // "alreadyGone":[…],"failed":[…]}, every distinct id in one of them.
+  virtual int64_t DeleteHistoryVisits(const char* profile_id,
+                                      const char* visit_ids_json) = 0;
+  // The subset of the ids (at most 500) that still exist: {"existing":[…]}.
+  virtual int64_t ExistingHistoryVisits(const char* profile_id,
+                                        const char* visit_ids_json) = 0;
+  // Clears the profile's history in `time_period` like Chrome's Clear
+  // browsing data dialog, synced history included (browsing_data::TimePeriod:
+  // 0 last hour, 1 last 24 hours, 2 last 7 days, 3 last 4 weeks, 4 all time).
+  // With `include_site_data_and_cache` also cookies, other site data and
+  // cached files. Status 8 when policy forbids deleting history, 6 when a
+  // data type failed to clear. Reply payload "".
+  virtual int64_t ClearHistoryData(const char* profile_id,
+                                   int time_period,
+                                   bool include_site_data_and_cache) = 0;
+  // The exact host a host filter uses for `input` (a hostname or an http(s)
+  // URL): lowercase, IDN as punycode, no trailing dot. "" when unusable.
+  // Scratch (rule 5).
+  virtual const char* NormalizeHistoryHost(const char* input) = 0;
+  // What Auto Archive reads about `window_id`'s tabs (the Mac's
+  // lastActiveElapsedMs and Tab capture publishers), one row per strip tab:
+  //   [{"id":n,"lastActiveElapsedMs":n,"audible":b,"capturing":b,
+  //     "sharing":b,"fullscreen":b}, …]
+  // lastActiveElapsedMs is the time since the tab was last active or
+  // interacted with (-1 unknown); capturing = camera or microphone in use;
+  // sharing = a window, display or tab capture, or the tab is mirrored;
+  // fullscreen = the page holds content fullscreen. "[]" for an unknown
+  // window. Scratch (rule 5).
+  virtual const char* TabArchiveStateJson(int64_t window_id) = 0;
 };
 
 // --- In-process DevTools transport (docs/architecture-review.md §3.7) ----
@@ -2042,7 +2223,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 11;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 12;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework

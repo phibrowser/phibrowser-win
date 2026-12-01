@@ -103,6 +103,10 @@ void PhiFrameworkDispatcher::OnPlaceholderModeChanged(int64_t window_id,
   coordinator_.OnPlaceholderModeChanged(window_id, entered);
 }
 
+void PhiFrameworkDispatcher::OnWindowCloseSetSettled(const char* close_id) {
+  coordinator_.OnWindowCloseSetSettled(close_id ? close_id : "");
+}
+
 void PhiFrameworkDispatcher::OnRefreshNewTab(int64_t window_id) {
   coordinator_.OnRefreshNewTab(window_id);
 }

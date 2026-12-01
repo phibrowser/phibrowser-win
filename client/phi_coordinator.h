@@ -156,6 +156,9 @@ class PhiCoordinator : public SidebarHost,
   void OnOmniboxResults(int64_t window_id, const char* json);
   void OnImportCompleted(const char* source, bool success);
   void OnPlaceholderModeChanged(int64_t window_id, bool entered);
+  // Undo Close brought back every member of the window close `close_id`
+  // (PHI-2287): later windows no longer join its slot.
+  void OnWindowCloseSetSettled(const std::string& close_id);
   void OnRefreshNewTab(int64_t window_id);
   void OnContentFullscreenChanged(int64_t window_id, bool fullscreen);
   // A key-down the focused page left unhandled; true when a shortcut took it.
@@ -469,6 +472,8 @@ class PhiCoordinator : public SidebarHost,
   bool SpaceSwitcherAtBottom() const override;
   bool MicaMaterial() const override;
   void NoteSlotActiveSpace(const std::string& space_id) override;
+  void NoteWindowClosing(const std::vector<int64_t>& window_ids,
+                         int64_t front_window_id) override;
   void NoteSpaceWindow(const std::string& space_id,
                        int64_t browser_window_id) override;
   void NoteTabDistillable(int64_t window_id, int tab_id,
@@ -1546,6 +1551,17 @@ class PhiCoordinator : public SidebarHost,
                            HWND hwnd,
                            BrowserId restored_from,
                            const std::string& profile_id);
+  // PHI-2287 (mac ADR 0013): a window Undo Close re-created from an entry
+  // stamped with its Space (creation.restored_space_id). It opens on that
+  // Space; a member of a Window that closed as a whole goes into the slot
+  // the set's first arriving member opened, the front one shown and the
+  // rest behind it; a member whose Space was deleted, is an agent Space or
+  // moved to another profile since is closed recording nothing. False when
+  // the caller should host it as before (a lone entry with no Space to go
+  // back to).
+  bool AdoptUndoClosedWindow(BrowserId browser,
+                             HWND hwnd,
+                             const phi_framework::WindowCreation& creation);
   bool HostSurfacePanel(const phi_framework::WindowCreation& creation);
   // A tear-off's drop point, waiting for the new window it asked for (the
   // Mac's pendingTearOffWindowPlacement): the next shell opens around it.

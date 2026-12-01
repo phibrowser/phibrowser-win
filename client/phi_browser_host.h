@@ -38,6 +38,10 @@ class PhiSpaceBrowsers {
   // Binds `browser` to `space_id` and makes it the shown one. A Space seen
   // for the first time joins the order; re-attaching keeps its place.
   void Attach(const std::string& space_id, BrowserId browser);
+  // Attach, except the slot keeps showing what it shows: a member of a
+  // closed Window that Undo Close brings back behind its front Space
+  // (PHI-2287). With nothing shown yet it is Attach.
+  void AttachBehind(const std::string& space_id, BrowserId browser);
   // Shows a Space this already holds a browser for. False when it holds none.
   bool Show(const std::string& space_id);
   // Drops `browser` and every Space it backed. True when it was the one the
@@ -95,6 +99,18 @@ inline void PhiSpaceBrowsers::Attach(const std::string& space_id,
   by_space_[space_id] = browser;
   active_space_ = space_id;
   active_ = browser;
+}
+
+inline void PhiSpaceBrowsers::AttachBehind(const std::string& space_id,
+                                           BrowserId browser) {
+  if (active_space_.empty() || active_space_ == space_id) {
+    Attach(space_id, browser);
+    return;
+  }
+  if (by_space_.find(space_id) == by_space_.end()) {
+    order_.push_back(space_id);
+  }
+  by_space_[space_id] = browser;
 }
 
 inline bool PhiSpaceBrowsers::Show(const std::string& space_id) {
@@ -319,6 +335,19 @@ class PhiBrowserHost {
                           BrowserId browser,
                           HWND browser_hwnd,
                           bool agent = false);
+  // PHI-2287 (the Mac's concealed siblings, ADR 0013): adopts `browser` as
+  // `space_id`'s content WITHOUT showing it — reparented and hidden, never
+  // presented, so neither Chromium's first Show nor the shell's present
+  // switches to it. The slot keeps showing its Space; the first ShowSpace
+  // of this one runs Chromium's deferred first show. With nothing shown yet
+  // it is AttachSpaceBrowser.
+  void AttachConcealedSpaceBrowser(const std::string& space_id,
+                                   BrowserId browser,
+                                   HWND browser_hwnd);
+  // Whether `browser` was attached concealed and has not been shown yet.
+  bool IsConcealed(BrowserId browser) const {
+    return concealed_.count(browser) > 0;
+  }
   // Shows the Space's browser, hiding the current one. False if unknown.
   bool ShowSpace(const std::string& space_id);
   // Closes the browser this slot holds for `space_id` (a Space being
@@ -403,6 +432,8 @@ class PhiBrowserHost {
   // Strips the top-level chrome/styles off content_hwnd_ and makes it a
   // clipped child of the shell.
   void AdoptContentChild();
+  // The same for any browser window of this slot.
+  void AdoptChild(HWND child);
   // Commits cap `index` as a per-pixel-alpha layer (an antialiased arc);
   // false when the layer cannot be built, and the cap keeps its region cut.
   bool CommitCornerCap(int index);
@@ -415,6 +446,8 @@ class PhiBrowserHost {
   // BrowserId → its adopted HWND, for the browsers of this slot only.
   std::map<BrowserId, HWND> hwnds_;
   HWND content_hwnd_ = nullptr;
+  // Attached concealed and never shown (AttachConcealedSpaceBrowser).
+  std::set<BrowserId> concealed_;
 
   // Browsers currently in placeholder mode (empty strip, window alive).
   std::set<BrowserId> placeholder_;

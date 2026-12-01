@@ -85,6 +85,7 @@ class PhiFrameworkDispatcher : public phi_framework::PhiFrameworkDelegate {
                              phi_framework::PhiStringSink* uuid,
                              phi_framework::PhiStringSink* passphrase) override;
   void OnPlaceholderModeChanged(int64_t window_id, bool entered) override;
+  void OnWindowCloseSetSettled(const char* close_id) override;
   void OnRefreshNewTab(int64_t window_id) override;
   void OnContentFullscreenChanged(int64_t window_id, bool fullscreen) override;
   void OnContentBoundsChanged(int64_t window_id) override;

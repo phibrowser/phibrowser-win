@@ -223,6 +223,15 @@ class PhiWindowRegistry {
   std::optional<PendingCreation> TakeExpiredSpace(
       phi_framework::RequestToken token);
 
+  // --- Window closes (PHI-2287, mac ADR 0013) ------------------------------
+  // The slot Undo Close puts the members of the window close `close_id` into:
+  // the one its first arriving member opened, until the framework reports
+  // the set settled (ForgetWindowClose). Dropped with the slot too.
+  void SetWindowCloseSlot(const std::string& close_id, SlotId slot);
+  // Invalid when no member of `close_id` has arrived (or its slot closed).
+  SlotId WindowCloseSlot(const std::string& close_id) const;
+  void ForgetWindowClose(const std::string& close_id);
+
  private:
   PhiShellWindow* AddOwned(SlotId slot,
                                 ControllerPtr controller,
@@ -240,6 +249,7 @@ class PhiWindowRegistry {
   // past kMaxExpiredSpaces).
   std::map<phi_framework::RequestToken, PendingCreation> expired_spaces_;
   static constexpr size_t kMaxExpiredSpaces = 16;
+  std::map<std::string, SlotId> slots_by_window_close_;
 };
 
 }  // namespace phi_client

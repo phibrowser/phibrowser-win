@@ -2536,6 +2536,11 @@ bool PhiShellWindow::PresentBrowser(BrowserId browser, bool activate) {
   if (agent_ || shell_hidden_ || destroying_) {
     return true;
   }
+  if (browsers_->IsConcealed(browser)) {
+    // A restored Window's member behind its front Space (PHI-2287): its
+    // Space comes up when the user picks it, not when Chromium shows it.
+    return true;
+  }
   if (present_behind_pending_) {
     // A background open's first show: on screen, never in front of what
     // the user is looking at, never active.
@@ -2908,6 +2913,12 @@ void PhiShellWindow::AttachSpaceBrowser(const std::string& space_id,
   // its pending open runs now, against the browser just attached.
   ConsumePendingStoredOpen(space_id, /*drop_on_mismatch=*/false);
   PostDeferredClose();
+}
+
+void PhiShellWindow::AttachConcealedSpaceBrowser(const std::string& space_id,
+                                                 BrowserId browser,
+                                                 HWND browser_hwnd) {
+  browsers_->AttachConcealedSpaceBrowser(space_id, browser, browser_hwnd);
 }
 
 bool PhiShellWindow::ShowSpace(const std::string& space_id) {
@@ -6604,6 +6615,15 @@ void PhiShellWindow::RequestClose() {
       ::DestroyWindow(shell);
     }
     return;
+  }
+  if (services_.spaces && !agent_ && !incognito_) {
+    // Every Space of the window closes as one: Undo Close brings them back
+    // together, the one on screen in front (PHI-2287, mac ADR 0013).
+    std::vector<int64_t> members;
+    for (const auto& [space_id, browser_id] : browsers_->spaces().all()) {
+      members.push_back(browser_id.value);
+    }
+    services_.spaces->NoteWindowClosing(members, active_browser_id().value);
   }
   for (BrowserId browser_id : browsers) {
     framework->CloseBrowserWindow(browser_id.value);

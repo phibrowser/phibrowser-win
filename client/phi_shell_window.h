@@ -374,6 +374,12 @@ class SpacesHost {
   // coordinator persists it as the Space a cold start should reopen
   // (docs/architecture-review.md §4 item 21). Agent shells never call it.
   virtual void NoteSlotActiveSpace(const std::string& space_id) = 0;
+  // The slot's whole window is closing (RequestClose, PHI-2287): every Space
+  // browser it holds, `front_window_id` the one on screen. Announced to the
+  // framework before the first of them closes, so Undo Close brings them all
+  // back into one window (the Mac's sendWindowCloseRecord, ADR 0013).
+  virtual void NoteWindowClosing(const std::vector<int64_t>& window_ids,
+                                 int64_t front_window_id) = 0;
   // Moves a Space to `new_index` in the Space list (chip drag).
   virtual void ReorderSpace(const std::string& space_id, int new_index) = 0;
   // The theme THIS SLOT paints with: a Space may pin its own (the Mac's
@@ -1158,6 +1164,13 @@ class PhiShellWindow : public PhiHitSource,
   void AttachSpaceBrowser(const std::string& space_id,
                           BrowserId browser,
                           HWND browser_hwnd);
+  // Adopts `browser` as `space_id`'s content behind the Space on screen,
+  // which stays (PhiBrowserHost::AttachConcealedSpaceBrowser): a member of a
+  // closed Window that Undo Close brings back, other than its front one
+  // (PHI-2287, mac ADR 0013).
+  void AttachConcealedSpaceBrowser(const std::string& space_id,
+                                   BrowserId browser,
+                                   HWND browser_hwnd);
   // Shows the Space's browser, hiding the current one. False if unknown.
   bool ShowSpace(const std::string& space_id);
   bool HasSpace(const std::string& space_id) const;

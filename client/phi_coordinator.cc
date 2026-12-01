@@ -28,6 +28,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
+#include "base/uuid.h"
 #include "base/values.h"
 #include "client/phi_about_window.h"
 #include "client/phi_agent_handoff_prompt.h"
@@ -6669,6 +6670,13 @@ void PhiCoordinator::AdoptCreatedWindow(
     case WindowKind::kUser:
       break;
   }
+  // UNDO CLOSE (PHI-2287): checked before the lazy restore below, which a
+  // parked Space that a closed Window takes along also carries.
+  if (!creation.incognito && creation.restored_space_id &&
+      *creation.restored_space_id &&
+      AdoptUndoClosedWindow(browser, hwnd, creation)) {
+    return;
+  }
   // LAZY RESTORE: a materialized ghost carries the PREVIOUS session's window
   // id, which is how it is matched back to the Space that owned it — this
   // run's session_id() is freshly allocated and never matches what the
@@ -6690,6 +6698,128 @@ void PhiCoordinator::AdoptCreatedWindow(
     // the last run parked, that window takes the Space over.
     ScheduleAdoptParkedWindow(browser);
   }
+}
+
+bool PhiCoordinator::AdoptUndoClosedWindow(
+    BrowserId browser,
+    HWND hwnd,
+    const phi_framework::WindowCreation& creation) {
+  const std::string space_id = creation.restored_space_id;
+  const std::string profile = creation.profile_id ? creation.profile_id : "";
+  const std::string close_id =
+      creation.window_close_id ? creation.window_close_id : "";
+  if (creation.restored_from > 0) {
+    session_restore_->NoteRestoredWindowArrived(
+        BrowserId{creation.restored_from});
+  }
+  const Space* space = space_manager_->Find(space_id);
+  if (!space || PhiIsAgentSpaceId(space_id) ||
+      model::IsIncognitoSpaceId(space_id) ||
+      (!profile.empty() && space->profile_id != profile)) {
+    if (close_id.empty()) {
+      return false;  // A window of its own on its profile, as before.
+    }
+    // The Mac's discardsWindowCloseMember (1099774d, adb9b209): every other
+    // road puts its tabs into another Space. It goes, recording nothing,
+    // and the rest of the Window comes back without it.
+    LOG(INFO) << "[PhiClient] window " << browser.value
+              << " of window close " << close_id
+              << " has no Space to return to (" << space_id
+              << "); closing it without recording";
+    if (framework_) {
+      framework_->MarkWindowRecordsNothingOnClose(browser.value);
+    }
+    ::PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    return true;
+  }
+  // A parked Space the closed Window took along: this side's parked record
+  // goes, and the window is the Space's own (as AttachRestoredGhost notes a
+  // materialized one) before it is hosted.
+  if (const PhiGhostSpaces::Remembered* ghost =
+          session_restore_->Parked(space_id);
+      ghost && creation.restored_closed_window_id != 0 &&
+      ghost->window_id.value == creation.restored_closed_window_id) {
+    session_restore_->ClearParked(space_id);
+    session_restore_->NoteLiveWindow(space_id, space->profile_id, browser);
+  }
+  LOG(INFO) << "[PhiClient] Undo Close window " << browser.value
+            << " on Space " << space_id << " close='" << close_id
+            << "' front=" << creation.is_window_close_front;
+  if (!close_id.empty()) {
+    PhiShellWindow* shell =
+        registry_.Get(registry_.WindowCloseSlot(close_id));
+    if (shell && !shell->closing() && !shell->HasSpace(space_id)) {
+      if (creation.is_window_close_front) {
+        shell->AttachSpaceBrowser(space_id, browser, hwnd);
+      } else {
+        shell->AttachConcealedSpaceBrowser(space_id, browser, hwnd);
+      }
+      registry_.Bind(browser, shell->slot());
+      NoteActiveSpace(shell->active_space());
+      PushSpaceMenu();  // The Space gained a window id.
+      return true;
+    }
+  }
+  HostUserShell(browser, hwnd, /*incognito=*/false, space_id);
+  if (!close_id.empty()) {
+    registry_.SetWindowCloseSlot(close_id, SlotId::OpenedBy(browser));
+  }
+  return true;
+}
+
+void PhiCoordinator::OnWindowCloseSetSettled(const std::string& close_id) {
+  LOG(INFO) << "[PhiClient] window close " << close_id << " settled";
+  registry_.ForgetWindowClose(close_id);
+}
+
+void PhiCoordinator::NoteWindowClosing(const std::vector<int64_t>& window_ids,
+                                       int64_t front_window_id) {
+  if (!framework_ || window_ids.empty()) {
+    return;
+  }
+  // The Spaces still parked from the last run (lazy restore) go with the
+  // Window too, as the Mac's windowCloseGhosts(for:) does for its slot. A
+  // Windows slot does not own a parked Space -- any window materializes it
+  // on a switch -- so every parked one goes with the window that closes.
+  // The strings stay alive in `parked_spaces` for the call.
+  struct ParkedSpace {
+    int32_t window_id;
+    std::string space_id;
+    std::string profile_id;
+  };
+  std::vector<ParkedSpace> parked_spaces;
+  for (const model::Space& space : space_manager_->spaces()) {
+    if (PhiIsAgentSpaceId(space.id) || model::IsIncognitoSpaceId(space.id)) {
+      continue;
+    }
+    const PhiGhostSpaces::Remembered* parked =
+        session_restore_->Parked(space.id);
+    if (!parked || parked->profile.empty() ||
+        parked->profile != space.profile_id) {
+      continue;
+    }
+    parked_spaces.push_back({static_cast<int32_t>(parked->window_id.value),
+                             space.id, parked->profile});
+  }
+  std::vector<phi_framework::PhiFramework::WindowCloseGhost> ghosts;
+  ghosts.reserve(parked_spaces.size());
+  std::string parked_log;
+  for (const ParkedSpace& parked : parked_spaces) {
+    phi_framework::PhiFramework::WindowCloseGhost ghost;
+    ghost.window_id = parked.window_id;
+    ghost.space_id = parked.space_id.c_str();
+    ghost.profile_id = parked.profile_id.c_str();
+    ghosts.push_back(ghost);
+    parked_log += " " + parked.space_id + "@" + std::to_string(parked.window_id);
+  }
+  const std::string close_id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+  LOG(INFO) << "[PhiClient] window close " << close_id << ": "
+            << window_ids.size() << " window(s), front " << front_window_id
+            << ", parked" << (parked_log.empty() ? " none" : parked_log);
+  framework_->SetWindowClose(close_id.c_str(), window_ids.data(),
+                             static_cast<int>(window_ids.size()),
+                             front_window_id, ghosts.data(),
+                             static_cast<int>(ghosts.size()));
 }
 
 void PhiCoordinator::ScheduleAdoptParkedWindow(BrowserId blank) {

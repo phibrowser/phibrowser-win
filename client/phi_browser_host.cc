@@ -458,33 +458,37 @@ void PhiBrowserHost::OnPlaceholderModeChanged(BrowserId browser,
 }
 
 void PhiBrowserHost::AdoptContentChild() {
+  AdoptChild(content_hwnd_);
+}
+
+void PhiBrowserHost::AdoptChild(HWND child) {
   // Strip the top-level chrome/styles and make Chromium's window a clipped
   // child of our shell. SetParent on a WS_CHILD window is a true child reparent
   // (hwnd_message_handler.cc SetParentOrOwner), so it clips into our content
   // rect and stops being an independent taskbar/Alt-Tab entry.
-  LONG_PTR style = ::GetWindowLongPtrW(content_hwnd_, GWL_STYLE);
+  LONG_PTR style = ::GetWindowLongPtrW(child, GWL_STYLE);
   style &= ~(WS_POPUP | WS_OVERLAPPEDWINDOW | WS_CAPTION | WS_THICKFRAME |
              WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
   style |= WS_CHILD | WS_CLIPSIBLINGS;
-  ::SetWindowLongPtrW(content_hwnd_, GWL_STYLE, style);
+  ::SetWindowLongPtrW(child, GWL_STYLE, style);
   // Drop the top-level extended frame edges too; without this + FRAMECHANGED,
   // Windows keeps the old non-client metrics and paints a dead band at the
   // top of the content region.
-  LONG_PTR ex = ::GetWindowLongPtrW(content_hwnd_, GWL_EXSTYLE);
+  LONG_PTR ex = ::GetWindowLongPtrW(child, GWL_EXSTYLE);
   ex &= ~(WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_DLGMODALFRAME |
           WS_EX_STATICEDGE | WS_EX_APPWINDOW);
-  ::SetWindowLongPtrW(content_hwnd_, GWL_EXSTYLE, ex);
-  ::SetParent(content_hwnd_, shell_hwnd());
-  ui::win::SetPhiHostedWindow(content_hwnd_, shell_hwnd(), true);
+  ::SetWindowLongPtrW(child, GWL_EXSTYLE, ex);
+  ::SetParent(child, shell_hwnd());
+  ui::win::SetPhiHostedWindow(child, shell_hwnd(), true);
   // Watch its z-order: Chromium raises this window on activation, which
   // would bury the corner caps riding above it.
-  if (BrowserBaseProcs().find(content_hwnd_) == BrowserBaseProcs().end()) {
+  if (BrowserBaseProcs().find(child) == BrowserBaseProcs().end()) {
     WNDPROC previous = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(
-        content_hwnd_, GWLP_WNDPROC,
+        child, GWLP_WNDPROC,
         reinterpret_cast<LONG_PTR>(&BrowserSubclassProc)));
-    BrowserBaseProcs()[content_hwnd_] = previous;
+    BrowserBaseProcs()[child] = previous;
   }
-  ::SetWindowPos(content_hwnd_, nullptr, 0, 0, 0, 0,
+  ::SetWindowPos(child, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
                      SWP_FRAMECHANGED);
 }
@@ -758,6 +762,33 @@ void PhiBrowserHost::FocusActiveBrowser() {
   }
 }
 
+void PhiBrowserHost::AttachConcealedSpaceBrowser(const std::string& space_id,
+                                                 BrowserId browser,
+                                                 HWND browser_hwnd) {
+  if (!browser_hwnd || !::IsWindow(browser_hwnd)) {
+    return;
+  }
+  if (!content_hwnd_ || spaces_.active_space().empty() ||
+      spaces_.active_space() == space_id) {
+    AttachSpaceBrowser(space_id, browser, browser_hwnd);
+    return;
+  }
+  // A child of the shell like every Space browser, but hidden and not
+  // presented: Chromium's Show then leaves its widget alone (BrowserView::
+  // Show), and ShowSpace runs that first show once the Space is picked.
+  AdoptChild(browser_hwnd);
+  ui::win::SetPhiHostedWindow(browser_hwnd, shell_hwnd(), false);
+  ::ShowWindow(browser_hwnd, SW_HIDE);
+  concealed_.insert(browser);
+  spaces_.AttachBehind(space_id, browser);
+  shell_->BrowserHostNoteSpaceWindow(space_id, browser);
+  hwnds_[browser] = browser_hwnd;
+  if (phi_framework::PhiFramework* framework =
+          shell_->BrowserHostFramework()) {
+    framework->SetWindowSpace(browser.value, space_id.c_str());
+  }
+}
+
 bool PhiBrowserHost::ShowSpace(const std::string& space_id) {
   if (!spaces_.Has(space_id)) {
     return false;
@@ -786,6 +817,15 @@ bool PhiBrowserHost::ShowSpace(const std::string& space_id) {
   content_hwnd_ = hwnd_it->second;
   ui::win::SetPhiHostedWindow(content_hwnd_, shell_hwnd(), true);
   spaces_.Show(space_id);
+  if (concealed_.erase(spaces_.ForSpace(space_id)) > 0) {
+    // Attached concealed (AttachConcealedSpaceBrowser): Chromium's first
+    // show of it was held back. Run it now that it is presented, inactive
+    // (the switch below focuses it), before the layout places it.
+    if (phi_framework::PhiFramework* framework =
+            shell_->BrowserHostFramework()) {
+      framework->ShowBrowserWindow(spaces_.ForSpace(space_id).value, false);
+    }
+  }
   shell_->BrowserHostEndSpacePreview();
   if (shell_->BrowserHostSwapRunning()) {
     // Deferred: the entering page is positioned hidden and revealed when
@@ -837,6 +877,7 @@ void PhiBrowserHost::CloseSpaceBrowser(const std::string& space_id) {
 
 bool PhiBrowserHost::ForgetBrowser(BrowserId browser) {
   hwnds_.erase(browser);
+  concealed_.erase(browser);
   if (spaces_.Forget(browser)) {
     content_hwnd_ = nullptr;
     // Fall back to any remaining Space so the slot stays usable.

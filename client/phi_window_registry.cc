@@ -39,6 +39,11 @@ std::optional<PhiWindowRegistry::Slot> PhiWindowRegistry::Take(SlotId slot) {
   for (auto bound = slot_of_browser_.begin(); bound != slot_of_browser_.end();) {
     bound = bound->second == slot ? slot_of_browser_.erase(bound) : ++bound;
   }
+  for (auto close = slots_by_window_close_.begin();
+       close != slots_by_window_close_.end();) {
+    close = close->second == slot ? slots_by_window_close_.erase(close)
+                                  : ++close;
+  }
   std::optional<Slot> taken(std::move(it->second));
   slots_.erase(it);
   return taken;
@@ -303,6 +308,22 @@ std::optional<PendingCreation> PhiWindowRegistry::TakeExpiredSpace(
   PendingCreation creation = std::move(it->second);
   expired_spaces_.erase(it);
   return creation;
+}
+
+void PhiWindowRegistry::SetWindowCloseSlot(const std::string& close_id,
+                                           SlotId slot) {
+  if (!close_id.empty()) {
+    slots_by_window_close_[close_id] = slot;
+  }
+}
+
+SlotId PhiWindowRegistry::WindowCloseSlot(const std::string& close_id) const {
+  auto it = slots_by_window_close_.find(close_id);
+  return it == slots_by_window_close_.end() ? SlotId() : it->second;
+}
+
+void PhiWindowRegistry::ForgetWindowClose(const std::string& close_id) {
+  slots_by_window_close_.erase(close_id);
 }
 
 }  // namespace phi_client
