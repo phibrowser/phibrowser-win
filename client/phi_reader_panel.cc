@@ -3,6 +3,8 @@
 
 #include "client/phi_reader_panel.h"
 
+#include <algorithm>
+
 #include "base/logging.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
@@ -152,12 +154,15 @@ void PhiReaderPanel::Reposition() {
       return;
     }
     in_pane_ = false;
+    // Balanced and comfortable (PHI-2307): the card's right column under
+    // the address row, on the card's opaque ground, a hairline from the
+    // page. Performance: the Mac's chat bar, no card and no edge — the
+    // chat stands on the window's ground: the Sidecar's page is clear, its
+    // view paints no white (the fork, IS_PHI_ABI_CLIENT), and its
+    // browser's ground is the shell's own, translucent over the backdrop.
+    on_card_ = origin_->SidecarOnCard();
     SetPanelBounds(strip);
     PositionContent();
-    // The Mac's chat bar: no card and no edge. The chat stands on the
-    // window's ground: the Sidecar's page is clear, its view paints no
-    // white (the fork, IS_PHI_ABI_CLIENT), and its browser's ground is the
-    // shell's own, translucent over the backdrop.
     ClearCornerFringe();
     PushSidecarGround();
     Invalidate();
@@ -340,8 +345,16 @@ void PhiReaderPanel::PositionContent() {
   // own HUD, the omnibox button, Ctrl+Alt+R or the row's indicator tile.
   RECT client = {};
   ::GetClientRect(hwnd(), &client);
-  ::SetWindowPos(browser_hwnd_, nullptr, 0, 0, client.right, client.bottom,
-                 SWP_NOZORDER | SWP_NOACTIVATE);
+  // The Sidecar on the card leaves its leading pixel to the hairline
+  // between it and the page (Paint).
+  const int left = sidecar_ && on_card_ ? SidecarHairline() : 0;
+  ::SetWindowPos(browser_hwnd_, nullptr, left, 0,
+                 std::max(0, static_cast<int>(client.right) - left),
+                 client.bottom, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+int PhiReaderPanel::SidecarHairline() const {
+  return 1;  // One device pixel, as the address row's separator.
 }
 
 int64_t PhiReaderPanel::surface_tab_id() const {
@@ -365,6 +378,20 @@ void PhiReaderPanel::PushSidecarGround() {
 void PhiReaderPanel::Paint(HDC dc, const RECT&) {
   RECT client = {};
   ::GetClientRect(hwnd(), &client);
+  if (sidecar_ && origin_ && on_card_) {
+    // The card's ground under the browser (its own ground is the same,
+    // PushSidecarGround), and the hairline the browser leaves at the
+    // leading edge, in the address row separator's colour.
+    const PhiPalette palette = origin_->CurrentPalette();
+    HBRUSH ground = ::CreateSolidBrush(palette.window_bg);
+    ::FillRect(dc, &client, ground);
+    ::DeleteObject(ground);
+    RECT hairline = {0, 0, SidecarHairline(), client.bottom};
+    HBRUSH line = ::CreateSolidBrush(palette.separator);
+    ::FillRect(dc, &hairline, line);
+    ::DeleteObject(line);
+    return;
+  }
   if (sidecar_ && origin_) {
     // Under the hosted browser, where its ground is translucent: nothing
     // of ours over the window's backdrop (GDI's transparent black), or,

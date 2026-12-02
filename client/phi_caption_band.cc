@@ -134,6 +134,12 @@ void PhiCaptionBand::SyncIsland() {
   if (rects.mode != PhiLayoutMode::kPerformance ||
       ::IsRectEmpty(&rects.caption_close) || shell_->CaptionShellFullscreen()) {
     if (island_) ::ShowWindow(island_, SW_HIDE);
+    if (drawer_pinned_) {
+      // Back to the lip for the next time the drawer shows.
+      drawer_pinned_ = false;
+      drawer_open_ = false;
+      drawer_t_ = 0.0;
+    }
     return;
   }
   if (!island_) {
@@ -148,6 +154,16 @@ void PhiCaptionBand::SyncIsland() {
         0, 0, 0, 0, shell_hwnd_, nullptr, wc.hInstance, this);
   }
   if (!island_) return;
+  if (rects.drawer_pinned != drawer_pinned_) {
+    // The Sidecar pane opened or closed: out over the band above it, or
+    // back to the lip unless the pointer is on the drawer.
+    drawer_pinned_ = rects.drawer_pinned;
+    if (drawer_pinned_) {
+      SetDrawerOpen(true);
+    } else if (!PointerOnIsland() && !pressed_caption_) {
+      SetDrawerOpen(false);
+    }
+  }
   PaintIsland();
   PlaceIsland(/*show=*/true);
 }
@@ -217,7 +233,7 @@ bool PhiCaptionBand::PointerOnIsland() const {
 }
 
 void PhiCaptionBand::ScheduleDrawerClose() {
-  if (drawer_open_) {
+  if (drawer_open_ && !drawer_pinned_) {
     ::SetTimer(island_, kDrawerCloseTimer, kDrawerCloseDelayMs, nullptr);
   }
 }
@@ -277,7 +293,8 @@ LRESULT CALLBACK PhiCaptionBand::IslandProc(HWND hwnd, UINT msg,
         self->StepDrawer();
       } else if (wp == kDrawerCloseTimer) {
         ::KillTimer(hwnd, kDrawerCloseTimer);
-        if (!self->PointerOnIsland() && !self->pressed_caption_) {
+        if (!self->PointerOnIsland() && !self->pressed_caption_ &&
+            !self->drawer_pinned_) {
           self->SetDrawerOpen(false);
         }
       }

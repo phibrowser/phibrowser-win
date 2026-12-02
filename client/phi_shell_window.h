@@ -974,8 +974,14 @@ class PhiShellWindow : public PhiHitSource,
   // re-lays the window out.
   void SetSidecarPaneShown(bool shown);
   bool sidecar_pane_shown() const { return sidecar_pane_shown_; }
-  // The pane's client-coordinate rect; empty while no pane is open.
+  // The pane's client-coordinate rect; empty while no pane is open
+  // (Layout::sidecar).
   RECT SidecarPaneRect();
+  // The pane stands on the page card's ground, under the address row or
+  // the toolbar (balanced, comfortable; PHI-2307): opaque, flush with the
+  // page and split from it by a hairline. Performance keeps the Mac's
+  // chat bar on the window's own ground instead.
+  bool SidecarOnCard();
   // SPIKE: the Sidecar pane browser's ground, 0xAARRGGBB straight alpha.
   uint32_t SidecarGroundArgb();
   // Whether `tab_id` is a pane of the split on screen; `*pane` is then its
@@ -1558,6 +1564,9 @@ class PhiShellWindow : public PhiHitSource,
     bool new_tab_row_at_bottom = false;
     RECT bottom_bar{};
     RECT media_card{};     // The Mini Player's band (phi_mini_player.h).
+    // The Sidecar chat pane right of the page card (PHI-2307): empty while
+    // no pane is open. ComputeLayout narrows `content` to make its room.
+    RECT sidecar{};
     // Bottom-bar buttons, the Mac's order: the profile (avatar) button,
     // downloads and memory leading, the Feedback and Chat capsules
     // trailing. Settings has NO bottom-bar button — it is a row of the

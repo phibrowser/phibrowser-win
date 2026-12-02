@@ -143,6 +143,11 @@ class PhiReaderPanel : public PhiSurfacePanel, public PhiPanel {
   // SidecarPaneRect), never covers the page, and its page is the
   // extension's sidebar, so it is never handed back as a tab.
   bool sidecar_ = false;
+  // The Sidecar stands on the page card's ground (balanced, comfortable;
+  // PhiShellWindow::SidecarOnCard), set at each Reposition.
+  bool on_card_ = false;
+  // The hairline between the page and a Sidecar on the card, in pixels.
+  int SidecarHairline() const;
 };
 
 }  // namespace phi_client

@@ -56,6 +56,9 @@ struct PhiCaptionRects {
   // beside it. Edge-to-edge Performance's drag notch centres on it.
   RECT page{};
   int page_margin = 0;
+  // Performance with the Sidecar pane open (PHI-2307): the pane starts
+  // below the drawer, so the drawer covers nothing and stays pulled out.
+  bool drawer_pinned = false;
   // Comfortable drops its caption glyphs onto the tab strip's line.
   int tabs_top = 0;
   bool horizontal_tabs = false;
@@ -174,6 +177,8 @@ class PhiCaptionBand {
   POINT IslandToShell(HWND island, LPARAM lp) const;
   HWND island_ = nullptr;
   bool drawer_open_ = false;
+  // Held out while PhiCaptionRects::drawer_pinned (PHI-2307).
+  bool drawer_pinned_ = false;
   // The drag notch.
   static LRESULT CALLBACK NotchProc(HWND, UINT, WPARAM, LPARAM);
   void SyncNotch();

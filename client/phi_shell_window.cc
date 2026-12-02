@@ -1116,9 +1116,17 @@ void PhiShellWindow::PaintAgentChip(HDC dc, const RECT& rect,
 }
 
 namespace {
-// SPIKE: the Sidecar pane's width and its gap to the page card, in dip.
+// SPIKE: the Sidecar pane's width and, in performance, its gap to the page
+// card, in dip.
 constexpr int kSidecarPaneDip = 400;
 constexpr int kSidecarPaneGapDip = 6;
+// A narrow window (PHI-2307): the pane gives way first, down to the Mac's
+// minimum chat width (EmbeddedChatViewController, 300), while the page
+// keeps kSidecarMinPageDip; then the page gives way, down to
+// kSidecarFloorPageDip. The pane never lands outside the window.
+constexpr int kSidecarMinPaneDip = 300;
+constexpr int kSidecarMinPageDip = 200;
+constexpr int kSidecarFloorPageDip = 80;
 }  // namespace
 
 PhiShellWindow::Layout PhiShellWindow::ComputeLayout(bool include_floating) {
@@ -1135,11 +1143,40 @@ PhiShellWindow::Layout PhiShellWindow::ComputeLayout(bool include_floating) {
     layout_cache_valid_ = true;
   }
   Layout out = layout_cache_;
+  out.sidecar = RECT{};
   if (sidecar_pane_shown_ && !inputs.content_fullscreen) {
-    // SPIKE: room for the Sidecar pane right of the page card.
-    const int room = Scaled(kSidecarPaneDip + kSidecarPaneGapDip);
-    if (out.content.right - out.content.left > room + Scaled(200)) {
-      out.content.right -= room;
+    // SPIKE: room for the Sidecar pane right of the page card (PHI-2307).
+    // Balanced and comfortable: the pane is the card's right column, flush
+    // with the page under the address row (its hairline is the pane's own
+    // paint). Performance: the Mac's chat bar, a gap from the page.
+    const bool on_card = out.mode != PhiLayoutMode::kPerformance;
+    const int gap = on_card ? 0 : Scaled(kSidecarPaneGapDip);
+    const int avail = out.content.right - out.content.left;
+    int width = std::min(Scaled(kSidecarPaneDip),
+                         avail - gap - Scaled(kSidecarMinPageDip));
+    width = std::max(width, std::min(Scaled(kSidecarMinPaneDip),
+                                     avail - gap -
+                                         Scaled(kSidecarFloorPageDip)));
+    if (width > 0) {
+      const int right = out.content.right;
+      out.content.right -= width + gap;
+      // The bookmark bar is the page's band: it narrows with the page, and
+      // the pane takes the full height beside both.
+      int top = out.content.top;
+      if (!::IsRectEmpty(&out.bookmark_bar)) {
+        out.bookmark_bar.right = out.content.right;
+        top = std::min(top, static_cast<int>(out.bookmark_bar.top));
+      }
+      // Performance's window-button drawer sits at the window's top-right
+      // corner (PHI-2238), over the pane's top: the pane starts below the
+      // drawer pulled out, so the window's close button never stands on
+      // the chat's own close button (PHI-2307). The drawer stays out over
+      // that band (PhiCaptionRects::drawer_pinned).
+      if (!on_card && !::IsRectEmpty(&out.caption_close)) {
+        top = std::max(top, static_cast<int>(out.caption_close.bottom));
+      }
+      out.sidecar = RECT{out.content.right + gap, top, right,
+                         out.content.bottom};
     }
   }
   if (!LeadingSlotShown()) {
@@ -1918,6 +1955,10 @@ PhiCaptionRects PhiShellWindow::CaptionRects() {
   rects.spaces_strip = layout.spaces_strip;
   rects.pane = layout.pane;
   rects.sidebar = layout.sidebar;
+  // Performance with the Sidecar pane open: the pane starts below the
+  // drawer, which then covers nothing and stays out (PHI-2307).
+  rects.drawer_pinned = layout.mode == PhiLayoutMode::kPerformance &&
+                        !::IsRectEmpty(&layout.sidecar);
   if (layout.content.left < layout.sidebar.right) {
     // The sidebar is hidden: only the left margin is its (the tucked
     // panel's hover edge); the rest of its column is card or margin.
@@ -3905,10 +3946,19 @@ void PhiShellWindow::SetSidecarPaneShown(bool shown) {
 }
 
 uint32_t PhiShellWindow::SidecarGroundArgb() {
+  const PhiPalette palette = CurrentPalette();
+  if (SidecarOnCard()) {
+    // The page card's ground, the one the address row and the toolbar
+    // stand on: opaque, so the chat reads as the card's right column and
+    // nothing behind the window shows through it (PHI-2307).
+    const PhiColor card = palette.window_bg;
+    return 0xFF000000u | (static_cast<uint32_t>(GetRValue(card)) << 16) |
+           (static_cast<uint32_t>(GetGValue(card)) << 8) |
+           static_cast<uint32_t>(GetBValue(card));
+  }
   // The ground the sidebar paints beside the pane, at the pane's middle: a
   // multi-colour palette grades down the window, and a browser's ground is
   // one colour. Translucent over the backdrop, as the split gutters are.
-  const PhiPalette palette = CurrentPalette();
   const PhiColor ground = PhiPaletteGroundAt(palette, 0.5);
   const uint32_t rgb = (static_cast<uint32_t>(GetRValue(ground)) << 16) |
                        (static_cast<uint32_t>(GetGValue(ground)) << 8) |
@@ -3918,13 +3968,11 @@ uint32_t PhiShellWindow::SidecarGroundArgb() {
 }
 
 RECT PhiShellWindow::SidecarPaneRect() {
-  if (!sidecar_pane_shown_) {
-    return RECT{};
-  }
-  const RECT content = ComputeWindowLayout().content;  // Already narrowed.
-  const int left = content.right + Scaled(kSidecarPaneGapDip);
-  return RECT{left, content.top, left + Scaled(kSidecarPaneDip),
-              content.bottom};
+  return ComputeWindowLayout().sidecar;  // Empty while no pane is open.
+}
+
+bool PhiShellWindow::SidecarOnCard() {
+  return ComputeWindowLayout().mode != PhiLayoutMode::kPerformance;
 }
 
 void PhiShellWindow::ToggleSidebar(bool from_key) {
