@@ -340,6 +340,17 @@ enum class WindowChangeReason : uint8_t {
   kAudio,        // a tab's audible / audio_muted changed; nothing structural
 };
 
+// Why a rebuild MaterializeGhostWindow answered 0 for did not happen
+// (PhiFrameworkDelegate::OnGhostWindowRebuildFailed, ABI 13). The Mac client
+// keeps its record on the first two and drops it on the third
+// (SpaceManager.swift materializeParkedGhost: ensureProfileLoaded's failure
+// and PhiGhostMaterializeOutcome).
+enum class GhostRebuildFailure : uint8_t {
+  kProfileNotLoaded = 1,  // the profile failed to load; keep the record
+  kRefusedForNow = 2,     // loaded, then refused for now; keep the record
+  kNoSuchGhost = 3,       // loaded, and no such ghost is parked; drop it
+};
+
 class PHI_ABI_INTERFACE PhiFrameworkDelegate {
  public:
   virtual ~PhiFrameworkDelegate() = default;
@@ -798,6 +809,39 @@ class PHI_ABI_INTERFACE PhiFrameworkDelegate {
   // the profile). Sent only once that profile has served a QueryHistory; a
   // posted task, coalesced per profile. No visit details.
   virtual void OnHistoryChanged(const char* profile_id, int change) {}
+
+  // --- Cold start: what a profile's replay rebuilt (ABI 13) -----------------
+  // Appended (the Mac's coldStartParkedGhostWindows:replayedForProfile:
+  // replayedWindowIds:). Sent right after every OnColdStartParkedWindows,
+  // from the same call and for the same `reporting_profile`: `window_ids`
+  // are the previous-session ids that this profile's replay matched from the
+  // eager set (OnColdStartRestorePlan) and is rebuilding. The replay has read
+  // the profile's whole session file by then, so an eager id of this profile
+  // that is missing here names a window the file no longer holds (a window
+  // left on the placeholder page is written with no tab and dropped on
+  // read): the client's cold-start repair. `count` 0 is an answer as well:
+  // the replay rebuilt nothing for this profile. The rebuilt windows are
+  // announced by OnBrowserWindowCreated (restored_from), possibly after this
+  // call. Synchronous, from inside the replay: do not create or close windows
+  // in it (post a task). Both arguments are valid for the call only.
+  virtual void OnColdStartReplayedWindows(const char* reporting_profile,
+                                          const int32_t* window_ids,
+                                          int count) {}
+
+  // --- A ghost rebuild that did not happen (ABI 13) -------------------------
+  // MaterializeGhostWindow answered 0 for a ghost whose profile was not
+  // loaded and started loading it; this says the rebuild it promised did not
+  // happen: the profile failed to load, or the rebuild after the load was
+  // refused or found no such ghost (`reason`). A rebuild that happened is
+  // announced as before (OnBrowserWindowCreated, restored_from = window_id)
+  // and this is not sent. At most once per such answer, from a posted task
+  // (never from inside MaterializeGhostWindow). The Mac client sees the same
+  // three outcomes itself, because it loads the profile before it asks
+  // (SpaceManager.swift materializeParkedGhost). `profile_basename` is valid
+  // for the call only.
+  virtual void OnGhostWindowRebuildFailed(const char* profile_basename,
+                                          int32_t window_id,
+                                          GhostRebuildFailure reason) {}
 };
 
 // Client → framework. Implemented by the framework and handed to the client
@@ -1160,7 +1204,10 @@ class PHI_ABI_INTERFACE PhiFramework {
   // distinct to the caller: 0 materialized, 1 REFUSED FOR NOW (profile not
   // loaded, a replay still in flight, no session service — keep the record
   // and retry later), 2 NO SUCH GHOST (nothing will ever satisfy this, drop
-  // the record or the Space pins forever). Never falls back to spawning a
+  // the record or the Space pins forever). For a ghost whose profile is not
+  // loaded it answers 0, loads the profile and rebuilds once it is loaded;
+  // when that later rebuild does not happen the client is told by
+  // OnGhostWindowRebuildFailed (ABI 13). Never falls back to spawning a
   // fresh window: the session file may still describe the parked one, and a
   // fallback would stand beside it as a doubled Space.
   virtual int MaterializeGhostWindow(const char* profile_basename,
@@ -2225,7 +2272,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 12;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 13;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework
