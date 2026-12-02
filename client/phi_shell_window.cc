@@ -3959,6 +3959,10 @@ void PhiShellWindow::SetSidebarCollapsed(bool collapsed) {
   if (ComputeLayout().horizontal_tabs || collapsed == sidebar_collapsed_) {
     return;  // Comfortable has no sidebar to collapse.
   }
+  // Whatever the pointer hovered on the band it is leaving (a row's
+  // preview card, a pip's Space card) belonged to rows that are about to
+  // move or vanish (PHI-2300).
+  DropSidebarHover();
   sidebar_collapsed_ = collapsed;
   if (!collapsed) {
     DestroyFloatingPanel();
@@ -4820,6 +4824,16 @@ void PhiShellWindow::ClearHover() {
   // pair. SetFieldHover re-checks the cursor, so a leave onto the EDIT
   // child keeps the field lit.
   omnibox_->SetFieldHover(false);
+}
+
+void PhiShellWindow::DropSidebarHover() {
+  ClearHover();
+  // ClearHover gives a visible card the row-to-row handoff grace; the row
+  // it belongs to is not on screen any more, so it goes now.
+  if (tab_preview_) {
+    tab_preview_->Dismiss();
+  }
+  UpdateChromeTip(std::wstring());
 }
 
 std::wstring PhiShellWindow::ChromeTipAt(POINT pt) {
@@ -9361,6 +9375,9 @@ void PhiShellWindow::DestroyFloatingPanel() {
   ::KillTimer(panel, kFloatingTickTimer);
   ::KillTimer(panel, kFloatingSlideTimer);
   ::DestroyWindow(panel);
+  if (!destroying_) {
+    DropSidebarHover();  // Its rows' hover went with it (PHI-2300).
+  }
   ScheduleRefresh();  // Back to the docked geometry on the next turn.
 }
 
@@ -9422,6 +9439,12 @@ void PhiShellWindow::SlideFloatingPanel(bool expanded, bool animated) {
   }
   floating_expanded_ = expanded;
   floating_pointer_reached_ = false;
+  if (!expanded) {
+    // Tucking: the card a panel row raised hangs off a row that is leaving
+    // the screen, and with the pointer out on the page nothing else would
+    // ever take it down — it stayed over the page (PHI-2300).
+    DropSidebarHover();
+  }
   if (!animated || !PhiClientAreaAnimationsOn()) {
     // Windows' "Animation effects" off (the Mac's Reduce Motion, dacfd786 /
     // 01be27ec), or a caller that wants it in place: the panel is at its
@@ -10952,6 +10975,24 @@ LRESULT CALLBACK PhiShellWindow::FloatingSidebarProc(HWND hwnd,
           self->OnChromeMouseMove(pt);
           self->UpdateChromeTip(self->ChromeTipAt(pt));
         });
+        // As the docked band does: one leave notification when the pointer
+        // goes off the panel, so a row's hover ends with the panel still
+        // up (PHI-2300).
+        TRACKMOUSEEVENT track = {sizeof(track), TME_LEAVE, hwnd, 0};
+        ::TrackMouseEvent(&track);
+        return 0;
+      }
+      break;
+    case WM_MOUSELEAVE:
+      if (self && self->floating_expanded_ && !self->floating_drag_) {
+        // A leave onto the panel's own child (the hosted address field)
+        // is still on the panel.
+        POINT cursor = {};
+        const HWND under =
+            ::GetCursorPos(&cursor) ? ::WindowFromPoint(cursor) : nullptr;
+        if (!under || ::GetAncestor(under, GA_ROOT) != hwnd) {
+          forward([&] { self->ClearHover(); });
+        }
         return 0;
       }
       break;

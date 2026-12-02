@@ -240,6 +240,15 @@ void PhiTabPreview::Cancel() {
   suppressed_key_ = std::move(key);
 }
 
+void PhiTabPreview::Dismiss() {
+  suppressed_key_.clear();
+  armed_ = false;
+  pending_ = Target();
+  show_timer_.Stop();
+  CancelDismiss();
+  Hide(/*preserve_warmth=*/false);
+}
+
 bool PhiTabPreview::OnTimer(UINT_PTR) {
   return false;  // See the header: the shell no longer owns our timers.
 }

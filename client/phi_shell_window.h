@@ -1953,6 +1953,11 @@ class PhiShellWindow : public PhiHitSource,
   bool surface_tile_hot_ = false;
   void OnChromeMouseMove(POINT client_pt);
   void ClearHover();
+  // The band the pointer was over is gone (the sidebar collapsed or came
+  // back, the floating panel tucked or closed): every hover it raised goes
+  // down at once — row hover, the tab preview card, the Space card, a
+  // button's tooltip — with no leave grace (PHI-2300).
+  void DropSidebarHover();
   // The Mac's ⌥ over a split's sidebar row (93b1d0aa): the hovered merged
   // row shows its lift arrows while `alt_down`, unless a pinned cell or a
   // bookmark stands for the split. A row that shows them makes the held

@@ -88,6 +88,10 @@ class PhiTabPreview : public PhiPopover {
   // until the pointer moves off it (the Mac's cancelForInteraction). Moving
   // to a different row re-arms normally.
   void Cancel();
+  // The surface the card hangs off went away (the sidebar collapsed, the
+  // floating panel tucked): down now, with any armed show or dismissal
+  // cancelled and no warm grace or suppression left behind (PHI-2300).
+  void Dismiss();
 
   // DEAD SEAM, kept only so the shell's WM_TIMER branch
   // (phi_shell_window.cc) keeps compiling: the card used to arm its
