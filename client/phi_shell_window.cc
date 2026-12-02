@@ -4162,29 +4162,14 @@ bool PhiShellWindow::InSidecarResizeBand(POINT client_pt) {
          client_pt.y < layout.sidecar.bottom;
 }
 
-void PhiShellWindow::BeginSidecarPaneResize(int client_x) {
-  if (sidecar_resizing_ || sidebar_resizing_ || !shell_hwnd_) {
-    return;
-  }
+bool PhiShellWindow::PutUpSidecarCover() {
+  DropSidecarCover();
   const Layout layout = ComputeWindowLayout();
-  if (::IsRectEmpty(&layout.sidecar)) {
-    return;
+  if (!shell_hwnd_ || ::IsRectEmpty(&layout.sidecar)) {
+    return false;
   }
-  CancelContentSlide();
-  DropSidecarCover();  // A quick second drag: the last release's cover.
-  sidecar_resizing_ = true;
-  sidecar_resize_start_x_ = client_x;
-  sidecar_resize_start_px_ = layout.sidecar.right - layout.sidecar.left;
   SidecarDragBlocks(layout.content, layout.sidecar, &sidecar_page_source_,
                     &sidecar_pane_source_);
-  // Moving the page and the pane per pointer move uncovered the window's
-  // ground (the desktop, over the backdrop) beside both until Chromium
-  // presented them at their new sizes: the two browsers repaint on their
-  // own clock. Hiding them for a shell-painted preview (the sidebar drag's
-  // way) trades that for a white page when they come back. So both stay
-  // up, untouched, under a cover that shows them as they are now,
-  // stretched into their moving rects; the real layout lands once, on
-  // release, still under the cover (EndSidecarPaneResize).
   sidecar_snapshot_ = CaptureLeavingComposite();
   if (sidecar_snapshot_) {
     // The right column as the screen shows it (CaptureLeavingComposite
@@ -4214,8 +4199,51 @@ void PhiShellWindow::BeginSidecarPaneResize(int client_x) {
     ::ReleaseDC(nullptr, screen);
   }
   if (!UpdateSidecarCover()) {
-    DropSidecarCover();  // No cover: the drag lays out live instead.
+    DropSidecarCover();
+    return false;
   }
+  return true;
+}
+
+void PhiShellWindow::ReleaseSidecarCover() {
+  // The real layout, under the cover; the cover stays on top for
+  // kSidecarCoverMs while the page and the pane present at their new sizes
+  // (until then each shows its old frame, stretched).
+  LayoutContents();
+  if (sidecar_cover_) {
+    ::SetWindowPos(sidecar_cover_, HWND_TOP, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    caption_band_->SyncIsland();
+    ::SetTimer(shell_hwnd_, kSidecarCoverTimer, kSidecarCoverMs, nullptr);
+  }
+  if (shell_hwnd_) {
+    ::RedrawWindow(shell_hwnd_, nullptr, nullptr,
+                   RDW_INVALIDATE | RDW_UPDATENOW);
+  }
+}
+
+void PhiShellWindow::BeginSidecarPaneResize(int client_x) {
+  if (sidecar_resizing_ || sidebar_resizing_ || !shell_hwnd_) {
+    return;
+  }
+  const Layout layout = ComputeWindowLayout();
+  if (::IsRectEmpty(&layout.sidecar)) {
+    return;
+  }
+  CancelContentSlide();
+  DropSidecarCover();  // A quick second drag: the last release's cover.
+  sidecar_resizing_ = true;
+  sidecar_resize_start_x_ = client_x;
+  sidecar_resize_start_px_ = layout.sidecar.right - layout.sidecar.left;
+  // Moving the page and the pane per pointer move uncovered the window's
+  // ground (the desktop, over the backdrop) beside both until Chromium
+  // presented them at their new sizes: the two browsers repaint on their
+  // own clock. Hiding them for a shell-painted preview (the sidebar drag's
+  // way) trades that for a white page when they come back. So both stay
+  // up, untouched, under a cover that shows them as they are now,
+  // stretched into their moving rects; the real layout lands once, on
+  // release, still under the cover (EndSidecarPaneResize).
+  PutUpSidecarCover();  // Without one the drag lays out live instead.
   ::SetCapture(shell_hwnd_);
 }
 
@@ -4255,20 +4283,7 @@ void PhiShellWindow::EndSidecarPaneResize() {
   // Cleared first: releasing the capture below re-enters here through
   // WM_CAPTURECHANGED, and LayoutContents waits while it is set.
   sidecar_resizing_ = false;
-  // The real layout, under the cover, at the drag's last width; the cover
-  // stays on top for kSidecarCoverMs while both browsers present at their
-  // new sizes (until then each shows its old frame, stretched).
-  LayoutContents();
-  if (sidecar_cover_) {
-    ::SetWindowPos(sidecar_cover_, HWND_TOP, 0, 0, 0, 0,
-                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    caption_band_->SyncIsland();
-    ::SetTimer(shell_hwnd_, kSidecarCoverTimer, kSidecarCoverMs, nullptr);
-  }
-  if (shell_hwnd_) {
-    ::RedrawWindow(shell_hwnd_, nullptr, nullptr,
-                   RDW_INVALIDATE | RDW_UPDATENOW);
-  }
+  ReleaseSidecarCover();  // At the drag's last width.
   if (sidecar_drag_dip_ > 0) {
     // Kept app-wide and across restarts; the next pane opens at it.
     if (services_.prefs) {
@@ -4502,12 +4517,17 @@ void PhiShellWindow::LayoutContents() {
     // on a close while minimized). The restore's WM_SIZE lays out once.
     return;
   }
+  // A window-border drag with the Sidecar pane open (PHI-2318): the cover
+  // follows the new size and the pane stays where it is under it; the
+  // page and the chrome around them lay out live. The pane's placement
+  // lands once the size loop ends (ReleaseSidecarCover).
+  const bool hold_under_cover = window_sizing_cover_ && sidecar_cover_;
   native_pages_->Reposition();
   PhiLibrary::RepositionIfBoundTo(this);  // Covers the client area.
   PhiScreenshotEditor::RepositionIfBoundTo(this);  // Covers the card.
   // Reader and peek panels are hosted OVER the content card, in windows the
   // coordinator owns rather than this controller — they have to follow it.
-  if (services_.sidebar) {
+  if (services_.sidebar && !hold_under_cover) {
     services_.sidebar->NoteContentLayoutChanged(slot_.value);
   }
   if (!shell_hwnd_) {
@@ -4534,7 +4554,19 @@ void PhiShellWindow::LayoutContents() {
     }
   }
   omnibox_->SetFieldVisible(!OmniboxFieldHidden());
+  // The page child is placed even under the cover: a live resize waits for
+  // the page to present at the window's new size, and holding it back
+  // stalled the size loop after its first step.
   PlaceContentChildren(layout);
+  // Back on top of the page child just placed, at the new size. Without a
+  // cover to draw (the pane went), the pane lays out live after all.
+  if (hold_under_cover && !UpdateSidecarCover()) {
+    DropSidecarCover();
+    window_sizing_cover_ = false;
+    if (services_.sidebar) {
+      services_.sidebar->NoteContentLayoutChanged(slot_.value);
+    }
+  }
   PushSplitViewStyle();  // A layout-mode or Space change moves its inputs.
   // The tucked panel exists exactly while the sidebar is hidden in the
   // vertical layout; a layout switch takes it down. Content fullscreen
@@ -12627,6 +12659,31 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
       if (self && self->caption_band_ &&
           self->caption_band_->OnNcLButtonDown(wparam)) {
         return 0;
+      }
+      // A press on a resize border with the Sidecar pane open (PHI-2318):
+      // the page and the pane presented their new sizes a frame or more
+      // after the window did, uncovering the window's ground between them.
+      // The pane drag's cover hides that. It is put up HERE, before the
+      // size loop starts: once the window is sizing, reading the screen
+      // for the snapshot waits on the compositor, which waits on this
+      // window's next frame. DefWindowProc runs the whole loop (WM_SIZE
+      // re-renders the cover, LayoutContents holds the pane under it); on
+      // its return the pane's layout lands under the cover too.
+      if (self && wparam >= HTLEFT && wparam <= HTBOTTOMRIGHT &&
+          !self->window_sizing_cover_ && !self->sidecar_resizing_ &&
+          !self->sidebar_resizing_ && self->sidecar_pane_shown_) {
+        self->CancelContentSlide();
+        self->window_sizing_cover_ = self->PutUpSidecarCover();
+        if (self->window_sizing_cover_) {
+          const LRESULT result =
+              ::DefWindowProcW(hwnd, msg, wparam, lparam);
+          // The window may be on its way down (closed from the loop).
+          if (PhiShellWindow* still = FromHwnd(hwnd)) {
+            still->window_sizing_cover_ = false;
+            still->ReleaseSidecarCover();
+          }
+          return result;
+        }
       }
       break;
     case WM_NCRBUTTONDOWN:

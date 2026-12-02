@@ -1988,9 +1988,17 @@ class PhiShellWindow : public PhiHitSource,
   // while both browsers present at their new sizes.
   HWND sidecar_cover_ = nullptr;
   HBITMAP sidecar_cover_bitmap_ = nullptr;
-  // Puts the cover up, or re-renders it at the current layout; false when
-  // there is nothing to cover with.
+  // Snapshots the window and puts the cover up at the current layout; false
+  // (and no cover) when the pane is closed or the capture failed.
+  bool PutUpSidecarCover();
+  // Re-renders the cover at the current layout; false when there is
+  // nothing to cover with.
   bool UpdateSidecarCover();
+  // The real layout under the cover, which then goes after kSidecarCoverMs.
+  void ReleaseSidecarCover();
+  // A window-border drag with the pane open (PHI-2318): the cover is up and
+  // LayoutContents leaves the pane where it is under it.
+  bool window_sizing_cover_ = false;
   // Takes the cover down and frees the snapshot.
   void DropSidecarCover();
   // Performance's gap between the page and the pane: the shell's own
