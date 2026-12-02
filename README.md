@@ -62,6 +62,8 @@ The client builds on its own, without a Chromium checkout. It is an ordinary Win
 
 Build from `main`. It is the released code: it moves only when we publish a release, and its `framework.lock` always names a published framework. Day-to-day work lands on `dev`, which can run ahead of every published framework, so a build of `dev` may not start. A fresh clone starts on `dev`; run `git switch main` first.
 
+`dev` does not honor `framework.lock`: maintainers build it against a framework built from the fork, so the lock may name an older framework than `dev`'s ABI (`kPhiFrameworkAbiVersion` in `client/compat`). The lock matters only on `main`. Before `dev` is fast-forwarded to `main`, `framework.lock` must name a published framework whose ABI matches the client's, or `fetch-framework.py` refuses it.
+
 ### Requirements
 - Windows x86_64
 - Visual Studio 2022 or later with the "Desktop development with C++" workload
