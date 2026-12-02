@@ -418,9 +418,11 @@ class PHI_ABI_INTERFACE PhiFrameworkDelegate {
   // usually right.
   virtual void OnRefreshNewTab(int64_t window_id) {}
 
-  // The link target under the pointer changed (Chromium's status-bubble
-  // text). `url` is empty when the pointer leaves a link. The client draws
-  // the bottom-left status bubble over the content (the Mac StatusURLView).
+  // The link target under the pointer changed. `url` is the text Chromium's
+  // status bubble showed, formatted for display (escaped UTF-8 decoded, no
+  // username or password), not a URL to parse; empty when the pointer leaves
+  // a link. The client draws the bottom-left status bubble over the content
+  // (the Mac StatusURLView); a hosted browser shows no bubble of its own.
   virtual void OnTargetURLChanged(int64_t window_id, const char* url) {}
 
   // Autocomplete results for the window's running omnibox query (coalesced;
