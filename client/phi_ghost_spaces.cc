@@ -4,6 +4,7 @@
 #include "client/phi_ghost_spaces.h"
 
 #include <algorithm>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <utility>
@@ -273,8 +274,69 @@ void PhiGhostSpaces::ClearParked(const std::string& space_id) {
   parked_.erase(space_id);
 }
 
+void PhiGhostSpaces::AwaitRebuild(const std::string& space_id) {
+  auto it = parked_.find(space_id);
+  if (it == parked_.end()) {
+    return;  // Arrived inside the call (AttachRestoredGhost cleared it).
+  }
+  awaiting_rebuild_.insert_or_assign(it->second.window_id,
+                                     std::make_pair(space_id, it->second));
+  parked_.erase(it);
+}
+
+void PhiGhostSpaces::NoteRebuilt(BrowserId window_id) {
+  awaiting_rebuild_.erase(window_id);
+}
+
+std::optional<std::string> PhiGhostSpaces::RebuildFailed(
+    const std::string& profile,
+    BrowserId window_id,
+    bool keep) {
+  auto it = awaiting_rebuild_.find(window_id);
+  if (it == awaiting_rebuild_.end() || it->second.second.profile != profile) {
+    return std::nullopt;
+  }
+  const std::string space_id = it->second.first;
+  const Remembered record = it->second.second;
+  awaiting_rebuild_.erase(it);
+  if (!keep) {
+    return space_id;  // No such ghost: nothing will ever rebuild it.
+  }
+  // Put back only what still stands: the Space's primary row still names
+  // this window (a fresh window of the Space would have replaced it), and
+  // no receipt has parked the Space again meanwhile.
+  const model::RememberedWindow* row = FindRemembered(space_id);
+  if (row && row->window_id == window_id.value && row->profile == profile &&
+      !parked_.count(space_id)) {
+    parked_.emplace(space_id, record);
+  }
+  return space_id;
+}
+
+bool PhiGhostSpaces::AwaitingRebuild(const std::string& space_id) const {
+  for (const auto& [window_id, held] : awaiting_rebuild_) {
+    if (held.first == space_id) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::vector<std::pair<std::string, PhiGhostSpaces::Remembered>>
+PhiGhostSpaces::AwaitingRebuilds() const {
+  std::vector<std::pair<std::string, Remembered>> out;
+  for (const auto& [window_id, held] : awaiting_rebuild_) {
+    out.push_back(held);
+  }
+  return out;
+}
+
 PhiGhostSpaces::Remembered PhiGhostSpaces::Forget(const std::string& space_id) {
   Remembered gone;
+  for (auto it = awaiting_rebuild_.begin(); it != awaiting_rebuild_.end();) {
+    it = it->second.first == space_id ? awaiting_rebuild_.erase(it)
+                                       : std::next(it);
+  }
   auto parked = parked_.find(space_id);
   if (parked != parked_.end()) {
     gone = parked->second;  // Still a ghost: the caller drops the window.

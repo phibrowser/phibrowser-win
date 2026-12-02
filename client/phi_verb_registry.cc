@@ -1475,7 +1475,7 @@ base::span<const PhiVerbSpec> PhiControlDispatcher::Registry() {
       {"agentSpace.lazyRestore.ghosts", "", kScopeNone, kHost, kVerbPlain, {},
        false, false, &Call<&PhiControlDispatcher::VerbLazyRestoreGhosts>,
        "test_rig_only no_framework",
-       "The parked windows and the last restore receipt."},
+       "The parked windows, the last restore receipt, the held park records and the rebuild failures (ABI 13)."},
       {"agentSpace.lazyRestore.restore", "", kScopeNone, kHost, kVerbPlain,
        kLazyRestore, false, false,
        &Call<&PhiControlDispatcher::VerbLazyRestoreRestore>,

@@ -9,6 +9,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/memory/raw_ptr_exclusion.h"
@@ -129,6 +130,32 @@ class PhiGhostSpaces {
   // The Space stopped being a ghost: it materialized, or it was deleted.
   void ClearParked(const std::string& space_id);
 
+  // MaterializeGhostWindow answered 0 and the window has not arrived yet:
+  // the Space stops being offered as parked (a second switch must not ask
+  // twice), but the record is held until the rebuild settles. For a ghost
+  // whose profile was not loaded the framework loads it and rebuilds later,
+  // and that rebuild can still fail (OnGhostWindowRebuildFailed, ABI 13).
+  // A no-op when the window already arrived inside the call.
+  void AwaitRebuild(const std::string& space_id);
+  // The rebuilt window (its previous-session id) arrived: the held record
+  // is done with.
+  void NoteRebuilt(BrowserId window_id);
+  // The deferred rebuild of `window_id` did not happen. `keep` (the profile
+  // failed to load, or the rebuild was refused for now) puts the record
+  // back as parked, so the next switch materializes again instead of
+  // opening a fresh window beside the one the session file still holds —
+  // unless the Space's primary row has moved on to another window since, or
+  // a receipt parked it again. Without `keep` (no such ghost) the record is
+  // dropped. Returns the Space the record belonged to, or nullopt when no
+  // held record matches (`profile` must match too).
+  std::optional<std::string> RebuildFailed(const std::string& profile,
+                                           BrowserId window_id,
+                                           bool keep);
+  // Whether a rebuild of the Space's parked window is outstanding.
+  bool AwaitingRebuild(const std::string& space_id) const;
+  // The held records, for the lazyRestore harness surface.
+  std::vector<std::pair<std::string, Remembered>> AwaitingRebuilds() const;
+
   // The Space is gone (DeleteSpace): drop everything remembered about it,
   // so its old window id can neither match a materialized window nor be
   // named eager by the next cold start. Marks the model dirty. Returns the
@@ -182,6 +209,9 @@ class PhiGhostSpaces {
   DirtyCallback dirty_callback_;
   // The subset that the last receipt says is parked right now.
   std::map<std::string, Remembered> parked_;
+  // Previous-session window id -> {Space, record}: materializations
+  // answered 0 whose window has not arrived (AwaitRebuild).
+  std::map<BrowserId, std::pair<std::string, Remembered>> awaiting_rebuild_;
   std::vector<Remembered> orphans_;
   std::vector<Stray> strays_;
   // The Spaces whose primary row NoteLiveWindow wrote this run.

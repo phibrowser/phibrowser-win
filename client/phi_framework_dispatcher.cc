@@ -321,6 +321,22 @@ void PhiFrameworkDispatcher::OnColdStartParkedWindows(
                                                           reporting_profile);
 }
 
+void PhiFrameworkDispatcher::OnColdStartReplayedWindows(
+    const char* reporting_profile,
+    const int32_t* window_ids,
+    int count) {
+  coordinator_.session_restore().OnColdStartReplayedWindows(
+      reporting_profile, window_ids, count);
+}
+
+void PhiFrameworkDispatcher::OnGhostWindowRebuildFailed(
+    const char* profile_basename,
+    int32_t window_id,
+    phi_framework::GhostRebuildFailure reason) {
+  coordinator_.OnGhostWindowRebuildFailed(profile_basename, window_id,
+                                          reason);
+}
+
 // --- Telemetry -------------------------------------------------------------
 
 void PhiFrameworkDispatcher::OnAnalyticsEventCaptured(

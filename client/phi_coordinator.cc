@@ -2548,6 +2548,9 @@ void PhiCoordinator::OnRestoreSettled(const char* reason) {
   // alive with nothing on screen: open a default shell. A no-op when the
   // user has a window, so every path may ask.
   OpenDefaultShellIfNoUserWindow(reason);
+  // A repair no window took (the restore brought the user's windows back
+  // another way) must not steer a later window.
+  session_restore_->TakeColdStartRepairSpace();
   if (phase_ < AppPhase::kSettled) {
     Transition(AppPhase::kSettled, reason);
     // Nothing sits between the two today; kept as distinct phases so a
@@ -2622,7 +2625,16 @@ void PhiCoordinator::OpenDefaultShellIfNoUserWindow(const char* reason) {
   // "host it as a new shell" (AttachRequestedSpaceBrowser). One at a time:
   // a second call before the first arrives would open two.
   std::string profile = "Default";
-  const std::string default_space = DefaultSpaceId();
+  // A cold start whose last-active Space lost its window (the replay report
+  // said the session file no longer holds it) reopens THAT Space, as the
+  // Mac's cold-start repair does; anything else gets the default Space.
+  std::string default_space = session_restore_->TakeColdStartRepairSpace();
+  if (default_space.empty() || !space_manager_->Has(default_space)) {
+    default_space = DefaultSpaceId();
+  } else {
+    LOG(WARNING) << "[PhiClient] cold start repair: reopening Space "
+                 << default_space;
+  }
   if (const Space* space = space_manager_->Find(default_space)) {
     profile = space->profile_id;
   }
@@ -6708,12 +6720,30 @@ void PhiCoordinator::AdoptCreatedWindow(
                           creation.profile_id ? creation.profile_id : "")) {
     return;
   }
-  HostUserShell(browser, hwnd, creation.incognito,
-                creation.incognito
-                    ? std::string()
-                    : SpaceForUserBrowser(creation.profile_id
-                                              ? creation.profile_id
-                                              : ""));
+  std::string user_space =
+      creation.incognito ? std::string()
+                         : SpaceForUserBrowser(creation.profile_id
+                                                   ? creation.profile_id
+                                                   : "");
+  if (!pending && !creation.incognito) {
+    // COLD-START REPAIR (PHI-2314, framework ABI 13): the replay report said
+    // the session file no longer holds the window of the Space the user quit
+    // in, so Chromium's own startup window shows THAT Space rather than the
+    // default one, as the Mac reopens the entry's active Space.
+    const std::string repair = session_restore_->ColdStartRepairSpace();
+    const model::Space* space =
+        repair.empty() ? nullptr : space_manager_->Find(repair);
+    const std::string profile =
+        creation.profile_id ? creation.profile_id : "";
+    if (space && (profile.empty() || space->profile_id == profile) &&
+        !BrowserForSpace(repair).valid()) {
+      session_restore_->TakeColdStartRepairSpace();
+      LOG(WARNING) << "[PhiClient] cold start repair: startup window "
+                   << browser.value << " shows Space " << repair;
+      user_space = repair;
+    }
+  }
+  HostUserShell(browser, hwnd, creation.incognito, user_space);
   if (!pending && !creation.incognito) {
     // Chromium's own window (a launch whose replay parked every window of
     // this profile): when the Space it landed on still has its window from
@@ -6911,7 +6941,9 @@ void PhiCoordinator::TryAdoptParkedWindow() {
             << " takes over, outcome=" << outcome;
   switch (outcome) {
     case 0:  // Arrives via AttachRestoredGhost, which retires the blank one.
-      session_restore_->ClearParked(space_id);
+      // Held, not dropped: a deferred rebuild can still fail
+      // (OnGhostWindowRebuildFailed).
+      session_restore_->AwaitRebuild(space_id);
       return;
     case 2:  // No such ghost: the blank window stays the Space's.
       registry_.TakePendingGhost(window_id);
@@ -6927,6 +6959,46 @@ void PhiCoordinator::TryAdoptParkedWindow() {
                    nullptr);
       }
       return;
+  }
+}
+
+void PhiCoordinator::OnGhostWindowRebuildFailed(
+    const char* profile_basename,
+    int32_t window_id,
+    phi_framework::GhostRebuildFailure reason) {
+  // The deferred rebuild a MaterializeGhostWindow 0 promised did not
+  // happen. The record is the session service's call (kept for the first
+  // two reasons, dropped for kNoSuchGhost); what waits on the window here
+  // is the switch's pending record.
+  const std::string space_id = session_restore_->OnGhostWindowRebuildFailed(
+      profile_basename, window_id, reason);
+  std::optional<PendingCreation> pending =
+      registry_.TakePendingGhost(BrowserId{window_id});
+  UpdateSweepTimer();
+  if (!pending) {
+    return;  // Timed out already (the waiting verb was answered), or none.
+  }
+  const Space* space = space_manager_->Find(pending->space_id);
+  if (reason == phi_framework::GhostRebuildFailure::kNoSuchGhost && space &&
+      space->profile_id == pending->profile_id &&
+      !pending->replaces.valid() && phase_ < AppPhase::kClosing &&
+      !session_restore_->Parked(pending->space_id)) {
+    // Nothing will ever rebuild it: as the immediate answer 2 does, the
+    // switch goes on with a fresh browser for the Space.
+    LOG(INFO) << "[PhiClient] Space " << pending->space_id
+              << ": parked window " << window_id
+              << " is gone, opening the Space fresh";
+    PendingCreation fresh = std::move(*pending);
+    fresh.materialized_ghost = false;
+    fresh.deadline_tick = 0;
+    RequestSpaceBrowser(std::move(fresh), nullptr);
+    return;
+  }
+  // Kept (the next switch retries), or a startup takeover whose blank
+  // window simply stays the Space's: the waiting verb learns it failed.
+  if (pending->pending_reply_id) {
+    dispatcher().CompletePendingReply(pending->pending_reply_id,
+                                      kCreateFailedReply);
   }
 }
 
@@ -8022,8 +8094,14 @@ bool PhiCoordinator::RequestSpaceBrowser(PendingCreation creation,
   // ask for a second browser (the doubled-Space bug of the single-flight
   // globals). Anything new to open rides on the request in flight, and so
   // does a waiting reply when the request in flight has none.
-  if (PendingCreation* in_flight =
-          registry_.FindPendingSpace(creation.slot, space_id)) {
+  PendingCreation* in_flight =
+      registry_.FindPendingSpace(creation.slot, space_id);
+  if (!in_flight) {
+    // A parked window rebuilding for it (a deferred rebuild while its
+    // profile loads) is in flight too.
+    in_flight = registry_.FindPendingGhostSpace(creation.slot, space_id);
+  }
+  if (in_flight) {
     in_flight->open_urls.insert(in_flight->open_urls.end(),
                                 creation.open_urls.begin(),
                                 creation.open_urls.end());
@@ -8056,7 +8134,11 @@ bool PhiCoordinator::RequestSpaceBrowser(PendingCreation creation,
         profile.c_str(), static_cast<int>(window_id.value));
     switch (outcome) {
       case 0:  // Materialized: the window arrives via OnBrowserWindowCreated.
-        session_restore_->ClearParked(space_id);
+        // Held rather than dropped until it does: for a profile that was
+        // not loaded the rebuild comes later and can still fail
+        // (OnGhostWindowRebuildFailed), and a dropped record would make the
+        // next switch open a fresh window beside the parked one.
+        session_restore_->AwaitRebuild(space_id);
         return true;
       case 2:
         // No such ghost — nothing will ever satisfy this. DROP the record,

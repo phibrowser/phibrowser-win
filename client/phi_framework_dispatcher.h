@@ -130,6 +130,13 @@ class PhiFrameworkDispatcher : public phi_framework::PhiFrameworkDelegate {
                               bool* armed) override;
   void OnColdStartParkedWindows(const char* parked_json,
                                 const char* reporting_profile) override;
+  void OnColdStartReplayedWindows(const char* reporting_profile,
+                                  const int32_t* window_ids,
+                                  int count) override;
+  void OnGhostWindowRebuildFailed(
+      const char* profile_basename,
+      int32_t window_id,
+      phi_framework::GhostRebuildFailure reason) override;
   void OnMediaSessionsChanged() override;
   void OnUserOpenedLinkTab(int64_t window_id,
                            int64_t tab_id,

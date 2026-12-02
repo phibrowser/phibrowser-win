@@ -270,6 +270,17 @@ std::optional<PendingCreation> PhiWindowRegistry::TakePendingGhost(
   return creation;
 }
 
+PendingCreation* PhiWindowRegistry::FindPendingGhostSpace(
+    SlotId slot,
+    const std::string& space_id) {
+  for (auto& [restored_from, creation] : pending_ghosts_) {
+    if (creation.slot == slot && creation.space_id == space_id) {
+      return &creation;
+    }
+  }
+  return nullptr;
+}
+
 std::vector<PendingCreation> PhiWindowRegistry::ExpirePending(
     uint64_t now_tick) {
   std::vector<PendingCreation> expired;

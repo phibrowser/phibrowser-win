@@ -1072,6 +1072,30 @@ PhiVerbResult PhiControlDispatcher::VerbLazyRestoreGhosts(
     out.Set("parked", std::move(*parked));
   }
   out.Set("receipt", coordinator_->last_restore_receipt());
+  // ABI 13: the park records held while a deferred rebuild is outstanding,
+  // and the rebuild failures the framework reported this run.
+  PhiSessionRestore& restore = coordinator_->session_restore();
+  base::ListValue awaiting;
+  for (const auto& [space_id, record] : restore.AwaitingRebuilds()) {
+    base::DictValue row;
+    row.Set("spaceId", space_id);
+    row.Set("profile", record.profile);
+    row.Set("windowId", static_cast<double>(record.window_id.value));
+    awaiting.Append(std::move(row));
+  }
+  out.Set("awaitingRebuild", std::move(awaiting));
+  base::ListValue failures;
+  for (const PhiSessionRestore::RebuildFailure& f :
+       restore.rebuild_failures()) {
+    base::DictValue row;
+    row.Set("profile", f.profile);
+    row.Set("windowId", f.window_id);
+    row.Set("reason", f.reason);
+    row.Set("spaceId", f.space_id);
+    row.Set("kept", f.kept);
+    failures.Append(std::move(row));
+  }
+  out.Set("rebuildFailures", std::move(failures));
   return PhiVerbResult::Ok(std::move(out));
 }
 

@@ -212,6 +212,11 @@ class PhiWindowRegistry {
   // PREVIOUS session's window id, not a token — that id is its identity.
   void AddPendingGhost(BrowserId restored_from, PendingCreation creation);
   std::optional<PendingCreation> TakePendingGhost(BrowserId restored_from);
+  // The ghost materialization in flight for `space_id` into `slot`, or null.
+  // A deferred rebuild (a profile that was not loaded) can take seconds, and
+  // a second switch meanwhile must ride on it, not ask for a fresh window.
+  PendingCreation* FindPendingGhostSpace(SlotId slot,
+                                         const std::string& space_id);
   bool HasPending() const {
     return !pending_.empty() || !pending_ghosts_.empty();
   }

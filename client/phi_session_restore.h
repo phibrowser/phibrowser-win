@@ -10,6 +10,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/memory/raw_ptr_exclusion.h"
@@ -108,6 +109,26 @@ class PhiSessionRestore {
   void OnColdStartRestorePlan(phi_framework::ColdStartPlan* plan, bool* armed);
   void OnColdStartParkedWindows(const char* parked_json,
                                 const char* reporting_profile);
+  // ABI 13, right after each OnColdStartParkedWindows: the previous-session
+  // windows `reporting_profile`'s replay rebuilt. An eager id of this
+  // profile missing here (and parked by no report) names a window the
+  // session file no longer holds: it stops being awaited, and when that
+  // was the last-active Space's own window the Space is due a repair:
+  // Chromium's startup window (or, with none, the rescue's shell) shows it
+  // instead of the default Space (the Mac's cold-start repair,
+  // SpaceManager.applyColdStartReplayReceipt).
+  void OnColdStartReplayedWindows(const char* reporting_profile,
+                                  const int32_t* window_ids,
+                                  int count);
+  // The Space a cold start's repair should open, or empty; taken once, by
+  // Chromium's startup window or the rescue (OpenDefaultShellIfNoUserWindow),
+  // and dropped once the restore settles.
+  const std::string& ColdStartRepairSpace() const {
+    return cold_start_repair_space_;
+  }
+  std::string TakeColdStartRepairSpace() {
+    return std::exchange(cold_start_repair_space_, std::string());
+  }
   void OnSessionRestoreSettled(const char* receipt_json);
   // The kSettled work, reached from BOTH restore paths — the reopen
   // receipt, the cold start's fallback timer, or, when neither will fire,
@@ -160,6 +181,34 @@ class PhiSessionRestore {
   // The parked window was materialized, refused for good, or belongs to a
   // profile the Space no longer lives in: stop offering it.
   void ClearParked(const std::string& space_id);
+  // MaterializeGhostWindow answered 0: the record is held, not dropped,
+  // until the window arrives or OnGhostWindowRebuildFailed settles it.
+  void AwaitRebuild(const std::string& space_id);
+  // ABI 13: the deferred rebuild of `window_id` did not happen. The Mac's
+  // three outcomes: kProfileNotLoaded and kRefusedForNow keep the record
+  // (parked again), kNoSuchGhost drops it. Returns the Space it belonged
+  // to, or empty when no held record matches.
+  std::string OnGhostWindowRebuildFailed(
+      const char* profile_basename,
+      int32_t window_id,
+      phi_framework::GhostRebuildFailure reason);
+  // The held records (lazyRestore.ghosts).
+  std::vector<std::pair<std::string, PhiGhostSpaces::Remembered>>
+  AwaitingRebuilds() const {
+    return ghosts_.AwaitingRebuilds();
+  }
+  // The rebuild failures reported this run, oldest first (capped), for the
+  // lazyRestore harness surface: {profile, windowId, reason, space}.
+  struct RebuildFailure {
+    std::string profile;
+    int32_t window_id = 0;
+    std::string reason;
+    std::string space_id;  // Empty when no held record matched.
+    bool kept = false;     // The record is parked again.
+  };
+  const std::vector<RebuildFailure>& rebuild_failures() const {
+    return rebuild_failures_;
+  }
   // The Space is gone: erase its record, and when it existed only as a
   // PARKED window from the last session drop that window on the session
   // side too — the next unfiltered restore would otherwise replay it as a
@@ -205,8 +254,30 @@ class PhiSessionRestore {
   // receipt or the fallback settle (SettleLiftsGuards), never by the first
   // user shell's snapshot, which a report can trail.
   std::set<std::string> unreported_profiles_;
+  // The armed cold start's last-active Space and its primary window (the
+  // eager id a repair is judged on), and every previous-session id a
+  // cold-start report named, parked or replayed: one seen anywhere is held
+  // by some profile, so it is never repaired over (the Mac's double guard).
+  std::string cold_start_space_;
+  PhiGhostSpaces::Remembered cold_start_primary_;
+  std::set<int64_t> cold_start_reported_ids_;
+  std::string cold_start_repair_space_;
+  std::vector<RebuildFailure> rebuild_failures_;
 
  public:
+  // Whether a profile's replay report says the cold start's primary window
+  // is gone for good: the report is that window's profile's, the replay
+  // did not rebuild it and no report parked it.
+  static bool ColdStartPrimaryMissing(const std::string& primary_profile,
+                                      int64_t primary_window_id,
+                                      const std::string& reporting_profile,
+                                      const std::set<int64_t>& replayed,
+                                      const std::set<int64_t>& reported) {
+    return primary_window_id != 0 && primary_profile == reporting_profile &&
+           !replayed.count(primary_window_id) &&
+           !reported.count(primary_window_id);
+  }
+
   // --- Pure helpers (host-tested; test/model/session_restore_test.cc) ------
   // What a reopen receipt says the settle reason is. `matchedNothing` (an
   // armed eager set that matched no window) and a replay that restored

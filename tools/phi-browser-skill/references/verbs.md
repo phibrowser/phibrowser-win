@@ -763,7 +763,7 @@ Closes the screenshot editor.
 
 #### `agentSpace.lazyRestore.ghosts`
 
-The parked windows and the last restore receipt.
+The parked windows, the last restore receipt, the held park records and the rebuild failures (ABI 13).
 
 - **Capabilities**: `host`
 - **Scope**: app-wide.

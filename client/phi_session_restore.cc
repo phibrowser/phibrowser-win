@@ -6,6 +6,7 @@
 #include <optional>
 #include <utility>
 
+#include "base/compiler_specific.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
@@ -87,6 +88,15 @@ void PhiSessionRestore::OnColdStartRestorePlan(
     awaiting_eager_.insert(window_id);
   }
   unreported_profiles_ = ghosts_.Profiles();
+  if (cold_start_space_.empty()) {
+    // The launch's first plan names the Space and window a repair is judged
+    // on. Each further profile's replay asks again (its plan names the
+    // windows of this run by then) and must not reset what the first
+    // profile's report found.
+    cold_start_space_ = LastActiveSpaceId();
+    cold_start_primary_ = ghosts_.PrimaryWindow(cold_start_space_)
+                              .value_or(PhiGhostSpaces::Remembered());
+  }
   *armed = true;
   LOG(INFO) << "[PhiClient] ColdStartRestorePlan: armed space="
             << LastActiveSpaceId() << " eager="
@@ -109,6 +119,20 @@ void PhiSessionRestore::OnColdStartParkedWindows(
   std::optional<base::Value> parked = base::JSONReader::Read(
       parked_json ? parked_json : "[]", base::JSON_PARSE_RFC);
   if (parked && parked->is_list()) {
+    // [{"profile": ..., "windowIds": [...]}]: the ids feed the repair's
+    // double guard (OnColdStartReplayedWindows).
+    for (const base::Value& entry : parked->GetList()) {
+      const base::DictValue* d = entry.GetIfDict();
+      const base::ListValue* ids = d ? d->FindList("windowIds") : nullptr;
+      if (!ids) {
+        continue;
+      }
+      for (const base::Value& id : *ids) {
+        if (id.is_int()) {
+          cold_start_reported_ids_.insert(id.GetInt());
+        }
+      }
+    }
     receipt.Set("parked", std::move(*parked));
   } else {
     receipt.Set("parked", base::ListValue());
@@ -134,6 +158,43 @@ void PhiSessionRestore::OnColdStartParkedWindows(
     // The diversion landed; give the eager window (if any) a moment to be
     // built before deciding nothing came.
     host_.ArmColdStartFallback(kColdStartSettleMs);
+  }
+}
+
+void PhiSessionRestore::OnColdStartReplayedWindows(
+    const char* reporting_profile,
+    const int32_t* window_ids,
+    int count) {
+  const std::string profile = reporting_profile ? reporting_profile : "";
+  std::set<int64_t> replayed;
+  for (int i = 0; window_ids && i < count; ++i) {
+    // The api hands a C array; read it through the count it came with.
+    replayed.insert(UNSAFE_BUFFERS(window_ids[i]));
+  }
+  cold_start_reported_ids_.insert(replayed.begin(), replayed.end());
+  LOG(INFO) << "[PhiClient] ColdStartReplayed profile=" << profile
+            << " count=" << count;
+  if (!cold_start_armed_ || profile.empty()) {
+    return;
+  }
+  // The replay read this profile's whole session file: when it did not
+  // rebuild the last-active Space's own window and no report parked it, that
+  // window is not coming. It stops guarding the Space's primary row
+  // (PrimaryAwaited), so the fresh window the repair opens takes the row
+  // over instead of standing beside it as a secondary.
+  if (ColdStartPrimaryMissing(cold_start_primary_.profile,
+                              cold_start_primary_.window_id.value, profile,
+                              replayed, cold_start_reported_ids_) &&
+      host_.HasSpace(cold_start_space_)) {
+    awaiting_eager_.erase(cold_start_primary_.window_id.value);
+    cold_start_repair_space_ = cold_start_space_;
+    LOG(WARNING) << "[PhiClient] cold start repair due: Space "
+                 << cold_start_space_ << " lost window "
+                 << cold_start_primary_.window_id.value;
+    // Chromium's own startup window takes the repair when it comes (the
+    // coordinator hosts it on this Space); with no window at all the
+    // fallback's rescue does. Not sooner: the startup window may still be
+    // on its way, and a rescue now would stand a second window beside it.
   }
 }
 
@@ -240,6 +301,7 @@ bool PhiSessionRestore::HasSecondaryWindow(const std::string& space_id,
 
 void PhiSessionRestore::NoteRestoredWindowArrived(BrowserId restored_from) {
   awaiting_eager_.erase(restored_from.value);
+  ghosts_.NoteRebuilt(restored_from);
 }
 
 const PhiGhostSpaces::Remembered* PhiSessionRestore::Parked(
@@ -266,6 +328,41 @@ void PhiSessionRestore::ForgetSecondaryWindow(const std::string& space_id,
 
 void PhiSessionRestore::ClearParked(const std::string& space_id) {
   ghosts_.ClearParked(space_id);
+}
+
+void PhiSessionRestore::AwaitRebuild(const std::string& space_id) {
+  ghosts_.AwaitRebuild(space_id);
+}
+
+std::string PhiSessionRestore::OnGhostWindowRebuildFailed(
+    const char* profile_basename,
+    int32_t window_id,
+    phi_framework::GhostRebuildFailure reason) {
+  using phi_framework::GhostRebuildFailure;
+  const std::string profile = profile_basename ? profile_basename : "";
+  const bool keep = reason != GhostRebuildFailure::kNoSuchGhost;
+  const char* name = reason == GhostRebuildFailure::kProfileNotLoaded
+                         ? "profileNotLoaded"
+                     : reason == GhostRebuildFailure::kRefusedForNow
+                         ? "refusedForNow"
+                         : "noSuchGhost";
+  const std::optional<std::string> space =
+      ghosts_.RebuildFailed(profile, BrowserId{window_id}, keep);
+  const bool kept = space && ghosts_.Parked(*space) != nullptr;
+  LOG(WARNING) << "[PhiClient] ghost rebuild failed: profile=" << profile
+               << " window=" << window_id << " reason=" << name << " space="
+               << (space ? *space : std::string("(none)"))
+               << (kept ? " record kept" : " record dropped");
+  static constexpr size_t kMaxFailures = 16;
+  if (rebuild_failures_.size() >= kMaxFailures) {
+    rebuild_failures_.erase(rebuild_failures_.begin());
+  }
+  rebuild_failures_.push_back(
+      {profile, window_id, name, space.value_or(std::string()), kept});
+  if (space) {
+    host_.PushSpaceMenu();
+  }
+  return space.value_or(std::string());
 }
 
 void PhiSessionRestore::ForgetSpace(const std::string& space_id) {

@@ -962,6 +962,12 @@ class PhiCoordinator : public SidebarHost,
     return session_restore_->last_receipt();
   }
   void ClearLastRestoreReceipt() { session_restore_->ClearLastReceipt(); }
+  // ABI 13 (PhiFrameworkDelegate::OnGhostWindowRebuildFailed): a deferred
+  // ghost rebuild did not happen. Settles the held park record and the
+  // switch waiting on the window.
+  void OnGhostWindowRebuildFailed(const char* profile_basename,
+                                  int32_t window_id,
+                                  phi_framework::GhostRebuildFailure reason);
   // The lazy-restore service (docs/architecture-review.md §3.4).
   PhiSessionRestore& session_restore() { return *session_restore_; }
 
