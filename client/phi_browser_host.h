@@ -424,6 +424,11 @@ class PhiBrowserHost {
   // one this shell displays.
   void OnTargetURLChanged(BrowserId browser, const std::wstring& url);
   void SetStatusUrl(const std::wstring& url);
+  // Places the bubble for status_url_ with the pointer at `pointer` (screen
+  // px): the content's bottom-left, or its bottom-right while the pointer is
+  // over (or within 8 dip of) that spot, the Mac StatusURLView's rule
+  // (PHI-2303). Commits only when the place changed, unless `force`.
+  void LayoutStatusBubble(POINT pointer, bool force);
   // Painted by their own window procedures.
   void PaintCornerCap(HWND cap, HDC dc);
   void PaintStatusBubble(HWND bubble, HDC dc);
@@ -468,6 +473,18 @@ class PhiBrowserHost {
   // like the corner caps. Created on first use; text empty = hidden.
   HWND status_bubble_ = nullptr;
   std::wstring status_url_;
+  int status_text_width_ = 0;  // status_url_ in the status font, px.
+  // Where the bubble was last committed (shell client px), and whether that
+  // was the bottom-right, out of the pointer's way.
+  RECT status_rect_ = {};
+  bool status_trailing_ = false;
+
+  // While a bubble shows, the thread's mouse moves re-place it (a WH_MOUSE
+  // hook installed only then; the page's moves go to Chromium's windows).
+  void WatchStatusPointer(bool watch);
+  static LRESULT CALLBACK StatusPointerHook(int code,
+                                            WPARAM wparam,
+                                            LPARAM lparam);
 };
 
 }  // namespace phi_client

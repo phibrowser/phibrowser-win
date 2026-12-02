@@ -6,6 +6,7 @@
 #include <dwmapi.h>
 
 #include <algorithm>
+#include <vector>
 
 #include "base/logging.h"
 #include "base/no_destructor.h"
@@ -140,6 +141,14 @@ ATOM EnsureStatusBubbleClass() {
   return atom;
 }
 
+// The hosts whose bubble shows, and the one WH_MOUSE hook that re-places
+// them while there are any (UI thread only).
+std::vector<PhiBrowserHost*>& StatusPointerWatchers() {
+  static base::NoDestructor<std::vector<PhiBrowserHost*>> watchers;
+  return *watchers;
+}
+HHOOK g_status_pointer_hook = nullptr;
+
 // The ground tint at `y` of a `height`-tall window: the band gradient's
 // colour there, which is what a corner cap shows outside the card's arc.
 COLORREF GroundTintAt(const PhiPalette& palette, int y, int height) {
@@ -164,6 +173,7 @@ PhiBrowserHost::PhiBrowserHost(PhiBrowserHostShell* shell) : shell_(shell) {}
 PhiBrowserHost::~PhiBrowserHost() {
   ::RemovePropW(shell_hwnd(), ui::win::kPhiShellRestoredPlacement);
   ::RemovePropW(shell_hwnd(), ui::win::kPhiCardTopRounded);
+  WatchStatusPointer(false);
   // The overlays are shell children and would die with it; taking them down
   // here keeps their procs from finding a half-destroyed host.
   if (status_bubble_ && ::IsWindow(status_bubble_)) {
@@ -584,6 +594,7 @@ void PhiBrowserHost::SetStatusUrl(const std::wstring& url) {
     if (status_bubble_) {
       ::ShowWindow(status_bubble_, SW_HIDE);
     }
+    WatchStatusPointer(false);
     return;
   }
   const HWND shell = shell_hwnd();
@@ -600,8 +611,6 @@ void PhiBrowserHost::SetStatusUrl(const std::wstring& url) {
   if (!status_bubble_) {
     return;
   }
-  const RECT content = shell_->BrowserHostContentRect();
-  const int height = Scaled(24);
   SIZE text = {};
   if (HDC dc = ::GetDC(shell)) {
     HFONT status_font = shell_->BrowserHostStatusFont();
@@ -614,17 +623,65 @@ void PhiBrowserHost::SetStatusUrl(const std::wstring& url) {
     }
     ::ReleaseDC(shell, dc);
   }
+  status_text_width_ = text.cx;
+  // The page reports the link under the pointer, so the pointer is over
+  // this shell now.
+  POINT pointer = {};
+  ::GetCursorPos(&pointer);
+  LayoutStatusBubble(pointer, /*force=*/true);
+  WatchStatusPointer(true);
+}
+
+void PhiBrowserHost::LayoutStatusBubble(POINT pointer, bool force) {
+  const HWND shell = shell_hwnd();
+  if (!status_bubble_ || status_url_.empty() || !shell) {
+    return;
+  }
+  const RECT content = shell_->BrowserHostContentRect();
+  const int height = Scaled(24);
   // At most half the content width (the Mac StatusURLView's cap).
   const int max_width = std::max<int>(
       Scaled(60), (content.right - content.left) / 2);
-  const int width = std::min<int>(text.cx + Scaled(24), max_width);
-  ::SetWindowPos(status_bubble_, HWND_TOP, content.left,
-                 content.bottom - height, width, height,
+  const int preferred =
+      std::min<int>(status_text_width_ + Scaled(24), max_width);
+  // Out of the pointer's way, as the Mac's StatusURLView.placement: while the
+  // pointer is over (or within 8 dip of) the bubble's bottom-left spot, it
+  // takes the bottom-right instead, no wider than the room right of the
+  // pointer. The spot is judged at the full preferred width, so a narrower
+  // bottom-right bubble cannot flip it back and forth.
+  ::ScreenToClient(shell, &pointer);
+  const int clearance = Scaled(8);
+  const bool trailing = pointer.x >= content.left - clearance &&
+                        pointer.x < content.left + preferred + clearance &&
+                        pointer.y >= content.bottom - height - clearance &&
+                        pointer.y < content.bottom + clearance;
+  const int width =
+      trailing ? std::max<int>(0, std::min<int>(preferred,
+                                                content.right - pointer.x -
+                                                    clearance))
+               : preferred;
+  const RECT rect =
+      trailing ? RECT{content.right - width, content.bottom - height,
+                      content.right, content.bottom}
+               : RECT{content.left, content.bottom - height,
+                      content.left + width, content.bottom};
+  if (!force && trailing == status_trailing_ &&
+      ::EqualRect(&rect, &status_rect_)) {
+    return;
+  }
+  status_trailing_ = trailing;
+  status_rect_ = rect;
+  if (width <= 0) {
+    ::ShowWindow(status_bubble_, SW_HIDE);
+    return;
+  }
+  ::SetWindowPos(status_bubble_, HWND_TOP, rect.left, rect.top, width, height,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
-  // Only the top-right corner rounds. The bubble's surface is committed
-  // with that corner as alpha coverage; should the layer fail, the same
-  // shape goes on as a window region (oversized so the other three corners
-  // fall outside the window) and the bubble paints through WM_PAINT.
+  // Only the corner that faces the page rounds: top-right at the bottom-left,
+  // top-left at the bottom-right. The bubble's surface is committed with
+  // that corner as alpha coverage; should the layer fail, the same shape
+  // goes on as a window region (oversized so the other three corners fall
+  // outside the window) and the bubble paints through WM_PAINT.
   const int r = Scaled(8);
   const bool layered =
       (::GetWindowLongPtrW(status_bubble_, GWL_EXSTYLE) & WS_EX_LAYERED) != 0;
@@ -634,7 +691,7 @@ void PhiBrowserHost::SetStatusUrl(const std::wstring& url) {
           [&](HDC dc) { PaintStatusBubble(status_bubble_, dc); },
           [&](double px, double py) {
             return PhiRoundRectCoverage(px, py, width, height, r,
-                                        /*corners=*/0x2);
+                                        /*corners=*/trailing ? 0x1 : 0x2);
           })) {
     return;
   }
@@ -643,10 +700,51 @@ void PhiBrowserHost::SetStatusUrl(const std::wstring& url) {
         status_bubble_, GWL_EXSTYLE,
         ::GetWindowLongPtrW(status_bubble_, GWL_EXSTYLE) & ~WS_EX_LAYERED);
   }
-  HRGN shape = ::CreateRoundRectRgn(-2 * r, 0, width + 1, height + 2 * r + 1,
-                                    2 * r, 2 * r);
+  HRGN shape = trailing ? ::CreateRoundRectRgn(0, 0, width + 2 * r + 1,
+                                               height + 2 * r + 1, 2 * r,
+                                               2 * r)
+                        : ::CreateRoundRectRgn(-2 * r, 0, width + 1,
+                                               height + 2 * r + 1, 2 * r,
+                                               2 * r);
   ::SetWindowRgn(status_bubble_, shape, TRUE);  // Window owns it now.
   ::InvalidateRect(status_bubble_, nullptr, TRUE);
+}
+
+void PhiBrowserHost::WatchStatusPointer(bool watch) {
+  std::vector<PhiBrowserHost*>& watchers = StatusPointerWatchers();
+  auto it = std::find(watchers.begin(), watchers.end(), this);
+  if (watch && it == watchers.end()) {
+    watchers.push_back(this);
+  } else if (!watch && it != watchers.end()) {
+    watchers.erase(it);
+  }
+  if (!watchers.empty() && !g_status_pointer_hook) {
+    g_status_pointer_hook =
+        ::SetWindowsHookExW(WH_MOUSE, &PhiBrowserHost::StatusPointerHook,
+                            nullptr, ::GetCurrentThreadId());
+  } else if (watchers.empty() && g_status_pointer_hook) {
+    ::UnhookWindowsHookEx(g_status_pointer_hook);
+    g_status_pointer_hook = nullptr;
+  }
+}
+
+// static
+LRESULT CALLBACK PhiBrowserHost::StatusPointerHook(int code,
+                                                   WPARAM wparam,
+                                                   LPARAM lparam) {
+  if (code == HC_ACTION &&
+      (wparam == WM_MOUSEMOVE || wparam == WM_NCMOUSEMOVE)) {
+    const auto* hook = reinterpret_cast<const MOUSEHOOKSTRUCT*>(lparam);
+    const HWND root = ::GetAncestor(hook->hwnd, GA_ROOT);
+    // A copy: placing a bubble never changes the list, but stay safe.
+    const std::vector<PhiBrowserHost*> watchers = StatusPointerWatchers();
+    for (PhiBrowserHost* host : watchers) {
+      if (root && root == host->shell_hwnd()) {
+        host->LayoutStatusBubble(hook->pt, /*force=*/false);
+      }
+    }
+  }
+  return ::CallNextHookEx(nullptr, code, wparam, lparam);
 }
 
 void PhiBrowserHost::PaintStatusBubble(HWND bubble, HDC dc) {
@@ -656,14 +754,18 @@ void PhiBrowserHost::PaintStatusBubble(HWND bubble, HDC dc) {
   HBRUSH fill = ::CreateSolidBrush(palette.card);
   ::FillRect(dc, &rc, fill);
   ::DeleteObject(fill);
-  // The card border along the exposed top and right edges: a rounded rect
-  // oversized past the left and bottom, so only its top-right arc shows.
+  // The card border along the exposed top edge and the side facing the
+  // page: a rounded rect oversized past the other side and the bottom, so
+  // only the facing top corner's arc shows (top-right at the bottom-left,
+  // top-left when the bubble moved to the bottom-right).
   const int r = Scaled(8);
-  PhiStrokeRoundRectAA(dc, {-2 * r, 0, rc.right, rc.bottom + 2 * r}, r,
-                       palette.border, 1);
+  const RECT outline = status_trailing_
+                           ? RECT{0, 0, rc.right + 2 * r, rc.bottom + 2 * r}
+                           : RECT{-2 * r, 0, rc.right, rc.bottom + 2 * r};
+  PhiStrokeRoundRectAA(dc, outline, r, palette.border, 1);
   RECT text = rc;
-  text.left += Scaled(10);
-  text.right -= Scaled(12);
+  text.left += Scaled(status_trailing_ ? 12 : 10);
+  text.right -= Scaled(status_trailing_ ? 10 : 12);
   ::SetBkMode(dc, TRANSPARENT);
   ::SetTextColor(dc, palette.label);
   HFONT status_font = shell_->BrowserHostStatusFont();
