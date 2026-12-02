@@ -71,8 +71,8 @@ void MarkImported(const std::wstring& dir, const wchar_t* name) {
 
 // PhiPreferences.json — the Mac's UserDefaults.standard keys and types
 // (docs/user-data-parity.md §4.4). Windows-only keys keep Windows names:
-// settingsWindowWidth/Height, saturation, restoreLastSession, testRig,
-// skipOnboarding, analyticsEnabled.
+// settingsWindowWidth/Height, sidecarPaneWidth, saturation,
+// restoreLastSession, testRig, skipOnboarding, analyticsEnabled.
 void DecodePreferences(const base::DictValue& dict, PhiSettings* out) {
   if (const std::string* name = dict.FindString("layoutMode")) {
     PhiLayoutMode parsed = PhiLayoutMode::kPerformance;
@@ -85,6 +85,9 @@ void DecodePreferences(const base::DictValue& dict, PhiSettings* out) {
   }
   if (std::optional<int> height = dict.FindInt("settingsWindowHeight")) {
     out->settings_window_height = std::max(0, *height);
+  }
+  if (std::optional<int> width = dict.FindInt("sidecarPaneWidth")) {
+    out->sidecar_pane_width = std::max(0, *width);  // Clamped on read.
   }
   // The Mac's "default" names Pure; unknown ids normalise to Pure too.
   if (const std::string* id = dict.FindString("PhiCurrentThemeId")) {
@@ -374,6 +377,9 @@ base::DictValue PhiStoreTraits<PhiSettings>::Encode(const PhiSettings& value) {
   if (value.settings_window_width > 0 && value.settings_window_height > 0) {
     root.Set("settingsWindowWidth", value.settings_window_width);
     root.Set("settingsWindowHeight", value.settings_window_height);
+  }
+  if (value.sidecar_pane_width > 0) {
+    root.Set("sidecarPaneWidth", value.sidecar_pane_width);
   }
   root.Set("PhiCurrentThemeId", value.theme_id);
   root.Set("PhiUserAppearanceChoice",

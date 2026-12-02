@@ -345,9 +345,9 @@ void PhiReaderPanel::PositionContent() {
   // own HUD, the omnibox button, Ctrl+Alt+R or the row's indicator tile.
   RECT client = {};
   ::GetClientRect(hwnd(), &client);
-  // The Sidecar on the card leaves its leading pixel to the hairline
-  // between it and the page (Paint).
-  const int left = sidecar_ && on_card_ ? SidecarHairline() : 0;
+  // On the card the Sidecar leaves its leading edge to the grab strip that
+  // resizes it, which carries the hairline to the page (Paint).
+  const int left = SidecarGrip();
   ::SetWindowPos(browser_hwnd_, nullptr, left, 0,
                  std::max(0, static_cast<int>(client.right) - left),
                  client.bottom, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -355,6 +355,56 @@ void PhiReaderPanel::PositionContent() {
 
 int PhiReaderPanel::SidecarHairline() const {
   return 1;  // One device pixel, as the address row's separator.
+}
+
+int PhiReaderPanel::SidecarGrip() const {
+  // Performance's grab band is the shell's gap beside the pane: the pane's
+  // own pixels there would show its ground (transparent black, which only
+  // the shell's backdrop pass turns clear) as a black line.
+  if (!sidecar_ || !on_card_) {
+    return 0;
+  }
+  return std::max(SidecarHairline(), Scaled(kSidecarPaneGripDip));
+}
+
+bool PhiReaderPanel::OnSidecarGrip(POINT client_pt) const {
+  if (!origin_) {
+    return false;
+  }
+  RECT client = {};
+  ::GetClientRect(hwnd(), &client);
+  return client_pt.x >= 0 && client_pt.x < SidecarGrip() &&
+         client_pt.y >= 0 && client_pt.y < client.bottom;
+}
+
+LRESULT PhiReaderPanel::OnMessage(UINT message,
+                                  WPARAM wparam,
+                                  LPARAM lparam,
+                                  bool* handled) {
+  // The pane's leading strip resizes it, as the Mac's split divider does
+  // the chat. The press hands the drag to the shell, which takes the
+  // capture and composes the whole drag in its own frames.
+  if (message == WM_SETCURSOR && LOWORD(lparam) == HTCLIENT) {
+    POINT pt = {};
+    ::GetCursorPos(&pt);
+    ::ScreenToClient(hwnd(), &pt);
+    if (OnSidecarGrip(pt)) {
+      ::SetCursor(::LoadCursorW(nullptr, IDC_SIZEWE));
+      *handled = true;
+      return TRUE;
+    }
+  }
+  if (message == WM_LBUTTONDOWN) {
+    POINT pt = {static_cast<short>(LOWORD(lparam)),
+                static_cast<short>(HIWORD(lparam))};
+    if (OnSidecarGrip(pt)) {
+      ::MapWindowPoints(hwnd(), origin_->shell_hwnd(), &pt, 1);
+      origin_->BeginSidecarPaneResize(pt.x);
+      *handled = true;
+      return 0;
+    }
+  }
+  return PhiPanel::OnMessage(message, wparam, lparam, handled);
 }
 
 int64_t PhiReaderPanel::surface_tab_id() const {

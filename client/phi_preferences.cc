@@ -433,6 +433,27 @@ void PhiPreferences::RequestSidebarWidth(int dip) {
   Notify(PreferenceChange::kSidebarWidth);
 }
 
+int PhiPreferences::SidecarPaneWidth() const {
+  if (settings_.sidecar_pane_width <= 0) {
+    return kSidecarPaneWidthDefault;
+  }
+  return std::max(kSidecarPaneWidthMin,
+                  std::min(settings_.sidecar_pane_width,
+                           kSidecarPaneWidthMax));
+}
+
+void PhiPreferences::RequestSidecarPaneWidth(int dip) {
+  const int clamped =
+      std::max(kSidecarPaneWidthMin, std::min(dip, kSidecarPaneWidthMax));
+  if (clamped == settings_.sidecar_pane_width) {
+    return;
+  }
+  settings_.sidecar_pane_width = clamped;
+  // Each window reads it at its next layout (PhiShellWindow::ComputeLayout);
+  // the one being dragged already shows it: no Notify.
+  MarkDirty();
+}
+
 bool PhiPreferences::SettingsWindowSize(int* width, int* height) const {
   if (settings_.settings_window_width <= 0 ||
       settings_.settings_window_height <= 0) {

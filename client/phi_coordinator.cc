@@ -3798,6 +3798,14 @@ void PhiCoordinator::RequestSidebarWidth(int dip) {
   preferences_.RequestSidebarWidth(dip);
 }
 
+int PhiCoordinator::SidecarPaneWidth() const {
+  return preferences_.SidecarPaneWidth();
+}
+
+void PhiCoordinator::RequestSidecarPaneWidth(int dip) {
+  preferences_.RequestSidecarPaneWidth(dip);
+}
+
 void PhiCoordinator::ReorderSpace(const std::string& space_id, int new_index) {
   space_manager_->ReorderSpace(space_id, new_index);
 }

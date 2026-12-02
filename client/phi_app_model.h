@@ -196,6 +196,9 @@ struct PhiSettings {
   // §7: a Windows Settings window remembers its size). 0 = the default.
   int settings_window_width = 0;
   int settings_window_height = 0;
+  // The Sidecar chat pane's width in dip, as the user last dragged it (the
+  // Mac's lastKnownAIChatWidth, kept per profile here). 0 = the default.
+  int sidecar_pane_width = 0;
   // Theme (PhiTheme.json).
   std::string theme_id = "pure";
   Appearance appearance = Appearance::kSystem;

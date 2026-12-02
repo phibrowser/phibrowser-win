@@ -427,6 +427,8 @@ class PhiCoordinator : public SidebarHost,
   void ReorderSpace(const std::string& space_id, int new_index) override;
   int SidebarWidth() const override;
   void RequestSidebarWidth(int dip) override;
+  int SidecarPaneWidth() const override;
+  void RequestSidecarPaneWidth(int dip) override;
 
   // PhiSettingsHost:
   std::string ThemeId() const override;

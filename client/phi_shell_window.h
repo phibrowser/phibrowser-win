@@ -547,6 +547,10 @@ class ChromePrefsHost {
   // clamped to the Mac split range (193–500).
   virtual int SidebarWidth() const = 0;
   virtual void RequestSidebarWidth(int dip) = 0;
+  // The Sidecar chat pane's width in DIP, as last dragged: one app-wide
+  // value, clamped to kSidecarPaneWidthMin..Max (the default until a drag).
+  virtual int SidecarPaneWidth() const = 0;
+  virtual void RequestSidecarPaneWidth(int dip) = 0;
   // The app-wide resolved theme.
   virtual const PhiPalette& Palette() const = 0;
   // The bookmark bar's two visibility switches (the Mac View menu's
@@ -729,6 +733,17 @@ struct ShellServices {
 inline constexpr int kSidebarWidthDefault = 240;
 inline constexpr int kSidebarWidthMin = 193;
 inline constexpr int kSidebarWidthMax = 500;
+
+// The Sidecar chat pane's default width and the drag range, in dip: the
+// Mac's EmbeddedChatViewController (360 default, 300-600). Windows keeps
+// its 400 default. A narrow window can still squeeze the pane below the
+// minimum (ComputeLayout), so it never leaves the window.
+inline constexpr int kSidecarPaneWidthDefault = 400;
+inline constexpr int kSidecarPaneWidthMin = 300;
+inline constexpr int kSidecarPaneWidthMax = 600;
+// On the card (balanced, comfortable), the grab strip on the pane's
+// leading edge that resizes it. Performance grabs the gap to the page.
+inline constexpr int kSidecarPaneGripDip = 4;
 
 class PhiAppMenu;
 
@@ -982,6 +997,17 @@ class PhiShellWindow : public PhiHitSource,
   // page and split from it by a hairline. Performance keeps the Mac's
   // chat bar on the window's own ground instead.
   bool SidecarOnCard();
+  // The pane's width in dip: the remembered one (ChromePrefsHost::
+  // SidecarPaneWidth), or the live width while its edge is being dragged.
+  int SidecarPaneWidthDip() const;
+  // A press on the pane's grab band (the pane's leading strip on the card,
+  // the shell's gap in performance) at shell client x `client_x`: the shell
+  // takes the capture and runs the drag (DragSidecarPaneEdge).
+  void BeginSidecarPaneResize(int client_x);
+  // The pane at `width_dip` (clamped to kSidecarPaneWidthMin..Max).
+  void ResizeSidecarPane(int width_dip);
+  // The drag ended: one real layout, and the width it left is remembered.
+  void EndSidecarPaneResize();
   // SPIKE: the Sidecar pane browser's ground, 0xAARRGGBB straight alpha.
   uint32_t SidecarGroundArgb();
   // Whether `tab_id` is a pane of the split on screen; `*pane` is then its
@@ -1642,6 +1668,8 @@ class PhiShellWindow : public PhiHitSource,
   Layout layout_cache_;
   bool layout_cache_valid_ = false;
   bool sidecar_pane_shown_ = false;  // SPIKE: see SetSidecarPaneShown.
+  // The Sidecar pane's width while its edge is dragged; 0 otherwise.
+  int sidecar_drag_dip_ = 0;
   // The two inputs that cost host round-trips (BookmarkBarVisible reads
   // two prefs; ActiveTabReaderOfferable asks the reader bridge), captured
   // by RefreshLayoutInputs at the points they can change — the rebuild,
@@ -1940,6 +1968,35 @@ class PhiShellWindow : public PhiHitSource,
   void EndSidebarResize();
   void PaintSidebarResizePreview(HDC dc);
   bool InSidebarResizeBand(POINT client_pt);
+
+  // The Sidecar pane's edge drag: the page and the pane stay where they
+  // are under a cover (UpdateSidecarCover) until the release lays out once.
+  bool sidecar_resizing_ = false;
+  int sidecar_resize_start_x_ = 0;
+  int sidecar_resize_start_px_ = 0;
+  // The window as the drag began (CaptureLeavingComposite), and where its
+  // two blocks were in it: the page column, and the column right of it
+  // (the gap, the band above the pane, the pane).
+  HBITMAP sidecar_snapshot_ = nullptr;
+  RECT sidecar_page_source_{};
+  RECT sidecar_pane_source_{};
+  void DragSidecarPaneEdge(int client_x);
+  // The drag's cover: a click-through child, solid over the page column
+  // and the column right of it, showing the snapshot's two blocks
+  // stretched into them at the drag's width (performance's window-button
+  // drawer stays live above it). Kept kSidecarCoverMs past the release
+  // while both browsers present at their new sizes.
+  HWND sidecar_cover_ = nullptr;
+  HBITMAP sidecar_cover_bitmap_ = nullptr;
+  // Puts the cover up, or re-renders it at the current layout; false when
+  // there is nothing to cover with.
+  bool UpdateSidecarCover();
+  // Takes the cover down and frees the snapshot.
+  void DropSidecarCover();
+  // Performance's gap between the page and the pane: the shell's own
+  // pixels, so the pane's grab band is here (on the card it is the pane's
+  // leading strip, PhiReaderPanel).
+  bool InSidecarResizeBand(POINT client_pt);
 
 
   // Hover feedback (the Mac leans on hover: row washes, close affordances).

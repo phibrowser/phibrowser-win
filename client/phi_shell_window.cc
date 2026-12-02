@@ -250,6 +250,41 @@ constexpr UINT_PTR kDownloadWatchTimer = 0x52B;
 // corners' cut would show black (PHI-2238).
 constexpr UINT_PTR kRevealSettleTimer = 0x52C;
 constexpr UINT kRevealSettleMs = 250;
+// How long the Sidecar pane drag's cover stays up after the release
+// (PhiShellWindow::EndSidecarPaneResize).
+constexpr UINT_PTR kSidecarCoverTimer = 0x52D;
+constexpr UINT kSidecarCoverMs = 250;
+
+// The Sidecar pane drag's cover: paints its bitmap, takes no input.
+LRESULT CALLBACK SidecarCoverProc(HWND hwnd, UINT msg, WPARAM wparam,
+                                  LPARAM lparam) {
+  switch (msg) {
+    case WM_NCHITTEST:
+      return HTTRANSPARENT;
+    case WM_ERASEBKGND:
+      return 1;
+    case WM_PAINT: {
+      PAINTSTRUCT ps = {};
+      HDC dc = ::BeginPaint(hwnd, &ps);
+      HBITMAP bitmap = reinterpret_cast<HBITMAP>(
+          ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+      if (bitmap) {
+        HDC source = ::CreateCompatibleDC(dc);
+        HGDIOBJ old = ::SelectObject(source, bitmap);
+        ::BitBlt(dc, ps.rcPaint.left, ps.rcPaint.top,
+                 ps.rcPaint.right - ps.rcPaint.left,
+                 ps.rcPaint.bottom - ps.rcPaint.top, source, ps.rcPaint.left,
+                 ps.rcPaint.top, SRCCOPY);
+        ::SelectObject(source, old);
+        ::DeleteDC(source);
+      }
+      ::EndPaint(hwnd, &ps);
+      return 0;
+    }
+    default:
+      return ::DefWindowProcW(hwnd, msg, wparam, lparam);
+  }
+}
 // After a page change the watch polls this often for this long, so a link
 // that becomes a download shows its cue at once (the idle poll is 500 ms).
 constexpr UINT kDownloadQuickPollMs = 150;
@@ -1116,15 +1151,13 @@ void PhiShellWindow::PaintAgentChip(HDC dc, const RECT& rect,
 }
 
 namespace {
-// SPIKE: the Sidecar pane's width and, in performance, its gap to the page
-// card, in dip.
-constexpr int kSidecarPaneDip = 400;
+// SPIKE: in performance, the Sidecar pane's gap to the page card, in dip:
+// the window's own ground, which is also the band that resizes the pane.
 constexpr int kSidecarPaneGapDip = 6;
 // A narrow window (PHI-2307): the pane gives way first, down to the Mac's
-// minimum chat width (EmbeddedChatViewController, 300), while the page
-// keeps kSidecarMinPageDip; then the page gives way, down to
+// minimum chat width (kSidecarPaneWidthMin), while the page keeps
+// kSidecarMinPageDip; then the page gives way, down to
 // kSidecarFloorPageDip. The pane never lands outside the window.
-constexpr int kSidecarMinPaneDip = 300;
 constexpr int kSidecarMinPageDip = 200;
 constexpr int kSidecarFloorPageDip = 80;
 }  // namespace
@@ -1152,9 +1185,11 @@ PhiShellWindow::Layout PhiShellWindow::ComputeLayout(bool include_floating) {
     const bool on_card = out.mode != PhiLayoutMode::kPerformance;
     const int gap = on_card ? 0 : Scaled(kSidecarPaneGapDip);
     const int avail = out.content.right - out.content.left;
-    int width = std::min(Scaled(kSidecarPaneDip),
+    // The width the user dragged it to (live while a drag runs), capped
+    // where the page would drop below kSidecarMinPageDip.
+    int width = std::min(Scaled(SidecarPaneWidthDip()),
                          avail - gap - Scaled(kSidecarMinPageDip));
-    width = std::max(width, std::min(Scaled(kSidecarMinPaneDip),
+    width = std::max(width, std::min(Scaled(kSidecarPaneWidthMin),
                                      avail - gap -
                                          Scaled(kSidecarFloorPageDip)));
     if (width > 0) {
@@ -1733,6 +1768,7 @@ PhiShellWindow::~PhiShellWindow() {
   PhiAnimator::ForThread().Cancel(clear_tabs_animation_);
   DropFloatingCache();  // The panel's WM_DESTROY no longer reaches us.
   EndSidebarResize();
+  DropSidecarCover();
   // A hosted agent Space goes back to its own shell first, whole: the
   // browser is the agent's, and it must not die with this window — the
   // one sliding home, then the one on screen.
@@ -3971,6 +4007,280 @@ RECT PhiShellWindow::SidecarPaneRect() {
   return ComputeWindowLayout().sidecar;  // Empty while no pane is open.
 }
 
+int PhiShellWindow::SidecarPaneWidthDip() const {
+  if (sidecar_drag_dip_ > 0) {
+    return sidecar_drag_dip_;
+  }
+  return services_.prefs ? services_.prefs->SidecarPaneWidth()
+                         : kSidecarPaneWidthDefault;
+}
+
+namespace {
+// The Sidecar pane drag's two blocks over `layout`'s page and pane rows:
+// the page column, and the column right of it (performance's gap, the band
+// above the pane, the pane). Together they tile the cover exactly.
+void SidecarDragBlocks(const RECT& content, const RECT& sidecar, RECT* page,
+                       RECT* column) {
+  const LONG top = std::min(content.top, sidecar.top);
+  const LONG bottom = std::max(content.bottom, sidecar.bottom);
+  *page = RECT{content.left, top, content.right, bottom};
+  *column = RECT{content.right, top, sidecar.right, bottom};
+}
+}  // namespace
+
+bool PhiShellWindow::UpdateSidecarCover() {
+  if (!sidecar_snapshot_ || !shell_hwnd_ || destroying_) {
+    return false;
+  }
+  const Layout layout = ComputeWindowLayout();
+  if (::IsRectEmpty(&layout.content) || ::IsRectEmpty(&layout.sidecar)) {
+    return false;
+  }
+  RECT page = {};
+  RECT column = {};
+  SidecarDragBlocks(layout.content, layout.sidecar, &page, &column);
+  RECT cover = {};
+  ::UnionRect(&cover, &page, &column);
+  const int width = cover.right - cover.left;
+  const int height = cover.bottom - cover.top;
+  // The two blocks as the drag began, each stretched into its rect now, in
+  // a bitmap the cover's own size: solid, so nothing under it (the page and
+  // the pane at their old sizes, the shell's ground) shows anywhere.
+  // A top-down 32-bit DIB: the window's client stands on the extended DWM
+  // frame, so the cover's alpha is composed too and must be opaque (GDI
+  // leaves it 0, which showed the cover washed out to white).
+  HDC screen = ::GetDC(shell_hwnd_);
+  HDC target = ::CreateCompatibleDC(screen);
+  HDC source = ::CreateCompatibleDC(screen);
+  ::ReleaseDC(shell_hwnd_, screen);
+  BITMAPINFO info = {};
+  info.bmiHeader.biSize = sizeof(info.bmiHeader);
+  info.bmiHeader.biWidth = width;
+  info.bmiHeader.biHeight = -height;
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  info.bmiHeader.biCompression = BI_RGB;
+  void* bits = nullptr;
+  HBITMAP bitmap =
+      ::CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+  if (!target || !source || !bitmap || !bits) {
+    if (bitmap) ::DeleteObject(bitmap);
+    if (target) ::DeleteDC(target);
+    if (source) ::DeleteDC(source);
+    return false;
+  }
+  HGDIOBJ old_target = ::SelectObject(target, bitmap);
+  HGDIOBJ old_source = ::SelectObject(source, sidecar_snapshot_);
+  const int mode = ::SetStretchBltMode(target, HALFTONE);
+  ::SetBrushOrgEx(target, 0, 0, nullptr);
+  const auto stretch = [&](const RECT& to, const RECT& from) {
+    if (::IsRectEmpty(&to) || ::IsRectEmpty(&from)) {
+      return;
+    }
+    ::StretchBlt(target, to.left - cover.left, to.top - cover.top,
+                 to.right - to.left, to.bottom - to.top, source, from.left,
+                 from.top, from.right - from.left, from.bottom - from.top,
+                 SRCCOPY);
+  };
+  stretch(page, sidecar_page_source_);
+  stretch(column, sidecar_pane_source_);
+  ::SetStretchBltMode(target, mode);
+  ::SelectObject(source, old_source);
+  ::SelectObject(target, old_target);
+  ::DeleteDC(source);
+  ::DeleteDC(target);
+  ::GdiFlush();
+  for (auto& pixel : UNSAFE_BUFFERS(base::span<uint32_t>(
+           static_cast<uint32_t*>(bits),
+           static_cast<size_t>(width) * static_cast<size_t>(height)))) {
+    pixel |= 0xFF000000u;
+  }
+
+  if (!sidecar_cover_) {
+    static const ATOM kCoverClass = [] {
+      WNDCLASSW wc = {};
+      wc.lpfnWndProc = SidecarCoverProc;
+      wc.hInstance = ::GetModuleHandleW(nullptr);
+      wc.lpszClassName = L"PhiSidecarResizeCover";
+      return ::RegisterClassW(&wc);
+    }();
+    if (kCoverClass) {
+      sidecar_cover_ = ::CreateWindowExW(
+          0, L"PhiSidecarResizeCover", L"", WS_CHILD | WS_CLIPSIBLINGS,
+          cover.left, cover.top, width, height, shell_hwnd_, nullptr,
+          ::GetModuleHandleW(nullptr), nullptr);
+    }
+    if (!sidecar_cover_) {
+      ::DeleteObject(bitmap);
+      return false;
+    }
+  }
+  ::SetWindowLongPtrW(sidecar_cover_, GWLP_USERDATA,
+                      reinterpret_cast<LONG_PTR>(bitmap));
+  if (sidecar_cover_bitmap_) {
+    ::DeleteObject(sidecar_cover_bitmap_);
+  }
+  sidecar_cover_bitmap_ = bitmap;
+  ::SetWindowPos(sidecar_cover_, HWND_TOP, cover.left, cover.top, width,
+                 height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  ::InvalidateRect(sidecar_cover_, nullptr, FALSE);
+  ::UpdateWindow(sidecar_cover_);
+  // Performance's window-button drawer stays live, above the cover.
+  caption_band_->SyncIsland();
+  return true;
+}
+
+void PhiShellWindow::DropSidecarCover() {
+  if (shell_hwnd_) {
+    ::KillTimer(shell_hwnd_, kSidecarCoverTimer);
+  }
+  if (sidecar_cover_) {
+    if (::IsWindow(sidecar_cover_)) {
+      ::DestroyWindow(sidecar_cover_);
+    }
+    sidecar_cover_ = nullptr;
+  }
+  if (sidecar_cover_bitmap_) {
+    ::DeleteObject(sidecar_cover_bitmap_);
+    sidecar_cover_bitmap_ = nullptr;
+  }
+  if (sidecar_snapshot_) {
+    ::DeleteObject(sidecar_snapshot_);
+    sidecar_snapshot_ = nullptr;
+  }
+}
+
+bool PhiShellWindow::InSidecarResizeBand(POINT client_pt) {
+  const Layout layout = ComputeWindowLayout();
+  if (layout.mode != PhiLayoutMode::kPerformance ||
+      ::IsRectEmpty(&layout.sidecar)) {
+    return false;
+  }
+  return client_pt.x >= layout.content.right &&
+         client_pt.x < layout.sidecar.left &&
+         client_pt.y >= layout.sidecar.top &&
+         client_pt.y < layout.sidecar.bottom;
+}
+
+void PhiShellWindow::BeginSidecarPaneResize(int client_x) {
+  if (sidecar_resizing_ || sidebar_resizing_ || !shell_hwnd_) {
+    return;
+  }
+  const Layout layout = ComputeWindowLayout();
+  if (::IsRectEmpty(&layout.sidecar)) {
+    return;
+  }
+  CancelContentSlide();
+  DropSidecarCover();  // A quick second drag: the last release's cover.
+  sidecar_resizing_ = true;
+  sidecar_resize_start_x_ = client_x;
+  sidecar_resize_start_px_ = layout.sidecar.right - layout.sidecar.left;
+  SidecarDragBlocks(layout.content, layout.sidecar, &sidecar_page_source_,
+                    &sidecar_pane_source_);
+  // Moving the page and the pane per pointer move uncovered the window's
+  // ground (the desktop, over the backdrop) beside both until Chromium
+  // presented them at their new sizes: the two browsers repaint on their
+  // own clock. Hiding them for a shell-painted preview (the sidebar drag's
+  // way) trades that for a white page when they come back. So both stay
+  // up, untouched, under a cover that shows them as they are now,
+  // stretched into their moving rects; the real layout lands once, on
+  // release, still under the cover (EndSidecarPaneResize).
+  sidecar_snapshot_ = CaptureLeavingComposite();
+  if (sidecar_snapshot_) {
+    // The right column as the screen shows it (CaptureLeavingComposite
+    // paints the shell's ground opaque, where the screen shows the
+    // backdrop through it), less the window-button drawer: the live drawer
+    // stays over the cover, so its stretched copy must not show beside it.
+    // Its pixels take the band's left of it, run across.
+    HDC screen = ::GetDC(nullptr);
+    HDC mem = ::CreateCompatibleDC(screen);
+    HGDIOBJ old = ::SelectObject(mem, sidecar_snapshot_);
+    const RECT& col = sidecar_pane_source_;
+    POINT origin = {col.left, col.top};
+    ::ClientToScreen(shell_hwnd_, &origin);
+    ::BitBlt(mem, col.left, col.top, col.right - col.left,
+             col.bottom - col.top, screen, origin.x, origin.y, SRCCOPY);
+    RECT drawer = {layout.caption_min.left, layout.caption_min.top,
+                   layout.caption_close.right, layout.caption_close.bottom};
+    RECT hidden = {};
+    if (layout.mode == PhiLayoutMode::kPerformance &&
+        ::IntersectRect(&hidden, &drawer, &col) && hidden.left > col.left) {
+      ::StretchBlt(mem, hidden.left, hidden.top, hidden.right - hidden.left,
+                   hidden.bottom - hidden.top, mem, hidden.left - 1,
+                   hidden.top, 1, hidden.bottom - hidden.top, SRCCOPY);
+    }
+    ::SelectObject(mem, old);
+    ::DeleteDC(mem);
+    ::ReleaseDC(nullptr, screen);
+  }
+  if (!UpdateSidecarCover()) {
+    DropSidecarCover();  // No cover: the drag lays out live instead.
+  }
+  ::SetCapture(shell_hwnd_);
+}
+
+void PhiShellWindow::DragSidecarPaneEdge(int client_x) {
+  // The pane's right edge stays put; its left edge follows the pointer.
+  const int px = sidecar_resize_start_px_ + (sidecar_resize_start_x_ - client_x);
+  const int dpi = static_cast<int>(dpi_);
+  if (dpi > 0) {
+    ResizeSidecarPane((px * 96 + dpi / 2) / dpi);
+  }
+}
+
+void PhiShellWindow::ResizeSidecarPane(int width_dip) {
+  const int dip = std::max(kSidecarPaneWidthMin,
+                           std::min(width_dip, kSidecarPaneWidthMax));
+  if (dip == SidecarPaneWidthDip()) {
+    return;
+  }
+  sidecar_drag_dip_ = dip;
+  if (sidecar_cover_) {
+    // The cover follows; the shell repaints its own pixels around it (the
+    // gap, the bookmark bar's run) in the same turn.
+    UpdateSidecarCover();
+  } else {
+    LayoutContents();  // No cover: the page and the pane move live.
+  }
+  if (shell_hwnd_) {
+    ::RedrawWindow(shell_hwnd_, nullptr, nullptr,
+                   RDW_INVALIDATE | RDW_UPDATENOW);
+  }
+}
+
+void PhiShellWindow::EndSidecarPaneResize() {
+  if (!sidecar_resizing_) {
+    return;
+  }
+  // Cleared first: releasing the capture below re-enters here through
+  // WM_CAPTURECHANGED, and LayoutContents waits while it is set.
+  sidecar_resizing_ = false;
+  // The real layout, under the cover, at the drag's last width; the cover
+  // stays on top for kSidecarCoverMs while both browsers present at their
+  // new sizes (until then each shows its old frame, stretched).
+  LayoutContents();
+  if (sidecar_cover_) {
+    ::SetWindowPos(sidecar_cover_, HWND_TOP, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    caption_band_->SyncIsland();
+    ::SetTimer(shell_hwnd_, kSidecarCoverTimer, kSidecarCoverMs, nullptr);
+  }
+  if (shell_hwnd_) {
+    ::RedrawWindow(shell_hwnd_, nullptr, nullptr,
+                   RDW_INVALIDATE | RDW_UPDATENOW);
+  }
+  if (sidecar_drag_dip_ > 0) {
+    // Kept app-wide and across restarts; the next pane opens at it.
+    if (services_.prefs) {
+      services_.prefs->RequestSidecarPaneWidth(sidecar_drag_dip_);
+    }
+    sidecar_drag_dip_ = 0;
+  }
+  if (shell_hwnd_ && ::GetCapture() == shell_hwnd_) {
+    ::ReleaseCapture();
+  }
+}
+
 bool PhiShellWindow::SidecarOnCard() {
   return ComputeWindowLayout().mode != PhiLayoutMode::kPerformance;
 }
@@ -4179,6 +4489,9 @@ void PhiShellWindow::PaintSidebarResizePreview(HDC dc) {
 void PhiShellWindow::LayoutContents() {
   if (sidebar_resize_snapshot_) {
     return;  // The live viewport is committed once when the drag ends.
+  }
+  if (sidecar_resizing_ && sidecar_cover_) {
+    return;  // So is the Sidecar pane drag's, under its cover.
   }
   if (destroying_) {
     return;  // The shell's own DestroyWindow sends WM_SIZE on the way down.
@@ -12406,6 +12719,10 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           self->DragSidebarEdge(pt.x);
           return 0;
         }
+        if (self->sidecar_resizing_) {
+          self->DragSidecarPaneEdge(pt.x);
+          return 0;
+        }
         if ((wparam & MK_LBUTTON) && self->sidebar_->drag_armed()) {
           self->sidebar_->UpdateDrag(pt);
           self->UpdateChromeTip(std::wstring());
@@ -12489,6 +12806,12 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         // panel sits over the whole content view): last, so the next raise
         // never drops it under the browser child.
         PhiLibrary::RaiseIfBoundTo(self);
+        // A Sidecar pane drag's cover stays over the panels this raised.
+        if (self->sidecar_cover_) {
+          ::SetWindowPos(self->sidecar_cover_, HWND_TOP, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+          self->caption_band_->SyncIsland();
+        }
       }
       return 0;
     case WM_INITMENUPOPUP:
@@ -12560,6 +12883,11 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         if (self->InSidebarResizeBand(pt)) {
           self->CloseExtensionPopup();
           self->BeginSidebarResize(pt.x);
+          return 0;
+        }
+        if (self->InSidecarResizeBand(pt)) {
+          self->CloseExtensionPopup();
+          self->BeginSidecarPaneResize(pt.x);
           return 0;
         }
         self->NoteRowPress(pt);
@@ -12638,6 +12966,10 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           }
           return 0;
         }
+        if (self->sidecar_resizing_) {
+          self->EndSidecarPaneResize();
+          return 0;
+        }
         const bool dragged = self->sidebar_->drag_active();
         self->sidebar_->CommitDrag();
         self->FinishDoubleClickClose(
@@ -12658,6 +12990,9 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
             self->services_.prefs->RequestSidebarWidth(self->sidebar_dip_);
           }
         }
+        if (self->sidecar_resizing_) {
+          self->EndSidecarPaneResize();  // Keeps the width it reached.
+        }
         self->sidebar_->AbortDrag();
       }
       return ::DefWindowProcW(hwnd, msg, wparam, lparam);
@@ -12666,7 +13001,8 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         POINT pt = {};
         ::GetCursorPos(&pt);
         ::ScreenToClient(hwnd, &pt);
-        if (self->sidebar_resizing_ || self->InSidebarResizeBand(pt)) {
+        if (self->sidebar_resizing_ || self->InSidebarResizeBand(pt) ||
+            self->sidecar_resizing_ || self->InSidecarResizeBand(pt)) {
           ::SetCursor(::LoadCursorW(nullptr, IDC_SIZEWE));
           return TRUE;
         }
@@ -12765,6 +13101,10 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
       }
       break;
     case WM_TIMER:
+      if (self && wparam == kSidecarCoverTimer) {
+        self->DropSidecarCover();
+        return 0;
+      }
       if (self && wparam == kRevealSettleTimer) {
         ::KillTimer(hwnd, kRevealSettleTimer);
         self->reveal_settling_ = false;

@@ -107,6 +107,12 @@ class PhiReaderPanel : public PhiSurfacePanel, public PhiPanel {
   // SplitViewStyle background), which shows through the clear chat page.
   void PushSidecarGround();
   void OnSize(int width, int height) override;
+  // The Sidecar's grab strip on the card: the resize cursor, and the press
+  // that starts the shell's resize drag.
+  LRESULT OnMessage(UINT message,
+                    WPARAM wparam,
+                    LPARAM lparam,
+                    bool* handled) override;
   PhiPalette QueryPalette() const override;
   void OnThemeChanged() override;
 
@@ -148,6 +154,12 @@ class PhiReaderPanel : public PhiSurfacePanel, public PhiPanel {
   bool on_card_ = false;
   // The hairline between the page and a Sidecar on the card, in pixels.
   int SidecarHairline() const;
+  // The Sidecar's grab strip on its leading edge, in pixels, on the card
+  // only (0 in performance, whose band is the shell's gap): the hosted
+  // browser starts after it, so the strip's mouse input is this panel's.
+  int SidecarGrip() const;
+  // `client_pt` is on the grab strip.
+  bool OnSidecarGrip(POINT client_pt) const;
 };
 
 }  // namespace phi_client
