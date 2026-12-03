@@ -370,6 +370,11 @@ void PhiSurfaceCoordinator::ToggleSidecar(TabId origin_tab_id) {
   }
   LOG(INFO) << "[PhiClient] sidecar pane " << panel.value << " beside tab "
             << origin_tab_id.value;
+  // PHI-2316: the pane is no tab of the user's. Closed (its ×, the Chat
+  // button, Ctrl+Shift+S, its window closing), it must not land on the
+  // recently-closed list, or Reopen Closed Tab brings the chat back, or
+  // its page as a window of its own.
+  framework_->MarkWindowRecordsNothingOnClose(panel.value);
   if (PhiSurfacePanel* panelled = surfaces_.Find(panel)) {
     panelled->BindSurfaceTab(surface.value);
   }
