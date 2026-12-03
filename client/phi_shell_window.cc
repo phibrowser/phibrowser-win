@@ -833,6 +833,9 @@ PhiShellWindow::Layout PhiShellWindow::ToLayout(
   out.site_menu = PhiToRect(shell.site_menu);
   out.sidebar_toggle = PhiToRect(shell.sidebar_toggle);
   out.field_ext_strip = PhiToRect(shell.field_ext_strip);
+  out.field_ext_shown = shell.field_ext_shown;
+  out.field_ext_slot = shell.field_ext_slot;
+  out.field_ext_gap = shell.field_ext_gap;
   out.add_space = PhiToRect(shell.add_space);
   out.chip_size = shell.chip_size;
   out.chips_left = shell.chips_left;
@@ -7256,12 +7259,15 @@ void PhiShellWindow::RefreshFieldExtensions() {
 }
 
 RECT PhiShellWindow::FieldExtRect(const Layout& layout, size_t i) const {
-  if (layout.field_ext_strip.right <= layout.field_ext_strip.left) {
+  // Only the first field_ext_shown pinned icons have a slot; the others
+  // gave way to the field and live in the Extensions popover.
+  if (layout.field_ext_strip.right <= layout.field_ext_strip.left ||
+      i >= static_cast<size_t>(std::max(0, layout.field_ext_shown))) {
     return RECT{};
   }
-  const int slot = Scaled(kExtSlot);
+  const int slot = layout.field_ext_slot;
   const LONG left = layout.field_ext_strip.left +
-                    static_cast<LONG>(i) * (slot + Scaled(kExtSlotGap));
+                    static_cast<LONG>(i) * (slot + layout.field_ext_gap);
   return {left, layout.field_ext_strip.top, left + slot,
           layout.field_ext_strip.bottom};
 }

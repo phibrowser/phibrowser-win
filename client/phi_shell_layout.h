@@ -80,6 +80,10 @@ inline constexpr int kAddressFieldReserve = 200;
 // The pinned-extension slots in the tool cluster: 28 wide, 2 apart.
 inline constexpr int kExtSlot = 28;
 inline constexpr int kExtSlotGap = 2;
+// The Performance field's own minimum text run beside its pinned icons: the
+// Mac SideAddressBar's minimumAddressTextWidth, 84 less the two optional
+// slots (Reader, memory) it lets eat into the text.
+inline constexpr int kFieldMinTextBesideExtensions = 84 - 2 * (kFieldSlot + 2);
 // The Space pips: 28 in a 44 header row (vertical) / the strip row
 // (horizontal), radius 6, 4 apart, the "+" trailing them.
 inline constexpr int kSpaceChip = 28;
@@ -368,9 +372,17 @@ struct ShellLayout {
   SidebarRect reader;
   SidebarRect copy_link;
   SidebarRect site_menu;
-  // The pinned-extension icon strip in the tool cluster; empty when nothing
-  // is pinned or the icons would squeeze the omnibox text below 84 dip.
+  // The pinned-extension icon strip: in the tool cluster (Balanced,
+  // Comfortable) or inside the field ahead of its trailing slots
+  // (Performance). It holds the first `field_ext_shown` pinned icons, each
+  // `field_ext_slot` px wide, `field_ext_gap` apart: when the room runs out
+  // the LAST pinned icon goes first (the Mac's HeaderTrailingArea collapse
+  // order) and the rest stay reachable from the Extensions button. Empty
+  // when nothing is pinned or not even one icon fits.
   SidebarRect field_ext_strip;
+  int field_ext_shown = 0;
+  int field_ext_slot = 0;
+  int field_ext_gap = 0;
   SidebarRect add_space;  // The strip's trailing "+" chip.
   // The sidebar's section labels, each above its band; empty when the
   // band is (the Tabs label is always there in a docked sidebar).

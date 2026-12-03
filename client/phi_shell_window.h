@@ -1656,10 +1656,14 @@ class PhiShellWindow : public PhiHitSource,
     RECT site_menu{};
     // The vertical sidebar header's toggle (phi_shell_layout.h).
     RECT sidebar_toggle{};
-    // The pinned-extension icon strip leading the copy-link button inside
-    // the capsule. Empty when nothing is pinned OR the icons would squeeze
-    // the text below the Mac's 84pt minimum (they hide, as on Mac).
+    // The pinned-extension icon strip (phi_shell_layout.h): the first
+    // `field_ext_shown` pinned icons, `field_ext_slot` wide and
+    // `field_ext_gap` apart. The last pinned give way first when the room
+    // runs out; empty when nothing is pinned or none fits.
     RECT field_ext_strip{};
+    int field_ext_shown = 0;
+    int field_ext_slot = 0;
+    int field_ext_gap = 0;
     RECT add_space{};      // The strip's trailing "+" chip.
     // The pip's edge in points, the trailing slot's with it: the vertical
     // layouts fill the strip band with it, comfortable keeps the Mac's

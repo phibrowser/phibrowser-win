@@ -120,7 +120,19 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   // Comfortable's toolbar honours its own Chat switch (the Mac's
   // showsTopBarChat); balanced's address row keeps the capsule regardless.
   const bool cluster_chat = chat_shown && (!horizontal || in.top_bar_chat);
-  const auto place_cluster = [&](int right, int mid, bool with_ext_strip) {
+  // Pinned-extension slots: how many of `in.field_ext_count`, `slot` wide
+  // and `gap` apart, fit in `room` px. The first ones stay; the last pinned
+  // goes first (the Mac's HeaderTrailingArea.widthFit).
+  const auto ext_fit = [&](int room, int slot, int gap) {
+    int n = 0;
+    while (n < in.field_ext_count && (n + 1) * slot + n * gap <= room) {
+      ++n;
+    }
+    return n;
+  };
+  const auto place_cluster = [&](int right, int mid, int ext_count) {
+    out.field_ext_strip = SidebarRect{};
+    out.field_ext_shown = 0;
     if (cluster_chat) {
       const int pill_h = scaled(kPillHeight);
       out.chat = {right - scaled(kChatWidth), mid - pill_h / 2, right,
@@ -130,15 +142,38 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     out.app_menu = control_r(right, mid);
     out.extensions = control_r(out.app_menu.left - btn_gap, mid);
     int left = out.extensions.left;
-    if (with_ext_strip && in.field_ext_count > 0) {
+    if (ext_count > 0) {
       const int slot = scaled(kExtSlot);
-      const int strip_w = in.field_ext_count * slot +
-                          (in.field_ext_count - 1) * scaled(kExtSlotGap);
+      const int gap = scaled(kExtSlotGap);
+      const int strip_w = ext_count * slot + (ext_count - 1) * gap;
       out.field_ext_strip = {left - btn_gap - strip_w, mid - slot / 2,
                              left - btn_gap, mid + slot / 2};
+      out.field_ext_shown = ext_count;
+      out.field_ext_slot = slot;
+      out.field_ext_gap = gap;
       left = out.field_ext_strip.left;
     }
     return left;
+  };
+  // The omnibox text's floor in the top-row layouts: below it the pinned
+  // slots give way, last first (the Mac's minimumAddressTextWidth rule).
+  const int min_field = scaled(kFieldTextInset + kFieldMinText + 3 * kFieldSlot +
+                               2 * 2 + 2 * kFieldSlotInset + 8);
+  // The cluster from `right`, with as many pinned slots as leave the field
+  // (from `field_left`) its floor — but never fewer than one: the first
+  // pinned icon stays even where the field then dips under its floor
+  // (Comfortable's narrowest window; Balanced's minimum width keeps room
+  // for it), so pinning never leaves the row with nothing to show for it.
+  // Returns the cluster's left edge.
+  const auto place_cluster_fitting = [&](int right, int mid, int field_left) {
+    const int bare_left = place_cluster(right, mid, 0);
+    // The strip ends btn_gap before the Extensions button and the field
+    // kGroupGap before the strip.
+    const int room =
+        bare_left - btn_gap - scaled(kGroupGap) - field_left - min_field;
+    const int n = std::max(ext_fit(room, scaled(kExtSlot), scaled(kExtSlotGap)),
+                           std::min(in.field_ext_count, 1));
+    return n > 0 ? place_cluster(right, mid, n) : bare_left;
   };
   // The omnibox between `left` and `right` on `mid`, with its in-field
   // slots: the site-info slot leading; Reader (when offered), Copy link and
@@ -161,6 +196,26 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     r = out.copy_link.left - scaled(2);
     if (in.reader_offerable) {
       out.reader = {r - slot, mid - slot / 2, r, mid + slot / 2};
+    }
+    // Performance's pinned-extension icons lead the field's trailing stack
+    // (the Mac SideAddressBar's extensionIconsStackView): 24 dip slots, 2
+    // apart, ahead of Reader's slot whether or not Reader is offered, so the
+    // icons hold still as pages come and go. As many as leave the text the
+    // Mac's minimum (kFieldMinTextBesideExtensions) show, the last pinned
+    // going first, and never fewer than one; the rest stay in the
+    // Extensions button's popover. The other layouts carry their strip in
+    // the tool cluster instead.
+    if (performance && in.field_ext_count > 0) {
+      const int gap = scaled(2);
+      const int strip_right = r - slot - gap;
+      const int text_floor = left + scaled(kFieldTextInset) +
+                             scaled(kFieldMinTextBesideExtensions);
+      const int n = std::max(ext_fit(strip_right - text_floor, slot, gap), 1);
+      out.field_ext_strip = {strip_right - n * slot - (n - 1) * gap,
+                             mid - slot / 2, strip_right, mid + slot / 2};
+      out.field_ext_shown = n;
+      out.field_ext_slot = slot;
+      out.field_ext_gap = gap;
     }
   };
   // The Update reminder's pill, `in.update_dip` wide from `left`, centred
@@ -257,7 +312,9 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
                         mid + chip_h / 2};
       field_left = out.agent_chip.right + scaled(kGroupGap);
     }
-    const int cluster_left = place_cluster(card_right - inset, mid, true);
+    // Pinned slots give way, last first, below the field's floor.
+    const int cluster_left =
+        place_cluster_fitting(card_right - inset, mid, field_left);
     place_omnibox(field_left, cluster_left - scaled(kGroupGap), mid);
     out.content = {margin, out.top_bar.bottom, card_right, h - margin};
     out.pane = {margin, out.top_bar.top, card_right, h - margin};
@@ -336,10 +393,6 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   // Trailing: the divider before the caption buttons, then the cluster.
   int cluster_right = out.caption_min.left - scaled(kBandTrailingGap);
   {
-    // The divider centres between the cluster's last control and the
-    // caption buttons: place the cluster, then the seam.
-    const int cluster_left = place_cluster(cluster_right, mid, true);
-    place_band_divider(chat_shown ? out.chat : out.app_menu);
     // The omnibox fills what is left, minus the reserved drag gutter —
     // after the agent chip (§5.10) when one is up.
     int field_left = out.reload.right + scaled(kGroupGap);
@@ -350,19 +403,20 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
                         mid + chip_h / 2};
       field_left = out.agent_chip.right + scaled(kGroupGap);
     }
+    // The divider centres between the cluster's last control and the
+    // caption buttons: place the cluster, then the seam. Below the minimum
+    // text width the pinned-extension slots give way one at a time, the
+    // last pinned first (the Mac's minimumAddressTextWidth rule and
+    // HeaderTrailingArea's collapse order), then the field simply gets
+    // narrow. The window's minimum width keeps room for the first one
+    // (ShellMinClientWidthForField).
+    const int cluster_left =
+        place_cluster_fitting(cluster_right, mid, field_left);
+    place_band_divider(chat_shown ? out.chat : out.app_menu);
     // The field runs up to the cluster at the ordinary group gap: no
     // reserved drag run (Jixiang, 2026-09-20) — the row's controls take
     // their clicks and the window drags from the sidebar's pip row.
     int field_right = cluster_left - scaled(kGroupGap);
-    // Below the minimum text width the pinned-extension slots hide first
-    // (the Mac's minimumAddressTextWidth rule), then the field simply gets
-    // narrow.
-    const int min_field = scaled(kFieldTextInset + kFieldMinText + 3 * kFieldSlot +
-                                 2 * 2 + 2 * kFieldSlotInset + 8);
-    if (field_right - field_left < min_field && !out.field_ext_strip.empty()) {
-      out.field_ext_strip = SidebarRect{};
-      field_right = out.extensions.left - scaled(kGroupGap);
-    }
     if (field_right < field_left + scaled(kFieldSlot)) {
       field_right = field_left + scaled(kFieldSlot);
     }
@@ -554,9 +608,12 @@ int ShellMinClientWidthForField(const ShellLayoutInputs& in) {
   }
   // Lay the row out wide enough for nothing to give way, then the fixed
   // part is everything but the field.
+  // With anything pinned the row also keeps the first pinned icon's slot,
+  // so the narrowest window still shows one (the rest give way, last
+  // first, as the field reaches its floor).
   ShellLayoutInputs wide = in;
   wide.client_width = 1 << 16;
-  wide.field_ext_count = 0;
+  wide.field_ext_count = std::min(in.field_ext_count, 1);
   wide.agent_chip_dip = 0;
   const ShellLayout row = ComputeShellLayout(wide);
   const int field = row.url_field.right - row.url_field.left;
