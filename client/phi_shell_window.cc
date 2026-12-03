@@ -1931,6 +1931,7 @@ BrowserId PhiShellWindow::OmniboxPageBrowser() const {
 }
 
 void PhiShellWindow::OmniboxFieldPressed() {
+  sidecar_keyboard_ = false;
   CloseExtensionPopup();
 }
 
@@ -3113,6 +3114,48 @@ void PhiShellWindow::FocusPageBrowser() {
   }
 }
 
+bool PhiShellWindow::SidecarHasFocus() const {
+  const HWND pane = services_.sidebar ? services_.sidebar->ShownSidecarHwnd(
+                                            active_browser_id().value)
+                                      : nullptr;
+  const HWND focus = ::GetFocus();
+  return pane && focus && (focus == pane || ::IsChild(pane, focus));
+}
+
+bool PhiShellWindow::SidecarHeldKeyboard() const {
+  if (SidecarHasFocus()) {
+    return true;
+  }
+  // The focus already left this window with the activation: null, or the
+  // window of the application whose input queue took it (see
+  // sidecar_keyboard_).
+  const HWND focus = ::GetFocus();
+  const bool focus_left =
+      !focus || (focus != shell_hwnd_ && !::IsChild(shell_hwnd_, focus));
+  return focus_left && sidecar_keyboard_ && services_.sidebar &&
+         services_.sidebar->ShownSidecarHwnd(active_browser_id().value);
+}
+
+bool PhiShellWindow::FocusSidecarPane() {
+  if (!services_.sidebar || !framework_) {
+    return false;
+  }
+  const BrowserId active = active_browser_id();
+  const HWND pane = services_.sidebar->ShownSidecarHwnd(active.value);
+  const BrowserId sidecar = services_.sidebar->ShownSidecarBrowser(active.value);
+  if (!pane || !::IsWindowVisible(pane) || !sidecar.valid()) {
+    return false;
+  }
+  ::SetFocus(pane);
+  framework_->FocusBrowserWindow(sidecar.value);
+  // As for a Peek (PHI-2139): the pane's widget is a WS_CHILD, whose aura
+  // activation alone does not give its page the focus back, and the chat
+  // input took no keys after Alt+Tab without this.
+  framework_->FocusActivePage(sidecar.value);
+  sidecar_keyboard_ = true;
+  return true;
+}
+
 void PhiShellWindow::RaiseCornerCaps() {
   browsers_->RequestRaiseCaps();
 }
@@ -3736,6 +3779,7 @@ bool PhiShellWindow::OmniboxFieldHidden() const {
 }
 
 void PhiShellWindow::FocusAddressField() {
+  sidecar_keyboard_ = false;
   // A collapsed Performance sidebar uses the floating omnibox for Ctrl+L.
   if (layout_mode_ == PhiLayoutMode::kPerformance && sidebar_collapsed_) {
     omnibox_->ShowFloating(/*toggle=*/false, /*new_tab=*/false);
@@ -12464,6 +12508,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           !self->native_pages_->ntp_mounted() && page &&
           ::IsWindow(page)) {
         ::SetFocus(page);
+        self->sidecar_keyboard_ = false;
         // The ACTIVE browser, never the slot's number: after a Space switch
         // the browser the slot opened with may already be closed.
         const BrowserId browser = self->active_browser_id();
@@ -12483,7 +12528,8 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
             self->omnibox_->FieldHasFocus() ? KeyboardHome::kField
             : self->sidebar_ && self->sidebar_->keyboard_focused()
                 ? KeyboardHome::kSidebar
-                : KeyboardHome::kPage;
+            : self->SidecarHeldKeyboard() ? KeyboardHome::kSidecar
+                                      : KeyboardHome::kPage;
         // An owned popup retains this Browser's activation tree. A different
         // shell/application does not; WS_CHILD never receives this edge itself.
         const HWND next = reinterpret_cast<HWND>(lparam);
@@ -12522,6 +12568,17 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
               peek != self->active_browser_id()) {
             self->framework_->FocusBrowserWindow(peek.value, false);
           }
+          // So does the Sidecar pane's, which had it while the chat had
+          // the keyboard (PHI-2323).
+          if (self->keyboard_home_ == KeyboardHome::kSidecar &&
+              self->framework_ && self->services_.sidebar) {
+            const BrowserId sidecar =
+                self->services_.sidebar->ShownSidecarBrowser(
+                    self->active_browser_id().value);
+            if (sidecar.valid()) {
+              self->framework_->FocusBrowserWindow(sidecar.value, false);
+            }
+          }
         }
       }
       if (self && msg == WM_ACTIVATE && LOWORD(wparam) == WA_ACTIVE) {
@@ -12537,6 +12594,11 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         }
         if (home == KeyboardHome::kSidebar && self->sidebar_ &&
             self->sidebar_->BeginKeyboardFocus()) {
+          return 0;
+        }
+        // The Sidecar's chat had the keyboard: forwarding it to the page
+        // below sent the next keys into the page's text field (PHI-2323).
+        if (home == KeyboardHome::kSidecar && self->FocusSidecarPane()) {
           return 0;
         }
       }
@@ -12574,6 +12636,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           return 0;
         }
         ::SetFocus(page);
+        self->sidecar_keyboard_ = false;
         const BrowserId browser = self->active_browser_id();
         if (self->framework_ && browser.valid()) {
           self->framework_->FocusBrowserWindow(browser.value);

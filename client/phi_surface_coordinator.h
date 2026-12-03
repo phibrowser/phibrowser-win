@@ -227,6 +227,18 @@ class PhiSurfaceCoordinator {
   // sees the click, and the address bar and the focus ring follow the
   // focused tab.
   void ActivatePaneUnderPress(HWND target);
+  // A mouse button went down in `target`: when that is inside a Sidecar
+  // pane on screen, the pane's browser takes the keyboard and Chromium's
+  // activation (PHI-2323). The shell gives a press only inside the page
+  // card to the page (WM_MOUSEACTIVATE); the pane stands beside the card,
+  // so without this the keyboard stayed with the page and the chat input
+  // showed a caret while every key went into the page's text field.
+  void FocusSidecarUnderPress(HWND target);
+  // The Sidecar pane on screen beside `window_id`'s active tab (its own, or
+  // its split's), as its browser and that browser's window; invalid / null
+  // when none is shown.
+  BrowserId ShownSidecarBrowser(BrowserId window_id) const;
+  HWND ShownSidecarHwnd(BrowserId window_id) const;
 
   // --- The sidebar's reader affordance --------------------------------------
   bool IsReaderOfferable(int tab_id, const std::string& url) const;

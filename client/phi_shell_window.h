@@ -235,6 +235,11 @@ class SidebarHost {
   // That Peek's page window (its browser's Chromium child, hosted in the
   // panel), for the keyboard; null when none is presented.
   virtual HWND PresentedPeekHwnd(int64_t browser) const = 0;
+  // The Sidecar pane on screen beside `browser`'s active tab: its browser
+  // and that browser's window (the chat's keyboard home), or invalid / null
+  // when no pane is shown.
+  virtual BrowserId ShownSidecarBrowser(int64_t browser) const = 0;
+  virtual HWND ShownSidecarHwnd(int64_t browser) const = 0;
   // Bookmark rows under `parent_guid` (empty = the root), so the menu bar can
   // descend into folders the way the Mac's Bookmarks menu does.
   virtual std::vector<PhiStoredRowView> BookmarkRows(
@@ -1301,6 +1306,20 @@ class PhiShellWindow : public PhiHitSource,
   // own activation reaches, so its browser is focused through the framework;
   // with no peek this is FocusActiveBrowser.
   void FocusPageBrowser();
+  // The Sidecar pane on screen beside the active tab holds the keyboard
+  // (Chromium's window in the pane, or a child of it).
+  bool SidecarHasFocus() const;
+  // SidecarHasFocus, or the focus has left this window and the pane had it
+  // last.
+  bool SidecarHeldKeyboard() const;
+  // Gives the Sidecar pane on screen the keyboard and Chromium's activation,
+  // as a press in it does (PHI-2323). False when no pane is shown.
+  bool FocusSidecarPane();
+  // A mouse press in this window has been handled (PhiCoordinator, on the
+  // turn after it): notes whether the Sidecar pane now holds the keyboard.
+  // A press anywhere, a split pane's included, moves the keyboard, and not
+  // every one passes the shell's WM_MOUSEACTIVATE. See sidecar_keyboard_.
+  void NoteKeyboardAfterPress() { sidecar_keyboard_ = SidecarHasFocus(); }
   // --- Native new-tab page (phi_new_tab_page.cc) ---------------------------
   // The page's omnibox joins this window's ONE omnibox session: `edit` gets
   // the address field's subclass (Enter / Escape / arrows, the suggestion
@@ -1862,8 +1881,16 @@ class PhiShellWindow : public PhiHitSource,
   // Where the keyboard was when the window lost activation, for the
   // activation that brings it back (Alt+Tab returns to the address field,
   // or the sidebar ring, rather than always to the page).
-  enum class KeyboardHome { kPage, kField, kSidebar };
+  enum class KeyboardHome { kPage, kField, kSidebar, kSidecar };
   KeyboardHome keyboard_home_ = KeyboardHome::kPage;
+  // The Sidecar pane was the last to hold the keyboard: sampled after every
+  // press, set by the restore, cleared by the page forward and the address
+  // field (press or Ctrl+L). Read only when the window loses activation with
+  // the focus already out of it: an application that takes the foreground
+  // through AttachThreadInput (a launcher, a password manager) has moved the
+  // shared queue's focus to its own window by WM_ACTIVATE, and the keyboard
+  // then went back to the page (PHI-2323).
+  bool sidecar_keyboard_ = false;
 
 
   // Model freshness: rebuilds happen on the posted turn ScheduleRefresh

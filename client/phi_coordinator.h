@@ -379,6 +379,8 @@ class PhiCoordinator : public SidebarHost,
   std::map<int, SidebarSurface> AttachedSurfaces(int64_t browser) const override;
   BrowserId PresentedPeekBrowser(int64_t browser) const override;
   HWND PresentedPeekHwnd(int64_t browser) const override;
+  BrowserId ShownSidecarBrowser(int64_t browser) const override;
+  HWND ShownSidecarHwnd(int64_t browser) const override;
   std::vector<PhiStoredRowView> BookmarkRows(
       int64_t slot,
       const std::string& parent_guid) const override;

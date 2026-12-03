@@ -432,6 +432,18 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
       if (::IsWindow(target)) {
         self->surface_coordinator_.ActivatePaneUnderPress(target);
       }
+      if (::IsWindow(target)) {
+        self->surface_coordinator_.FocusSidecarUnderPress(target);
+      }
+      // Where the press left the keyboard, for the shell's activation
+      // memory (PHI-2323).
+      const HWND root = ::IsWindow(target) ? ::GetAncestor(target, GA_ROOT)
+                                           : nullptr;
+      for (PhiShellWindow* controller : self->registry_.Controllers()) {
+        if (root && controller->shell_hwnd() == root) {
+          controller->NoteKeyboardAfterPress();
+        }
+      }
     }
     return 0;
   }
@@ -1299,6 +1311,14 @@ BrowserId PhiCoordinator::PresentedPeekBrowser(int64_t browser) const {
 
 HWND PhiCoordinator::PresentedPeekHwnd(int64_t browser) const {
   return surface_coordinator_.PresentedPeekHwnd(BrowserId{browser});
+}
+
+BrowserId PhiCoordinator::ShownSidecarBrowser(int64_t browser) const {
+  return surface_coordinator_.ShownSidecarBrowser(BrowserId{browser});
+}
+
+HWND PhiCoordinator::ShownSidecarHwnd(int64_t browser) const {
+  return surface_coordinator_.ShownSidecarHwnd(BrowserId{browser});
 }
 
 // ---- The sidebar's one mutator (docs/sidebar-architecture.md §5) ---------

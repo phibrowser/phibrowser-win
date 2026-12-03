@@ -18,6 +18,7 @@
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_window_snapshot.h"
 #include "client/phi_peek_panel.h"
+#include "client/phi_reader_panel.h"
 #include "client/phi_shell_window.h"
 #include "client/phi_surface_visibility.h"
 #include "client/phi_window_model.h"
@@ -744,6 +745,63 @@ HWND PhiSurfaceCoordinator::PresentedPeekHwnd(BrowserId window_id) const {
     return nullptr;
   }
   return static_cast<PhiPeekPanel*>(panel)->browser_hwnd();
+}
+
+BrowserId PhiSurfaceCoordinator::ShownSidecarBrowser(
+    BrowserId window_id) const {
+  const phi_framework::TabSnapshot* active = window_model_.ActiveTab(window_id);
+  PhiSurfacePanel* panel = active ? SidecarFor(window_id, active->id) : nullptr;
+  if (!panel || !::IsWindowVisible(panel->hwnd())) {
+    return BrowserId();
+  }
+  return BrowserId{panel->window_id()};
+}
+
+HWND PhiSurfaceCoordinator::ShownSidecarHwnd(BrowserId window_id) const {
+  const BrowserId sidecar = ShownSidecarBrowser(window_id);
+  PhiSurfacePanel* panel = sidecar.valid() ? surfaces_.Find(sidecar) : nullptr;
+  if (!panel || panel->kind() != SidebarSurface::kSidecar) {
+    return nullptr;
+  }
+  const HWND page = static_cast<PhiReaderPanel*>(panel)->browser_hwnd();
+  return page && ::IsWindow(page) ? page : nullptr;
+}
+
+void PhiSurfaceCoordinator::FocusSidecarUnderPress(HWND target) {
+  if (!framework_ || !target) {
+    return;
+  }
+  PhiSurfacePanel* pressed = nullptr;
+  surfaces_.ForEach([&](PhiSurfacePanel& panel) {
+    if (panel.kind() == SidebarSurface::kSidecar &&
+        ::IsWindowVisible(panel.hwnd()) && panel.ContainsWindow(target)) {
+      pressed = &panel;
+    }
+  });
+  if (!pressed) {
+    return;
+  }
+  // Never take the keyboard from another application: the press may have
+  // been the one that brought this window forward, and it is already in
+  // front by now (the press has been dispatched).
+  if (::GetForegroundWindow() != ::GetAncestor(pressed->hwnd(), GA_ROOT)) {
+    return;
+  }
+  // The pane's grip strip is the panel's own: a resize press is not a
+  // press in the chat.
+  const HWND page = static_cast<PhiReaderPanel*>(pressed)->browser_hwnd();
+  if (!page || !::IsWindow(page) ||
+      (target != page && !::IsChild(page, target))) {
+    return;
+  }
+  const HWND focus = ::GetFocus();
+  if (focus != page && !::IsChild(page, focus)) {
+    ::SetFocus(page);
+  }
+  // Chromium's activation too, as a click on the page card gives the page's
+  // browser: the pane's widget is a WS_CHILD that never activates itself,
+  // and its Views would otherwise park the focus request.
+  framework_->FocusBrowserWindow(pressed->window_id());
 }
 
 TabId PhiSurfaceCoordinator::SplitPartnerOf(BrowserId window,

@@ -70,6 +70,9 @@ class PhiReaderPanel : public PhiSurfacePanel, public PhiPanel {
   int64_t origin_window_id() const override;
   int64_t origin_tab_id() const override;
   HWND hwnd() const override;
+  // The panel's browser window, reparented into it: where its page takes
+  // the keyboard (the Sidecar's chat input).
+  HWND browser_hwnd() const { return browser_hwnd_; }
 
   // The surface tab that was moved in, once the move has happened (the panel
   // is constructed re-entrantly from Browser::Create, before it has one).
