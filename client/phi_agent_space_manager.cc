@@ -72,6 +72,10 @@ void PhiAgentSpaceManager::NoteAgentWindow(bool agent,
     space.agent_name = agent_name;
     space.unseen_error = false;
     space.error_message.clear();
+    // Born parked off screen, where nobody sees it: its pages draw slowly
+    // until somebody watches (PHI-2328). A create that re-binds a task the
+    // user is watching leaves it watched.
+    NoteWatched(window, watched_task_ == task_id);
     host_.InvalidateUserSlots();  // A new agent pip appears in the switcher.
     host_.AgentRunStateChanged();
     reply->Set("spaceId", space.space_id);
@@ -81,6 +85,7 @@ void PhiAgentSpaceManager::NoteAgentWindow(bool agent,
   ShadowWindow& shadow = shadows_[task_id];
   shadow.task_id = task_id;
   shadow.window_id = window;
+  NoteWatched(window, false);  // Never watched (PHI-2328).
   shadow.profile_id = profile_id;
   shadow.incognito = incognito;
   shadow.created_ms = EpochMsNow();
@@ -299,8 +304,17 @@ void PhiAgentSpaceManager::RequestWatch(const std::string& task_id,
     hosting_ = false;
   }
   watched_task_ = task_id;
+  NoteWatched(space->window_id, true);  // Full rate while watched (PHI-2328).
   RefreshOverlay();
   host_.InvalidateUserSlots();
+}
+
+void PhiAgentSpaceManager::NoteWatched(BrowserId window, bool watched) {
+  // The framework cannot tell: a window parked at -32000 is still shown, and
+  // Windows reports it visible (PhiFramework::SetWindowWatched, ABI 14).
+  if (framework_) {
+    framework_->SetWindowWatched(window.value, watched);
+  }
 }
 
 void PhiAgentSpaceManager::SurfaceInHost(const std::string& task_id) {
@@ -346,6 +360,9 @@ int64_t PhiAgentSpaceManager::EndWatch(bool park_agent,
       if (PhiShellWindow* agent = ControllerFor(task_id)) {
         agent->SetAgentVisible(false);
       }
+      if (const PhiAgentSpaces::Space* space = spaces_.Find(task_id)) {
+        NoteWatched(space->window_id, false);  // Parked again (PHI-2328).
+      }
     }
     if (watcher) {
       watcher->SetConcealedForWatch(false);
@@ -366,6 +383,9 @@ void PhiAgentSpaceManager::OnAgentBrowserReturned(const std::string& task_id,
   }
   if (space) {
     host_.RebindAgentBrowser(space->window_id, 0);
+    // Back off screen once the slide out has landed: until then the user
+    // still saw it (PHI-2328).
+    NoteWatched(space->window_id, false);
   }
   if (watched_task_ == task_id) {
     // The hosting window went away under a live watch (it was closed):

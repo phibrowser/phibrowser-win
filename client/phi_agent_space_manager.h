@@ -164,6 +164,10 @@ class PhiAgentSpaceManager {
   // for a Space another window hosts, it surfaces that window instead
   // (RouteFor: the browser never moves between user slots).
   void RequestWatch(const std::string& task_id, int64_t watcher_slot);
+  // Tells the framework whether anybody can see `window`, an agent Space's
+  // or shadow window: unwatched, its pages draw at about one frame a second
+  // (PhiFramework::SetWindowWatched, PHI-2328).
+  void NoteWatched(BrowserId window, bool watched);
   // Ends the watch, if any. In the slot-hosted form (the normal one) the
   // hosting user window swaps back to `leave_to` (empty: the Space it came
   // from) with its own Space swap and hands the browser back when the

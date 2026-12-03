@@ -2202,6 +2202,20 @@ class PHI_ABI_INTERFACE PhiFramework {
   // fullscreen = the page holds content fullscreen. "[]" for an unknown
   // window. Scratch (rule 5).
   virtual const char* TabArchiveStateJson(int64_t window_id) = 0;
+
+  // --- Agent windows nobody watches (ABI 14, PHI-2328) -----------------------
+  // Whether anybody can see `window_id`, an agent Space's or a shadow window
+  // the client keeps SHOWN off screen so that it composites for CDP. The
+  // platform reports such a window visible, so the client says it: false
+  // while the window is parked off screen, true while the user watches it
+  // (its page hosted in a user window, or the agent window itself surfaced).
+  // While an agent-driven window is unwatched, its tabs draw at about one
+  // frame a second unless something captures them or a DevTools command
+  // reached them in the last 3 seconds (the Mac's PhiOffScreenFrameThrottle);
+  // they keep their compositor, VISIBLE, and draw on demand for screenshots.
+  // Every window starts watched (never throttled) until the client says
+  // otherwise. Does nothing for an unknown window.
+  virtual void SetWindowWatched(int64_t window_id, bool watched) = 0;
 };
 
 // --- In-process DevTools transport (docs/architecture-review.md §3.7) ----
@@ -2272,7 +2286,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 13;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 14;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework
