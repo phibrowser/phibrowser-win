@@ -454,6 +454,55 @@ void PhiPreferences::RequestSidecarPaneWidth(int dip) {
   MarkDirty();
 }
 
+namespace {
+
+bool SameEdges(const int (&edges)[4], const RECT& rect) {
+  return edges[0] == rect.left && edges[1] == rect.top &&
+         edges[2] == rect.right && edges[3] == rect.bottom;
+}
+
+}  // namespace
+
+bool PhiPreferences::ShellFrameForContent(const RECT& content,
+                                          RECT* shell) const {
+  for (const model::PhiShellFrame& frame : settings_.shell_frames) {
+    if (SameEdges(frame.content, content)) {
+      *shell = {frame.shell[0], frame.shell[1], frame.shell[2],
+                frame.shell[3]};
+      return true;
+    }
+  }
+  return false;
+}
+
+void PhiPreferences::RememberShellFrame(const RECT& previous,
+                                        const RECT& content,
+                                        const RECT& shell) {
+  if (content.right <= content.left || content.bottom <= content.top ||
+      shell.right <= shell.left || shell.bottom <= shell.top) {
+    return;
+  }
+  std::vector<model::PhiShellFrame>& frames = settings_.shell_frames;
+  if (!frames.empty() && SameEdges(frames.front().content, content) &&
+      SameEdges(frames.front().shell, shell)) {
+    return;  // Unchanged: most layouts and every repeat land here.
+  }
+  // One record per window: this window's last one goes, and so does any
+  // other window's with the same card rect (the newer one wins).
+  std::erase_if(frames, [&](const model::PhiShellFrame& frame) {
+    return SameEdges(frame.content, previous) ||
+           SameEdges(frame.content, content);
+  });
+  frames.insert(frames.begin(),
+                model::PhiShellFrame{
+                    {content.left, content.top, content.right, content.bottom},
+                    {shell.left, shell.top, shell.right, shell.bottom}});
+  if (frames.size() > model::PhiSettings::kMaxShellFrames) {
+    frames.resize(model::PhiSettings::kMaxShellFrames);
+  }
+  MarkDirty();  // Read only at the next window's creation: no Notify.
+}
+
 bool PhiPreferences::SettingsWindowSize(int* width, int* height) const {
   if (settings_.settings_window_width <= 0 ||
       settings_.settings_window_height <= 0) {

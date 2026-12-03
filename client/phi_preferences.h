@@ -146,6 +146,10 @@ class PhiPreferences : public ChromePrefsHost {
   void RequestSidebarWidth(int dip) override;
   int SidecarPaneWidth() const override;
   void RequestSidecarPaneWidth(int dip) override;
+  bool ShellFrameForContent(const RECT& content, RECT* shell) const override;
+  void RememberShellFrame(const RECT& previous,
+                          const RECT& content,
+                          const RECT& shell) override;
   // The Settings window's remembered client size (dip); false when it
   // was never resized, so the window opens at its default.
   bool SettingsWindowSize(int* width, int* height) const;

@@ -431,6 +431,10 @@ class PhiCoordinator : public SidebarHost,
   void RequestSidebarWidth(int dip) override;
   int SidecarPaneWidth() const override;
   void RequestSidecarPaneWidth(int dip) override;
+  bool ShellFrameForContent(const RECT& content, RECT* shell) const override;
+  void RememberShellFrame(const RECT& previous,
+                          const RECT& content,
+                          const RECT& shell) override;
 
   // PhiSettingsHost:
   std::string ThemeId() const override;

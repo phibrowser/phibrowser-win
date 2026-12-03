@@ -556,6 +556,16 @@ class ChromePrefsHost {
   // value, clamped to kSidecarPaneWidthMin..Max (the default until a drag).
   virtual int SidecarPaneWidth() const = 0;
   virtual void RequestSidecarPaneWidth(int dip) = 0;
+  // PHI-2315: the shell rect last recorded around the page card `content`
+  // (physical screen px), false when none was. Chromium saves the card's
+  // rect as the window's bounds, so a restore gets `content` back and
+  // opens the shell there.
+  virtual bool ShellFrameForContent(const RECT& content, RECT* shell) const = 0;
+  // Records `shell` around `content`, replacing the record keyed by
+  // `previous` (this window's last content rect; empty for none).
+  virtual void RememberShellFrame(const RECT& previous,
+                                  const RECT& content,
+                                  const RECT& shell) = 0;
   // The app-wide resolved theme.
   virtual const PhiPalette& Palette() const = 0;
   // The bookmark bar's two visibility switches (the Mac View menu's
@@ -2165,6 +2175,9 @@ class PhiShellWindow : public PhiHitSource,
   // it, such as the bookmark bar that shows only on the new-tab page, places
   // the page again (PHI-2097).
   RECT placed_content_ = {};
+  // PHI-2315: each hosted card's rect as last recorded with the shell
+  // around it (RecordShellFrame), so its next record replaces that one.
+  std::map<HWND, RECT> recorded_content_;
 
   // The page changes AFTER the band slide completes (the Mac reveals the
   // target on completion): the entering child stays hidden and the leaving
@@ -2218,6 +2231,8 @@ class PhiShellWindow : public PhiHitSource,
   // The half of LayoutContents that places what sits against the content
   // rect — the browser child, the watch overlay, the corner caps.
   void PlaceContentChildren(const Layout& layout);
+  // PHI-2315: records the shell's frame around the hosted card's rect.
+  void RecordShellFrame();
   // PhiContentSlideShell:
   HWND ContentSlideWindow() const override;
   void ContentSlideMoved() override;

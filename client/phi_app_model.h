@@ -186,6 +186,18 @@ inline bool NewTabBehaviorFromName(std::string_view name,
 // palettes are derived from the theme, never persisted. Folds the
 // pre-phase-3 PhiPrefs.json + PhiLayout.json + PhiTheme.json. Defaults are
 // today's coordinator defaults (the Mac's defaultValues).
+// One browser window's frame as the shell last left it (PHI-2315), in
+// physical screen pixels: `content` is the page card's rect, which is what
+// Chromium saves as the window's bounds (the hosted browser is the card),
+// and `shell` is the whole window around it at that moment. A restore that
+// gets `content` back opens the shell at `shell`, so the round trip holds
+// whatever narrowed the card (the Sidecar pane) and whatever the layout's
+// offsets are.
+struct PhiShellFrame {
+  int content[4] = {};  // left, top, right, bottom
+  int shell[4] = {};
+};
+
 struct PhiSettings {
   // Layout (PhiLayout.json).
   PhiLayoutMode layout_mode = PhiLayoutMode::kPerformance;
@@ -199,6 +211,10 @@ struct PhiSettings {
   // The Sidecar chat pane's width in dip, as the user last dragged it (the
   // Mac's lastKnownAIChatWidth, kept per profile here). 0 = the default.
   int sidecar_pane_width = 0;
+  // The last frames of the windows that were open, newest first, at most
+  // kMaxShellFrames (PHI-2315). Windows-only.
+  std::vector<PhiShellFrame> shell_frames;
+  static constexpr size_t kMaxShellFrames = 16;
   // Theme (PhiTheme.json).
   std::string theme_id = "pure";
   Appearance appearance = Appearance::kSystem;

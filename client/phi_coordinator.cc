@@ -3838,6 +3838,17 @@ void PhiCoordinator::RequestSidecarPaneWidth(int dip) {
   preferences_.RequestSidecarPaneWidth(dip);
 }
 
+bool PhiCoordinator::ShellFrameForContent(const RECT& content,
+                                          RECT* shell) const {
+  return preferences_.ShellFrameForContent(content, shell);
+}
+
+void PhiCoordinator::RememberShellFrame(const RECT& previous,
+                                        const RECT& content,
+                                        const RECT& shell) {
+  preferences_.RememberShellFrame(previous, content, shell);
+}
+
 void PhiCoordinator::ReorderSpace(const std::string& space_id, int new_index) {
   space_manager_->ReorderSpace(space_id, new_index);
 }

@@ -1551,7 +1551,20 @@ PhiShellWindow::PhiShellWindow(SlotId slot,
       wr = {};  // Fall through to the CW_USEDEFAULT defaults above.
     }
   }
-  if (wr.right > wr.left && wr.bottom > wr.top) {
+  RECT recorded = {};
+  if (wr.right > wr.left && wr.bottom > wr.top && !agent_ && services_.prefs &&
+      services_.prefs->ShellFrameForContent(wr, &recorded)) {
+    // PHI-2315: this card rect is one a shell of ours left behind, so the
+    // window it sat in is known. Converting the card back would lose what
+    // narrowed it then (an open Sidecar pane: the card is a pane narrower,
+    // so the window came back that much narrower on every quit with the
+    // chat open) and any offset the conversion below gets wrong.
+    x = recorded.left;
+    y = recorded.top;
+    w = recorded.right - recorded.left;
+    h = recorded.bottom - recorded.top;
+    recorded_content_[browser_hwnd] = wr;
+  } else if (wr.right > wr.left && wr.bottom > wr.top) {
     // The shell's frame is CUSTOM (WM_NCCALCSIZE): the client reaches the
     // window's top edge and only the resize borders remain non-client, so
     // AdjustWindowRectEx (which assumes an OS caption) would be wrong. The
@@ -4625,6 +4638,31 @@ void PhiShellWindow::LayoutContents() {
   }
 }
 
+void PhiShellWindow::RecordShellFrame() {
+  // PHI-2315. Chromium saves the hosted card's screen rect as the window's
+  // bounds (on its resizes, on deactivation and on close); record the
+  // shell around it at the same moments, so the next start can open the
+  // window it came from. A maximized, minimized or fullscreen shell is not
+  // its restored frame, and a parked card is off the client.
+  const HWND card = browsers_ ? browsers_->content_hwnd() : nullptr;
+  if (agent_ || !services_.prefs || !shell_hwnd_ || !card ||
+      !::IsWindow(card) || !::IsWindowVisible(shell_hwnd_) ||
+      ::IsIconic(shell_hwnd_) || ::IsZoomed(shell_hwnd_) ||
+      browsers_->shell_fullscreen() ||
+      (BrowserHostSwapRunning() && card == swap_reveal_)) {
+    return;
+  }
+  RECT content = {};
+  RECT shell = {};
+  if (!::GetWindowRect(card, &content) ||
+      !::GetWindowRect(shell_hwnd_, &shell)) {
+    return;
+  }
+  RECT& previous = recorded_content_[card];
+  services_.prefs->RememberShellFrame(previous, content, shell);
+  previous = content;
+}
+
 void PhiShellWindow::PlaceContentChildren(const Layout& layout) {
   if (sidebar_resize_snapshot_) return;
   placed_content_ = layout.content;
@@ -4643,6 +4681,7 @@ void PhiShellWindow::PlaceContentChildren(const Layout& layout) {
   // Either Space switch parks the entering child until it lands.
   content.parked = BrowserHostSwapRunning() ? swap_reveal_ : nullptr;
   browsers_->PositionContentChild(content);
+  RecordShellFrame();
 
   // Watch-mode overlay (fog + control pill) tracks the content rect. It goes
   // between the two: the caps must end up above it.
@@ -12521,6 +12560,8 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
     case WM_ACTIVATE:
     case WM_SETFOCUS:
       if (self && msg == WM_ACTIVATE && LOWORD(wparam) == WA_INACTIVE) {
+        // Chromium saves the card's rect on deactivation too.
+        self->RecordShellFrame();
         // Where the keyboard is, for the activation that brings the window
         // back: WM_ACTIVATE arrives before the focus leaves (and before
         // WM_KILLFOCUS ends the sidebar's ring).
@@ -13358,6 +13399,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         if (self->reveal_veil_) {
           self->reveal_veil_->Lift();  // An owned popup does not follow.
         }
+        self->RecordShellFrame();  // The card moved on screen with it.
       }
       break;
     case WM_DPICHANGED:
@@ -13499,6 +13541,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
       // coordinator destroys this controller — the shell window dies THEN, not
       // here. RequestClose may destroy `self`, so nothing touches it after.
       if (self) {
+        self->RecordShellFrame();  // What Chromium saves as it closes.
         self->RequestClose();
       } else {
         ::DestroyWindow(hwnd);
