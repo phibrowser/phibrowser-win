@@ -66,9 +66,29 @@ void PhiSessionRestore::NoteActiveSpace(const std::string& space_id) {
   dirty_();
 }
 
+void PhiSessionRestore::NoteQuitLanding(std::vector<std::string> space_ids) {
+  if (space_ids == model_.landing_space_ids) {
+    return;
+  }
+  model_.landing_space_ids = std::move(space_ids);
+  dirty_();
+}
+
+void PhiSessionRestore::ClearQuitLanding() {
+  NoteQuitLanding({});
+}
+
 void PhiSessionRestore::OnColdStartRestorePlan(
     phi_framework::ColdStartPlan* plan,
     bool* armed) {
+  if (!cold_start_landing_taken_) {
+    // Read once per launch and out of the file at once: the landing set
+    // belongs to the quit that wrote it, never to a later one.
+    cold_start_landing_taken_ = true;
+    cold_start_landing_ = std::move(model_.landing_space_ids);
+    model_.landing_space_ids.clear();
+    dirty_();
+  }
   // Refuse to gate until the Space records are actually loaded. Arming with
   // an empty set here would park every window the user expected to see; an
   // unfiltered replay is the correct fallback, and `*armed` arrives false.
@@ -79,10 +99,13 @@ void PhiSessionRestore::OnColdStartRestorePlan(
     return;
   }
   host_.NoteRestorePlanned("armed");
-  // The active Space's window is rebuilt now; every other saved window parks
-  // and materializes when the user switches to it. The ids go through the
-  // framework's sink (api rule 6), never into its containers.
-  const std::vector<int> eager = ghosts_.EagerWindowIds(LastActiveSpaceId());
+  // The active Space's window is rebuilt now, and after Exit the window of
+  // each other Space a window was showing (PHI-2317, the Mac's cold start);
+  // every other saved window parks and materializes when the user switches
+  // to it. The ids go through the framework's sink (api rule 6), never into
+  // its containers.
+  const std::vector<int> eager =
+      ghosts_.EagerWindowIds(LastActiveSpaceId(), cold_start_landing_);
   for (int window_id : eager) {
     plan->AddEagerWindow(window_id);
     awaiting_eager_.insert(window_id);

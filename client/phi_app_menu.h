@@ -314,6 +314,9 @@ class PhiAppMenuShell {
   // Ctrl+W on an Incognito Space's last tab ends the Space instead (asked
   // first). True when it took the close — whatever the answer was.
   virtual bool MenuCloseTabEndsIncognitoSpace() = 0;
+  // Ctrl+W with the sidebar's tab multi-selection up closes the selection
+  // (PHI-2163, the Mac's handleCloseTab). True when it took the close.
+  virtual bool MenuCloseTabClosesMultiSelection() = 0;
   // Ends the active Incognito Space (asked first).
   virtual void MenuCloseIncognitoSpace() = 0;
   virtual void MenuCreateSpace() = 0;

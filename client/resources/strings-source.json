@@ -2151,6 +2151,10 @@
    "comment": "sidebar — used at phi_shell_window.cc:5595",
    "en": "Add to Folder"
   },
+  "common.tabMultiSelectionContextMenu.addToNewGroupAction": {
+   "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: group every selected tab into one new tab group",
+   "en": "Add Tabs to New Group"
+  },
   "common.tabMultiSelectionContextMenu.cloneToSpaceSubmenu": {
    "comment": "sidebar — used at phi_shell_window.cc:5672",
    "en": "Clone to Space"
@@ -2159,9 +2163,29 @@
    "comment": "sidebar — used at phi_shell_window.cc:5701",
    "en": "Close Other Tabs"
   },
+  "common.tabMultiSelectionContextMenu.closeTabsAction": {
+   "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: close every selected tab",
+   "en": "Close Tabs"
+  },
+  "common.tabMultiSelectionContextMenu.copyLinksAction": {
+   "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: copy the links of every selected tab, one per line",
+   "en": "Copy Links"
+  },
+  "common.tabMultiSelectionContextMenu.duplicateTabsAction": {
+   "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: duplicate every selected tab",
+   "en": "Duplicate Tabs"
+  },
+  "common.tabMultiSelectionContextMenu.moveToGroupSubmenu": {
+   "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: submenu: move every selected tab into an existing tab group",
+   "en": "Move Tabs to Group"
+  },
   "common.tabMultiSelectionContextMenu.moveToSpaceSubmenu": {
    "comment": "sidebar — used at phi_shell_window.cc:5669",
    "en": "Move to Space"
+  },
+  "common.tabMultiSelectionContextMenu.newFolderAction": {
+   "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: bookmark every selected tab into a new folder",
+   "en": "New Folder"
   },
   "common.tabMultiSelectionContextMenu.openAsSplitAction": {
    "comment": "sidebar — used at phi_shell_window.cc:5560",

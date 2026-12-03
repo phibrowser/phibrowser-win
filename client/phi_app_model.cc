@@ -568,6 +568,11 @@ base::DictValue PhiStoreTraits<PhiRestoreModel>::Encode(
   }
   root.Set("parked", std::move(parked));
   root.Set("lastActiveSpaceId", value.last_active_space_id);
+  base::ListValue landing;
+  for (const std::string& space_id : value.landing_space_ids) {
+    landing.Append(space_id);
+  }
+  root.Set("landingSpaceIds", std::move(landing));
   return root;
 }
 
@@ -594,6 +599,13 @@ bool PhiStoreTraits<PhiRestoreModel>::Decode(const base::DictValue& dict,
   }
   if (const std::string* last = dict.FindString("lastActiveSpaceId")) {
     out->last_active_space_id = *last;
+  }
+  if (const base::ListValue* landing = dict.FindList("landingSpaceIds")) {
+    for (const base::Value& id : *landing) {
+      if (id.is_string() && !id.GetString().empty()) {
+        out->landing_space_ids.push_back(id.GetString());
+      }
+    }
   }
   return true;
 }

@@ -10,6 +10,8 @@
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -612,6 +614,7 @@ bool PhiSidebarView::OnStoredRowClick(POINT pt) {
   }
   for (const ShortcutRow& pin : pinned_) {
     if (::PtInRect(&pin.bounds, pt)) {
+      ClearMultiSelection();  // Pinned tabs stay outside multi-selection.
       if (pin.attached_surface != SidebarSurface::kContent &&
           ::PtInRect(&pin.surface_box, pt)) {
         Apply(SidebarCloseSurface{pin.key});
@@ -624,6 +627,7 @@ bool PhiSidebarView::OnStoredRowClick(POINT pt) {
   }
   for (const ShortcutRow& bookmark : bookmarks_) {
     if (::PtInRect(&bookmark.bounds, pt)) {
+      ClearMultiSelection();
       if (bookmark.attached_surface != SidebarSurface::kContent &&
           ::PtInRect(&bookmark.surface_box, pt)) {
         Apply(SidebarCloseSurface{bookmark.key});
@@ -681,6 +685,7 @@ bool PhiSidebarView::OnContentRowClick(POINT pt) {
   }
   for (const GroupHeader& gh : group_headers_) {
     if (::PtInRect(&gh.bounds, pt)) {
+      ClearMultiSelection();
       const BrowserId browser = shell_->SidebarActiveBrowser();
       bool toggle = true;
       bool overview = false;
@@ -710,6 +715,22 @@ bool PhiSidebarView::OnContentRowClick(POINT pt) {
     if (!::PtInRect(&row.bounds, pt)) {
       continue;
     }
+    // Multi-selection (PHI-2163, the Mac's handleOutlineClick): Ctrl+click
+    // (the Mac's Cmd) toggles the row, Shift+click selects a range; neither
+    // activates. Alt-click keeps its split gesture, and the row's own
+    // buttons keep theirs. Any other click ends the selection and makes the
+    // row the next range's anchor.
+    const bool ctrl = (::GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    const bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
+    const bool alt = (::GetKeyState(VK_MENU) & 0x8000) != 0;
+    if ((ctrl || shift) && !alt && !rows_horizontal_ &&
+        !::PtInRect(&row.close_box, pt) &&
+        HandleMultiSelectionClick(static_cast<size_t>(&row - tabs_.data()),
+                                  shift)) {
+      return true;
+    }
+    ClearMultiSelection();
+    multi_anchor_tab_ = row.id.value;
     if (framework_) {
       if (row.attached_surface != SidebarSurface::kContent &&
           ::PtInRect(&row.surface_box, pt)) {
@@ -755,7 +776,203 @@ bool PhiSidebarView::OnContentRowClick(POINT pt) {
     }
     return true;
   }
+  // Empty sidebar under the click (the Mac's handleSidebarBlankAreaClick).
+  ClearMultiSelection();
   return false;
+}
+
+namespace {
+
+// Every pane's tab id of a tab-list row, leading pane first.
+std::vector<int> RowTabIds(const TabRow& row) {
+  std::vector<int> ids;
+  for (int pane = 0; pane < row.PaneCount(); ++pane) {
+    if (const TabId id = row.PaneId(pane); id.valid()) {
+      ids.push_back(id.value);
+    }
+  }
+  return ids;
+}
+
+bool RowHoldsActiveTab(const TabRow& row) {
+  if (row.active || row.b_active) {
+    return true;
+  }
+  for (const TabRow::ExtraPane& pane : row.more) {
+    if (pane.active) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool RowVisible(const TabRow& row) {
+  return row.bounds.right > row.bounds.left &&
+         row.bounds.bottom > row.bounds.top;
+}
+
+}  // namespace
+
+bool PhiSidebarView::RowMultiSelected(const TabRow& row) const {
+  if (multi_selected_.empty()) {
+    return false;
+  }
+  if (RowHoldsActiveTab(row)) {
+    return true;  // The active tab is in a selection implicitly.
+  }
+  for (const int id : RowTabIds(row)) {
+    if (multi_selected_.count(id)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::vector<std::vector<TabId>> PhiSidebarView::MultiSelectedRowTabs() const {
+  std::vector<std::vector<TabId>> out;
+  for (const TabRow& row : tabs_) {
+    if (!RowMultiSelected(row)) {
+      continue;
+    }
+    std::vector<TabId> ids;
+    for (const int id : RowTabIds(row)) {
+      ids.push_back(TabId(id));
+    }
+    out.push_back(std::move(ids));
+  }
+  return out;
+}
+
+std::vector<SidebarKey> PhiSidebarView::MultiSelectedRowKeys() const {
+  std::vector<SidebarKey> out;
+  for (const TabRow& row : tabs_) {
+    if (RowMultiSelected(row)) {
+      out.push_back(row.key);
+    }
+  }
+  return out;
+}
+
+bool PhiSidebarView::ClearMultiSelection() {
+  if (multi_selected_.empty()) {
+    return false;
+  }
+  multi_selected_.clear();
+  InvalidateRows();
+  return true;
+}
+
+void PhiSidebarView::InvalidateRows() {
+  if (HWND hwnd = shell_->SidebarShellWindow()) {
+    ::InvalidateRect(hwnd, nullptr, FALSE);
+  }
+}
+
+void PhiSidebarView::PruneMultiSelection() {
+  if (active_tab_id_.value != multi_anchor_active_) {
+    multi_anchor_active_ = active_tab_id_.value;
+    multi_anchor_tab_ = 0;
+  }
+  if (multi_selected_.empty()) {
+    return;
+  }
+  std::set<int> live;
+  for (const TabRow& row : tabs_) {
+    if (RowHoldsActiveTab(row)) {
+      continue;  // The active row is never a member, only implied.
+    }
+    for (const int id : RowTabIds(row)) {
+      live.insert(id);
+    }
+  }
+  std::erase_if(multi_selected_,
+                [&](int id) { return live.count(id) == 0; });
+}
+
+bool PhiSidebarView::HandleMultiSelectionClick(size_t row_index, bool shift) {
+  if (row_index >= tabs_.size()) {
+    return false;
+  }
+  const TabRow& target = tabs_[row_index];
+  // Members are ids that are not the active tab's: toggling the active row
+  // is a no-op, as on the Mac (it is in the selection implicitly).
+  const auto selectable = [](const TabRow& row) {
+    std::vector<int> ids;
+    if (!RowHoldsActiveTab(row)) {
+      ids = RowTabIds(row);
+    }
+    return ids;
+  };
+  if (!shift) {
+    // Ctrl+click (toggleMultiSelection; a split row toggles as one unit).
+    const std::vector<int> ids = selectable(target);
+    const bool any_selected =
+        std::any_of(ids.begin(), ids.end(),
+                    [&](int id) { return multi_selected_.count(id) > 0; });
+    for (const int id : ids) {
+      if (any_selected) {
+        multi_selected_.erase(id);
+      } else {
+        multi_selected_.insert(id);
+      }
+    }
+    multi_anchor_tab_ = target.id.value;
+    InvalidateRows();
+    return true;
+  }
+  // Shift+click (handleMultiSelectionRangeClick): the visible rows from the
+  // anchor to the target REPLACE the selection. The anchor is the last
+  // clicked row, else the first selected row, else the active row, else
+  // the target itself.
+  std::vector<size_t> visible;
+  for (size_t i = 0; i < tabs_.size(); ++i) {
+    if (RowVisible(tabs_[i])) {
+      visible.push_back(i);
+    }
+  }
+  const auto position_of = [&](auto&& pred) -> std::optional<size_t> {
+    for (size_t v = 0; v < visible.size(); ++v) {
+      if (pred(tabs_[visible[v]])) {
+        return v;
+      }
+    }
+    return std::nullopt;
+  };
+  std::optional<size_t> anchor;
+  if (multi_anchor_tab_ != 0) {
+    anchor = position_of([&](const TabRow& row) {
+      const std::vector<int> ids = RowTabIds(row);
+      return std::find(ids.begin(), ids.end(), multi_anchor_tab_) != ids.end();
+    });
+  }
+  if (!anchor) {
+    anchor = position_of([&](const TabRow& row) {
+      return !RowHoldsActiveTab(row) && RowMultiSelected(row);
+    });
+  }
+  if (!anchor) {
+    anchor = position_of(RowHoldsActiveTab);
+  }
+  const std::optional<size_t> at =
+      position_of([&](const TabRow& row) { return &row == &target; });
+  multi_selected_.clear();
+  if (!anchor || !at) {
+    for (const int id : selectable(target)) {
+      multi_selected_.insert(id);
+    }
+    multi_anchor_tab_ = target.id.value;
+  } else {
+    const size_t lo = std::min(*anchor, *at);
+    const size_t hi = std::max(*anchor, *at);
+    for (size_t v = lo; v <= hi; ++v) {
+      for (const int id : selectable(tabs_[visible[v]])) {
+        multi_selected_.insert(id);
+      }
+    }
+    multi_anchor_tab_ = tabs_[visible[*anchor]].id.value;
+  }
+  InvalidateRows();
+  return true;
 }
 
 // Middle-click closes a tab row anywhere on the row (the Mac tab list's
@@ -2287,6 +2504,7 @@ void PhiSidebarView::Rebuild() {
   }
   // The rows the pointer, the keyboard and a screen reader all address.
   rows_horizontal_ = layout.horizontal_tabs;
+  PruneMultiSelection();
   PublishHits(layout);
   // A drag in flight re-resolves against the rows it now sees.
   if (drag_) {
@@ -3000,6 +3218,9 @@ base::ListValue PhiSidebarView::LayoutRowsJson() const {
     }
     extra.Set("groupId", tab.group_id);
     extra.Set("active", tab.active);
+    // In the multi-selection (PHI-2163): a member, or the active row while
+    // a selection is up — what the row paints.
+    extra.Set("multiSelected", RowMultiSelected(tab));
     extra.Set("unloaded", tab.unloaded);
     extra.Set("surface", surface_name(tab.attached_surface));
     extra.Set("surfaceBox", box(tab.surface_box));
@@ -5166,6 +5387,8 @@ void PhiSidebarView::PaintBand(HDC dc,
     const bool row_hovered =
         hover_kind == HoverKind::kTab &&
         hover_index == static_cast<int>(&row - tabs_.data());
+    const bool row_multi_selected =
+        !layout.horizontal_tabs && RowMultiSelected(row);
     // The agent operating mask's badge, on rows an agent is holding. On the
     // strip it is the Mac's corner badge (TabItemView.layoutStatusBadge: the
     // 12pt TabCornerBadgeMetrics box at the cell's top-right, 2pt overhang),
@@ -5225,6 +5448,10 @@ void PhiSidebarView::PaintBand(HDC dc,
       PhiStrokeRounded(dc, pill, kRowSelectedBg,
                     palette.dark ? kActivePillBorder : kBorder,
                     Scaled(kCornerRadius));
+    } else if (row_multi_selected) {
+      // A multi-selection member (the Mac's tabSubSelectionBackground):
+      // the emphasized wash, over the hover.
+      PhiFillRounded(dc, pill, palette.hover_strong, Scaled(kCornerRadius));
     } else if (row_hovered) {
       PhiFillRounded(dc, pill, palette.hover, Scaled(kCornerRadius));
     }
@@ -5238,8 +5465,9 @@ void PhiSidebarView::PaintBand(HDC dc,
         layout.horizontal_tabs
             ? (row.active ? row_palette.window_bg
                           : strip_lifted ? palette.hover : ground)
-            : (is_dragged ? palette.hover_strong
-                          : row.active ? kRowSelectedBg : ground);
+            : (is_dragged || (row_multi_selected && !row.active)
+                   ? palette.hover_strong
+                   : row.active ? kRowSelectedBg : ground);
     // Pane 0 is the row's own tab, 1 its pane B, 2 and 3 the later panes
     // of a split of three or four.
     const auto draw_pane = [&](int left, int right, const TabRow& r,

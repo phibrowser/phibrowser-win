@@ -1098,6 +1098,15 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
       }
       return true;
     case kCmdQuit:
+      // Exit quits the whole app, every window, as the Mac's Quit does
+      // (PHI-2317); it used to be Close Window under another name. The
+      // quit only posts each window its WM_CLOSE, so the menu unwinds first.
+      if (c->MenuWindowHost()) {
+        c->MenuWindowHost()->RequestQuit();
+      } else {
+        ::PostMessageW(c->MenuShellWindow(), WM_CLOSE, 0, 0);
+      }
+      return true;
     case kCmdCloseWindow:
       // Through the normal close path; posted so the menu unwinds first.
       ::PostMessageW(c->MenuShellWindow(), WM_CLOSE, 0, 0);
@@ -1120,6 +1129,9 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
       c->MenuFocusAddressField();
       return true;
     case kCmdCloseTab:
+      if (c->MenuCloseTabClosesMultiSelection()) {
+        return true;
+      }
       if (c->MenuCloseTabEndsIncognitoSpace()) {
         return true;
       }

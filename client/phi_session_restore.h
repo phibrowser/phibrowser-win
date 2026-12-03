@@ -104,6 +104,12 @@ class PhiSessionRestore {
   // Notes the Space the user is in — on every switch; written by the
   // coalesced save. Empty and unchanged ids are no-ops.
   void NoteActiveSpace(const std::string& space_id);
+  // PHI-2317: the app is quitting whole (Exit, the updater's quit), and
+  // these are the Spaces its user windows show; the next cold start lands a
+  // window on each. ClearQuitLanding takes them back when the quit was
+  // abandoned (a page's beforeunload kept a window open).
+  void NoteQuitLanding(std::vector<std::string> space_ids);
+  void ClearQuitLanding();
 
   // --- The framework's restore callbacks ----------------------------------
   void OnColdStartRestorePlan(phi_framework::ColdStartPlan* plan, bool* armed);
@@ -262,6 +268,11 @@ class PhiSessionRestore {
   PhiGhostSpaces::Remembered cold_start_primary_;
   std::set<int64_t> cold_start_reported_ids_;
   std::string cold_start_repair_space_;
+  // The quit's landing Spaces, taken out of the file by the launch's first
+  // cold-start plan (a later quit by hand must not reopen them) and kept
+  // here for the further profiles' plans.
+  std::vector<std::string> cold_start_landing_;
+  bool cold_start_landing_taken_ = false;
   std::vector<RebuildFailure> rebuild_failures_;
 
  public:

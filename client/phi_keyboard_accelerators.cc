@@ -358,6 +358,12 @@ LRESULT PhiKeyboardAccelerators::OnKey(WPARAM wparam, LPARAM lparam) {
       if (host_.DismissPeeksForShell(shell)) {
         return 1;
       }
+      // The sidebar's tab multi-selection ends on Esc (the Mac's 58197a50),
+      // swallowed; with none the key goes to the page as usual.
+      if (PhiShellWindow* window = PhiShellWindow::FromHwnd(shell);
+          window && window->ClearSidebarMultiSelection()) {
+        return 1;
+      }
     }
   }
   if (wparam == VK_F6 && !ctrl && !alt) {

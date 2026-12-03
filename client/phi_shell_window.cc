@@ -8911,32 +8911,7 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
     // The menu's bookmark is an unbound copy (the drag path binds).
     sidebar_->Apply(SidebarBookmarkCopy{row.key});
   } else if (action.is("tab.duplicate") && framework_) {
-    // A split duplicates as a fresh split (both panes), as on Mac — in the
-    // same arrangement as the one it came from. Ids all the way: OpenTab
-    // answers with the stable id, and the split is created in its axis
-    // rather than re-oriented after the fact.
-    const bool stacked = row.merged && SplitIsStacked(row.id);
-    const TabId fresh_a =
-        row.url.empty() ? TabId() : framework_->OpenTab(browser, row.url.c_str());
-    if (row.merged && fresh_a.valid() && !row.url_b.empty()) {
-      const TabId fresh_b = framework_->OpenTab(browser, row.url_b.c_str());
-      framework_->ActivateTabById(browser.value, fresh_a.value);
-      if (fresh_b.valid()) {
-        const std::string split = framework_->CreateSplitViewForTabs(
-            browser.value, fresh_a.value, fresh_b.value,
-            stacked ? "horizontal" : "vertical");
-        // A split of three or four: the later panes join in order.
-        for (size_t i = 0; i < row.more_urls.size() && !split.empty(); ++i) {
-          const TabId pane =
-              framework_->OpenTab(browser, row.more_urls[i].c_str());
-          if (pane.valid()) {
-            framework_->ActivateTabById(browser.value, fresh_a.value);
-            framework_->AddTabToSplitById(browser, split.c_str(), pane,
-                                          static_cast<int>(i) + 2);
-          }
-        }
-      }
-    }
+    DuplicateTabRow(browser, row);
   } else if (action.is("tab.mute") || action.is("tab.unmute")) {
     SetTabsMuted(browser, mute_tabs, action.is("tab.mute"));
   } else if (action.is("tab.copyUrl") || action.is("tab.copyLeft")) {
@@ -9009,6 +8984,233 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
                              ? PhiTabCloseDirection::kBefore
                              : PhiTabCloseDirection::kAfter);
   }
+}
+
+void PhiShellWindow::DuplicateTabRow(BrowserId browser, const MenuRow& row) {
+  if (!framework_) {
+    return;
+  }
+  // A split duplicates as a fresh split (both panes), as on Mac — in the
+  // same arrangement as the one it came from. Ids all the way: OpenTab
+  // answers with the stable id, and the split is created in its axis
+  // rather than re-oriented after the fact.
+  const bool stacked = row.merged && SplitIsStacked(row.id);
+  const TabId fresh_a =
+      row.url.empty() ? TabId() : framework_->OpenTab(browser, row.url.c_str());
+  if (row.merged && fresh_a.valid() && !row.url_b.empty()) {
+    const TabId fresh_b = framework_->OpenTab(browser, row.url_b.c_str());
+    framework_->ActivateTabById(browser.value, fresh_a.value);
+    if (fresh_b.valid()) {
+      const std::string split = framework_->CreateSplitViewForTabs(
+          browser.value, fresh_a.value, fresh_b.value,
+          stacked ? "horizontal" : "vertical");
+      // A split of three or four: the later panes join in order.
+      for (size_t i = 0; i < row.more_urls.size() && !split.empty(); ++i) {
+        const TabId pane =
+            framework_->OpenTab(browser, row.more_urls[i].c_str());
+        if (pane.valid()) {
+          framework_->ActivateTabById(browser.value, fresh_a.value);
+          framework_->AddTabToSplitById(browser, split.c_str(), pane,
+                                        static_cast<int>(i) + 2);
+        }
+      }
+    }
+  }
+}
+
+// static
+PhiShellWindow::MenuRow PhiShellWindow::TabMenuRowSnapshot(const TabRow& row) {
+  MenuRow snapshot;
+  snapshot.key = row.key;
+  snapshot.id = row.id;
+  snapshot.merged = row.b_index >= 0;
+  snapshot.b_id = snapshot.merged ? row.b_id : TabId();
+  snapshot.title = row.title;
+  snapshot.url = base::WideToUTF8(row.url);
+  snapshot.url_b =
+      snapshot.merged ? base::WideToUTF8(row.b_url) : std::string();
+  for (const TabRow::ExtraPane& pane : row.more) {
+    snapshot.more_ids.push_back(pane.id);
+    snapshot.more_urls.push_back(base::WideToUTF8(pane.url));
+  }
+  snapshot.split_id = row.split_id;
+  snapshot.group_id = row.group_id;
+  return snapshot;
+}
+
+std::vector<PhiShellWindow::MenuRow> PhiShellWindow::MultiSelectedRows() const {
+  std::vector<MenuRow> rows;
+  if (!sidebar_ || !sidebar_->HasMultiSelection()) {
+    return rows;
+  }
+  for (const TabRow& row : sidebar_->tabs()) {
+    if (sidebar_->RowMultiSelected(row)) {
+      rows.push_back(TabMenuRowSnapshot(row));
+    }
+  }
+  return rows;
+}
+
+// static
+std::vector<TabId> PhiShellWindow::MenuRowTabIds(const MenuRow& row) {
+  std::vector<TabId> ids;
+  if (row.id.valid()) {
+    ids.push_back(row.id);
+  }
+  if (row.b_id.valid()) {
+    ids.push_back(row.b_id);
+  }
+  for (const TabId id : row.more_ids) {
+    if (id.valid()) {
+      ids.push_back(id);
+    }
+  }
+  return ids;
+}
+
+void PhiShellWindow::ShowMultiSelectionMenu(POINT pt) {
+  // The Mac's TabMultiSelectionMenu. The selection is copied out by value
+  // before the menu's loop (a rebuild under it is a non-event) and ends
+  // with whichever action runs, as on the Mac.
+  const BrowserId opening_browser = active_browser_id();
+  const std::vector<MenuRow> rows = MultiSelectedRows();
+  if (!opening_browser.valid() || rows.empty()) {
+    return;
+  }
+  PhiTabMultiSelectionMenuInputs in;
+  in.incognito = ShowsIncognito();
+  if (!in.incognito && services_.sidebar) {
+    in.folders = BookmarkFolderChoices();
+  }
+  in.groups = GroupMenuChoices(std::string());
+  const PhiMenuAction action = PhiRunPopupMenu(
+      PhiBuildTabMultiSelectionMenu(in),
+      PopupAt(pt, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON));
+  if (!action.valid()) {
+    return;
+  }
+  const BrowserId browser = StillHeld(opening_browser);
+  if (!browser.valid()) {
+    return;
+  }
+  sidebar_->ClearMultiSelection();
+  std::vector<TabId> tab_ids;
+  for (const MenuRow& row : rows) {
+    for (const TabId id : MenuRowTabIds(row)) {
+      tab_ids.push_back(id);
+    }
+  }
+  const auto ids_json = [&tab_ids]() {
+    std::string json = "[";
+    for (size_t i = 0; i < tab_ids.size(); ++i) {
+      json += (i ? "," : "") + base::NumberToString(tab_ids[i].value);
+    }
+    return json + "]";
+  };
+  if (action.is("multi.duplicate")) {
+    for (const MenuRow& row : rows) {
+      DuplicateTabRow(browser, row);
+    }
+  } else if (action.is("multi.copyLinks")) {
+    // One address per line, panes in order (copyURLsToPasteboard).
+    std::string text;
+    for (const MenuRow& row : rows) {
+      std::vector<std::string> urls = {row.url, row.url_b};
+      urls.insert(urls.end(), row.more_urls.begin(), row.more_urls.end());
+      for (const std::string& url : urls) {
+        if (!url.empty()) {
+          text += (text.empty() ? "" : "\n") + url;
+        }
+      }
+    }
+    if (!text.empty()) {
+      CopyTextToClipboard(shell_hwnd_, base::UTF8ToWide(text));
+    }
+  } else if ((action.is("multi.addToBookmarks") ||
+              action.is("multi.addToFolder")) &&
+             services_.sidebar) {
+    // Unbound copies, one per row (a split row: its leading pane, as the
+    // single tab menu's Add to Folder does).
+    const std::string folder =
+        action.is("multi.addToFolder") ? action.target.id : std::string();
+    for (const MenuRow& row : rows) {
+      services_.sidebar->AddBookmarkRow(slot_.value, folder,
+                                        base::WideToUTF8(row.title), row.url);
+    }
+  } else if (action.is("multi.newFolder") && services_.sidebar) {
+    std::wstring name = PhiStr("common.bookmarkFolder.defaultName");
+    if (PhiPromptText(shell_hwnd_,
+                      PhiStr("app.bookmarkFolderDialog.createTitle"),
+                      PhiStr("bookmarkManager.folderName"), &name,
+                      /*confirm_label=*/nullptr, kPhiNameRules)) {
+      const std::string folder = services_.sidebar->AddBookmarkFolder(
+          slot_.value, std::string(), base::WideToUTF8(name));
+      if (!folder.empty()) {
+        for (const MenuRow& row : rows) {
+          services_.sidebar->AddBookmarkRow(
+              slot_.value, folder, base::WideToUTF8(row.title), row.url);
+        }
+      }
+    }
+  } else if (action.is("multi.newGroup") && framework_) {
+    // One fresh group holding every selected tab (createGroupFromTabs).
+    framework_->CreateTabGroupForTabs(browser.value, ids_json().c_str());
+  } else if (action.is("multi.joinGroup") && framework_) {
+    framework_->AddTabsToGroup(browser.value, action.target.id.c_str(),
+                               ids_json().c_str());
+  } else if (action.is("multi.close")) {
+    CloseTabsById(browser, tab_ids);
+  } else if (action.is("multi.closeOthers") && framework_ && model_) {
+    // Every ordinary tab outside the selection; pin/bookmark-bound tabs
+    // live in their cells and stay (closeTabsOutsideMultiSelection).
+    std::set<int> keep;
+    for (const TabId id : tab_ids) {
+      keep.insert(id.value);
+    }
+    if (const WindowSnapshot* snapshot = model_->Get(browser)) {
+      for (const TabId id : PhiOtherCloseTargets(snapshot->tabs, keep)) {
+        framework_->CloseTabById(browser.value, id.value);
+      }
+    }
+  }
+}
+
+void PhiShellWindow::CloseTabsById(BrowserId browser,
+                                   const std::vector<TabId>& tabs) {
+  if (!framework_ || !browser.valid()) {
+    return;
+  }
+  // By stable id: the ids are collected first, so the strip shifting under
+  // each close is nobody's problem.
+  for (const TabId id : tabs) {
+    framework_->CloseTabById(browser.value, id.value);
+  }
+}
+
+bool PhiShellWindow::CloseSidebarMultiSelection() {
+  // Ctrl+W with a selection up closes the whole selection, not just the
+  // active tab (the Mac's handleCloseTab).
+  if (!sidebar_ || !sidebar_->HasMultiSelection() || AgentHoldsInput()) {
+    return false;
+  }
+  const BrowserId browser = active_browser_id();
+  std::vector<TabId> tabs;
+  for (const MenuRow& row : MultiSelectedRows()) {
+    for (const TabId id : MenuRowTabIds(row)) {
+      tabs.push_back(id);
+    }
+  }
+  sidebar_->ClearMultiSelection();
+  CloseTabsById(browser, tabs);
+  return true;
+}
+
+bool PhiShellWindow::ClearSidebarMultiSelection() {
+  return sidebar_ && sidebar_->ClearMultiSelection();
+}
+
+bool PhiShellWindow::MenuCloseTabClosesMultiSelection() {
+  return CloseSidebarMultiSelection();
 }
 
 void PhiShellWindow::ShowPinnedCellMenu(POINT pt, const MenuRow& row) {
@@ -9675,22 +9877,14 @@ void PhiShellWindow::OnChromeContextMenu(int x, int y) {
     if (!::PtInRect(&row.bounds, pt)) {
       continue;
     }
-    MenuRow snapshot;
-    snapshot.key = row.key;
-    snapshot.id = row.id;
-    snapshot.merged = row.b_index >= 0;
-    snapshot.b_id = snapshot.merged ? row.b_id : TabId();
-    snapshot.title = row.title;
-    snapshot.url = base::WideToUTF8(row.url);
-    snapshot.url_b =
-        snapshot.merged ? base::WideToUTF8(row.b_url) : std::string();
-    for (const TabRow::ExtraPane& pane : row.more) {
-      snapshot.more_ids.push_back(pane.id);
-      snapshot.more_urls.push_back(base::WideToUTF8(pane.url));
+    if (sidebar_->HasMultiSelection()) {
+      // The Mac's TabMultiSelectionMenu takes the tab menu over while a
+      // selection is up (PHI-2163).
+      ShowMultiSelectionMenu(pt);
+      return;
     }
+    MenuRow snapshot = TabMenuRowSnapshot(row);
     snapshot.pane = row.PaneAt(pt);
-    snapshot.split_id = row.split_id;
-    snapshot.group_id = row.group_id;
     ShowTabRowMenu(pt, snapshot);
     return;
   }

@@ -690,6 +690,8 @@ class WindowHost {
                                 base::DictValue properties) = 0;
   // Opens the settings window (theme, appearance, layout).
   virtual void RequestSettings() = 0;
+  // Exit: quits the whole app, every window (PHI-2317; the Mac's Quit).
+  virtual void RequestQuit() = 0;
   // --- The account (the sidebar's profile button) --------------------------
   // The signed-in account's name / email (either may be null); false signed
   // out — the Mac's isAuthenticated, which gates the menu's Sign in row.
@@ -1150,6 +1152,9 @@ class PhiShellWindow : public PhiHitSource,
   // ShellWndProc reads it), or null for any other window — the way a
   // surface that was handed only the owner HWND finds its controller.
   static PhiShellWindow* FromHwnd(HWND hwnd);
+  // Ends the sidebar's tab multi-selection (Esc, PHI-2163); true when there
+  // was one, and the key is then the shell's.
+  bool ClearSidebarMultiSelection();
 
   // The pointered link target changed in `browser_id`'s page (empty url =
   // pointer left the link). Shows/hides the status bubble when that browser
@@ -1810,6 +1815,19 @@ class PhiShellWindow : public PhiHitSource,
   std::set<int> GroupMemberTabIds(BrowserId browser,
                                   const std::string& group_id) const;
   void ShowTabRowMenu(POINT pt, const MenuRow& row);
+  // A tab row copied out by value for a menu (no reference survives the
+  // menu's loop); `pane` is left 0.
+  static MenuRow TabMenuRowSnapshot(const TabRow& row);
+  // Duplicate (a split row as a fresh split in its axis).
+  void DuplicateTabRow(BrowserId browser, const MenuRow& row);
+  // --- Multi-selection (PHI-2163, the Mac's TabMultiSelectionMenu) -------
+  // The sidebar's selected rows (the active one included), in list order.
+  std::vector<MenuRow> MultiSelectedRows() const;
+  static std::vector<TabId> MenuRowTabIds(const MenuRow& row);
+  void ShowMultiSelectionMenu(POINT pt);
+  void CloseTabsById(BrowserId browser, const std::vector<TabId>& tabs);
+  // Ctrl+W with a selection up: the selection closes. True when it did.
+  bool CloseSidebarMultiSelection();
   // The address "Replace Saved URL with Current" would save for the stored
   // cell `row`: its bound tab's, or empty when the row is not offered it.
   std::string ReplacementUrlForStoredRow(const MenuRow& row) const;
@@ -2443,6 +2461,7 @@ class PhiShellWindow : public PhiHitSource,
   void MenuToggleLibrary() override;
   void MenuOpenFeedback() override;
   bool MenuCloseTabEndsIncognitoSpace() override;
+  bool MenuCloseTabClosesMultiSelection() override;
   void MenuCloseIncognitoSpace() override;
   void MenuCreateSpace() override;
   void MenuEditSpaceTheme() override;

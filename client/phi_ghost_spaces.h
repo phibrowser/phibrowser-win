@@ -114,8 +114,12 @@ class PhiGhostSpaces {
   // The active Space's primary window, plus every secondary window: those
   // have no Space switch to come back through, so they come back as the
   // windows they were. Plain ints: OnColdStartRestorePlan feeds them to the
-  // framework's ColdStartPlan sink one by one.
-  std::vector<int> EagerWindowIds(const std::string& active_space_id) const;
+  // framework's ColdStartPlan sink one by one. `landing_space_ids` (a cold
+  // start after Exit, PHI-2317) adds the primary window of each further
+  // Space a window was showing at the quit, so every window comes back.
+  std::vector<int> EagerWindowIds(
+      const std::string& active_space_id,
+      const std::vector<std::string>& landing_space_ids = {}) const;
 
   // Takes the framework's settlement receipt and REPLACES the park set from
   // it. Window ids the client cannot map back to a Space are kept as

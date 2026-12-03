@@ -338,6 +338,7 @@ class PhiCoordinator : public SidebarHost,
   // created when there is none. Never a regular Space.
   std::string KioskIncognitoSpaceId();
   void RequestSettings() override;
+  void RequestQuit() override;
   void RequestUrlRulesEditor(HWND anchor) override;
   void RequestAbout(HWND anchor) override;
   // PhiSettingsHost + PhiSyncSetupWindow::Host (the same answer for both).
@@ -994,7 +995,7 @@ class PhiCoordinator : public SidebarHost,
 
   // --- Lifecycle -----------------------------------------------------------
   AppPhase phase_ = AppPhase::kBooting;
-  // Every shell was asked to close at once (QuitForUpdate): their windows
+  // Every shell was asked to close at once (QuitApp): their windows
   // are going away as a quit, not one closed by hand, so their secondary
   // restore rows stay (RetireClosingBrowser).
   bool closing_all_windows_ = false;
@@ -1059,6 +1060,15 @@ class PhiCoordinator : public SidebarHost,
   // normal path, the onboarding window too, and Chromium exits with the
   // last Browser. Nothing when the app is already closing.
   void QuitForUpdate();
+  // Exit (the ⋯ menu's Exit, Ctrl+Shift+Q, PHI-2317) and the updater's
+  // quit: the whole app goes, as the Mac's Quit does, and every user
+  // window's Space is noted so the next cold start (with Restore last
+  // session on) brings each window back, not only the one closed last.
+  void QuitApp(const char* reason);
+  // The quit's windows are still up kQuitAbandonMs later (a page's
+  // beforeunload "Stay"): the quit was abandoned, so closes by hand count
+  // again and the landing set is taken back.
+  void OnQuitAbandonTimer();
 
   // --- The application model and its stores --------------------------------
   // The four persisted domains (docs/architecture-review.md §3.4 store
@@ -1431,6 +1441,9 @@ class PhiCoordinator : public SidebarHost,
   // Frees controllers RemoveSlot parked once their nested loops are gone.
   static constexpr UINT_PTR kParkedControllersTimer = 9;
   static constexpr UINT kParkedControllersRetryMs = 50;
+  // QuitApp's abandon check (OnQuitAbandonTimer).
+  static constexpr UINT_PTR kQuitAbandonTimer = 10;
+  static constexpr UINT kQuitAbandonMs = 10 * 1000;
   static constexpr UINT kAdoptParkedDelayMs = 250;
   static constexpr int kAdoptParkedTries = 20;
   // How long opens wait for a windowless session restore before they go ahead

@@ -314,7 +314,10 @@ struct PhiSettings {
   std::string folio_folder;
   std::map<std::string, std::string> folio_profile_folders;
   bool folio_auto_save_on_site_actions = false;
-  bool restore_last_session = false;
+  // The Mac's Advanced "Restore last session" (SessionRestorePreference,
+  // Chromium local state kPhiRestorePreviousSession): ON when never set,
+  // as there (PHI-2317). A file that stored the key keeps its value.
+  bool restore_last_session = true;
   bool always_show_bookmark_bar = false;
   // The Mac's showBookmarkBarOnNewTabPage, and its default.
   bool bookmark_bar_on_new_tab = true;
@@ -441,6 +444,13 @@ struct PhiRestoreModel {
   // Profile basename -> parked window ids, as of the last receipt.
   std::map<std::string, std::vector<int64_t>> parked;
   std::string last_active_space_id;  // Empty = the default Space.
+  // PHI-2317: the Space each user window was showing when the app quit
+  // (Exit, the updater's quit), the last-active one included. The next cold
+  // start brings each back as a window of its own, the Mac's cold-start
+  // RestoreLandingMode (every group on screen lands on its own active
+  // Space). Empty after a quit by closing the last window by hand, which
+  // restores that window only. Consumed by the cold start that reads it.
+  std::vector<std::string> landing_space_ids;
   bool operator==(const PhiRestoreModel&) const = default;
 };
 

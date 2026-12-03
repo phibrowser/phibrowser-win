@@ -1118,7 +1118,33 @@ class PhiSidebarView {
   // The agent holds this (agent) window: the rows' close boxes are inert.
   void set_agent_holds_input(bool holds) { agent_holds_input_ = holds; }
 
+  // --- Multi-selection (PHI-2163, the Mac's TabMultiSelection) -------------
+  // A temporary, window-scoped set of tab-list rows for batch actions,
+  // separate from the active tab: Ctrl+click toggles a row, Shift+click
+  // selects the visible rows from the anchor to the clicked one, and a plain
+  // click, a click on empty sidebar, Esc or an action ends it. A split row
+  // is one unit (all its panes). The active tab is in it implicitly while
+  // the set is not empty; pins and bookmark rows are never in it (the Mac's
+  // bookmark multi-selection is not ported). The vertical sidebar only.
+  bool HasMultiSelection() const { return !multi_selected_.empty(); }
+  // Whether the row paints as selected: a member, or the active row while
+  // a selection is up.
+  bool RowMultiSelected(const TabRow& row) const;
+  // The selected rows in list order, the active row included, as their tab
+  // ids (every pane of a split).
+  std::vector<std::vector<TabId>> MultiSelectedRowTabs() const;
+  // The row keys of the same rows, in the same order.
+  std::vector<SidebarKey> MultiSelectedRowKeys() const;
+  // Ends the selection; true when there was one.
+  bool ClearMultiSelection();
+
  private:
+  // Ctrl/Shift+click on the tab row at `row_index`; true when the press
+  // was a selection gesture (nothing activates then).
+  bool HandleMultiSelectionClick(size_t row_index, bool shift);
+  // Drops the members whose rows are gone (closed, another Space shown).
+  void PruneMultiSelection();
+  void InvalidateRows();
   // Every constant in this class is a DESIGN UNIT — a pixel at 100%
   // scaling; nothing reaches the screen without going through here.
   int Scaled(int design_units) const {
@@ -1221,6 +1247,13 @@ class PhiSidebarView {
   // no bookmarks persist there (the Mac's BrowserState agent-Space rule).
   const bool agent_;
   bool agent_holds_input_ = false;
+  // The multi-selection's tab ids (never the active tab's) and the tab id
+  // of the row a Shift+click ranges from (0: none).
+  std::set<int> multi_selected_;
+  int multi_anchor_tab_ = 0;
+  // The active tab the anchor was set under: a focus change resets the
+  // anchor (the Mac's 17c0d54c), so a range starts from the new active row.
+  int multi_anchor_active_ = 0;
 
   std::vector<TabRow> tabs_;
   std::optional<PhiPalette> active_tab_page_palette_;

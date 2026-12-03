@@ -3896,6 +3896,17 @@
    "zh-Hans": "添加到文件夹",
    "zh-Hant": "加入資料夾"
   },
+  "common.tabMultiSelectionContextMenu.addToNewGroupAction": {
+   "de": "Tabs zu neuer Gruppe hinzufügen",
+   "en": "Add Tabs to New Group",
+   "es": "Agregar pestañas a un grupo nuevo",
+   "fr": "Ajouter les onglets à un nouveau groupe",
+   "ja": "タブを新しいグループに追加",
+   "ko": "탭을 새 그룹에 추가",
+   "nl": "Voeg tabbladen toe aan nieuwe groep",
+   "zh-Hans": "添加到新标签页组",
+   "zh-Hant": "將分頁加入新群組"
+  },
   "common.tabMultiSelectionContextMenu.cloneToSpaceSubmenu": {
    "de": "In Space duplizieren",
    "en": "Clone to Space",
@@ -3918,6 +3929,50 @@
    "zh-Hans": "关闭其他标签页",
    "zh-Hant": "關閉其他分頁"
   },
+  "common.tabMultiSelectionContextMenu.closeTabsAction": {
+   "de": "Tabs schließen",
+   "en": "Close Tabs",
+   "es": "Cerrar pestañas",
+   "fr": "Fermer les onglets",
+   "ja": "タブを閉じる",
+   "ko": "탭 닫기",
+   "nl": "Sluit tabbladen",
+   "zh-Hans": "关闭标签页",
+   "zh-Hant": "關閉分頁"
+  },
+  "common.tabMultiSelectionContextMenu.copyLinksAction": {
+   "de": "Links kopieren",
+   "en": "Copy Links",
+   "es": "Copiar enlaces",
+   "fr": "Copier les liens",
+   "ja": "リンクをコピー",
+   "ko": "링크 복사",
+   "nl": "Kopieer links",
+   "zh-Hans": "拷贝链接",
+   "zh-Hant": "拷貝所有連結"
+  },
+  "common.tabMultiSelectionContextMenu.duplicateTabsAction": {
+   "de": "Tabs duplizieren",
+   "en": "Duplicate Tabs",
+   "es": "Duplicar pestañas",
+   "fr": "Dupliquer les onglets",
+   "ja": "タブを複製",
+   "ko": "탭 복제",
+   "nl": "Dupliceer tabbladen",
+   "zh-Hans": "复制标签页",
+   "zh-Hant": "複製分頁"
+  },
+  "common.tabMultiSelectionContextMenu.moveToGroupSubmenu": {
+   "de": "Tabs in Gruppe verschieben",
+   "en": "Move Tabs to Group",
+   "es": "Mover pestañas a un grupo",
+   "fr": "Déplacer les onglets vers un groupe",
+   "ja": "タブをグループに移動",
+   "ko": "탭을 그룹으로 이동",
+   "nl": "Verplaats tabbladen naar groep",
+   "zh-Hans": "将标签页移到标签组",
+   "zh-Hant": "將分頁移至群組"
+  },
   "common.tabMultiSelectionContextMenu.moveToSpaceSubmenu": {
    "de": "In Space verschieben",
    "en": "Move to Space",
@@ -3928,6 +3983,17 @@
    "nl": "Verplaats naar Space",
    "zh-Hans": "移到空间",
    "zh-Hant": "移至空間"
+  },
+  "common.tabMultiSelectionContextMenu.newFolderAction": {
+   "de": "Neuer Ordner",
+   "en": "New Folder",
+   "es": "Nueva carpeta",
+   "fr": "Nouveau dossier",
+   "ja": "新しいフォルダ",
+   "ko": "새 폴더",
+   "nl": "Nieuwe map",
+   "zh-Hans": "新建文件夹",
+   "zh-Hant": "新增資料夾"
   },
   "common.tabMultiSelectionContextMenu.openAsSplitAction": {
    "de": "Als Split öffnen",

@@ -167,11 +167,22 @@ void PhiGhostSpaces::MarkDirty() const {
 }
 
 std::vector<int> PhiGhostSpaces::EagerWindowIds(
-    const std::string& active_space_id) const {
+    const std::string& active_space_id,
+    const std::vector<std::string>& landing_space_ids) const {
   std::vector<int> eager;
   const model::RememberedWindow* row = FindRemembered(active_space_id);
   if (row && BrowserId{row->window_id}.valid()) {
     eager.push_back(static_cast<int>(row->window_id));
+  }
+  // The other windows on screen at the quit, each on its own Space's
+  // primary window; their sibling Spaces still park.
+  for (const std::string& space_id : landing_space_ids) {
+    const model::RememberedWindow* landing = FindRemembered(space_id);
+    if (landing && BrowserId{landing->window_id}.valid() &&
+        std::find(eager.begin(), eager.end(),
+                  static_cast<int>(landing->window_id)) == eager.end()) {
+      eager.push_back(static_cast<int>(landing->window_id));
+    }
   }
   // Every secondary window too: a parked one could only come back through
   // the settle pass's re-host, a beat later and one by one.

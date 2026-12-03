@@ -206,6 +206,18 @@ struct PhiTabMenuInputs {
 };
 PhiMenuSpec PhiBuildTabRowMenu(const PhiTabMenuInputs& in);
 
+// The sidebar's multi-selection menu (PHI-2163; the Mac's
+// TabMultiSelectionMenu, which takes the tab menu over while a selection is
+// up): Duplicate Tabs, Copy Links, the bookmark block (not off the record),
+// the group block, Close Tabs, Close Other Tabs.
+struct PhiTabMultiSelectionMenuInputs {
+  bool incognito = false;              // No bookmark block.
+  std::vector<PhiMenuChoice> folders;  // Labels already indented.
+  std::vector<PhiMenuChoice> groups;   // Labels already carry the count.
+};
+PhiMenuSpec PhiBuildTabMultiSelectionMenu(
+    const PhiTabMultiSelectionMenuInputs& in);
+
 // A pinned cell's menu: open, duplicate, copy, rename, unpin, close.
 struct PhiPinnedMenuInputs {
   bool split_cell = false;

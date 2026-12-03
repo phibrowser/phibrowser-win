@@ -409,6 +409,9 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
       case kParkedControllersTimer:
         self->ReleaseParkedControllers();
         return 0;
+      case kQuitAbandonTimer:
+        self->OnQuitAbandonTimer();
+        return 0;
       default:
         return 0;
     }
@@ -7842,24 +7845,82 @@ void PhiCoordinator::RetireBrowserWindow(BrowserId browser) {
 }
 
 void PhiCoordinator::QuitForUpdate() {
+  QuitApp("update");
+}
+
+void PhiCoordinator::RequestQuit() {
+  QuitApp("exit");
+}
+
+void PhiCoordinator::QuitApp(const char* reason) {
   if (phase_ >= AppPhase::kClosing) {
     return;
   }
-  LOG(INFO) << "[PhiClient] quitting for the update installer";
+  LOG(INFO) << "[PhiClient] quitting the app (" << reason << ")";
   if (!CanUseBrowser()) {
     OnboardingClosed();  // Behind the gate the onboarding window is the app.
     return;
   }
-  // The user's own quit is WM_CLOSE on a shell (menu Quit, the caption's
-  // close): every shell and Kiosk gets that, so each saves and unwinds as
-  // it would by hand; the onboarding window, if up over a usable browser,
-  // is dismissed. Chromium exits with its last Browser (MaybeEnterClosing
-  // flushes the stores then) — the installer waits for that.
+  // The user's own close of one window is WM_CLOSE on its shell (Close
+  // Window, the caption's close). A quit sends that to every shell and
+  // Kiosk, so each saves and unwinds as it would by hand; the onboarding
+  // window, if up over a usable browser, is dismissed. Chromium exits with
+  // its last Browser (MaybeEnterClosing flushes the stores then).
   CloseOnboarding();
   // The Space the user is looking at is the one the next launch opens on;
   // the shells closing in map order must not overwrite it.
-  if (PhiShellWindow* focused = FocusedUserController()) {
+  PhiShellWindow* focused = FocusedUserController();
+  if (focused) {
     NoteActiveSpace(focused->active_space());
+  }
+  // Every other user window comes back on its own Space next launch (the
+  // Mac's cold start lands each window group on its active Space). Agent
+  // and Incognito Spaces are not in the saved session.
+  std::vector<std::string> landing;
+  for (PhiShellWindow* controller : registry_.UserControllers()) {
+    const std::string& space_id = controller->active_space();
+    if (controller == focused || controller->is_incognito() ||
+        space_id.empty() || PhiIsAgentSpaceId(space_id) ||
+        model::IsIncognitoSpaceId(space_id) ||
+        std::find(landing.begin(), landing.end(), space_id) !=
+            landing.end()) {
+      continue;
+    }
+    landing.push_back(space_id);
+  }
+  session_restore_->NoteQuitLanding(std::move(landing));
+  // A window's HIDDEN Space browser that is a Space's secondary row (a
+  // Ctrl+N window opens on the current Space, then switches to another) is
+  // re-hosted as a window of its own by the next cold start, since a
+  // secondary row cannot park behind its Space. Holding nothing but New Tab
+  // pages, it would come back as an empty extra window: its row goes now,
+  // and the settle pass drops the parked window. One with real tabs stays
+  // and comes back (the owner's call on PHI-2317, 2026-12-03: no tab loss).
+  for (PhiShellWindow* controller : registry_.UserControllers()) {
+    for (const std::string& space_id : controller->space_order()) {
+      if (space_id == controller->active_space()) {
+        continue;  // On screen: the window the user had, blank or not.
+      }
+      const BrowserId browser = controller->BrowserIdForSpace(space_id);
+      if (!browser.valid() ||
+          !session_restore_->HasSecondaryWindow(space_id, browser)) {
+        continue;
+      }
+      const PhiWindowModel::Snapshot* snapshot = window_model_.Get(browser);
+      const bool only_new_tabs =
+          snapshot &&
+          std::all_of(snapshot->tabs.begin(), snapshot->tabs.end(),
+                      [](const PhiWindowModel::Tab& tab) {
+                        return tab.url.empty() ||
+                               PhiNewTabPage::IsNewTabUrl(tab.url);
+                      });
+      if (only_new_tabs) {
+        LOG(INFO) << "[PhiClient] quit: hidden window " << browser.value
+                  << " of Space " << space_id
+                  << " holds only New Tab pages; not restored";
+        session_restore_->ForgetSecondaryWindow(space_id, browser);
+      }
+    }
   }
   closing_all_windows_ = true;  // A quit: every window's restore rows stay.
   for (PhiShellWindow* controller : registry_.Controllers()) {
@@ -7873,6 +7934,29 @@ void PhiCoordinator::QuitForUpdate() {
       // shell is already gone): the framework closes it directly.
       framework_->CloseBrowserWindow(browser.value);
     }
+  }
+  if (msg_hwnd_) {
+    ::SetTimer(msg_hwnd_, kQuitAbandonTimer, kQuitAbandonMs, nullptr);
+  }
+}
+
+void PhiCoordinator::OnQuitAbandonTimer() {
+  if (msg_hwnd_) {
+    ::KillTimer(msg_hwnd_, kQuitAbandonTimer);
+  }
+  if (phase_ >= AppPhase::kClosing || !closing_all_windows_ ||
+      registry_.UserControllers().empty()) {
+    return;  // The quit went through, or is still unwinding its last window.
+  }
+  // A window refused to close (beforeunload "Stay"): Chrome clears its
+  // trying-to-quit state then, and so does this. Windows closed by hand from
+  // now on are closed for good again, and the next launch restores per the
+  // usual rules unless another quit notes a new landing set.
+  LOG(INFO) << "[PhiClient] quit abandoned: a window stayed open";
+  closing_all_windows_ = false;
+  session_restore_->ClearQuitLanding();
+  if (PhiShellWindow* focused = FocusedUserController()) {
+    NoteActiveSpace(focused->active_space());
   }
 }
 

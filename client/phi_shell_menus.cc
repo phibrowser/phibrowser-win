@@ -207,6 +207,53 @@ void AppendMuteRow(const char* prefix,
 
 }  // namespace
 
+PhiMenuSpec PhiBuildTabMultiSelectionMenu(
+    const PhiTabMultiSelectionMenuInputs& in) {
+  PhiMenuSpec spec;
+  std::vector<PhiMenuItem>& items = spec.items;
+  items.push_back(PhiMenuItem::Command(
+      "multi.duplicate",
+      PhiStr("common.tabMultiSelectionContextMenu.duplicateTabsAction")));
+  items.push_back(PhiMenuItem::Command(
+      "multi.copyLinks",
+      PhiStr("common.tabMultiSelectionContextMenu.copyLinksAction")));
+  items.push_back(PhiMenuItem::Separator());
+  if (!in.incognito) {
+    // Bookmark writes are unavailable off the record: the whole block goes.
+    items.push_back(PhiMenuItem::Command(
+        "multi.addToBookmarks",
+        PhiStr("common.tabMultiSelectionContextMenu.addToBookmarksAction")));
+    std::vector<PhiMenuItem> folder_items =
+        ChoiceRows(in.folders, "multi.addToFolder");
+    if (!folder_items.empty()) {
+      folder_items.push_back(PhiMenuItem::Separator());
+    }
+    folder_items.push_back(PhiMenuItem::Command(
+        "multi.newFolder",
+        PhiStr("common.tabMultiSelectionContextMenu.newFolderAction")));
+    items.push_back(PhiMenuItem::Submenu(
+        PhiStr("common.tabMultiSelectionContextMenu.addToFolderSubmenu"),
+        std::move(folder_items)));
+    items.push_back(PhiMenuItem::Separator());
+  }
+  items.push_back(PhiMenuItem::Command(
+      "multi.newGroup",
+      PhiStr("common.tabMultiSelectionContextMenu.addToNewGroupAction")));
+  if (!in.groups.empty()) {
+    items.push_back(PhiMenuItem::Submenu(
+        PhiStr("common.tabMultiSelectionContextMenu.moveToGroupSubmenu"),
+        ChoiceRows(in.groups, "multi.joinGroup")));
+  }
+  items.push_back(PhiMenuItem::Separator());
+  items.push_back(PhiMenuItem::Command(
+      "multi.close",
+      PhiStr("common.tabMultiSelectionContextMenu.closeTabsAction")));
+  items.push_back(PhiMenuItem::Command(
+      "multi.closeOthers",
+      PhiStr("common.tabMultiSelectionContextMenu.closeOtherTabsAction")));
+  return spec;
+}
+
 PhiMenuSpec PhiBuildTabRowMenu(const PhiTabMenuInputs& in) {
   PhiMenuSpec spec;
   std::vector<PhiMenuItem>& items = spec.items;
@@ -961,6 +1008,10 @@ constexpr RowDecor kRowDecor[] = {
     {"tab.bookmark", L"Ctrl+D", false, fluent::kFavoriteStar},
     {"tab.close", L"Ctrl+W", false, fluent::kCancel},
     {"tab.closeOthers", nullptr, false, nullptr},
+    {"multi.duplicate", nullptr, false, fluent::kCopy},
+    {"multi.copyLinks", nullptr, false, fluent::kLink},
+    {"multi.addToBookmarks", nullptr, false, fluent::kFavoriteStar},
+    {"multi.close", L"Ctrl+W", false, fluent::kCancel},
     {"tab.closeBefore", nullptr, false, nullptr},
     {"tab.closeAfter", nullptr, false, nullptr},
     {"tab.removeSplit", nullptr, false, nullptr},
