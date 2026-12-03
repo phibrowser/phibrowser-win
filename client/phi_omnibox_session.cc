@@ -1157,11 +1157,27 @@ void PhiOmniboxSession::CommitRow(int index, bool ctrl) {
     shell_->OmniboxLeaveReader();
   }
   using Disposition = phi_framework::PhiFramework::OmniboxDisposition;
-  framework->OpenOmniboxMatch(
+  const bool opened = framework->OpenOmniboxMatch(
       browser.value, line,
       open == PhiOmniboxOpen::kSwitchToTab ? Disposition::kSwitchToTab
       : open == PhiOmniboxOpen::kNewTab    ? Disposition::kNewForegroundTab
                                            : Disposition::kCurrentTab);
+  if (opened && open == PhiOmniboxOpen::kNewTab) {
+    // As Commit: a tab born on commit is an ordinary new tab, placed by
+    // "Open new tabs at top" (PHI-2332). Chromium opened it in the
+    // foreground, so it is the window's active tab.
+    int index = -1;
+    if (const phi_framework::WindowSnapshotView* view =
+            framework->Snapshot(browser)) {
+      for (const phi_framework::TabSnapshot& tab :
+           phi_framework::ToOwnedSnapshot(*view).tabs) {
+        if (tab.active) {
+          index = tab.index;
+        }
+      }
+    }
+    shell_->OmniboxPlaceOrdinaryNewTab(browser, index);
+  }
   ClosePopup(/*stop_query=*/false);
   FinishCommit();
 }
