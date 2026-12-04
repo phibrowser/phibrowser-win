@@ -328,6 +328,7 @@ void PhiAppMenu::BuildStatic() {
   row(tools_, kCmdDeleteBrowsingData, "appMenu.deleteBrowsingData",
       fluent::kEraseTool, false);
   row(tools_, kCmdImportBrowser, "appMenu.importFromBrowser", fluent::kImport);
+  row(tools_, kCmdMigrateFromArc, "appMenu.migrateFromArc", nullptr);
   row(tools_, kCmdExportUserData, "appMenu.exportUserData", fluent::kExport,
       false);
   row(tools_, kCmdImportUserData, "appMenu.importUserData", nullptr, false);
@@ -496,6 +497,9 @@ void PhiAppMenu::RefreshLayout() {
 
 void PhiAppMenu::RefreshTools() {
   SetEnabled(tools_, kCmdImportBrowser,
+             services_->MenuFramework() != nullptr &&
+                 !services_->MenuIncognito());
+  SetEnabled(tools_, kCmdMigrateFromArc,
              services_->MenuFramework() != nullptr &&
                  !services_->MenuIncognito());
   if (ChromePrefsHost* prefs = services_->MenuPrefsHost()) {
@@ -1516,6 +1520,11 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
     case kCmdImportBrowser:
       if (c->MenuWindowHost()) {
         c->MenuWindowHost()->RequestBrowserImport();
+      }
+      return true;
+    case kCmdMigrateFromArc:
+      if (c->MenuWindowHost()) {
+        c->MenuWindowHost()->RequestArcMigration();
       }
       return true;
     case kCmdSplitWithNewTab:

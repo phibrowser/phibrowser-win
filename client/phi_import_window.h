@@ -38,6 +38,9 @@ struct PhiImportRequest {
   std::map<PhiImportSource, std::string> profiles;
   std::optional<PhiArcSpace> arc_space;
   std::wstring file_path;
+  // Started by "Migrate from Arc…" (phi_arc_migration.h): its end goes to
+  // the migration, not to the import window.
+  bool from_arc_migration = false;
 };
 
 // "Import from Another Browser…" — the Mac's ImportFromOtherBrowserViewController

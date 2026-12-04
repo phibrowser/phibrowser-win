@@ -670,6 +670,9 @@ class WindowHost {
   // "Import from another browser…": opens (or fronts) the import window
   // targeting the focused window's Space (phi_import_window.h).
   virtual void RequestBrowserImport() = 0;
+  // "Migrate from Arc…" (PHI-2342): rebuilds Arc for Windows' profiles,
+  // Spaces and pins in one step (phi_arc_migration.h).
+  virtual void RequestArcMigration() = 0;
   // Clear All Tabs (the Mac's BrowserState+ClearTabs): closes `browser`'s
   // ordinary background tabs; each Space keeps its cleanups' Undo and Redo
   // (the ⋯ rows, Ctrl+Z / Ctrl+Shift+Z and the toast's Undo button).

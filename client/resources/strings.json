@@ -640,6 +640,225 @@
    "zh-Hans": " 个书签已添加到「Imported from Chrome」。",
    "zh-Hant": " 個書籤已加入「Imported from Chrome」。"
   },
+  "app.browserMigration.pick.subtitle": {
+   "de": "Phi baut deine Profile und Spaces aus einem anderen Browser nach. Dabei wird nur Neues erstellt; nichts, was du schon hast, wird verändert.",
+   "en": "Phi recreates your Profiles and Spaces from another browser. It only ever creates — nothing you already have is changed.",
+   "es": "Phi recrea tus Perfiles y Espacios desde otro navegador. Solo crea elementos nuevos: no se modifica nada de lo que ya tienes.",
+   "fr": "Phi recrée vos Profils et vos Espaces depuis un autre navigateur. Il ne fait que créer : rien de ce que vous avez déjà n'est modifié.",
+   "ja": "他のブラウザのプロファイルとスペースをPhiが再現します。新しく作成するだけで、今あるものは何も変更されません。",
+   "ko": "Phi가 다른 브라우저의 프로필과 스페이스를 그대로 다시 만들어요. 새로 만들기만 할 뿐, 이미 있는 것은 아무것도 바뀌지 않아요.",
+   "nl": "Phi bouwt je Profielen en Spaces uit een andere browser opnieuw op. Er komt alleen iets bij: niets van wat je al hebt wordt gewijzigd.",
+   "zh-Hans": "Phi 会重新创建你在其他浏览器中的个人资料和空间。整个过程只会新建内容，你已有的一切都不会被更改。",
+   "zh-Hant": "Phi 會重新建立你在其他瀏覽器中的設定檔和空間。整個過程只會新增，不會變更你現有的任何內容。"
+  },
+  "app.browserMigration.pick.unreadable": {
+   "de": "Phi konnte die Daten von {0} nicht lesen. Öffne {0} einmal, damit die Seitenleiste geschrieben wird, und versuche es dann erneut.",
+   "en": "Phi couldn't read {0}'s data. Open {0} once so it writes its sidebar, then try again.",
+   "es": "Phi no pudo leer los datos de {0}. Abre {0} una vez para que escriba su barra lateral y vuelve a intentarlo.",
+   "fr": "Phi n'a pas pu lire les données de {0}. Ouvrez {0} une fois pour qu'il enregistre sa barre latérale, puis réessayez.",
+   "ja": "Phiは{0}のデータを読み取れませんでした。{0}を一度起動してサイドバーのデータを保存させてから、もう一度お試しください。",
+   "ko": "Phi가 {0}의 데이터를 읽지 못했어요. 사이드바 정보가 저장되도록 {0} 앱을 한 번 실행한 다음 다시 시도해 주세요.",
+   "nl": "Phi kon de gegevens van {0} niet lezen. Open {0} één keer zodat die zijn zijbalk wegschrijft, en probeer het daarna opnieuw.",
+   "zh-Hans": "Phi 未能读取 {0} 的数据。请打开一次 {0}，让它写入侧边栏数据，然后再试一次。",
+   "zh-Hant": "Phi 無法讀取 {0} 的資料。請先開啟 {0} 一次，讓它寫入側邊欄資料，然後再試一次。"
+  },
+  "app.browserMigration.preview.alreadyMigratedBanner": {
+   "de": "Du hast für dieses Konto bereits aus {0} migriert. Eine erneute Migration erstellt einen zweiten Satz Profile und Spaces; der erste wird nicht aktualisiert.",
+   "en": "You already migrated from {0} for this account. Migrating again creates a second set of Profiles and Spaces — it doesn't update the first.",
+   "es": "Ya migraste desde {0} con esta cuenta. Migrar de nuevo crea un segundo conjunto de Perfiles y Espacios; no actualiza el primero.",
+   "fr": "Vous avez déjà migré depuis {0} pour ce compte. Migrer à nouveau crée un second ensemble de Profils et d'Espaces, sans mettre à jour le premier.",
+   "ja": "このアカウントでは、{0}からすでに移行しています。もう一度移行すると、プロファイルとスペースがもう1セット作成されます。最初のセットが更新されるわけではありません。",
+   "ko": "이 계정에서는 이미 {0}에서 마이그레이션한 적이 있어요. 다시 마이그레이션하면 프로필과 스페이스 세트가 하나 더 만들어지며, 기존 세트는 업데이트되지 않아요.",
+   "nl": "Je hebt voor dit account al uit {0} gemigreerd. Opnieuw migreren maakt een tweede set Profielen en Spaces aan: de eerste wordt niet bijgewerkt.",
+   "zh-Hans": "你已经用此账号从 {0} 迁移过。再次迁移会创建第二套个人资料和空间，而不会更新第一套。",
+   "zh-Hant": "你已經用這個帳號從 {0} 移轉過。再次移轉會建立第二組設定檔和空間，不會更新原有的那一組。"
+  },
+  "app.browserMigration.preview.cancelButton": {
+   "de": "Abbrechen",
+   "en": "Cancel",
+   "es": "Cancelar",
+   "fr": "Annuler",
+   "ja": "キャンセル",
+   "ko": "취소",
+   "nl": "Annuleer",
+   "zh-Hans": "取消",
+   "zh-Hant": "取消"
+  },
+  "app.browserMigration.preview.defaultProfileBound": {
+   "de": "Phi konnte nicht erkennen, zu welchem Profil das gehört, daher wird es unter {0} erstellt.",
+   "en": "Phi couldn't tell which profile this belongs to, so it will go to {0}.",
+   "es": "Phi no pudo determinar a qué perfil pertenece, así que irá a {0}.",
+   "fr": "Phi n'a pas pu déterminer à quel profil cet Espace appartient, il sera donc placé dans {0}.",
+   "ja": "Phiはどのプロファイルに属するのか判別できなかったため、{0}に作成されます。",
+   "ko": "Phi가 어느 프로필에 속하는지 알 수 없어서 {0}에 만들어져요.",
+   "nl": "Phi kon niet bepalen bij welk profiel dit hoort, dus gaat het naar {0}.",
+   "zh-Hans": "Phi 无法确定它属于哪个个人资料，因此会将它归入 {0}。",
+   "zh-Hant": "Phi 無法判斷這個空間屬於哪個設定檔，因此會將它放到 {0} 之下。"
+  },
+  "app.browserMigration.preview.nothingToMigrate": {
+   "de": "Phi hat {0} gefunden, aber hier gibt es nichts zu migrieren: Kein {1}-Profil enthält Daten, die Phi übernehmen kann.",
+   "en": "Phi found {0}, but there's nothing here to migrate — no {1} profile has data Phi can move.",
+   "es": "Phi encontró {0}, pero aquí no hay nada que migrar: ningún perfil de {1} tiene datos que Phi pueda mover.",
+   "fr": "Phi a trouvé {0}, mais il n'y a rien à migrer ici : aucun profil {1} ne contient de données que Phi puisse déplacer.",
+   "ja": "Phiは{0}を見つけましたが、移行できるものがありません。{1}のどのプロファイルにも、Phiが引き継げるデータがありません。",
+   "ko": "Phi가 {0} 브라우저를 찾았지만, 마이그레이션할 항목이 없어요. Phi가 옮길 수 있는 데이터가 있는 {1} 프로필이 없어요.",
+   "nl": "Phi heeft {0} gevonden, maar er valt hier niets te migreren: geen enkel {1}-profiel heeft gegevens die Phi kan overzetten.",
+   "zh-Hans": "Phi 找到了 {0}，但这里没有可迁移的内容：没有任何 {1} 个人资料包含 Phi 可以迁移的数据。",
+   "zh-Hant": "Phi 找到了 {0}，但這裡沒有可移轉的內容：沒有任何 {1} 設定檔含有 Phi 可以移轉的資料。"
+  },
+  "app.browserMigration.preview.profileCount.one": {
+   "de": "{0} Profil",
+   "en": "{0} Profile",
+   "es": "{0} Perfil",
+   "fr": "{0} Profil",
+   "nl": "{0} Profiel"
+  },
+  "app.browserMigration.preview.profileCount.other": {
+   "de": "{0} Profile",
+   "en": "{0} Profiles",
+   "es": "{0} Perfiles",
+   "fr": "{0} Profils",
+   "ja": "{0} 個のプロファイル",
+   "ko": "프로필 {0}개",
+   "nl": "{0} Profielen",
+   "zh-Hans": "{0} 个个人资料",
+   "zh-Hant": "{0} 個設定檔"
+  },
+  "app.browserMigration.preview.refusedRunning": {
+   "de": "Es läuft bereits eine Migration. Versuche es erneut, sobald sie abgeschlossen ist.",
+   "en": "A migration is already running. Try again when it has finished.",
+   "es": "Ya hay una migración en curso. Inténtalo de nuevo cuando haya terminado.",
+   "fr": "Une migration est déjà en cours. Réessayez une fois celle-ci terminée.",
+   "ja": "移行がすでに実行中です。移行が完了してから、もう一度お試しください。",
+   "ko": "마이그레이션이 이미 진행 중이에요. 마이그레이션이 끝난 후 다시 시도해 주세요.",
+   "nl": "Er is al een migratie bezig. Probeer het opnieuw wanneer die is voltooid.",
+   "zh-Hans": "已有一个迁移正在进行。请等它完成后再试。",
+   "zh-Hant": "已有一項移轉正在進行。請在移轉完成後再試一次。"
+  },
+  "app.browserMigration.preview.spaceCount.one": {
+   "de": "{0} Space",
+   "en": "{0} Space",
+   "es": "{0} Espacio",
+   "fr": "{0} Espace",
+   "nl": "{0} Space"
+  },
+  "app.browserMigration.preview.spaceCount.other": {
+   "de": "{0} Spaces",
+   "en": "{0} Spaces",
+   "es": "{0} Espacios",
+   "fr": "{0} Espaces",
+   "ja": "{0} 個の Space",
+   "ko": "Space {0}개",
+   "nl": "{0} Spaces",
+   "zh-Hans": "{0} 个空间",
+   "zh-Hant": "{0} 個空間"
+  },
+  "app.browserMigration.preview.startButton": {
+   "de": "Migration starten",
+   "en": "Start Migration",
+   "es": "Iniciar migración",
+   "fr": "Démarrer la migration",
+   "ja": "移行を開始",
+   "ko": "마이그레이션 시작",
+   "nl": "Start migratie",
+   "zh-Hans": "开始迁移",
+   "zh-Hant": "開始移轉"
+  },
+  "app.browserMigration.preview.summary": {
+   "de": "Es werden {0} und {1} erstellt.",
+   "en": "Will create {0} and {1}.",
+   "es": "Se crearán {0} y {1}.",
+   "fr": "{0} et {1} seront créés.",
+   "ja": "{0}と{1}を作成します。",
+   "ko": "{0}와 {1}를 만들 예정이에요.",
+   "nl": "Er worden {0} en {1} aangemaakt.",
+   "zh-Hans": "将创建 {0}、{1}。",
+   "zh-Hant": "將建立 {0} 和 {1}。"
+  },
+  "app.browserMigration.report.bookmarkCount.one": {
+   "de": "{0} Lesezeichen",
+   "en": "{0} bookmark",
+   "es": "{0} marcador",
+   "fr": "{0} favori",
+   "nl": "{0} bladwijzer"
+  },
+  "app.browserMigration.report.bookmarkCount.other": {
+   "de": "{0} Lesezeichen",
+   "en": "{0} bookmarks",
+   "es": "{0} marcadores",
+   "fr": "{0} favoris",
+   "ja": "{0} 件のブックマーク",
+   "ko": "북마크 {0}개",
+   "nl": "{0} bladwijzers",
+   "zh-Hans": "{0} 个书签",
+   "zh-Hant": "{0} 個書籤"
+  },
+  "app.browserMigration.report.bookmarksNoneSaved": {
+   "de": "Es wurden keine Lesezeichen gespeichert",
+   "en": "No bookmarks were saved",
+   "es": "No se guardó ningún marcador",
+   "fr": "Aucun favori n'a été enregistré",
+   "ja": "ブックマークは1つも保存されませんでした",
+   "ko": "저장된 북마크 없음",
+   "nl": "Er zijn geen bladwijzers bewaard",
+   "zh-Hans": "未能保存任何书签",
+   "zh-Hant": "未儲存任何書籤"
+  },
+  "app.browserMigration.report.browserDataFailed": {
+   "de": "Import fehlgeschlagen",
+   "en": "Couldn't be imported",
+   "es": "No se pudo importar",
+   "fr": "Importation impossible",
+   "ja": "インポートできませんでした",
+   "ko": "가져오지 못함",
+   "nl": "Importeren mislukt",
+   "zh-Hans": "未能导入",
+   "zh-Hant": "無法匯入"
+  },
+  "app.browserMigration.report.doneButton": {
+   "de": "Fertig",
+   "en": "Done",
+   "es": "Listo",
+   "fr": "Terminé",
+   "ja": "完了",
+   "ko": "완료",
+   "nl": "Gereed",
+   "zh-Hans": "完成",
+   "zh-Hant": "完成"
+  },
+  "app.browserMigration.report.goToSpaceButton": {
+   "de": "Zu {0} wechseln",
+   "en": "Go to {0}",
+   "es": "Ir a {0}",
+   "fr": "Accéder à {0}",
+   "ja": "{0}へ移動",
+   "ko": "{0}(으)로 이동",
+   "nl": "Ga naar {0}",
+   "zh-Hans": "前往 {0}",
+   "zh-Hant": "前往 {0}"
+  },
+  "app.browserMigration.report.heading": {
+   "de": "Migration abgeschlossen",
+   "en": "Migration finished",
+   "es": "Migración finalizada",
+   "fr": "Migration terminée",
+   "ja": "移行が完了しました",
+   "ko": "마이그레이션 완료",
+   "nl": "Migratie voltooid",
+   "zh-Hans": "迁移完成",
+   "zh-Hant": "移轉完成"
+  },
+  "app.browserMigration.report.labelBrowserDataAndExtensions": {
+   "de": "Verlauf, Cookies & Erweiterungen",
+   "en": "History, cookies & extensions",
+   "es": "Historial, cookies y extensiones",
+   "fr": "Historique, cookies et extensions",
+   "ja": "履歴、Cookie、拡張機能",
+   "ko": "방문 기록, 쿠키 및 확장 프로그램",
+   "nl": "Geschiedenis, cookies en extensies",
+   "zh-Hans": "历史记录、Cookie 和扩展程序",
+   "zh-Hant": "歷史記錄、Cookie 與擴充功能"
+  },
   "app.browserMigration.report.labelExtensions": {
    "de": "Erweiterungen",
    "en": "Extensions",
@@ -650,6 +869,268 @@
    "nl": "Extensies",
    "zh-Hans": "扩展程序",
    "zh-Hant": "擴充功能"
+  },
+  "app.browserMigration.report.labelPinnedTabs": {
+   "de": "Angeheftete Tabs",
+   "en": "Pinned tabs",
+   "es": "Pestañas fijadas",
+   "fr": "Onglets épinglés",
+   "ja": "固定タブ",
+   "ko": "고정된 탭",
+   "nl": "Vastgezette tabbladen",
+   "zh-Hans": "固定的标签页",
+   "zh-Hant": "釘選分頁"
+  },
+  "app.browserMigration.report.pinnedTabsDropped": {
+   "de": "{0} von {1} nicht hinzugefügt",
+   "en": "{0} of {1} couldn't be added",
+   "es": "Sin añadir: {0} de {1}",
+   "fr": "Impossible d'ajouter {0} sur {1}",
+   "ja": "{1}件中{0}件を追加できませんでした",
+   "ko": "{1}개 중 {0}개를 추가하지 못함",
+   "nl": "{0} van {1} niet toegevoegd",
+   "zh-Hans": "{1} 个中有 {0} 个未能添加",
+   "zh-Hant": "{1} 個中有 {0} 個無法加入"
+  },
+  "app.browserMigration.report.pinnedTabsLeftBehind.one": {
+   "de": "{0} angehefteter Tab wurde nicht übernommen, weil sein Profil keine Spaces hatte.",
+   "en": "{0} pinned tab was left behind because its Profile had no Spaces.",
+   "es": "{0} pestaña fijada se quedó fuera porque su Perfil no tenía Espacios.",
+   "fr": "{0} onglet épinglé a été laissé de côté parce que son Profil n'avait aucun Espace.",
+   "nl": "{0} vastgezet tabblad is achtergebleven omdat zijn Profiel geen Spaces had."
+  },
+  "app.browserMigration.report.pinnedTabsLeftBehind.other": {
+   "de": "{0} angeheftete Tabs wurden nicht übernommen, weil ihr Profil keine Spaces hatte.",
+   "en": "{0} pinned tabs were left behind because their Profile had no Spaces.",
+   "es": "{0} pestañas fijadas se quedaron fuera porque su Perfil no tenía Espacios.",
+   "fr": "{0} onglets épinglés ont été laissés de côté parce que leur Profil n'avait aucun Espace.",
+   "ja": "プロファイルに Space がないため、{0} 個の固定タブを移行できませんでした。",
+   "ko": "프로필에 Space가 없어 고정된 탭 {0}개를 옮기지 못했습니다.",
+   "nl": "{0} vastgezette tabbladen zijn achtergebleven omdat hun Profiel geen Spaces had.",
+   "zh-Hans": "有 {0} 个固定标签页因其个人资料没有空间而未迁移。",
+   "zh-Hant": "有 {0} 個固定分頁因其設定檔沒有空間而未遷移。"
+  },
+  "app.browserMigration.report.profileCount.one": {
+   "de": "{0} Profil",
+   "en": "{0} Profile",
+   "es": "{0} Perfil",
+   "fr": "{0} Profil",
+   "nl": "{0} Profiel"
+  },
+  "app.browserMigration.report.profileCount.other": {
+   "de": "{0} Profile",
+   "en": "{0} Profiles",
+   "es": "{0} Perfiles",
+   "fr": "{0} Profils",
+   "ja": "{0} 個のプロファイル",
+   "ko": "프로필 {0}개",
+   "nl": "{0} Profielen",
+   "zh-Hans": "{0} 个个人资料",
+   "zh-Hant": "{0} 個設定檔"
+  },
+  "app.browserMigration.report.profileNotCreated": {
+   "de": "Profil nicht erstellt",
+   "en": "Profile not created",
+   "es": "Perfil no creado",
+   "fr": "Profil non créé",
+   "ja": "プロファイルが作成されませんでした",
+   "ko": "프로필을 만들지 못함",
+   "nl": "Profiel niet aangemaakt",
+   "zh-Hans": "个人资料未创建",
+   "zh-Hant": "未能建立設定檔"
+  },
+  "app.browserMigration.report.spaceCount.one": {
+   "de": "{0} Space",
+   "en": "{0} Space",
+   "es": "{0} Espacio",
+   "fr": "{0} Espace",
+   "nl": "{0} Space"
+  },
+  "app.browserMigration.report.spaceCount.other": {
+   "de": "{0} Spaces",
+   "en": "{0} Spaces",
+   "es": "{0} Espacios",
+   "fr": "{0} Espaces",
+   "ja": "{0} 個の Space",
+   "ko": "Space {0}개",
+   "nl": "{0} Spaces",
+   "zh-Hans": "{0} 个空间",
+   "zh-Hant": "{0} 個空間"
+  },
+  "app.browserMigration.report.spaceNotCreated": {
+   "de": "Space nicht erstellt",
+   "en": "Space not created",
+   "es": "Espacio no creado",
+   "fr": "Espace non créé",
+   "ja": "スペースが作成されませんでした",
+   "ko": "스페이스를 만들지 못함",
+   "nl": "Space niet aangemaakt",
+   "zh-Hans": "空间未创建",
+   "zh-Hant": "未能建立空間"
+  },
+  "app.browserMigration.report.summaryCreated": {
+   "de": "Es wurden {0} und {1} erstellt.",
+   "en": "Created {0} and {1}.",
+   "es": "Se crearon {0} y {1}.",
+   "fr": "{0} et {1} ont été créés.",
+   "ja": "{0}と{1}を作成しました。",
+   "ko": "{0}와 {1}를 만들었어요.",
+   "nl": "{0} en {1} aangemaakt.",
+   "zh-Hans": "已创建 {0}、{1}。",
+   "zh-Hant": "已建立 {0} 和 {1}。"
+  },
+  "app.browserMigration.report.summaryNothingCreated": {
+   "de": "Es wurde nichts erstellt.",
+   "en": "Nothing was created.",
+   "es": "No se creó nada.",
+   "fr": "Rien n'a été créé.",
+   "ja": "何も作成されませんでした。",
+   "ko": "만들어진 항목이 없어요.",
+   "nl": "Er is niets aangemaakt.",
+   "zh-Hans": "未创建任何内容。",
+   "zh-Hant": "未建立任何項目。"
+  },
+  "app.browserMigration.report.summaryProblems.one": {
+   "de": "{0} Punkt erfordert deine Aufmerksamkeit.",
+   "en": "{0} thing needs your attention.",
+   "es": "{0} elemento requiere tu atención.",
+   "fr": "{0} élément nécessite votre attention.",
+   "nl": "{0} ding heeft je aandacht nodig."
+  },
+  "app.browserMigration.report.summaryProblems.other": {
+   "de": "{0} Punkte erfordern deine Aufmerksamkeit.",
+   "en": "{0} things need your attention.",
+   "es": "{0} elementos requieren tu atención.",
+   "fr": "{0} éléments nécessitent votre attention.",
+   "ja": "{0} 件の項目を確認してください。",
+   "ko": "확인이 필요한 항목이 {0}개 있습니다.",
+   "nl": "{0} dingen hebben je aandacht nodig.",
+   "zh-Hans": "有 {0} 项需要你处理。",
+   "zh-Hant": "有 {0} 項需要你處理。"
+  },
+  "app.browserMigration.rerun.cancelButton": {
+   "de": "Abbrechen",
+   "en": "Cancel",
+   "es": "Cancelar",
+   "fr": "Annuler",
+   "ja": "キャンセル",
+   "ko": "취소",
+   "nl": "Annuleer",
+   "zh-Hans": "取消",
+   "zh-Hant": "取消"
+  },
+  "app.browserMigration.rerun.confirmButton": {
+   "de": "Erneut migrieren",
+   "en": "Migrate Again",
+   "es": "Migrar de nuevo",
+   "fr": "Migrer à nouveau",
+   "ja": "もう一度移行",
+   "ko": "다시 마이그레이션",
+   "nl": "Migreer opnieuw",
+   "zh-Hans": "再次迁移",
+   "zh-Hant": "再次移轉"
+  },
+  "app.browserMigration.rerun.message": {
+   "de": "Du hast aus diesem Browser schon einmal in dieses Konto migriert. Phi erstellt einen neuen Satz Profile und Spaces; alles, was du schon hast, bleibt genau so, wie es ist.",
+   "en": "You've migrated from this browser into this account before. Phi will create a new set of Profiles and Spaces — the ones you already have stay exactly as they are.",
+   "es": "Ya migraste desde este navegador a esta cuenta anteriormente. Phi creará un nuevo conjunto de Perfiles y Espacios: los que ya tienes se quedan exactamente como están.",
+   "fr": "Vous avez déjà migré depuis ce navigateur vers ce compte. Phi créera un nouvel ensemble de Profils et d'Espaces : ceux que vous avez déjà restent exactement tels quels.",
+   "ja": "このブラウザからこのアカウントへは、以前に移行したことがあります。Phiはプロファイルとスペースの新しいセットを作成します。すでにあるものはそのまま変わりません。",
+   "ko": "이 브라우저에서 이 계정으로 마이그레이션한 적이 있어요. Phi가 새로운 프로필과 스페이스 세트를 만들며, 이미 있는 항목은 그대로 유지돼요.",
+   "nl": "Je hebt al eerder uit deze browser naar dit account gemigreerd. Phi maakt een nieuwe set Profielen en Spaces aan: alles wat je al hebt blijft precies zoals het is.",
+   "zh-Hans": "你之前已经从这个浏览器迁移到此账号。Phi 会创建一套新的个人资料和空间，你已有的那些会保持原样。",
+   "zh-Hant": "你之前已經從這個瀏覽器移轉到這個帳號。Phi 會建立一組全新的設定檔和空間，你現有的則會完全保持原樣。"
+  },
+  "app.browserMigration.rerun.title": {
+   "de": "Erneut aus {0} migrieren?",
+   "en": "Migrate from {0} again?",
+   "es": "¿Migrar de nuevo desde {0}?",
+   "fr": "Migrer à nouveau depuis {0} ?",
+   "ja": "{0}からもう一度移行しますか？",
+   "ko": "{0}에서 다시 마이그레이션할까요?",
+   "nl": "Opnieuw migreren uit {0}?",
+   "zh-Hans": "再次从 {0} 迁移？",
+   "zh-Hant": "要再次從 {0} 移轉嗎？"
+  },
+  "app.browserMigration.run.creatingUnit": {
+   "de": "{0} wird erstellt",
+   "en": "Creating {0}",
+   "es": "Creando {0}",
+   "fr": "Création de {0}",
+   "ja": "{0}を作成中",
+   "ko": "{0} 만드는 중",
+   "nl": "{0} wordt aangemaakt",
+   "zh-Hans": "正在创建 {0}",
+   "zh-Hant": "正在建立 {0}"
+  },
+  "app.browserMigration.run.heading": {
+   "de": "Migration läuft…",
+   "en": "Migrating…",
+   "es": "Migrando…",
+   "fr": "Migration en cours…",
+   "ja": "移行中…",
+   "ko": "마이그레이션 중…",
+   "nl": "Bezig met migreren…",
+   "zh-Hans": "正在迁移…",
+   "zh-Hant": "正在移轉…"
+  },
+  "app.browserMigration.run.unitPositionProfile": {
+   "de": "Profil {0} von {1}",
+   "en": "Profile {0} of {1}",
+   "es": "Perfil {0} de {1}",
+   "fr": "Profil {0} sur {1}",
+   "ja": "プロファイル{0}/{1}",
+   "ko": "프로필 {0}/{1}",
+   "nl": "Profiel {0} van {1}",
+   "zh-Hans": "个人资料 {0} / {1}",
+   "zh-Hant": "設定檔：第 {0} 項，共 {1} 項"
+  },
+  "app.browserMigration.title": {
+   "de": "Zu Phi migrieren",
+   "en": "Migrate to Phi",
+   "es": "Migrar a Phi",
+   "fr": "Migrer vers Phi",
+   "ja": "Phiへ移行",
+   "ko": "Phi로 마이그레이션",
+   "nl": "Naar Phi migreren",
+   "zh-Hans": "迁移到 Phi",
+   "zh-Hant": "移轉到 Phi"
+  },
+  "app.browserMigration.win.listLine": {
+   "de": "{0}: {1}",
+   "en": "{0}: {1}",
+   "es": "{0}: {1}",
+   "fr": "{0} : {1}",
+   "ja": "{0}：{1}",
+   "ko": "{0}: {1}",
+   "nl": "{0}: {1}",
+   "pt-BR": "{0}: {1}",
+   "zh-Hans": "{0}：{1}",
+   "zh-Hant": "{0}：{1}"
+  },
+  "app.browserMigration.win.notFound": {
+   "de": "Phi hat Arc auf diesem PC nicht gefunden.",
+   "en": "Phi didn't find Arc on this PC.",
+   "es": "Phi no encontró Arc en este PC.",
+   "fr": "Phi n'a pas trouvé Arc sur ce PC.",
+   "ja": "この PC で Arc が見つかりませんでした。",
+   "ko": "이 PC에서 Arc를 찾지 못했습니다.",
+   "nl": "Phi heeft Arc niet gevonden op deze pc.",
+   "pt-BR": "O Phi não encontrou o Arc neste PC.",
+   "zh-Hans": "Phi 未在此电脑上找到 Arc。",
+   "zh-Hant": "Phi 未在此電腦上找到 Arc。"
+  },
+  "app.browserMigration.win.windowsNote": {
+   "de": "Phi übernimmt auch Verlauf, Cookies und Erweiterungen jedes Profils. Dafür öffnet Phi für jedes neue Profil hinter diesem ein Fenster mit dem ersten Space des Profils; das Fenster bleibt nach der Migration geöffnet.",
+   "en": "Phi also brings over each Profile's history, cookies and extensions. To do that it opens a window for each new Profile, behind this one, showing that Profile's first Space; the window stays open when the migration is done.",
+   "es": "Phi también trae el historial, las cookies y las extensiones de cada perfil. Para ello abre, detrás de esta, una ventana por cada perfil nuevo con su primer Space; la ventana sigue abierta al terminar la migración.",
+   "fr": "Phi récupère aussi l'historique, les cookies et les extensions de chaque profil. Pour cela, il ouvre derrière celle-ci une fenêtre par nouveau profil, sur son premier Space ; la fenêtre reste ouverte une fois la migration terminée.",
+   "ja": "各プロファイルの履歴、Cookie、拡張機能も移行します。そのために新しいプロファイルごとに、このウインドウの背後でそのプロファイルの最初の Space を表示するウインドウを開きます。移行後もウインドウは開いたままです。",
+   "ko": "각 프로필의 기록, 쿠키, 확장 프로그램도 가져옵니다. 이를 위해 새 프로필마다 이 창 뒤에 해당 프로필의 첫 번째 Space를 보여 주는 창을 엽니다. 마이그레이션이 끝나도 창은 열려 있습니다.",
+   "nl": "Phi neemt ook de geschiedenis, cookies en extensies van elk profiel mee. Daarvoor opent Phi per nieuw profiel achter dit venster een venster met de eerste Space van dat profiel; het venster blijft open na de migratie.",
+   "pt-BR": "O Phi também traz o histórico, os cookies e as extensões de cada perfil. Para isso, abre atrás desta uma janela para cada perfil novo, no primeiro Space dele; a janela continua aberta depois da migração.",
+   "zh-Hans": "Phi 还会迁移每个个人资料的历史记录、Cookie 和扩展。为此，Phi 会在当前窗口后面为每个新的个人资料打开一个窗口，显示它的第一个空间；迁移完成后该窗口保持打开。",
+   "zh-Hant": "Phi 也會遷移每個設定檔的瀏覽記錄、Cookie 和擴充功能。為此，Phi 會在目前視窗後方為每個新的設定檔開啟一個視窗，顯示它的第一個空間；遷移完成後該視窗會保持開啟。"
   },
   "app.changeSpaceProfileConfirmation.appScopedMessage": {
    "de": "Das Fenster dieses Space wird mit dem neuen Profil erneut geöffnet und seine offenen Tabs werden dort neu geladen. Website-Anmeldungen werden nicht übernommen. Lesezeichen bleiben beim Space, angeheftete Tabs werden weiterhin app-weit gemeinsam genutzt.",
@@ -1915,6 +2396,18 @@
    "nl": "Beheer extensies",
    "zh-Hans": "管理扩展程序",
    "zh-Hant": "管理擴充功能"
+  },
+  "appMenu.migrateFromArc": {
+   "de": "Von Arc migrieren…",
+   "en": "Migrate from Arc…",
+   "es": "Migrar desde Arc…",
+   "fr": "Migrer depuis Arc…",
+   "ja": "Arc から移行…",
+   "ko": "Arc에서 마이그레이션…",
+   "nl": "Migreren vanuit Arc…",
+   "pt-BR": "Migrar do Arc…",
+   "zh-Hans": "从 Arc 迁移…",
+   "zh-Hant": "從 Arc 遷移…"
   },
   "appMenu.moreTools": {
    "de": "Weitere Tools",

@@ -402,7 +402,8 @@ std::string_view PhiTelemetry::AllowedProperties(std::string_view module) {
   }
   if (module == "import") {
     return "|entry_point|source_browser|types|source_browsers|success|"
-           "failed_sources|duration_seconds|error_code|";
+           "failed_sources|duration_seconds|error_code|profiles_created|"
+           "spaces_created|";
   }
   if (module == "feature") {
     return "|button|surface|";

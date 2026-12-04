@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -25,6 +26,7 @@
 #include "client/phi_sync_key_service.h"
 #include "client/phi_content_blocking.h"
 #include "client/phi_sync_launch_metrics.h"
+#include "client/phi_arc_migration.h"
 #include "client/phi_import_window.h"
 #include "client/phi_sync_setup_window.h"
 #include "client/phi_control_server.h"
@@ -92,6 +94,7 @@ class PhiCoordinator : public SidebarHost,
                        public PhiProfileService::Host,
                        public PhiSyncSetupWindow::Host,
                        public PhiImportWindow::Host,
+                       public PhiArcMigration::Host,
                        public PhiSurfaceCoordinator::Host,
                        public PhiAgentSpaceManager::Host,
                        public PhiFolio::Host {
@@ -213,6 +216,8 @@ class PhiCoordinator : public SidebarHost,
   // PhiImportWindow::Host — the Mac's BrowserDataImporter.startImportData.
   bool StartBrowserImport(const PhiImportRequest& request) override;
   bool BrowserImportRunning() const override;
+  // "Migrate from Arc…" (PHI-2342, phi_coordinator_arc_migration.cc).
+  void RequestArcMigration() override;
   // The framework delegate itself: the client's ONE entry point from the
   // browser, handed to the framework by PhiClientCreateDelegate.
   PhiFrameworkDispatcher& framework_dispatcher() {
@@ -1444,6 +1449,12 @@ class PhiCoordinator : public SidebarHost,
   // QuitApp's abandon check (OnQuitAbandonTimer).
   static constexpr UINT_PTR kQuitAbandonTimer = 10;
   static constexpr UINT kQuitAbandonMs = 10 * 1000;
+  // The Arc migration's continuations (PostArcMigrationStep), run from the
+  // message loop rather than inside the framework callback that produced
+  // them; and the deadline for the window it opens per profile.
+  static constexpr UINT_PTR kArcMigrationStepTimer = 11;
+  static constexpr UINT_PTR kArcMigrationWindowTimer = 12;
+  static constexpr UINT kArcMigrationWindowTimeoutMs = 30 * 1000;
   static constexpr UINT kAdoptParkedDelayMs = 250;
   static constexpr int kAdoptParkedTries = 20;
   // How long opens wait for a windowless session restore before they go ahead
@@ -1614,6 +1625,41 @@ class PhiCoordinator : public SidebarHost,
                             const std::string& profile_id) override;
   void SyncPairingProfileCreated(const std::string& display_name,
                                  const std::string& profile_id) override;
+  void ArcMigrationProfileCreated(const std::string& display_name,
+                                  const std::string& profile_id) override;
+  // PhiArcMigration::Host (phi_coordinator_arc_migration.cc):
+  void ArcMigrationRequestProfile(const std::string& display_name) override;
+  std::string ArcMigrationCreateSpace(const std::string& name,
+                                      const std::string& profile_id,
+                                      const std::string& icon,
+                                      const std::string& theme_id) override;
+  PhiTabStore& ArcMigrationTabStore() override { return tab_store_; }
+  void ArcMigrationOpenWindow(const std::string& profile_id,
+                              const std::string& space_id) override;
+  void ArcMigrationImportData(int64_t window_id,
+                              const std::string& profile_id,
+                              const std::string& space_id,
+                              const std::string& source_directory) override;
+  void ArcMigrationSettleWindow(int64_t window_id) override;
+  void ArcMigrationProgress(const PhiArcMigration::Progress& progress) override;
+  void ArcMigrationFinished(PhiArcMigration::Report report) override;
+  void ShowArcMigrationReport(const PhiArcMigration::Report& report);
+  // A Space window the migration asked for arrived (FinishRequestedSpaceBrowser)
+  // and an import it started ended (FinishImportRun).
+  void NoteArcMigrationWindow(BrowserId browser, const std::string& space_id);
+  void NoteArcMigrationImportDone(bool success);
+  // Runs `step` on a later turn of the message loop, in order.
+  void PostArcMigrationStep(std::function<void()> step);
+  void RunArcMigrationSteps();
+  void OnArcMigrationWindowTimeout();
+  // The per-account record of finished migrations (the Mac's
+  // addMigratedBrowserSource), and the check a new run warns on.
+  std::wstring ArcMigrationMarkerPath();
+  bool ArcMigratedBefore(const PhiArcMigrationPlan& plan);
+  void RecordArcMigration(const PhiArcMigration::Report& report);
+  // The run (built on first use) and its posted continuations.
+  std::unique_ptr<PhiArcMigration> arc_migration_;
+  std::vector<std::function<void()>> arc_migration_steps_;
   void OpenSpaceOnNewProfile(SlotId slot,
                              const std::string& profile_id) override;
   void NoteProfilesChanged() override;

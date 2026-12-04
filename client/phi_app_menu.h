@@ -183,6 +183,10 @@ enum : UINT {
   // History ▸ View Archive (PHI-2287, the Mac's app.historyMenu.viewArchive):
   // Archived Tabs in the native History page.
   kCmdViewArchive,
+  // More tools ▸ Migrate from Arc… (PHI-2342, the Mac's Migrate from
+  // Another Browser… for Arc only): rebuilds Arc's profiles, Spaces and
+  // pins (phi_arc_migration.h).
+  kCmdMigrateFromArc,
   // Layout ▸ Show sidebar — the same toggle as kCmdToggleSidebar, listed
   // under its own name so the remote surface can address the row.
   kCmdShowBookmarksBar = kCmdAlwaysShowBookmarkBar,

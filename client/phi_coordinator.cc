@@ -412,6 +412,14 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
       case kQuitAbandonTimer:
         self->OnQuitAbandonTimer();
         return 0;
+      case kArcMigrationStepTimer:
+        ::KillTimer(hwnd, kArcMigrationStepTimer);
+        self->RunArcMigrationSteps();
+        return 0;
+      case kArcMigrationWindowTimer:
+        ::KillTimer(hwnd, kArcMigrationWindowTimer);
+        self->OnArcMigrationWindowTimeout();
+        return 0;
       default:
         return 0;
     }
@@ -3498,7 +3506,8 @@ void PhiCoordinator::RunNextImport() {
       status = PhiStrF("oobe.importBrowserData.progress.importingBrowser",
                        {PhiImportSourceName(source)});
     }
-    if (PhiImportWindow* window_ui = PhiImportWindow::Current()) {
+    if (PhiImportWindow* window_ui = PhiImportWindow::Current();
+        window_ui && !run.request.from_arc_migration) {
       window_ui->SetStatus(status);
     }
     bool started = false;
@@ -3674,6 +3683,10 @@ void PhiCoordinator::FinishImportRun() {
   import_run_.reset();
   registry_.InvalidateAll();
   NotifySettingsObservers(PhiSettingsChange::kProfiles);
+  if (run.request.from_arc_migration) {
+    NoteArcMigrationImportDone(run.failed.empty());
+    return;  // The migration reports it; the import window ran nothing.
+  }
   if (PhiImportWindow* window = PhiImportWindow::Current()) {
     window->Finish(run.failed);
   } else if (!run.failed.empty()) {
@@ -7349,6 +7362,9 @@ void PhiCoordinator::FinishRequestedSpaceBrowser(
     base::JSONWriter::Write(reply, &json);
     dispatcher().CompletePendingReply(pending.pending_reply_id,
                                       std::move(json));
+  }
+  if (pending.arc_migration) {
+    NoteArcMigrationWindow(browser, pending.space_id);
   }
   if (awaiting_restore_fallback_ && !pending.slot.valid() && msg_hwnd_) {
     // The rescue shell landed; the opens waiting on it go a turn later, with

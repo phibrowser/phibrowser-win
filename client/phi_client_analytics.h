@@ -99,6 +99,10 @@ inline constexpr char kEventImportViewed[] = "import_viewed";
 inline constexpr char kEventImportTypesSelected[] = "import_types_selected";
 inline constexpr char kEventImportStarted[] = "import_started";
 inline constexpr char kEventImportFinished[] = "import_finished";
+// "Migrate from Arc…" ended (PHI-2342; the Mac's BrowserMigrationRunner):
+// source_browser "arc", profiles_created, spaces_created.
+inline constexpr char kEventBrowserMigrationFinished[] =
+    "browser_migration_finished";
 inline constexpr char kEventFirstTimeAction[] = "first_time_action";
 inline constexpr char kEventNotificationCardAction[] =
     "notification_card_action";

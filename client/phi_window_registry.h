@@ -67,6 +67,9 @@ struct PendingCreation {
   // kSpace with no slot: the new shell is shown behind the foreground
   // window and never activated (a background spaces.openTab).
   bool background = false;
+  // kSpace: opened by "Migrate from Arc…" to import a new profile's browser
+  // data; its arrival is reported to the migration.
+  bool arc_migration = false;
   // The tick (GetTickCount64 ms) after which the request is presumed lost:
   // the framework has no failure callback for a request that produced no
   // window, so the sweep completes any waiting reply with create_timeout.

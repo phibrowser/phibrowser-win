@@ -89,6 +89,25 @@ struct PhiArcSpace {
   std::string title;
   std::optional<std::string> profile_directory;
   PhiImportBookmark root;
+  // customInfo, which only the migration (phi_arc_migration.h) reads; each
+  // is empty when the Space has none or a shape this parser does not know.
+  // The icon is the emoji's text, else Arc's named icon ("flash", "star");
+  // the colour is the window theme's "#rrggbb".
+  std::string icon_emoji;
+  std::string icon_name;
+  std::string color_hex;
+};
+// One Arc profile's Favorites (Arc's top-app row) in source order: plain
+// pages and two-page splits, never folders. `profile_directory` is nullopt
+// when the marker naming the profile is missing or unreadable.
+struct PhiArcFavorites {
+  std::optional<std::string> profile_directory;
+  std::vector<PhiImportBookmark> entries;
+};
+// Everything the migration reads from StorableSidebar.json.
+struct PhiArcSidebar {
+  std::vector<PhiArcSpace> spaces;  // Arc's sidebar order.
+  std::vector<PhiArcFavorites> favorites;
 };
 // StorableSidebar.json → the Spaces in Arc's sidebar order (the Mac's
 // ArcDataParserTool.parse, without the Favorites and theme the Migration
@@ -98,6 +117,14 @@ struct PhiArcSpace {
 std::optional<std::vector<PhiArcSpace>> PhiParseArcSidebar(
     std::string_view json,
     const std::string& untitled);
+// PhiParseArcSidebar plus each profile's Favorites (the Mac's
+// ArcDataParserTool.parse in full). A Favorites row this parser cannot
+// read costs the Favorites, never the Spaces.
+std::optional<PhiArcSidebar> PhiParseArcSidebarFull(
+    std::string_view json,
+    const std::string& untitled);
+// The bookmarks (not folders) in a tree, the root included.
+int PhiCountImportBookmarks(const PhiImportBookmark& node);
 
 // --- This machine -----------------------------------------------------------
 
@@ -117,6 +144,12 @@ bool PhiImportUsesAppBoundKey(PhiImportSource source);
 std::vector<PhiImportDataType> PhiImportOfferedTypes(PhiImportSource source);
 // Arc's Spaces sorted by title, as the Mac's picker lists them.
 std::vector<PhiArcSpace> PhiLoadArcSpaces(const std::string& untitled);
+// The whole sidebar for the migration, in Arc's order. kNotInstalled: no
+// Arc for Windows data folder; kUnreadable: the folder is there but
+// StorableSidebar.json is missing, unreadable or not Arc's shape.
+enum class PhiArcLoadStatus { kOk, kNotInstalled, kUnreadable };
+PhiArcLoadStatus PhiLoadArcSidebar(const std::string& untitled,
+                                   PhiArcSidebar* out);
 
 // --- Landing in the client store ---------------------------------------------
 
@@ -137,6 +170,14 @@ int PhiLandArcSpace(PhiTabStore& store,
                     const std::string& space_id,
                     const PhiArcSpace& space,
                     const std::string& arc_folder_title);
+// An Arc Space's pinned tree straight into a (new) Space's root, without
+// the "Imported From Arc" folders (the Mac's saveArcBookmarksToLocalStore
+// with landingFolder false, as its migration calls it). Returns the
+// bookmarks written.
+int PhiLandArcSpaceAtRoot(PhiTabStore& store,
+                          const std::string& profile_id,
+                          const std::string& space_id,
+                          const PhiArcSpace& space);
 // The Space root's order after an import: other folders, then the
 // imported-browser folders in the window's row order, then the rest (the
 // Mac's reorderImportedBrowserFolders).

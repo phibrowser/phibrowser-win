@@ -51,6 +51,9 @@ class PhiProfileService {
       // dedicated agent profile: the window `creation` asks for follows
       // in the new one.
       kAgentWindow,
+      // "Migrate from Arc…" (PHI-2342): the migration builds the profile's
+      // Spaces once it exists (phi_arc_migration.h).
+      kArcMigration,
     };
     std::string display_name;
     SlotId slot;
@@ -97,6 +100,10 @@ class PhiProfileService {
     // (`profile_id` empty: the creation failed or timed out).
     virtual void SyncPairingProfileCreated(const std::string& display_name,
                                            const std::string& profile_id) = 0;
+    // Then::kArcMigration — the migration's profile landed (`profile_id`
+    // empty: the creation failed or timed out).
+    virtual void ArcMigrationProfileCreated(const std::string& display_name,
+                                            const std::string& profile_id) = 0;
     // A profile was renamed or deleted: the Settings panes re-read the list.
     virtual void NoteProfilesChanged() = 0;
     // Whether any Space is still bound to `profile_id` — such a profile is

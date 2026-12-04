@@ -11313,6 +11313,280 @@
   "tabArchive.toast.viewArchive": {
    "comment": "Mac key (translations by key); Auto Archive toast (phi_tab_archive.cc): Auto Archive toast - Button opening the Archived section of History",
    "en": "View Archive"
+  },
+  "app.browserMigration.title": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the confirmation's and notices' title",
+   "en": "Migrate to Phi"
+  },
+  "app.browserMigration.pick.subtitle": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the confirmation's first paragraph",
+   "en": "Phi recreates your Profiles and Spaces from another browser. It only ever creates — nothing you already have is changed."
+  },
+  "app.browserMigration.pick.unreadable": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): Arc's sidebar file is missing or malformed; {0} is the browser (Arc)",
+   "en": "Phi couldn't read {0}'s data. Open {0} once so it writes its sidebar, then try again."
+  },
+  "app.browserMigration.preview.summary": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the confirmation's summary; {0} = preview.profileCount, {1} = preview.spaceCount",
+   "en": "Will create {0} and {1}."
+  },
+  "app.browserMigration.preview.profileCount.one": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): count in preview.summary, singular",
+   "en": "{0} Profile"
+  },
+  "app.browserMigration.preview.profileCount.other": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): count in preview.summary, plural",
+   "en": "{0} Profiles",
+   "interim": {
+    "ja": "{0} 個のプロファイル",
+    "ko": "프로필 {0}개",
+    "zh-Hans": "{0} 个个人资料",
+    "zh-Hant": "{0} 個設定檔"
+   }
+  },
+  "app.browserMigration.preview.spaceCount.one": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): count in preview.summary, singular",
+   "en": "{0} Space"
+  },
+  "app.browserMigration.preview.spaceCount.other": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): count in preview.summary, plural",
+   "en": "{0} Spaces",
+   "interim": {
+    "ja": "{0} 個の Space",
+    "ko": "Space {0}개",
+    "zh-Hans": "{0} 个空间",
+    "zh-Hant": "{0} 個空間"
+   }
+  },
+  "app.browserMigration.preview.defaultProfileBound": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): Arc Spaces whose profile could not be read; {0} is the profile they go to",
+   "en": "Phi couldn't tell which profile this belongs to, so it will go to {0}."
+  },
+  "app.browserMigration.preview.nothingToMigrate": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): Arc has no Spaces; {0} and {1} are the browser (Arc)",
+   "en": "Phi found {0}, but there's nothing here to migrate — no {1} profile has data Phi can move."
+  },
+  "app.browserMigration.preview.refusedRunning": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): a run or an import is already going",
+   "en": "A migration is already running. Try again when it has finished."
+  },
+  "app.browserMigration.preview.startButton": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the confirmation's primary button",
+   "en": "Start Migration"
+  },
+  "app.browserMigration.preview.cancelButton": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the confirmation's cancel button",
+   "en": "Cancel"
+  },
+  "app.browserMigration.report.heading": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the report's title",
+   "en": "Migration finished"
+  },
+  "app.browserMigration.report.summaryCreated": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the report's summary; {0} = report.profileCount, {1} = report.spaceCount",
+   "en": "Created {0} and {1}."
+  },
+  "app.browserMigration.report.summaryNothingCreated": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the report's summary when nothing was created",
+   "en": "Nothing was created."
+  },
+  "app.browserMigration.report.summaryProblems.one": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the report's problem count, singular",
+   "en": "{0} thing needs your attention."
+  },
+  "app.browserMigration.report.summaryProblems.other": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the report's problem count, plural",
+   "en": "{0} things need your attention.",
+   "interim": {
+    "ja": "{0} 件の項目を確認してください。",
+    "ko": "확인이 필요한 항목이 {0}개 있습니다.",
+    "zh-Hans": "有 {0} 项需要你处理。",
+    "zh-Hant": "有 {0} 項需要你處理。"
+   }
+  },
+  "app.browserMigration.report.profileCount.one": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): count in report.summaryCreated, singular",
+   "en": "{0} Profile"
+  },
+  "app.browserMigration.report.profileCount.other": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): count in report.summaryCreated, plural",
+   "en": "{0} Profiles",
+   "interim": {
+    "ja": "{0} 個のプロファイル",
+    "ko": "프로필 {0}개",
+    "zh-Hans": "{0} 个个人资料",
+    "zh-Hant": "{0} 個設定檔"
+   }
+  },
+  "app.browserMigration.report.spaceCount.one": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): count in report.summaryCreated, singular",
+   "en": "{0} Space"
+  },
+  "app.browserMigration.report.spaceCount.other": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): count in report.summaryCreated, plural",
+   "en": "{0} Spaces",
+   "interim": {
+    "ja": "{0} 個の Space",
+    "ko": "Space {0}개",
+    "zh-Hans": "{0} 个空间",
+    "zh-Hant": "{0} 個空間"
+   }
+  },
+  "app.browserMigration.report.profileNotCreated": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): a profile the framework did not create",
+   "en": "Profile not created"
+  },
+  "app.browserMigration.report.spaceNotCreated": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): a Space that was not created",
+   "en": "Space not created"
+  },
+  "app.browserMigration.report.bookmarksNoneSaved": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): a Space whose pinned tree had bookmarks but none was saved",
+   "en": "No bookmarks were saved"
+  },
+  "app.browserMigration.report.bookmarkCount.one": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): bookmarks saved in a Space, singular",
+   "en": "{0} bookmark"
+  },
+  "app.browserMigration.report.bookmarkCount.other": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): bookmarks saved in a Space, plural",
+   "en": "{0} bookmarks",
+   "interim": {
+    "ja": "{0} 件のブックマーク",
+    "ko": "북마크 {0}개",
+    "zh-Hans": "{0} 个书签",
+    "zh-Hant": "{0} 個書籤"
+   }
+  },
+  "app.browserMigration.report.labelPinnedTabs": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the subject of a pinned-tab problem line",
+   "en": "Pinned tabs"
+  },
+  "app.browserMigration.report.pinnedTabsDropped": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): pinned tabs the store refused; {0} refused, {1} in Arc",
+   "en": "{0} of {1} couldn't be added"
+  },
+  "app.browserMigration.report.pinnedTabsLeftBehind.one": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): Arc Favorites of a profile without Spaces, singular",
+   "en": "{0} pinned tab was left behind because its Profile had no Spaces."
+  },
+  "app.browserMigration.report.pinnedTabsLeftBehind.other": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): Arc Favorites of a profile without Spaces, plural",
+   "en": "{0} pinned tabs were left behind because their Profile had no Spaces.",
+   "interim": {
+    "ja": "プロファイルに Space がないため、{0} 個の固定タブを移行できませんでした。",
+    "ko": "프로필에 Space가 없어 고정된 탭 {0}개를 옮기지 못했습니다.",
+    "zh-Hans": "有 {0} 个固定标签页因其个人资料没有空间而未迁移。",
+    "zh-Hant": "有 {0} 個固定分頁因其設定檔沒有空間而未遷移。"
+   }
+  },
+  "app.browserMigration.report.goToSpaceButton": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the report's button switching to the first migrated Space; {0} is its name",
+   "en": "Go to {0}"
+  },
+  "app.browserMigration.report.doneButton": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the report's closing button",
+   "en": "Done"
+  },
+  "appMenu.migrateFromArc": {
+   "comment": "appMenu — the ⋯ More tools row under Import from another browser… (PHI-2342). Windows-only: the Mac's row is Migrate from Another Browser… for three sources",
+   "en": "Migrate from Arc…",
+   "translations": {
+    "de": "Von Arc migrieren…",
+    "es": "Migrar desde Arc…",
+    "fr": "Migrer depuis Arc…",
+    "ja": "Arc から移行…",
+    "ko": "Arc에서 마이그레이션…",
+    "nl": "Migreren vanuit Arc…",
+    "pt-BR": "Migrar do Arc…",
+    "zh-Hans": "从 Arc 迁移…",
+    "zh-Hant": "從 Arc 遷移…"
+   }
+  },
+  "app.browserMigration.win.notFound": {
+   "comment": "Windows-only; \"Migrate from Arc…\" (PHI-2342): Arc for Windows' data folder was not found (the Mac's pick.noSourcesFound for Arc alone)",
+   "en": "Phi didn't find Arc on this PC.",
+   "translations": {
+    "de": "Phi hat Arc auf diesem PC nicht gefunden.",
+    "es": "Phi no encontró Arc en este PC.",
+    "fr": "Phi n'a pas trouvé Arc sur ce PC.",
+    "ja": "この PC で Arc が見つかりませんでした。",
+    "ko": "이 PC에서 Arc를 찾지 못했습니다.",
+    "nl": "Phi heeft Arc niet gevonden op deze pc.",
+    "pt-BR": "O Phi não encontrou o Arc neste PC.",
+    "zh-Hans": "Phi 未在此电脑上找到 Arc。",
+    "zh-Hant": "Phi 未在此電腦上找到 Arc。"
+   }
+  },
+  "app.browserMigration.win.listLine": {
+   "comment": "Windows-only; \"Migrate from Arc…\" (PHI-2342): one line of the confirmation or the report; {0} is the subject (a profile, or \"Profile · Space\"), {1} what is said about it",
+   "en": "{0}: {1}",
+   "translations": {
+    "de": "{0}: {1}",
+    "es": "{0}: {1}",
+    "fr": "{0} : {1}",
+    "ja": "{0}：{1}",
+    "ko": "{0}: {1}",
+    "nl": "{0}: {1}",
+    "pt-BR": "{0}: {1}",
+    "zh-Hans": "{0}：{1}",
+    "zh-Hant": "{0}：{1}"
+   }
+  },
+  "app.browserMigration.preview.alreadyMigratedBanner": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the confirmation's warning when Arc was migrated before; {0} is the browser (Arc)",
+   "en": "You already migrated from {0} for this account. Migrating again creates a second set of Profiles and Spaces — it doesn't update the first."
+  },
+  "app.browserMigration.rerun.title": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the second-run confirmation's title; {0} is the browser (Arc)",
+   "en": "Migrate from {0} again?"
+  },
+  "app.browserMigration.rerun.message": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the second-run confirmation's message",
+   "en": "You've migrated from this browser into this account before. Phi will create a new set of Profiles and Spaces — the ones you already have stay exactly as they are."
+  },
+  "app.browserMigration.rerun.confirmButton": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the second-run confirmation's go-ahead",
+   "en": "Migrate Again"
+  },
+  "app.browserMigration.rerun.cancelButton": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the second-run confirmation's cancel",
+   "en": "Cancel"
+  },
+  "app.browserMigration.run.heading": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the progress toast's title",
+   "en": "Migrating…"
+  },
+  "app.browserMigration.run.creatingUnit": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the progress toast while a profile and its Spaces are created; {0} is the profile",
+   "en": "Creating {0}"
+  },
+  "app.browserMigration.run.unitPositionProfile": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the progress toast's position",
+   "en": "Profile {0} of {1}"
+  },
+  "app.browserMigration.report.labelBrowserDataAndExtensions": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the subject of a browser-data problem line",
+   "en": "History, cookies & extensions"
+  },
+  "app.browserMigration.report.browserDataFailed": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): a profile whose history, cookies and extensions could not be imported",
+   "en": "Couldn't be imported"
+  },
+  "app.browserMigration.win.windowsNote": {
+   "comment": "Windows-only; \"Migrate from Arc…\" (PHI-2342): the confirmation's last paragraph — the importer needs a window per new profile, and that window stays open",
+   "en": "Phi also brings over each Profile's history, cookies and extensions. To do that it opens a window for each new Profile, behind this one, showing that Profile's first Space; the window stays open when the migration is done.",
+   "translations": {
+    "de": "Phi übernimmt auch Verlauf, Cookies und Erweiterungen jedes Profils. Dafür öffnet Phi für jedes neue Profil hinter diesem ein Fenster mit dem ersten Space des Profils; das Fenster bleibt nach der Migration geöffnet.",
+    "es": "Phi también trae el historial, las cookies y las extensiones de cada perfil. Para ello abre, detrás de esta, una ventana por cada perfil nuevo con su primer Space; la ventana sigue abierta al terminar la migración.",
+    "fr": "Phi récupère aussi l'historique, les cookies et les extensions de chaque profil. Pour cela, il ouvre derrière celle-ci une fenêtre par nouveau profil, sur son premier Space ; la fenêtre reste ouverte une fois la migration terminée.",
+    "ja": "各プロファイルの履歴、Cookie、拡張機能も移行します。そのために新しいプロファイルごとに、このウインドウの背後でそのプロファイルの最初の Space を表示するウインドウを開きます。移行後もウインドウは開いたままです。",
+    "ko": "각 프로필의 기록, 쿠키, 확장 프로그램도 가져옵니다. 이를 위해 새 프로필마다 이 창 뒤에 해당 프로필의 첫 번째 Space를 보여 주는 창을 엽니다. 마이그레이션이 끝나도 창은 열려 있습니다.",
+    "nl": "Phi neemt ook de geschiedenis, cookies en extensies van elk profiel mee. Daarvoor opent Phi per nieuw profiel achter dit venster een venster met de eerste Space van dat profiel; het venster blijft open na de migratie.",
+    "pt-BR": "O Phi também traz o histórico, os cookies e as extensões de cada perfil. Para isso, abre atrás desta uma janela para cada perfil novo, no primeiro Space dele; a janela continua aberta depois da migração.",
+    "zh-Hans": "Phi 还会迁移每个个人资料的历史记录、Cookie 和扩展。为此，Phi 会在当前窗口后面为每个新的个人资料打开一个窗口，显示它的第一个空间；迁移完成后该窗口保持打开。",
+    "zh-Hant": "Phi 也會遷移每個設定檔的瀏覽記錄、Cookie 和擴充功能。為此，Phi 會在目前視窗後方為每個新的設定檔開啟一個視窗，顯示它的第一個空間；遷移完成後該視窗會保持開啟。"
+   }
   }
  }
 }

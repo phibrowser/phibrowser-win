@@ -15,6 +15,7 @@
 #include "base/json/json_reader.h"
 #include "base/logging.h"
 #include "base/strings/string_util.h"
+#include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
 #include "client/phi_file_io.h"
 #include "client/phi_local_store.h"
@@ -146,12 +147,8 @@ void ReadArcItems(const base::ListValue& list,
 // A profile directory must be one non-empty path component: anything else
 // (empty, a separator, a traversal) reads as unknown, so it never reaches
 // the importer — which would map "" to Default or escape the folder.
-std::optional<std::string> ArcProfileDirectory(const base::DictValue& space) {
-  const base::Value* profile = space.Find("profile");
-  if (!profile) {
-    return "Default";
-  }
-  const base::DictValue* dict = profile->GetIfDict();
+std::optional<std::string> ArcProfileFromMarker(const base::Value& profile) {
+  const base::DictValue* dict = profile.GetIfDict();
   if (!dict) {
     return std::nullopt;
   }
@@ -172,11 +169,109 @@ std::optional<std::string> ArcProfileDirectory(const base::DictValue& space) {
   return trimmed;
 }
 
+// A Space's `profile`: absent means Default (older Arc data).
+std::optional<std::string> ArcProfileDirectory(const base::DictValue& space) {
+  const base::Value* profile = space.Find("profile");
+  if (!profile) {
+    return "Default";
+  }
+  return ArcProfileFromMarker(*profile);
+}
+
+// An Arc theme colour: extended sRGB components, clamped before conversion
+// (the Mac's ThemeColor.hexRGBString). Empty when a component is missing.
+std::string ArcColorHex(const base::DictValue* color) {
+  if (!color) {
+    return std::string();
+  }
+  const std::optional<double> r = color->FindDouble("red");
+  const std::optional<double> g = color->FindDouble("green");
+  const std::optional<double> b = color->FindDouble("blue");
+  if (!r || !g || !b) {
+    return std::string();
+  }
+  const auto channel = [](double c) {
+    if (!(c >= 0)) {  // NaN reads as 0 too.
+      c = 0;
+    }
+    return static_cast<int>(std::min(c, 1.0) * 255 + 0.5);
+  };
+  return base::StringPrintf("#%02x%02x%02x", channel(*r), channel(*g),
+                            channel(*b));
+}
+
+// customInfo.windowTheme.background.single._0.style.color._0: one colour
+// (blendedSingleColor) or a gradient whose first base colour stands for the
+// Space (blendedGradient).
+std::string ArcSpaceColor(const base::DictValue& custom_info) {
+  const base::DictValue* type = custom_info.FindDictByDottedPath(
+      "windowTheme.background.single._0.style.color._0");
+  if (!type) {
+    return std::string();
+  }
+  if (const base::DictValue* single =
+          type->FindDictByDottedPath("blendedSingleColor._0.color")) {
+    return ArcColorHex(single);
+  }
+  if (const base::ListValue* base_colors =
+          type->FindListByDottedPath("blendedGradient._0.baseColors")) {
+    if (!base_colors->empty()) {
+      return ArcColorHex(base_colors->front().GetIfDict());
+    }
+  }
+  return std::string();
+}
+
+// customInfo.iconType: `emoji_v2` is the emoji's text, `emoji` (older data)
+// its leading code point, `icon` one of Arc's named icons.
+void ArcSpaceIcon(const base::DictValue& custom_info,
+                  std::string* emoji,
+                  std::string* name) {
+  const base::DictValue* icon = custom_info.FindDict("iconType");
+  if (!icon) {
+    return;
+  }
+  if (const std::string* text = icon->FindString("emoji_v2");
+      text && !text->empty()) {
+    *emoji = *text;
+    return;
+  }
+  if (std::optional<int> code = icon->FindInt("emoji")) {
+    // UTF-8 by hand: a scalar value only (no surrogates, nothing past
+    // U+10FFFF); anything else is ignored.
+    const uint32_t c = static_cast<uint32_t>(*code);
+    if (*code > 0 && c <= 0x10FFFF && (c < 0xD800 || c > 0xDFFF)) {
+      if (c < 0x80) {
+        emoji->push_back(static_cast<char>(c));
+      } else if (c < 0x800) {
+        emoji->push_back(static_cast<char>(0xC0 | (c >> 6)));
+        emoji->push_back(static_cast<char>(0x80 | (c & 0x3F)));
+      } else if (c < 0x10000) {
+        emoji->push_back(static_cast<char>(0xE0 | (c >> 12)));
+        emoji->push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
+        emoji->push_back(static_cast<char>(0x80 | (c & 0x3F)));
+      } else {
+        emoji->push_back(static_cast<char>(0xF0 | (c >> 18)));
+        emoji->push_back(static_cast<char>(0x80 | ((c >> 12) & 0x3F)));
+        emoji->push_back(static_cast<char>(0x80 | ((c >> 6) & 0x3F)));
+        emoji->push_back(static_cast<char>(0x80 | (c & 0x3F)));
+      }
+      return;
+    }
+  }
+  if (const std::string* named = icon->FindString("icon")) {
+    *name = *named;
+  }
+}
+
 struct ArcSpaceModel {
   std::string id;
   std::string title;
   std::vector<std::string> container_ids;
   std::optional<std::string> profile_directory;
+  std::string icon_emoji;
+  std::string icon_name;
+  std::string color_hex;
 };
 
 // File order; a repeated id keeps its first position and its last value.
@@ -200,6 +295,10 @@ std::vector<ArcSpaceModel> ReadArcSpaceModels(
         }
       }
       model.profile_directory = ArcProfileDirectory(d);
+      if (const base::DictValue* custom = d.FindDict("customInfo")) {
+        model.color_hex = ArcSpaceColor(*custom);
+        ArcSpaceIcon(*custom, &model.icon_emoji, &model.icon_name);
+      }
       for (ArcSpaceModel& existing : order) {
         if (existing.id == model.id) {
           existing = std::move(model);
@@ -574,6 +673,24 @@ std::vector<PhiChromiumProfile> PhiParseChromiumProfiles(
 std::optional<std::vector<PhiArcSpace>> PhiParseArcSidebar(
     std::string_view json,
     const std::string& untitled) {
+  std::optional<PhiArcSidebar> sidebar = PhiParseArcSidebarFull(json, untitled);
+  if (!sidebar) {
+    return std::nullopt;
+  }
+  return std::move(sidebar->spaces);
+}
+
+int PhiCountImportBookmarks(const PhiImportBookmark& node) {
+  int count = node.folder ? 0 : (node.url.empty() ? 0 : 1);
+  for (const PhiImportBookmark& child : node.children) {
+    count += PhiCountImportBookmarks(child);
+  }
+  return count;
+}
+
+std::optional<PhiArcSidebar> PhiParseArcSidebarFull(
+    std::string_view json,
+    const std::string& untitled) {
   std::optional<base::DictValue> root =
       base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
   // The synced copy: the Mac's sidebarSyncState, Arc for Windows'
@@ -597,6 +714,7 @@ std::optional<std::vector<PhiArcSpace>> PhiParseArcSidebar(
     ReadArcItems(*sync_items, &items);
   }
   std::vector<const base::ListValue*> container_spaces;
+  std::vector<const base::ListValue*> top_apps;
   for (const base::Value& c : *containers) {
     const base::DictValue* container = c.GetIfDict();
     if (!container) {
@@ -608,6 +726,10 @@ std::optional<std::vector<PhiArcSpace>> PhiParseArcSidebar(
     if (const base::ListValue* spaces = container->FindList("spaces")) {
       container_spaces.push_back(spaces);
     }
+    if (const base::ListValue* ids =
+            container->FindList("topAppsContainerIDs")) {
+      top_apps.push_back(ids);
+    }
   }
   std::vector<ArcSpaceModel> models = ReadArcSpaceModels(container_spaces);
   if (models.empty() && sync) {
@@ -616,10 +738,14 @@ std::optional<std::vector<PhiArcSpace>> PhiParseArcSidebar(
     }
   }
 
-  std::vector<PhiArcSpace> out;
+  PhiArcSidebar result;
+  std::vector<PhiArcSpace>& out = result.spaces;
   for (const ArcSpaceModel& model : models) {
     PhiArcSpace space;
     space.id = model.id;
+    space.icon_emoji = model.icon_emoji;
+    space.icon_name = model.icon_name;
+    space.color_hex = model.color_hex;
     space.title =
         std::string(base::TrimWhitespaceASCII(model.title, base::TRIM_ALL));
     if (space.title.empty()) {
@@ -647,7 +773,44 @@ std::optional<std::vector<PhiArcSpace>> PhiParseArcSidebar(
     }
     out.push_back(std::move(space));
   }
-  return out;
+  // topAppsContainerIDs interleaves a profile marker with the id of that
+  // profile's Favorites container: [marker, id, marker, id, …]. A container
+  // with no marker before it (or an unreadable one) keeps nullopt.
+  for (const base::ListValue* list : top_apps) {
+    std::optional<std::string> profile;
+    bool have_marker = false;
+    for (const base::Value& entry : *list) {
+      if (!entry.is_string()) {
+        profile = ArcProfileFromMarker(entry);
+        have_marker = true;
+        continue;
+      }
+      PhiArcFavorites favorites;
+      favorites.profile_directory = have_marker ? profile : std::nullopt;
+      profile.reset();
+      have_marker = false;
+      auto container = items.find(entry.GetString());
+      if (container == items.end()) {
+        continue;
+      }
+      std::set<std::string> seen;
+      for (const std::string& child_id : container->second.children) {
+        if (!seen.insert(child_id).second) {
+          continue;
+        }
+        std::set<std::string> path = {container->first};
+        std::vector<PhiImportBookmark> entries;
+        AppendArcEntry(items, child_id, &path, &entries);
+        for (PhiImportBookmark& e : entries) {
+          if (!e.folder && !e.url.empty()) {
+            favorites.entries.push_back(std::move(e));
+          }
+        }
+      }
+      result.favorites.push_back(std::move(favorites));
+    }
+  }
+  return result;
 }
 
 std::wstring PhiImportUserDataDir(PhiImportSource source) {
@@ -730,6 +893,39 @@ std::vector<PhiArcSpace> PhiLoadArcSpaces(const std::string& untitled) {
                                                               b.title) < 0;
                    });
   return std::move(*spaces);
+}
+
+PhiArcLoadStatus PhiLoadArcSidebar(const std::string& untitled,
+                                   PhiArcSidebar* out) {
+  const std::wstring path = PhiArcSidebarPath();
+  if (path.empty()) {
+    return PhiArcLoadStatus::kNotInstalled;
+  }
+  std::string bytes;
+  if (!PhiReadFileBytes(path, &bytes)) {
+    LOG(WARNING) << "[ArcMigration] StorableSidebar.json is unreadable";
+    return PhiArcLoadStatus::kUnreadable;
+  }
+  std::optional<PhiArcSidebar> sidebar =
+      PhiParseArcSidebarFull(bytes, untitled);
+  if (!sidebar) {
+    LOG(WARNING) << "[ArcMigration] StorableSidebar.json is not Arc's shape";
+    return PhiArcLoadStatus::kUnreadable;
+  }
+  *out = std::move(*sidebar);
+  return PhiArcLoadStatus::kOk;
+}
+
+int PhiLandArcSpaceAtRoot(PhiTabStore& store,
+                          const std::string& profile_id,
+                          const std::string& space_id,
+                          const PhiArcSpace& space) {
+  int written = 0;
+  for (const PhiImportBookmark& child : space.root.children) {
+    written += LandTree(store, profile_id, space_id, std::string(), child,
+                        store::Source::kArc);
+  }
+  return written;
 }
 
 int PhiLandChromiumBookmarks(PhiTabStore& store,

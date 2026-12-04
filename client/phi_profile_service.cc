@@ -135,6 +135,9 @@ void PhiProfileService::OnProfileCreated(const char* profile_id) {
     case PendingProfile::Then::kAgentWindow:
       host_.OpenAgentWindowOnProfile(std::move(request), id);
       return;
+    case PendingProfile::Then::kArcMigration:
+      host_.ArcMigrationProfileCreated(request.display_name, id);
+      return;
   }
 }
 
@@ -150,7 +153,14 @@ void PhiProfileService::ExpirePending(uint64_t now_ms,
       if (it->then == PendingProfile::Then::kSyncPairing) {
         host_.SyncPairingProfileCreated(it->display_name, std::string());
       }
+      // Erased first: the migration may file its next request from inside
+      // the callback.
+      const PendingProfile expired = std::move(*it);
       it = pending_.erase(it);
+      if (expired.then == PendingProfile::Then::kArcMigration) {
+        host_.ArcMigrationProfileCreated(expired.display_name, std::string());
+        it = pending_.begin();  // The callback may have appended.
+      }
     } else {
       ++it;
     }
