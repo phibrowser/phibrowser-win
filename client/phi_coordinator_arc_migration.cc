@@ -128,7 +128,10 @@ void PhiCoordinator::RequestArcMigration() {
                   .c_str());
     return;
   }
-  const bool migrated_before = ArcMigratedBefore(plan);
+  // The Mac warns only when the account has more than one Space: with a
+  // lone Space left nothing of an earlier migration would be doubled.
+  const bool migrated_before =
+      space_manager_->spaces().size() > 1 && ArcMigratedBefore(plan);
 
   // The confirmation: what will be created, per profile.
   std::wstring message = PhiStr("app.browserMigration.pick.subtitle");
@@ -158,6 +161,17 @@ void PhiCoordinator::RequestArcMigration() {
       names += (j ? L", " : L"") + W(profile.spaces[j].title);
     }
     message += L"\n" + Line(W(profile.display_name), names);
+  }
+  if (plan.favorites_left_behind > 0) {
+    // The Mac greys such a profile in its preview: say it before the run,
+    // not only in the report.
+    std::wstring names;
+    for (const std::string& name : plan.left_behind_profiles) {
+      names += (names.empty() ? L"" : L", ") + W(name);
+    }
+    message += L"\n\n" +
+               PhiStrN("app.browserMigration.win.favoritesLeftBehind",
+                       plan.favorites_left_behind, {names});
   }
   if (plan.unknown_profile_spaces > 0) {
     message += L"\n\n" +
@@ -199,7 +213,18 @@ void PhiCoordinator::RequestArcMigration() {
   if (!arc_migration_) {
     arc_migration_ = std::make_unique<PhiArcMigration>(*this);
   }
-  arc_migration_->Start(std::move(plan));
+  if (arc_migration_->Start(std::move(plan))) {
+    // Settings locks the pinned-tab scope while the run goes.
+    NotifySettingsObservers(PhiSettingsChange::kPreferences);
+  }
+}
+
+bool PhiCoordinator::ArcMigrationRunning() const {
+  return arc_migration_ && arc_migration_->running();
+}
+
+bool PhiCoordinator::ArcMigrationAvailable() const {
+  return !ArcMigrationRunning() && PhiArcSidebarAvailable();
 }
 
 // --- The posted continuations ------------------------------------------------
@@ -433,6 +458,7 @@ void PhiCoordinator::ArcMigrationFinished(PhiArcMigration::Report report) {
   }
   registry_.InvalidateAll();
   NotifySettingsObservers(PhiSettingsChange::kProfiles);
+  NotifySettingsObservers(PhiSettingsChange::kPreferences);  // Scope unlocked.
   // The progress toast gives way to the finished state at once.
   if (PhiShellWindow* focused = FocusedUserController()) {
     PhiShowToast(focused->shell_hwnd(), Palette(),

@@ -218,6 +218,8 @@ class PhiCoordinator : public SidebarHost,
   bool BrowserImportRunning() const override;
   // "Migrate from Arc…" (PHI-2342, phi_coordinator_arc_migration.cc).
   void RequestArcMigration() override;
+  bool ArcMigrationRunning() const override;
+  bool ArcMigrationAvailable() const override;
   // The framework delegate itself: the client's ONE entry point from the
   // browser, handed to the framework by PhiClientCreateDelegate.
   PhiFrameworkDispatcher& framework_dispatcher() {
@@ -579,6 +581,7 @@ class PhiCoordinator : public SidebarHost,
   void SetAnalyticsEnabled(bool enabled) override;
   PhiPinScope PinScope() const override;
   void SetPinScope(PhiPinScope scope) override;
+  bool PinScopeLocked() const override { return ArcMigrationRunning(); }
   std::string SpaceThemeId(const std::string& space_id) const override;
   void SetSpaceIcon(const std::string& space_id,
                     const std::string& icon) override;

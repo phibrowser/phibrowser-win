@@ -203,6 +203,10 @@ class PhiSettingsHost {
   // row — so it stays an action here rather than a service read.
   virtual PhiPinScope PinScope() const = 0;
   virtual void SetPinScope(PhiPinScope scope) = 0;
+  // True while "Migrate from Arc…" runs: the scope decides where the run
+  // lands Favorites, so the row is shown locked (the Mac's
+  // SpacesSettingsView) and SetPinScope refuses.
+  virtual bool PinScopeLocked() const = 0;
   // A Space's own theme, icon and saturation override (the Mac's per-Space
   // settings; saturation -1 follows the app-wide slider).
   virtual void SetSpaceTheme(const std::string& space_id,

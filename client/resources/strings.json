@@ -1096,6 +1096,30 @@
    "zh-Hans": "迁移到 Phi",
    "zh-Hant": "移轉到 Phi"
   },
+  "app.browserMigration.win.favoritesLeftBehind.one": {
+   "de": "{0} angehefteter Tab wird nicht übernommen, weil sein Arc-Profil keine Spaces hat ({1}).",
+   "en": "{0} pinned tab won't come across because its Arc Profile has no Spaces ({1}).",
+   "es": "{0} pestaña fijada no se trasladará porque su perfil de Arc no tiene Spaces ({1}).",
+   "fr": "{0} onglet épinglé ne sera pas repris, car son profil Arc n'a aucun Space ({1}).",
+   "ja": "{0} 個の固定タブは移行されません。Arc のプロファイルに Space がありません（{1}）。",
+   "ko": "Arc 프로필에 Space가 없어 고정된 탭 {0}개를 가져오지 않습니다({1}).",
+   "nl": "{0} vastgezet tabblad komt niet mee, omdat het Arc-profiel geen Spaces heeft ({1}).",
+   "pt-BR": "{0} aba fixada não será trazida porque o perfil do Arc não tem Spaces ({1}).",
+   "zh-Hans": "有 {0} 个固定标签页不会迁移，因为它所属的 Arc 个人资料没有空间（{1}）。",
+   "zh-Hant": "有 {0} 個固定分頁不會遷移，因為它所屬的 Arc 設定檔沒有空間（{1}）。"
+  },
+  "app.browserMigration.win.favoritesLeftBehind.other": {
+   "de": "{0} angeheftete Tabs werden nicht übernommen, weil ihr Arc-Profil keine Spaces hat ({1}).",
+   "en": "{0} pinned tabs won't come across because their Arc Profile has no Spaces ({1}).",
+   "es": "{0} pestañas fijadas no se trasladarán porque su perfil de Arc no tiene Spaces ({1}).",
+   "fr": "{0} onglets épinglés ne seront pas repris, car leur profil Arc n'a aucun Space ({1}).",
+   "ja": "{0} 個の固定タブは移行されません。Arc のプロファイルに Space がありません（{1}）。",
+   "ko": "Arc 프로필에 Space가 없어 고정된 탭 {0}개를 가져오지 않습니다({1}).",
+   "nl": "{0} vastgezette tabbladen komen niet mee, omdat hun Arc-profiel geen Spaces heeft ({1}).",
+   "pt-BR": "{0} abas fixadas não serão trazidas porque o perfil do Arc delas não tem Spaces ({1}).",
+   "zh-Hans": "有 {0} 个固定标签页不会迁移，因为它们所属的 Arc 个人资料没有空间（{1}）。",
+   "zh-Hant": "有 {0} 個固定分頁不會遷移，因為它們所屬的 Arc 設定檔沒有空間（{1}）。"
+  },
   "app.browserMigration.win.listLine": {
    "de": "{0}: {1}",
    "en": "{0}: {1}",

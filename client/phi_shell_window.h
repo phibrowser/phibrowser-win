@@ -673,6 +673,11 @@ class WindowHost {
   // "Migrate from Arc…" (PHI-2342): rebuilds Arc for Windows' profiles,
   // Spaces and pins in one step (phi_arc_migration.h).
   virtual void RequestArcMigration() = 0;
+  // Whether a migration is running (Import and the migration item are
+  // unavailable meanwhile), and whether one can be offered now: Arc's data
+  // is on this PC and no migration is running.
+  virtual bool ArcMigrationRunning() const = 0;
+  virtual bool ArcMigrationAvailable() const = 0;
   // Clear All Tabs (the Mac's BrowserState+ClearTabs): closes `browser`'s
   // ordinary background tabs; each Space keeps its cleanups' Undo and Redo
   // (the ⋯ rows, Ctrl+Z / Ctrl+Shift+Z and the toast's Undo button).

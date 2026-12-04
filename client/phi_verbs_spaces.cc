@@ -845,6 +845,10 @@ PhiVerbResult PhiControlDispatcher::VerbPinnedScopeGet(
 
 PhiVerbResult PhiControlDispatcher::VerbPinnedScopeSet(
     const PhiVerbContext& ctx) {
+  if (coordinator_->ArcMigrationRunning()) {
+    // As in Settings: the scope is locked while a migration lands Favorites.
+    return PhiVerbResult::Fail("migration_running");
+  }
   PhiPinScope scope = coordinator_->tab_store().pin_scope();
   bool ok = false;
   if (const std::string* name = ctx.params.FindString("scope")) {

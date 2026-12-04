@@ -2300,6 +2300,11 @@ void PhiSettingsWindow::BuildSpaces(int* y) {
                            : "settings.spaces.pinnedTabScope.appOption"),
                 "pinscope", *description ? PhiStr(description) : nullptr,
                 kChipIndent, 0xE718);
+    // Locked while "Migrate from Arc…" runs (the Mac's SpacesSettingsView):
+    // the run lands Favorites by the scope it started with.
+    if (host_->PinScopeLocked()) {
+      items_.back().enabled = false;
+    }
   }
   if (selected) {
     AddDividerRow(y);

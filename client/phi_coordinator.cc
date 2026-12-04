@@ -3390,6 +3390,12 @@ void PhiCoordinator::RequestBrowserImport() {
       !OwnerForSlot(focused->slot(), &profile_id, &space_id)) {
     return;
   }
+  if (ArcMigrationRunning()) {
+    // The menu greys Import meanwhile; this is the other doors' answer.
+    PhiNotice(owner, PhiStr("app.import"),
+              PhiStr("app.browserMigration.preview.refusedRunning"));
+    return;
+  }
   if (focused->ShowsIncognito() || model::IsIncognitoSpaceId(space_id)) {
     // The Mac's unavailableInIncognito alert: an off-the-record profile
     // keeps nothing an import would bring.
@@ -3428,6 +3434,14 @@ bool PhiCoordinator::StartBrowserImport(const PhiImportRequest& request) {
   // Reentrancy gate: a second start while a run is unresolved would
   // overwrite the source the framework's completion is matched against.
   if (import_run_ || request.sources.empty() || !framework_) {
+    return false;
+  }
+  if (ArcMigrationRunning() && !request.from_arc_migration) {
+    // The Mac blocks an import while a migration runs; say why rather than
+    // ignore the press.
+    PhiImportWindow* window = PhiImportWindow::Current();
+    PhiNotice(window ? window->hwnd() : nullptr, PhiStr("app.import"),
+              PhiStr("app.browserMigration.preview.refusedRunning"));
     return false;
   }
   ImportRun run;
@@ -3491,7 +3505,9 @@ bool PhiCoordinator::StartBrowserImport(const PhiImportRequest& request) {
 }
 
 bool PhiCoordinator::BrowserImportRunning() const {
-  return import_run_.has_value();
+  // A migration imports each profile's data through this same run, so an
+  // import started meanwhile would make the migration's own fail.
+  return import_run_.has_value() || ArcMigrationRunning();
 }
 
 void PhiCoordinator::RunNextImport() {
@@ -4502,6 +4518,11 @@ PhiPinScope PhiCoordinator::PinScope() const {
 }
 
 void PhiCoordinator::SetPinScope(PhiPinScope scope) {
+  if (PinScopeLocked()) {
+    // Settings shows the row locked; this is the backstop.
+    LOG(WARNING) << "[ArcMigration] pin scope change refused while migrating";
+    return;
+  }
   // The Mac passes the window the change came from: its collection's order
   // wins where collections merge.
   std::string profile_id, space_id;

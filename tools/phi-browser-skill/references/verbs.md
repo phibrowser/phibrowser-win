@@ -1113,11 +1113,11 @@ How pins are scoped.
 
 #### `agentSpace.pinned.scope.set`
 
-Changes how pins are scoped.
+Changes how pins are scoped; refused while Migrate from Arc runs.
 
 - **Capabilities**: `userSpaceWrite`
 - **Scope**: app-wide.
-- **Errors**: `user_space_operations_disabled`
+- **Errors**: `user_space_operations_disabled`, `migration_running`
 
 | field | type | required | also accepts | meaning |
 | --- | --- | --- | --- | --- |

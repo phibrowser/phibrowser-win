@@ -3,6 +3,7 @@
 
 #include "client/phi_arc_migration.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
 #include <string_view>
@@ -129,7 +130,21 @@ PhiArcMigrationPlan PhiPlanArcMigration(
     const std::string dir = favorites.profile_directory.value_or("Default");
     auto it = index.find(dir);
     if (it == index.end()) {
+      if (favorites.entries.empty()) {
+        continue;
+      }
       plan.favorites_left_behind += static_cast<int>(favorites.entries.size());
+      std::string name = dir;
+      for (const PhiChromiumProfile& arc : arc_profiles) {
+        if (arc.directory == dir && !arc.name.empty()) {
+          name = arc.name;
+        }
+      }
+      if (std::find(plan.left_behind_profiles.begin(),
+                    plan.left_behind_profiles.end(),
+                    name) == plan.left_behind_profiles.end()) {
+        plan.left_behind_profiles.push_back(name);
+      }
       continue;
     }
     std::vector<PhiImportBookmark>& to = plan.profiles[it->second].favorites;
@@ -192,6 +207,7 @@ bool PhiArcMigration::Start(PhiArcMigrationPlan plan) {
   }
   plan_ = std::move(plan);
   next_ = 0;
+  pin_scope_ = host_.ArcMigrationTabStore().pin_scope();
   report_ = Report();
   report_.favorites_left_behind = plan_.favorites_left_behind;
   if (report_.favorites_left_behind > 0) {
@@ -344,7 +360,7 @@ void PhiArcMigration::BuildProfile(const PhiArcMigrationPlan::Profile& planned,
   }
   // Per-Space scope: each new Space gets the profile's Favorites. Profile
   // or app scope: one collection, written through the first Space.
-  if (store.pin_scope() != PhiPinScope::kSpace) {
+  if (pin_scope_ != PhiPinScope::kSpace) {
     created.resize(1);
   }
   for (size_t i = 0; i < created.size(); ++i) {

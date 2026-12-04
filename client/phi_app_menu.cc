@@ -496,12 +496,18 @@ void PhiAppMenu::RefreshLayout() {
 }
 
 void PhiAppMenu::RefreshTools() {
+  // While "Migrate from Arc…" runs, Import waits (the migration imports
+  // each profile through the same importer), and the item itself is offered
+  // only when Arc's data is on this PC (the Mac greys both the same way).
+  const WindowHost* host = services_->MenuWindowHost();
+  const bool migrating = host && host->ArcMigrationRunning();
   SetEnabled(tools_, kCmdImportBrowser,
              services_->MenuFramework() != nullptr &&
-                 !services_->MenuIncognito());
+                 !services_->MenuIncognito() && !migrating);
   SetEnabled(tools_, kCmdMigrateFromArc,
              services_->MenuFramework() != nullptr &&
-                 !services_->MenuIncognito());
+                 !services_->MenuIncognito() && host &&
+                 host->ArcMigrationAvailable());
   if (ChromePrefsHost* prefs = services_->MenuPrefsHost()) {
     SetEnabled(tools_, kCmdAgentAutoview, prefs->AllowAgentControl());
     SetChecked(tools_, kCmdAgentAutoview, prefs->AgentAutoView());
@@ -769,7 +775,9 @@ void PhiAppMenu::RefreshBookmarks() {
   rows_.AppendCommand(bookmarks_, kCmdImportBrowser,
                       PhiStr("appMenu.importBookmarks"), fluent::kImport,
                       services_->MenuFramework() != nullptr &&
-                          !services_->MenuIncognito());
+                          !services_->MenuIncognito() &&
+                          !(services_->MenuWindowHost() &&
+                            services_->MenuWindowHost()->ArcMigrationRunning()));
   rows_.AppendCommand(bookmarks_, kCmdExportBookmarks,
                       PhiStr("appMenu.exportBookmarks"), fluent::kExport,
                       store);

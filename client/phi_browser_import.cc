@@ -844,6 +844,16 @@ std::wstring PhiArcSidebarPath() {
   return arc.empty() ? std::wstring() : arc + L"\\StorableSidebar.json";
 }
 
+bool PhiArcSidebarAvailable() {
+  const std::wstring path = PhiArcSidebarPath();
+  if (path.empty()) {
+    return false;
+  }
+  const DWORD attributes = ::GetFileAttributesW(path.c_str());
+  return attributes != INVALID_FILE_ATTRIBUTES &&
+         !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+}
+
 std::vector<PhiChromiumProfile> PhiLoadChromiumProfiles(PhiImportSource source) {
   const std::wstring dir = PhiImportUserDataDir(source);
   std::string bytes;

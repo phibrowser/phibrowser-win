@@ -134,6 +134,11 @@ int PhiCountImportBookmarks(const PhiImportBookmark& node);
 std::wstring PhiImportUserDataDir(PhiImportSource source);
 // Arc's StorableSidebar.json, beside its User Data.
 std::wstring PhiArcSidebarPath();
+// Whether Arc for Windows is installed AND has written its sidebar: what
+// "Migrate from Arc…" needs to be offered at all (the Mac greys its
+// migration item when no source is found). Cheap: a folder match and one
+// attribute read, nothing parsed.
+bool PhiArcSidebarAvailable();
 std::vector<PhiChromiumProfile> PhiLoadChromiumProfiles(PhiImportSource source);
 // Whether the source seals its cookies with an app-bound key
 // (os_crypt.app_bound_encrypted_key in its Local State: Chrome 127+, current

@@ -11,6 +11,7 @@
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "client/phi_browser_import.h"
+#include "client/phi_tab_store.h"
 
 // "Migrate from Arc…" (PHI-2342): the Mac's Migrate from Another Browser
 // wizard (BrowserMigrationPlanner / BrowserMigrationRunner) for its one
@@ -66,8 +67,10 @@ struct PhiArcMigrationPlan {
   // profile, as the Mac binds them to Default.
   int unknown_profile_spaces = 0;
   std::string unknown_profile_target;  // That profile's display name.
-  // Favorites of an Arc profile that has no Spaces: nowhere to land.
+  // Favorites of an Arc profile that has no Spaces: nowhere to land. The
+  // confirmation names those profiles (the Mac greys them in its preview).
   int favorites_left_behind = 0;
+  std::vector<std::string> left_behind_profiles;
 };
 
 // Builds the plan. `arc_profiles` is Arc's Local State (names by
@@ -198,6 +201,10 @@ class PhiArcMigration {
 
   RAW_PTR_EXCLUSION Host& host_;
   Stage stage_ = Stage::kIdle;
+  // The pinned-tab scope the whole run lands Favorites by, read once at
+  // Start; Settings also locks the scope while a run goes (the Mac's
+  // SpacesSettingsView), so profiles migrated minutes apart agree.
+  PhiPinScope pin_scope_ = PhiPinScope::kProfile;
   PhiArcMigrationPlan plan_;
   size_t next_ = 0;  // The profile in hand is plan_.profiles[next_ - 1].
   ProfileOutcome current_;
