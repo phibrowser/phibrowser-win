@@ -1,8 +1,8 @@
 {
   "repository": "phibrowser/phibrowser-framework",
-  "tag": "win-v0.9.0.31",
+  "tag": "win-v0.10.0.32",
   "assets": {
-    "x64": {"name": "phi-browser-framework-win-x64.zip", "sha256": "a28b5b1bc6a583ffe83b4986410d3c3b91db6194fd2100f945ad5a75c98ea36b"},
-    "arm64": {"name": "phi-browser-framework-win-arm64.zip", "sha256": "89e2b385dea411abb73efd725bdc16bbf7ff99bd814bacd385ffff663decca27"}
+    "x64": {"name": "phi-browser-framework-win-x64.zip", "sha256": "5316ad0420f19d863eb9ffc3253ec543920956bc97b0016be29c509f47605c3e"},
+    "arm64": {"name": "phi-browser-framework-win-arm64.zip", "sha256": "4895273e507e7cb391fa58fdd8339a3fdf4e2b386fd36b8463863fbb6dc2e6b7"}
   }
 }
