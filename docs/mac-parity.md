@@ -7,8 +7,8 @@ either the decision to leave it out or that it still needs to be built.
 It is a list of surfaces, not of code: how a feature is implemented is in
 the owning doc each row points to.
 
-**Checked against phibrowser-mac `80c25622` (2026-12-01) and
-phibrowser-win dev `789a2f7`, on 2026-12-01.**
+**Checked against phibrowser-mac `08eb6116` (2026-12-07) and
+phibrowser-win dev `3597338`, on 2026-12-07.**
 
 ## Legend
 
@@ -344,6 +344,36 @@ it, pointing at the owning doc.
 ## 9. Triage log
 
 One table per pass, newest first. Commits are in Mac history order.
+
+### 2026-12-07 — phibrowser-mac `80c25622` → `08eb6116` (80 commits, 17 merges)
+
+Every diff read against Windows `origin/dev` `4683ceb`. `0ce782af`, `fd807f5e` and `4fb6c617` are
+release-branch copies of `80c25622`, `344089c7` and `10286e03`. Ported the same day: client `852ca8c`
+and `3597338` on dev, run on gmk with "Open new tabs" at the top and at the bottom (one-off suite, 18/18
+twice; `suite-parity2287strip` 8/8). No row changes status, so §7 is unchanged.
+
+| Mac | Verdict | Windows |
+|---|---|---|
+| `ebd13a2b`, `7b31b645` | done | Duplicate on a tab row runs Chromium's `IDC_DUPLICATE_TAB`: the copy keeps its history and lands right below the original, in its group, active. A duplicated split lands right below the original split; its panes still reopen by URL, because the fork's batch `DuplicateTabs` is not exported (`852ca8c`). |
+| `374688df`, `e22ce728` (PHI-2305) | done | Peek "Open as tab", Unpin, Move to Space (live and by URL), URL-rule links, Show History (an open History tab is reused) and the Bookmarks page land where "Open new tabs" puts a new tab (`852ca8c`). A routed link lands after the target Space's active tab unless moved, so at the bottom it is moved after the last row (`3597338`). Downloads is a popover on Windows: n/a. |
+| `38e8edef` | done | "Sidebar Space switcher position" label; catalog regenerated against Mac dev (`852ca8c`, with the `f0b57199` Agent Profiles translations). |
+| `65c03cf7`, `a3e51aed`, `3d9507d4` (PHI-2311) | watch | MV2 toggle with a restart prompt: needs a fork pref and an ABI export; Windows MV2 is always on (#15 fork gate). Product decision. |
+| `d8af0a95`, `bf1d678b` | port (L) | Space theme palette v7 and the 2.19 colour migration. The palette format syncs, so Windows must decode v7. |
+| `3c4548c2` | port (M) | Illustrated sidebar / Space switcher position cards; needs the Mac illustrations as Windows assets. |
+| `4a1f6c15`, `a65c5621`, `e427472b`, `f84812c6`, `2ac21f0a`, `6f8a8f18` (#441) | port (M) | `profile_space_snapshot` event; depends on the Windows sync hidden-Space set, a 2 s settle and per-store dedupe. |
+| `8214b1dc`, `66be9950`, `5a53f736`, `4cc8b097`, `81abea43`, `d84e7f1c`, `98f0d26f`, `4600aa30`, `f92b0590`, `cb072a23`, `c48000f5`, `438168dc` | port (batch) | Sync engine fixes; port together with the convergence vectors and a paired-box run. |
+| `7ab21eff`, `fe13cfa2`, `f326b908` | port (L) | Account key state id carried with the ARK; server protocol. |
+| `3df92f8e`, `28b82275`, `b150ee1e`, `3dbee9c5`, `fdb718b8`, `6b05d803`, `cb4d613c`, `25c13998`, `b1149317`, `6fb5fac3`, `6dd9a4a1` (PHI-2002) | decide | Start over for sync; needs the server's reset-request routes. L. |
+| `c73f1347`, `0b383f46`, `da39db9e`, `237a6b63`, `34c2cdfb`, `8526d2b7`, `ac0cca2c` (PHI-1974) | watch | Native sign-in in a read-only Kiosk with a Profile picker; bridge calls in the fork. L. |
+| `478009f8`, `9b1ca95a`, `01ea5d03`, `269028f6`, `0f5ffe22`, `c16d8854`, `dead4cf7`, `2ef8c08e`, `86018194`, `4e1983e5`, `c58d79af`, `8530f53b`, `27bf92a5` | skip | Mac-only: Keychain item for Athena, Auth0 activation, Sparkle, macOS 14, NSWindow alpha, Core Animation. |
+| `39432d25` (PHI-2292), `67aa088f` (PHI-2289), `8a1e37e1`, `34b423aa` (PHI-2288) | done | Already holds on Windows: pins cut only when there are pins; `floating_flyout_` holds the panel under the theme flyout; a Mini Player dismissal ends only on a visit or a source change (code reading). |
+| `40157b13`, `68e4a4c8` (PHI-2286), `c416cfba` (PHI-2291), `fd807f5e` (PHI-2304), `4fb6c617` (PHI-2293) | watch | Not checked on Windows: bookmark folder recolour while editing, Comfortable strip stacking and hit-through, split drag. |
+| `0ddde0bf` (PHI-2346), `08eb6116` | skip | AI suite off. |
+| `d82b80ce` (PHI-2338) | skip | No user data backup import on Windows. |
+
+Found while checking, not from this range: ⋯ ▸ History ▸ Show full history is always greyed (Ctrl+H
+works), and a URL handed to `Phi.exe` by another app is not routed by URL rules (navigations and link
+clicks are).
 
 ### 2026-12-01 — phibrowser-mac `93b1d0aa` → `80c25622` (69 commits, 3 merges)
 
