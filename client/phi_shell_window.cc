@@ -36,6 +36,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
+#include "chrome/app/chrome_command_ids.h"
 #include "client/phi_agent_overlay.h"
 #include "client/phi_agent_spaces.h"
 #include "client/phi_animator.h"
@@ -2433,6 +2434,10 @@ bool PhiShellWindow::MenuCanClearAllTabs() const {
 bool PhiShellWindow::MenuCanUndoClearTabs() const {
   return !AgentHoldsInput() && services_.window &&
          services_.window->CanUndoClearTabs(MenuActiveBrowser());
+}
+
+void PhiShellWindow::MenuPlaceNewTab(BrowserId browser, TabId tab) {
+  PlaceArrivalAtNewTabPosition(browser, tab);
 }
 
 bool PhiShellWindow::MenuCanRedoClearTabs() const {
@@ -5765,6 +5770,72 @@ void PhiShellWindow::PlaceKioskArrival(BrowserId browser) {
   }
 }
 
+void PhiShellWindow::PlaceArrivalAtNewTabPosition(BrowserId browser,
+                                                  TabId tab) {
+  if (!framework_ || !browser.valid() || !tab.valid()) {
+    return;
+  }
+  const phi_framework::WindowSnapshotView* view = framework_->Snapshot(browser);
+  if (!view) {
+    return;
+  }
+  const phi_framework::WindowSnapshot snapshot =
+      phi_framework::ToOwnedSnapshot(*view);
+  for (const phi_framework::TabSnapshot& candidate : snapshot.tabs) {
+    if (candidate.id == tab) {
+      OmniboxPlaceOrdinaryNewTab(browser, candidate.index);
+      return;
+    }
+  }
+}
+
+void PhiShellWindow::MoveToNewTabPosition(BrowserId browser, TabId tab) {
+  if (!framework_ || !browser.valid() || !tab.valid()) {
+    return;
+  }
+  const phi_framework::WindowSnapshotView* view = framework_->Snapshot(browser);
+  if (!view) {
+    return;
+  }
+  const phi_framework::WindowSnapshot snapshot =
+      phi_framework::ToOwnedSnapshot(*view);
+  // Comfortable always appends, as for a new tab (opensNewTabsAtTop).
+  const bool at_top = services_.prefs && services_.prefs->NewTabsAtTop() &&
+                      layout_mode_ != PhiLayoutMode::kComfortable;
+  // The moving unit is the tab's whole split.
+  std::string split;
+  for (const phi_framework::TabSnapshot& candidate : snapshot.tabs) {
+    if (candidate.id == tab) {
+      split = candidate.split_id;
+    }
+  }
+  // The anchor: the list's first row (at the top) or its last (at the
+  // bottom). List rows are the untagged content tabs; pins and bookmark
+  // tabs are bound, so never rows.
+  const phi_framework::TabSnapshot* anchor = nullptr;
+  for (const phi_framework::TabSnapshot& candidate : snapshot.tabs) {
+    if (!candidate.tag.empty() ||
+        candidate.surface != phi_framework::TabSurface::kContent ||
+        candidate.id == tab ||
+        (!split.empty() && candidate.split_id == split)) {
+      continue;
+    }
+    anchor = &candidate;
+    if (at_top) {
+      break;
+    }
+  }
+  if (!anchor) {
+    return;  // The only row: nowhere else to go.
+  }
+  // Ungrouped: an unpinned tab joins no group on the way.
+  if (at_top) {
+    framework_->MoveTabBefore(browser.value, tab.value, anchor->id.value, "");
+  } else {
+    framework_->MoveTabAfter(browser.value, tab.value, anchor->id.value, "");
+  }
+}
+
 bool PhiShellWindow::ActiveTabDistillable() const {
   for (const TabRow& row : sidebar_->tabs()) {
     if (row.active) {
@@ -8990,10 +9061,22 @@ void PhiShellWindow::DuplicateTabRow(BrowserId browser, const MenuRow& row) {
   if (!framework_) {
     return;
   }
+  // A single tab duplicates through Chromium's own Duplicate (the Mac's
+  // ebd13a2b, which takes the multi-select Duplicate Tabs path): the copy
+  // keeps the page's history and lands right below its original, in its
+  // group, as the active tab.
+  if (!row.merged && row.id.valid()) {
+    framework_->ActivateTabById(browser.value, row.id.value);
+    if (framework_->ExecuteChromiumCommand(browser.value, IDC_DUPLICATE_TAB)) {
+      return;
+    }
+  }
   // A split duplicates as a fresh split (both panes), as on Mac — in the
-  // same arrangement as the one it came from. Ids all the way: OpenTab
-  // answers with the stable id, and the split is created in its axis
-  // rather than re-oriented after the fact.
+  // same arrangement as the one it came from, right below the original
+  // (the Mac's 7b31b645). Ids all the way: OpenTab answers with the stable
+  // id, and the split is created in its axis rather than re-oriented after
+  // the fact. The panes reopen from their URLs: the fork's batch
+  // DuplicateTabs, which keeps history, is not in phi_framework_api.h.
   const bool stacked = row.merged && SplitIsStacked(row.id);
   const TabId fresh_a =
       row.url.empty() ? TabId() : framework_->OpenTab(browser, row.url.c_str());
@@ -9013,6 +9096,11 @@ void PhiShellWindow::DuplicateTabRow(BrowserId browser, const MenuRow& row) {
           framework_->AddTabToSplitById(browser, split.c_str(), pane,
                                         static_cast<int>(i) + 2);
         }
+      }
+      // The new split (a unit) follows the original split's last pane.
+      if (!split.empty() && row.id.valid()) {
+        framework_->MoveTabAfter(browser.value, fresh_a.value, row.id.value,
+                                 row.group_id.c_str());
       }
     }
   }
@@ -9305,8 +9393,13 @@ void PhiShellWindow::ShowPinnedCellMenu(POINT pt, const MenuRow& row) {
     services_.sidebar->SetStoredRowUrl(row.guid, current_url);
   } else if (action.is("pin.unpin") && !row.guid.empty()) {
     // The cell goes; a live bound tab returns to the tab list as a normal
-    // tab (the tags are cleared).
+    // tab (the tags are cleared), where "Open new tabs" puts a new tab
+    // (PHI-2305, the Mac's movePinnedTabOut(to: newTabPositionIndex)).
+    const std::vector<TabId> live = row.live_ids;
     sidebar_->Apply(SidebarRemoveCell{SidebarKey::Cell(row.guid)});
+    if (!live.empty()) {
+      MoveToNewTabPosition(browser, live.front());
+    }
   } else if (action.is("pin.close")) {
     // Close the bound live tab(s); the pinned cell stays, as on Mac.
     sidebar_->Apply(SidebarClose{SidebarKey::Cell(row.guid), -1});

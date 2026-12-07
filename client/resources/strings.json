@@ -11478,15 +11478,15 @@
    "zh-Hant": "底端"
   },
   "settings.general.spaceSwitcherPosition.title": {
-   "de": "Space-Umschalter in der Seitenleiste",
-   "en": "Sidebar Space switcher",
-   "es": "Selector de Espacios de la barra lateral",
-   "fr": "Sélecteur d'Espaces de la barre latérale",
-   "ja": "サイドバーのスペース切り替え",
-   "ko": "사이드바 스페이스 전환기",
-   "nl": "Space-kiezer in zijbalk",
-   "zh-Hans": "侧边栏空间切换器",
-   "zh-Hant": "側邊欄空間切換器"
+   "de": "Position des Space-Umschalters in der Seitenleiste",
+   "en": "Sidebar Space switcher position",
+   "es": "Posición del selector de Espacios de la barra lateral",
+   "fr": "Position du sélecteur d'Espaces de la barre latérale",
+   "ja": "サイドバーのスペース切り替えの位置",
+   "ko": "사이드바 스페이스 전환기 위치",
+   "nl": "Positie van Space-kiezer in zijbalk",
+   "zh-Hans": "侧边栏空间切换器位置",
+   "zh-Hant": "側邊欄空間切換器位置"
   },
   "settings.general.spaceSwitcherPosition.top": {
    "de": "Oben",
@@ -12788,21 +12788,21 @@
    "zh-Hant": "設定檔各自管理自己的設定。"
   },
   "settings.profiles.agentSectionHint": {
-   "de": "Von Agenten für ihr eigenes Browsen verwendet. In deinen Profillisten ausgeblendet.",
+   "de": "Agenten verwenden diese Profile zum eigenen Surfen. In deinen Profillisten erscheinen sie nicht.",
    "en": "Used by agents for their own browsing. Hidden from your profile lists.",
-   "es": "Los agentes los usan para su propia navegación. Ocultos en tus listas de perfiles.",
+   "es": "Los agentes los usan para su propia navegación. No aparecen en tus listas de perfiles.",
    "fr": "Utilisés par les agents pour leur propre navigation. Masqués dans vos listes de profils.",
-   "ja": "エージェントが自身のブラウジングに使用します。プロファイルの一覧には表示されません。",
-   "ko": "에이전트가 자체 브라우징에 사용합니다. 프로필 목록에는 표시되지 않습니다.",
-   "nl": "Gebruikt door agents voor hun eigen browsen. Verborgen in je profiellijsten.",
-   "zh-Hans": "供智能体自行浏览使用。不会出现在你的个人资料列表中。",
-   "zh-Hant": "供 AI 代理自行瀏覽使用。不會出現在你的設定檔清單中。"
+   "ja": "エージェントが自身のブラウジングに使用します。あなたのプロファイルのリストには表示されません。",
+   "ko": "에이전트가 자체 브라우징에 사용해요. 내 프로필 목록에는 표시되지 않아요.",
+   "nl": "Door agents gebruikt om zelf te browsen. Niet zichtbaar in je profiellijsten.",
+   "zh-Hans": "供智能体自行浏览时使用。不会显示在你的个人资料列表中。",
+   "zh-Hant": "供 AI 代理自行瀏覽時使用。不會顯示在你的設定檔列表中。"
   },
   "settings.profiles.agentSectionTitle": {
    "de": "Agentenprofile",
    "en": "Agent Profiles",
    "es": "Perfiles de agentes",
-   "fr": "Profils d'agents",
+   "fr": "Profils des agents",
    "ja": "エージェントのプロファイル",
    "ko": "에이전트 프로필",
    "nl": "Agentprofielen",
@@ -13088,10 +13088,10 @@
    "de": "Agentenprofile ausblenden",
    "en": "Hide agent profiles",
    "es": "Ocultar perfiles de agentes",
-   "fr": "Masquer les profils d'agents",
+   "fr": "Masquer les profils des agents",
    "ja": "エージェントのプロファイルを非表示",
    "ko": "에이전트 프로필 숨기기",
-   "nl": "Agentprofielen verbergen",
+   "nl": "Verberg agentprofielen",
    "zh-Hans": "隐藏智能体个人资料",
    "zh-Hant": "隱藏 AI 代理設定檔"
   },
@@ -13151,13 +13151,13 @@
    "zh-Hant": "無法使用"
   },
   "settings.profiles.showAgentProfilesTooltip": {
-   "de": "Agentenprofile anzeigen",
+   "de": "Agentenprofile einblenden",
    "en": "Show agent profiles",
    "es": "Mostrar perfiles de agentes",
-   "fr": "Afficher les profils d'agents",
+   "fr": "Afficher les profils des agents",
    "ja": "エージェントのプロファイルを表示",
    "ko": "에이전트 프로필 표시",
-   "nl": "Agentprofielen tonen",
+   "nl": "Toon agentprofielen",
    "zh-Hans": "显示智能体个人资料",
    "zh-Hant": "顯示 AI 代理設定檔"
   },

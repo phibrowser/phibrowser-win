@@ -10524,7 +10524,7 @@
   },
   "settings.general.spaceSwitcherPosition.title": {
    "comment": "Mac key (translations by key); settings — Appearance ▸ row placing the sidebar Space switcher (PHI-2287)",
-   "en": "Sidebar Space switcher"
+   "en": "Sidebar Space switcher position"
   },
   "settings.general.spaceSwitcherPosition.top": {
    "comment": "Mac key (translations by key); settings — Appearance ▸ Sidebar Space switcher option: in the sidebar header",

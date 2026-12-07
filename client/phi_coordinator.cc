@@ -4227,6 +4227,12 @@ void PhiCoordinator::RequestTabToSpace(SlotId slot,
   }
   if (move && target_browser.valid()) {
     if (framework_->MoveTabToWindowById(source_browser, tab, target_browser)) {
+      // The moved tab lands where "Open new tabs" puts a new tab in the
+      // target Space (PHI-2305, the Mac's newTabPositionSlot).
+      if (PhiShellWindow* target =
+              registry_.ControllerForBrowser(target_browser)) {
+        target->MoveToNewTabPosition(target_browser, tab);
+      }
       FocusWindowForBrowser(target_browser.value);
       source->ScheduleRefresh();
       return;
@@ -4241,6 +4247,11 @@ void PhiCoordinator::RequestTabToSpace(SlotId slot,
   if (target_browser.valid()) {
     framework_->OpenTabBypassingSpaceRouting(target_browser.value,
                                              url.c_str());
+    // Re-opened by URL, it is the target's active tab (PHI-2305).
+    if (PhiShellWindow* target =
+            registry_.ControllerForBrowser(target_browser)) {
+      target->PlaceKioskArrival(target_browser);
+    }
     FocusWindowForBrowser(target_browser.value);
   } else {
     // Cold Space: surface it and open there (the routed-URL tail).

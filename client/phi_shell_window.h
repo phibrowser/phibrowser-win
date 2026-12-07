@@ -1237,10 +1237,21 @@ class PhiShellWindow : public PhiHitSource,
   // Shows the Space's browser, hiding the current one. False if unknown.
   bool ShowSpace(const std::string& space_id);
   bool HasSpace(const std::string& space_id) const;
-  // A Kiosk page just opened as `browser`'s active tab by "Open in <Space>":
-  // placed as an ordinary new tab is (at the top of the list with "Open new
-  // tabs at top", the Mac's scheduleSpaceTabMove).
+  // A page just opened as `browser`'s active tab by URL routing (a Kiosk's
+  // "Open in <Space>", a URL rule, a link from another app): placed as an
+  // ordinary new tab is (at the top of the list with "Open new tabs at
+  // top", the Mac's scheduleSpaceTabMove, PHI-2305).
   void PlaceKioskArrival(BrowserId browser);
+  // The Mac's new-tab position helpers (PHI-2305): `tab` was just opened at
+  // the end of `browser`'s strip (a Peek opened as a tab, a URL-rule or
+  // Space hand-off, Show History, the Bookmarks page) and lands where "Open
+  // new tabs" puts a new tab: the top of the list with "Open new tabs at
+  // top" in a sidebar layout, else where it is.
+  void PlaceArrivalAtNewTabPosition(BrowserId browser, TabId tab);
+  // The same for a tab already in the strip that joins the list (an unpinned
+  // tab or split, the Mac's movePinnedTabOut(to: newTabPositionIndex)): the
+  // top of the list, or after its last row.
+  void MoveToNewTabPosition(BrowserId browser, TabId tab);
   // A switcher's pick by Space id — a pip, a Spaces menu row, Ctrl+N,
   // Next/Previous Space — over everything this window presents (the
   // Mac's slot.presentedSpaces): a user Space shows (attached already, or
@@ -2455,6 +2466,7 @@ class PhiShellWindow : public PhiHitSource,
   bool MenuCanSplitWithNewTab() const override;
   bool MenuCanClearAllTabs() const override;
   bool MenuCanUndoClearTabs() const override;
+  void MenuPlaceNewTab(BrowserId browser, TabId tab) override;
   bool MenuCanRedoClearTabs() const override;
   bool MenuCanCapturePage() override;
   void MenuCapturePage(bool area) override;

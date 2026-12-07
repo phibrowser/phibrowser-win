@@ -932,8 +932,13 @@ void PhiPeekPanel::ClickControl(int index) {
     // Expand: the page becomes a real tab in the opener window. The Mac moves
     // the live tab across; here the peek is its own browser, so the URL is
     // re-opened and the preview closed (see phi_peek_window.h).
+    // The tab opens where "Open new tabs" puts a new tab (PHI-2305).
     if (framework_ && !url_.empty()) {
-      framework_->NewTab(opener_window_id_.value, Narrow(url_).c_str());
+      const TabId opened =
+          framework_->OpenTab(opener_window_id_, Narrow(url_).c_str());
+      if (opener_) {
+        opener_->PlaceArrivalAtNewTabPosition(opener_window_id_, opened);
+      }
     }
     NoteEndReason("opened_as_tab");
     Dismiss();

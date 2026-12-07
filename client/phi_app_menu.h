@@ -292,6 +292,9 @@ class PhiAppMenuShell {
   virtual bool MenuCanClearAllTabs() const = 0;
   // Its Undo / Redo in this window's Space (no agent).
   virtual bool MenuCanUndoClearTabs() const = 0;
+  // A tab the menu just opened at the end of `browser`'s strip (History, the
+  // Bookmarks page) goes where "Open new tabs" puts a new tab (PHI-2305).
+  virtual void MenuPlaceNewTab(BrowserId browser, TabId tab) = 0;
   virtual bool MenuCanRedoClearTabs() const = 0;
   // Capture Full Page / Capture Area… (docs/page-screenshots.md): a web
   // page in front of the user and no capture running; then start one.

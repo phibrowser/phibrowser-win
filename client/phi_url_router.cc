@@ -318,12 +318,12 @@ void PhiUrlRouter::RouteUrlToSpace(const std::string& space_id,
     controller->ShowSpace(space_id);
     const BrowserId target = controller->active_browser_id();
     framework_.OpenTabBypassingSpaceRouting(target.value, url.c_str());
-    if (moving_kiosk.valid()) {
-      // A Kiosk page moved into the Space takes the destination's new-tab
-      // placement ("Open new tabs at top"), the Mac's scheduleSpaceTabMove
-      // (f0a2b3d0). The open just made it the browser's active tab.
-      controller->PlaceKioskArrival(target);
-    }
+    // The routed page — a link a URL rule re-homed, one from another app,
+    // or a Kiosk page moved into the Space — takes the destination's new-tab
+    // placement ("Open new tabs at top"), the Mac's scheduleSpaceTabMove
+    // (f0a2b3d0) and claimNextCreatedTabForNewTabPosition (PHI-2305). The
+    // open just made it the browser's active tab.
+    controller->PlaceKioskArrival(target);
     if (controller->shell_hwnd()) {
       ::SetForegroundWindow(controller->shell_hwnd());
     }

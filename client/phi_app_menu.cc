@@ -25,6 +25,7 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "client/phi_fluent.h"
 #include "client/phi_folio.h"
+#include "client/phi_history_page.h"
 #include "client/phi_i18n.h"
 #include "client/phi_icons.h"
 #include "client/phi_mac_icons.h"
@@ -1458,18 +1459,38 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
       // URL-driven, as on Mac (IDC_SHOW_HISTORY opens phi://history in a new
       // tab): the native History page mounts over that tab. Off the record
       // the page says History is unavailable there.
+      // Show History switches to a History tab already open in the window
+      // (the Mac's 2.20.1 IDC_SHOW_HISTORY); a new one opens where "Open new
+      // tabs" puts a new tab (PHI-2305).
       if (c->MenuFramework() && target.valid()) {
-        c->MenuFramework()->NewTab(target.value,
-                                   id == kCmdViewArchive
-                                       ? "chrome://history/archived"
-                                       : "chrome://history/");
+        if (id == kCmdShowFullHistory && !c->MenuIncognito()) {
+          if (const phi_framework::WindowSnapshot* snapshot =
+                  c->MenuModel()->Get(target)) {
+            for (const phi_framework::TabSnapshot& tab : snapshot->tabs) {
+              if (tab.surface == phi_framework::TabSurface::kContent &&
+                  PhiHistoryPage::IsHistoryUrl(tab.url) &&
+                  !PhiHistoryPage::IsArchiveUrl(tab.url)) {
+                c->MenuFramework()->ActivateTabById(target.value,
+                                                    tab.id.value);
+                return true;
+              }
+            }
+          }
+        }
+        const TabId opened = c->MenuFramework()->OpenTab(
+            target, id == kCmdViewArchive ? "chrome://history/archived"
+                                          : "chrome://history/");
+        c->MenuPlaceNewTab(target, opened);
       }
       return true;
     case kCmdBookmarkManager:
       // URL-driven, as on Mac: the manager IS a tab on the bookmark route,
-      // and the client mounts its native page over that tab's content.
+      // and the client mounts its native page over that tab's content. It
+      // opens where "Open new tabs" puts a new tab (PHI-2305).
       if (c->MenuFramework() && target.valid()) {
-        c->MenuFramework()->NewTab(target.value, PhiBookmarkManager::ManagerUrl());
+        const TabId opened = c->MenuFramework()->OpenTab(
+            target, PhiBookmarkManager::ManagerUrl());
+        c->MenuPlaceNewTab(target, opened);
       }
       return true;
     case kCmdExportBookmarks: {
