@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "client/phi_dwrite.h"
+#include "client/phi_features.h"
 #include "client/phi_i18n.h"
 #include "client/phi_mac_icons.h"
 #include "client/phi_theme.h"
@@ -73,7 +74,20 @@ PhiNewTabPage::~PhiNewTabPage() {
 bool PhiNewTabPage::IsNewTabUrl(const std::string& url) {
   return url.rfind("chrome://newtab", 0) == 0 ||
          url.rfind("chrome://new-tab-page", 0) == 0 ||
-         url.rfind("phi://newtab", 0) == 0;
+         url.rfind("phi://newtab", 0) == 0 || IsSidecarNtpUrl(url);
+}
+
+// static
+bool PhiNewTabPage::IsSidecarNtpUrl(const std::string& url) {
+  const std::string document = std::string("chrome-extension://") +
+                               kPhiSidecarExtensionId + "/index.html";
+  if (url.rfind(document, 0) != 0) {
+    return false;
+  }
+  // Only the bare document (an empty or root fragment is still it): a query
+  // names the chat pane or a conversation, a deeper fragment another route.
+  const std::string rest = url.substr(document.size());
+  return rest.empty() || rest == "#" || rest == "#/";
 }
 
 bool PhiNewTabPage::visible() const {
@@ -294,7 +308,29 @@ void PhiNewTabPage::HideControls() {
   Refresh();
 }
 
+void PhiNewTabPage::SetSidecarCover(bool cover) {
+  if (sidecar_cover_ == cover) {
+    return;
+  }
+  sidecar_cover_ = cover;
+  Refresh();
+}
+
+// static
+PhiColor PhiNewTabPage::SidecarSurfaceAt(const PhiPalette& palette,
+                                         double position) {
+  if (!palette.dark) {
+    return RGB(0xFF, 0xFF, 0xFF);
+  }
+  const PhiColor c = PhiPaletteGroundAt(palette, position);
+  const double keep = 1.0 - kSidecarSurfaceScrim;
+  return RGB(static_cast<int>(GetRValue(c) * keep + 0.5),
+             static_cast<int>(GetGValue(c) * keep + 0.5),
+             static_cast<int>(GetBValue(c) * keep + 0.5));
+}
+
 void PhiNewTabPage::Reset() {
+  sidecar_cover_ = false;
   controls_hidden_ = false;
   if (field_) {
     ::SetWindowTextW(field_, L"");
@@ -395,6 +431,21 @@ void PhiNewTabPage::Paint(HDC dc, const RECT&) {
   // ramp between frames and this page follows them live. The cached one is
   // what the theme bus compares against to know it must repaint at all.
   const PhiPalette palette = QueryPalette();
+  if (controls_hidden_ && sidecar_cover_) {
+    // The Sidecar page's own surface, row band by row band (a two- or
+    // three-colour Space grades it top to bottom, as the page's fixed
+    // background does).
+    const int height = std::max<LONG>(1, rc.bottom - rc.top);
+    for (int y = rc.top; y < rc.bottom; y += 4) {
+      const double position =
+          std::clamp((y - rc.top + 2.0) / height, 0.0, 1.0);
+      HBRUSH band = ::CreateSolidBrush(SidecarSurfaceAt(palette, position));
+      RECT row = {rc.left, y, rc.right, std::min<LONG>(rc.bottom, y + 4)};
+      ::FillRect(dc, &row, band);
+      ::DeleteObject(band);
+    }
+    return;
+  }
   // contentOverlayBackground: the card's own ground, white in light mode.
   HBRUSH ground = ::CreateSolidBrush(palette.card);
   ::FillRect(dc, &rc, ground);

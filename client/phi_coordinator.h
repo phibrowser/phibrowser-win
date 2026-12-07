@@ -300,6 +300,7 @@ class PhiCoordinator : public SidebarHost,
   bool AccountInfo(std::string* name, std::string* email) const override;
   bool AccountSigningIn() const;
   bool AccountIsGuest() const override;
+  bool AccountSignedInForNewTabPage() const override;
   const std::vector<uint8_t>& AccountAvatarCircle(int px) override;
   void RequestSignIn() override;
   void RequestSignOut() override;
@@ -388,6 +389,7 @@ class PhiCoordinator : public SidebarHost,
   BrowserId PresentedPeekBrowser(int64_t browser) const override;
   HWND PresentedPeekHwnd(int64_t browser) const override;
   BrowserId ShownSidecarBrowser(int64_t browser) const override;
+  std::vector<int64_t> SurfaceBrowsersOver(int64_t browser) const override;
   HWND ShownSidecarHwnd(int64_t browser) const override;
   std::vector<PhiStoredRowView> BookmarkRows(
       int64_t slot,
@@ -956,6 +958,10 @@ class PhiCoordinator : public SidebarHost,
   void SetTestFeedbackAccount(const std::string& user_id,
                               const std::string& email) {
     account_.SetTestFeedbackAccount(user_id, email);
+    // The stand-in also stands in for the new-tab route's sign-in.
+    for (PhiShellWindow* controller : registry_.Controllers()) {
+      controller->NoteSignInChanged();
+    }
   }
   // One phi_analytics event as it crossed the framework boundary. The client
   // has no analytics pipeline yet, so the browser's events are kept here —
@@ -1254,6 +1260,9 @@ class PhiCoordinator : public SidebarHost,
   void FolioOpenTab(const std::string& url) override;
   bool FolioWindowIsOffTheRecord(int64_t window_id) const override;
   PhiPreferences& FolioPreferences() override;
+  // getWindowTheme's answer for the page that asked (OnExtensionMessage).
+  void AnswerWindowTheme(const std::string& request_id,
+                         const std::string& payload_json);
   // PhiSurfaceCoordinator::Host (WindowShowingTab is public, above):
   void ScheduleRefreshForTab(TabId tab_id) override;
   SlotId SlotForBrowser(BrowserId browser) const override;

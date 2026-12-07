@@ -48,6 +48,20 @@ struct NativePane {
 // rebuild that NOTICES the route change calls SyncIfRouteChanged(), which
 // posts; it never mounts inline, because the rebuild can run under
 // WM_PAINT and a mount creates windows and moves focus.
+// Who draws a new-tab tab (docs: the NTP plan, Phase 2). The Mac shows its
+// native page only in incognito; a signed-in normal window gets the
+// Sidecar's web new-tab page (its chrome_url_overrides.newtab), which is the
+// tab's own document. Windows follows that where the Sidecar is installed
+// and the user is signed in, and keeps the native page everywhere else
+// (incognito, signed out, a build without the Sidecar, the placeholder).
+enum class NtpRoute {
+  kNative,      // The client's native page, as before.
+  kWebLoading,  // The Sidecar's page, still loading: a blank themed ground
+                // covers it (no white first frame), the keyboard is already
+                // in the page so the keys typed early reach it.
+  kWeb,         // The Sidecar's page, on screen: nothing is mounted.
+};
+
 class PhiNativePagesShell {
  public:
   virtual HWND NativePagesShellWindow() const = 0;
@@ -88,6 +102,9 @@ class PhiNativePagesShell {
   // ACTIVE tab's business: the controls come back once another tab is
   // active, or that load has ended.
   virtual bool NativePagesCommitPending() const = 0;
+  // Who draws the new-tab tab `tab_id` of the active browser (a tab on a
+  // new-tab URL; the placeholder is always kNative).
+  virtual NtpRoute NativePagesNtpRoute(int tab_id) const = 0;
 
  protected:
   // Non-virtual and protected: the shell OWNS the host, never the other way
@@ -170,6 +187,9 @@ class PhiNativePagesHost {
     int tab_id = 0;
     bool pane = false;  // false: the whole content card.
     RECT rect = {};
+    // NtpRoute::kWebLoading: mounted as a blank ground (controls hidden,
+    // never focused) over the Sidecar page while it loads.
+    bool cover = false;
   };
   static constexpr int kSlots = 4;
 
@@ -191,6 +211,9 @@ class PhiNativePagesHost {
   // Focuses the active page's omnibox unless the user is busy in another
   // control.
   void FocusNtpIfIdle();
+  // The Sidecar-page cover's twin: the keyboard to the active tab's page,
+  // unless the user is busy in another control.
+  void FocusContentIfIdle();
 
   // Owns this host and outlives it.
   RAW_PTR_EXCLUSION PhiNativePagesShell* const shell_;

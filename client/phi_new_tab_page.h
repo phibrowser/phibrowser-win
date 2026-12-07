@@ -48,8 +48,14 @@ class PhiNewTabPage : public PhiPanel {
   PhiNewTabPage& operator=(const PhiNewTabPage&) = delete;
 
   // True for the new-tab URLs (the Mac String.isNTP, plus the WebUI spelling
-  // Chromium itself redirects to).
+  // Chromium itself redirects to, plus the Sidecar's override document).
   static bool IsNewTabUrl(const std::string& url);
+  // The Sidecar's new-tab override document itself
+  // (chrome-extension://<Sidecar>/index.html, with no query: `?is_sidebar=1`
+  // is its chat pane, `?conv_id=` a conversation). The fork reverse-rewrites
+  // its VISIBLE url to chrome://newtab, but a snapshot's committed url is
+  // the extension's own, so both spellings must read as a new tab.
+  static bool IsSidecarNtpUrl(const std::string& url);
 
   // Mounts the page over the content card in its clean state — controls
   // visible, omnibox empty. Focus is the controller's call.
@@ -76,6 +82,16 @@ class PhiNewTabPage : public PhiPanel {
   // so the controls blank out until the rebuild unmounts the page. Nothing
   // of the old page flashes over the arriving one.
   void HideControls();
+  // The blank cover over the Sidecar's web new-tab page while it loads
+  // (NtpRoute::kWebLoading): with the controls hidden the page paints the
+  // Sidecar's own surface, not the card, so the cover and the page that
+  // replaces it are one colour — the Mac's Theme.extensionSurfaceBackground:
+  // white in light, the Space's navigation colour under a black scrim of
+  // kSidecarSurfaceScrim in dark.
+  void SetSidecarCover(bool cover);
+  static constexpr double kSidecarSurfaceScrim = 0.80;
+  // That surface's colour at `position` (0 top .. 1 bottom of the page).
+  static PhiColor SidecarSurfaceAt(const PhiPalette& palette, double position);
   // The Mac's resetToInitialState: a Space URL rule re-homed the navigation
   // and this tab is a new tab again — controls back, omnibox cleared.
   void Reset();
@@ -128,6 +144,7 @@ class PhiNewTabPage : public PhiPanel {
   HBRUSH field_brush_ = nullptr;
   COLORREF field_brush_color_ = CLR_INVALID;
   bool controls_hidden_ = false;
+  bool sidecar_cover_ = false;
   // The pane this page covers: 0 / no rect = the whole content card.
   int tab_id_ = 0;
   bool has_pane_ = false;

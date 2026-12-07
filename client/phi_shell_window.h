@@ -240,6 +240,10 @@ class SidebarHost {
   // when no pane is shown.
   virtual BrowserId ShownSidecarBrowser(int64_t browser) const = 0;
   virtual HWND ShownSidecarHwnd(int64_t browser) const = 0;
+  // The browsers of every surface (Sidecar pane, Peek, Reader) attached to
+  // a tab of `browser`, shown or not: their pages ask for the window theme
+  // under their OWN window id, so a theme change is announced for them too.
+  virtual std::vector<int64_t> SurfaceBrowsersOver(int64_t browser) const = 0;
   // Bookmark rows under `parent_guid` (empty = the root), so the menu bar can
   // descend into folders the way the Mac's Bookmarks menu does.
   virtual std::vector<PhiStoredRowView> BookmarkRows(
@@ -707,6 +711,11 @@ class WindowHost {
   // Guest Mode (the Mac's isGuest): the button shows no avatar there even
   // while a session is being signed in over it.
   virtual bool AccountIsGuest() const = 0;
+  // Who draws a new tab (PhiShellWindow::NativePagesNtpRoute): a real
+  // signed-in session, or — harness only — the stand-in account of
+  // agentSpace.feedback.setAccount, so a box with no Auth0 session can show
+  // the Sidecar's new-tab page.
+  virtual bool AccountSignedInForNewTabPage() const = 0;
   // The account picture as a `px` circle (premultiplied BGRA for
   // PhiBlendBgra), empty until one is fetched. The buffer is the account
   // service's cache for that size — use it before the next call.
@@ -1216,6 +1225,22 @@ class PhiShellWindow : public PhiHitSource,
   // PhiCoordinator::NoteAccountChanged): the bottom bar's profile button
   // reads it at paint time, so the bar recomposes.
   void InvalidateBottomBar();
+  // Sign-in or sign-out (PhiCoordinator::NoteAccountChanged): a signed-in
+  // normal window shows the Sidecar's web new-tab page, a signed-out one the
+  // native page, so the new-tab route is re-read.
+  void NoteSignInChanged();
+  // getWindowTheme's answer (the Mac's WindowThemeMessageRouter payload,
+  // athena sidecar/extension/src/window-theme/service.ts): the SETTLED
+  // palette of `browser`'s Space in this slot — or of the slot's active
+  // Space when the browser is not one of its Spaces — reported under
+  // `window_id` (a surface's own browser asks through its origin's palette;
+  // 0 = `browser` itself). A JSON object string.
+  std::string WindowThemeJson(BrowserId browser, int64_t window_id = 0) const;
+  // Announces "windowThemechanged" for every Space browser of this slot and
+  // the surfaces over it whose theme moved since it was last announced
+  // (the Mac broadcasts from each window's theme publisher). Runs from
+  // ApplyPalette, i.e. on a settled change, never per ramp frame.
+  void BroadcastWindowThemes();
 
   // --- Spaces (client-owned, as on Mac) ------------------------------------
   // A slot shows ONE Space at a time. Each Space has its own Browser; the
@@ -2560,6 +2585,7 @@ class PhiShellWindow : public PhiHitSource,
   void NativePagesFocusContent() override;
   HWND NativePagesContentWindow() const override;
   bool NativePagesCommitPending() const override;
+  NtpRoute NativePagesNtpRoute(int tab_id) const override;
 
   // --- PhiSidebarShell: what the sidebar asks of its shell -----------------
   HWND SidebarShellWindow() const override;
@@ -2818,6 +2844,8 @@ class PhiShellWindow : public PhiHitSource,
   // only when a value moved — the framework re-lays out on every push.
   void PushSplitViewStyle();
   std::map<int64_t, phi_framework::SplitViewStyle> split_style_pushed_;
+  // The window theme last announced per browser id (BroadcastWindowThemes).
+  std::map<int64_t, std::string> window_theme_sent_;
 
   // The floating sidebar (docs/windows-native-ui.md §4.4): with the
   // sidebar hidden, an invisible left-edge hover zone reveals a popup

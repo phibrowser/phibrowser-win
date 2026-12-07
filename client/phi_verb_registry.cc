@@ -2028,7 +2028,8 @@ base::span<const PhiVerbSpec> PhiControlDispatcher::Registry() {
       {"agentSpace.feedback.setAccount", "", kScopeNone, kHost, kVerbPlain,
        kFeedbackAccount, false, false,
        &Call<&PhiControlDispatcher::VerbFeedbackSetAccount>, "test_rig_only",
-       "Stands a signed-in account in on a box without one."},
+       "Stands a signed-in account in on a box without one (the feedback "
+       "form and the new-tab route)."},
 
       // --- Account (the Auth0 session; docs/login-port.md) ------------------------
       {"agentSpace.account.status", "", kScopeNone, kHost, kVerbPlain, {},

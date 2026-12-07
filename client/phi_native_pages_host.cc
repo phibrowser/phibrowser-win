@@ -180,8 +180,16 @@ PhiNativePagesHost::ComputePlacements() const {
   }
   const std::vector<NativePane> panes = shell_->NativePagesSplitPanes();
   if (panes.empty()) {
-    // The one page over the card, keyed by the active tab's URL.
+    // The one page over the card, keyed by the active tab's URL. A tab the
+    // Sidecar's web page draws gets no page (kWeb) or only a blank cover
+    // while that page loads (kWebLoading); the placeholder has no tab.
     out[0].wanted = WantsNtp();
+    if (out[0].wanted && !shell_->NativePagesPlaceholding()) {
+      const NtpRoute route =
+          shell_->NativePagesNtpRoute(shell_->NativePagesActiveTabId());
+      out[0].wanted = route != NtpRoute::kWeb;
+      out[0].cover = route == NtpRoute::kWebLoading;
+    }
     return out;
   }
   // A page per new-tab pane, over that pane; a web pane keeps Chromium's
@@ -192,6 +200,13 @@ PhiNativePagesHost::ComputePlacements() const {
     if (!PhiNewTabPage::IsNewTabUrl(panes[slot].url)) {
       continue;
     }
+    // A pane the Sidecar's web page draws is its own document, as on the
+    // Mac; it needs a page here only as the cover while that page loads.
+    const NtpRoute route = shell_->NativePagesNtpRoute(panes[slot].tab_id);
+    if (route == NtpRoute::kWeb) {
+      continue;
+    }
+    out[slot].cover = route == NtpRoute::kWebLoading;
     out[slot].wanted = true;
     out[slot].tab_id = panes[slot].tab_id;
     out[slot].pane = true;
@@ -254,18 +269,25 @@ void PhiNativePagesHost::SyncNtpSlot(int slot, const Placement& want) {
     page = std::make_unique<PhiNewTabPage>(shell_->NativePagesOwner());
   }
   page->SetPlacement(want.tab_id, want.pane ? &want.rect : nullptr);
+  page->SetSidecarCover(want.cover);
   const bool active = want.tab_id == 0 ||
                       want.tab_id == shell_->NativePagesActiveTabId();
   // An empty window under the Omnibox behaviour: the page is only the
   // blank ground under the floating omnibox (NativePagesBlankPlaceholder) —
   // controls hidden, never focused.
-  const bool blank = !want.pane && shell_->NativePagesPlaceholding() &&
-                     shell_->NativePagesBlankPlaceholder();
+  // A cover over the loading Sidecar page is the same blank ground.
+  const bool blank = want.cover ||
+                     (!want.pane && shell_->NativePagesPlaceholding() &&
+                      shell_->NativePagesBlankPlaceholder());
   if (page->visible() && blank) {
     if (page->controls_hidden()) {
       page->Refresh();  // A palette ramp repaints it with the chrome.
     } else {
       page->HideControls();
+      if (want.cover && active) {
+        // The field that just hid may have held the keyboard.
+        FocusContentIfIdle();
+      }
     }
     return;
   }
@@ -302,6 +324,11 @@ void PhiNativePagesHost::SyncNtpSlot(int slot, const Placement& want) {
     // off the active pane.
     if (active && !blank && ::GetForegroundWindow() == shell) {
       FocusNtpIfIdle();
+    } else if (active && want.cover && ::GetForegroundWindow() == shell) {
+      // The keyboard goes to the Sidecar page under the cover, not to a
+      // field: its early-key capture keeps what is typed before it loads,
+      // and nothing has to move when the cover lifts.
+      FocusContentIfIdle();
     }
   }
 }
@@ -370,10 +397,13 @@ void PhiNativePagesHost::SyncIfRouteChanged() {
       post = true;  // The pane changed hands (a swap): remount for it.
       continue;
     }
+    if (want[slot].cover && !page->controls_hidden()) {
+      post = true;  // A native page turns into the Sidecar page's cover.
+    }
     // A page blanked by a commit whose navigation is over (or belongs to
     // another tab now) needs the sync too, to bring its controls back.
     const bool this_active = page->tab_id() == 0 || page->tab_id() == active;
-    if (page->controls_hidden() &&
+    if (page->controls_hidden() && !want[slot].cover &&
         !(this_active && shell_->NativePagesCommitPending())) {
       post = true;
     }
@@ -437,6 +467,27 @@ void PhiNativePagesHost::FocusNtpIfIdle() {
     return;  // The user is in another control (the address field, a panel).
   }
   page->FocusField();
+}
+
+void PhiNativePagesHost::FocusContentIfIdle() {
+  const HWND shell = shell_->NativePagesShellWindow();
+  if (!shell || ::GetForegroundWindow() != shell) {
+    return;
+  }
+  const HWND focus = ::GetFocus();
+  const bool on_page = [&] {
+    for (int slot = 0; slot < kSlots; ++slot) {
+      if (pages_[slot] && (focus == pages_[slot]->hwnd() ||
+                           focus == pages_[slot]->field())) {
+        return true;
+      }
+    }
+    return false;
+  }();
+  if (focus && focus != shell && !on_page) {
+    return;  // The user is in another control (the address field, a panel).
+  }
+  shell_->NativePagesFocusContent();
 }
 
 void PhiNativePagesHost::ResetNtp() {

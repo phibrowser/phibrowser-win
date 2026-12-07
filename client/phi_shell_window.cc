@@ -13,6 +13,7 @@
 #undef small
 
 #include <algorithm>
+#include <cstdio>
 #include <array>
 #include <functional>
 #include <cmath>
@@ -31,6 +32,7 @@
 #include "base/containers/span.h"
 #include "base/files/file_path.h"
 #include "base/json/json_reader.h"
+#include "base/json/json_writer.h"
 #include "base/logging.h"
 #include "base/no_destructor.h"
 #include "base/strings/string_number_conversions.h"
@@ -1365,6 +1367,100 @@ void PhiShellWindow::ApplyPalette() {
   RefreshTabs();  // Every colour is read from the host at paint time.
   omnibox_->Repaint();  // The native EDIT is not repainted by the shell's paint.
   PushSplitViewStyle();  // The framework paints the split's chrome itself.
+  // The Sidecar's pages (new-tab page, chat pane) and Mirage follow the
+  // window's colours through "windowThemechanged".
+  BroadcastWindowThemes();
+}
+
+std::string PhiShellWindow::WindowThemeJson(BrowserId browser,
+                                            int64_t window_id) const {
+  static const PhiPalette kFallback =
+      PhiResolvePalette(PhiThemeById("pure"), PhiAppearance::kLight);
+  // Incognito is FIXED-DARK regardless of theme (CurrentPalette's rule).
+  static const PhiPalette kIncognito =
+      PhiResolvePalette(PhiThemeById("pure"), PhiAppearance::kDark);
+  // The SETTLED palette, never a ramp frame: the page re-themes once, on
+  // the change, as the Mac's theme publisher fires once.
+  std::string space = SpaceForBrowser(browser);
+  if (space.empty()) {
+    space = active_space();
+  }
+  const PhiPalette& palette =
+      incognito_          ? kIncognito
+      : !services_.spaces ? kFallback
+      : !space.empty()    ? services_.spaces->PaletteForSpace(space)
+                          : services_.spaces->PaletteForSlot(slot_.value);
+  const auto hex = [](PhiColor c) {
+    char out[8];
+    std::snprintf(out, sizeof(out), "#%02x%02x%02x", GetRValue(c),
+                  GetGValue(c), GetBValue(c));
+    return std::string(out);
+  };
+  // One appearance resolved (plain strings, not the Mac's {light, dark}
+  // pairs): the palette is already resolved for the window's appearance,
+  // which `appearance` names, so the page cannot pick the other half.
+  base::DictValue theme;
+  theme.Set("appearance", palette.dark ? "dark" : "light");
+  // The Mac's windowOverlayBackground: the Space tint the sidebar stands on.
+  theme.Set("windowBackground", hex(palette.ground_top));
+  base::ListValue navigation;
+  for (int i = 0; i < std::clamp(palette.ground_stop_count, 1, 3); ++i) {
+    navigation.Append(hex(palette.ground_stops[i]));
+  }
+  theme.Set("navigationColors", std::move(navigation));
+  // The content card's ground (what the native new-tab page paints). The
+  // Sidecar's new-tab page does not stand on it: its surface is white in
+  // light and the navigation colour under the scrim below in dark, an
+  // opaque themed page (the NTP plan's Q3), which the cover over a loading
+  // page matches (PhiNewTabPage::SidecarSurfaceAt).
+  theme.Set("contentBackground", hex(palette.card));
+  // The scrim the Sidecar's new-tab and chat surfaces lay over the
+  // navigation colour in dark (the Mac's Theme.extensionSurfaceScrimOpacity);
+  // the cover over a loading page paints the same (PhiNewTabPage).
+  theme.Set("surfaceScrimOpacity", PhiNewTabPage::kSidecarSurfaceScrim);
+  theme.Set("accent", hex(palette.accent));
+  theme.Set("foreground", hex(palette.label));
+  theme.Set("contentForeground", hex(palette.label));
+  theme.Set("textPrimary", hex(palette.label));
+  theme.Set("textSecondary", hex(palette.label_dim));
+  theme.Set("border", hex(palette.border));
+  base::DictValue envelope;
+  const int64_t id = window_id ? window_id : browser.value;
+  envelope.Set("windowId", static_cast<double>(id));
+  envelope.Set("theme", std::move(theme));
+  // Mirage tints ::selection on third-party pages with the accent unless
+  // told not to. Windows has no "selection tint" setting yet, so pages keep
+  // the system selection they have today.
+  envelope.Set("selectionTintEnabled", false);
+  std::string json;
+  base::JSONWriter::Write(envelope, &json);
+  return json;
+}
+
+void PhiShellWindow::BroadcastWindowThemes() {
+  if (!framework_ || agent_) {
+    return;
+  }
+  for (const auto& [space_id, browser] : browsers_->spaces().all()) {
+    if (!browser.valid()) {
+      continue;
+    }
+    std::vector<int64_t> ids = {browser.value};
+    if (services_.sidebar) {
+      const std::vector<int64_t> surfaces =
+          services_.sidebar->SurfaceBrowsersOver(browser.value);
+      ids.insert(ids.end(), surfaces.begin(), surfaces.end());
+    }
+    for (const int64_t id : ids) {
+      std::string json = WindowThemeJson(browser, id);
+      std::string& sent = window_theme_sent_[id];
+      if (sent == json) {
+        continue;
+      }
+      sent = json;
+      framework_->BroadcastToExtensions("windowThemechanged", json.c_str());
+    }
+  }
 }
 
 void PhiShellWindow::PushSplitViewStyle() {
@@ -3385,10 +3481,49 @@ void PhiShellWindow::NativePagesRaiseCaps() {
 
 void PhiShellWindow::NativePagesFocusContent() {
   FocusActiveBrowser();
+  // The keyboard is on the content child now (no native field took it):
+  // the PAGE takes it too, not Chromium's hidden location bar, which is
+  // where a new tab's focus goes by default (the Sidecar's new-tab page
+  // under its cover, PHI-2323's hosted-child lesson).
+  const HWND content = browsers_->content_hwnd();
+  const BrowserId browser = active_browser_id();
+  const HWND focus = ::GetFocus();
+  if (framework_ && browser.valid() && content && focus &&
+      (focus == content || ::IsChild(content, focus))) {
+    framework_->FocusActivePage(browser.value);
+  }
 }
 
 HWND PhiShellWindow::NativePagesContentWindow() const {
   return browsers_->content_hwnd();
+}
+
+NtpRoute PhiShellWindow::NativePagesNtpRoute(int tab_id) const {
+  // The Mac shows the Sidecar's web new-tab page in a signed-in normal
+  // window and its native page in incognito; with nobody signed in it shows
+  // no Sidecar page at all. The native page stays the fallback here for
+  // all of those and for a build without the Sidecar (decided 2026-12-07).
+  // Agent windows never reach this: they keep Chromium's own page.
+  if (ShowsIncognito() || agent_ || !sidecar_installed_ ||
+      !services_.window || !services_.window->AccountSignedInForNewTabPage()) {
+    return NtpRoute::kNative;
+  }
+  const BrowserId browser = active_browser_id();
+  const PhiWindowModel::Tab* tab =
+      model_ && browser.valid() && tab_id > 0
+          ? model_->FindTab(browser, TabId(tab_id))
+          : nullptr;
+  if (!tab) {
+    return NtpRoute::kNative;
+  }
+  // Until the page has loaded, the hosted browser may still show Chromium's
+  // white ground (kColorWebContentsBackground): the cover's themed ground
+  // stands in for it, as the page's own will once its theme is applied.
+  return tab->loading ? NtpRoute::kWebLoading : NtpRoute::kWeb;
+}
+
+void PhiShellWindow::NoteSignInChanged() {
+  native_pages_->SyncIfRouteChanged();
 }
 
 bool PhiShellWindow::NativePagesCommitPending() const {
@@ -7331,7 +7466,12 @@ void PhiShellWindow::RefreshFieldExtensions() {
                   });
   field_extensions_ = std::move(next);
   field_ext_count_ = static_cast<int>(field_extensions_.size());
+  const bool sidecar_changed = sidecar != sidecar_installed_;
   sidecar_installed_ = sidecar;
+  if (sidecar_changed && native_pages_) {
+    // Who draws a new tab follows the Sidecar (NativePagesNtpRoute).
+    native_pages_->SyncIfRouteChanged();
+  }
   if (changed && shell_hwnd_) {
     omnibox_->Position();  // The EDIT yields the strip's width.
     ::InvalidateRect(shell_hwnd_, nullptr, FALSE);

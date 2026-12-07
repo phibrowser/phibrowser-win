@@ -128,6 +128,10 @@ class PhiAccountAndFeedback : public PhiFeedbackHost {
   void RefreshAccountProfile(bool force);
   // The Auth0 session, for the harness verbs' reports.
   const PhiAuth& auth() const { return auth_; }
+  // Harness only: agentSpace.feedback.setAccount set a stand-in account.
+  bool has_test_feedback_account() const {
+    return !test_feedback_user_id_.empty();
+  }
   // The key layer's bound token calls (AccessTokenBlockingFor,
   // InvalidateAccessToken) are thread-safe members of a non-const PhiAuth.
   PhiAuth* auth_for_sync_keys() { return &auth_; }

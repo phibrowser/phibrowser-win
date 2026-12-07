@@ -1328,6 +1328,18 @@ BrowserId PhiCoordinator::ShownSidecarBrowser(int64_t browser) const {
   return surface_coordinator_.ShownSidecarBrowser(BrowserId{browser});
 }
 
+std::vector<int64_t> PhiCoordinator::SurfaceBrowsersOver(
+    int64_t browser) const {
+  std::vector<int64_t> out;
+  for (const PhiSurfacePanel* panel :
+       surface_coordinator_.registry().OverWindow(BrowserId{browser})) {
+    if (panel) {
+      out.push_back(panel->window_id());
+    }
+  }
+  return out;
+}
+
 HWND PhiCoordinator::ShownSidecarHwnd(int64_t browser) const {
   return surface_coordinator_.ShownSidecarHwnd(BrowserId{browser});
 }
@@ -2734,6 +2746,10 @@ void PhiCoordinator::OnExtensionMessage(const char* request_id,
           payload_json && *payload_json ? payload_json : "{}")) {
     return;
   }
+  if (message_type == "getWindowTheme") {
+    AnswerWindowTheme(id, payload_json && *payload_json ? payload_json : "{}");
+    return;
+  }
   // Nothing here speaks this type. Fail it rather than leave the extension
   // waiting out its own timeout for an answer that will never come.
   LOG(INFO) << "[PhiClient] unhandled extension message " << message_type
@@ -2741,6 +2757,42 @@ void PhiCoordinator::OnExtensionMessage(const char* request_id,
   if (framework_ && !id.empty()) {
     framework_->FailExtensionMessage(id.c_str(), "Unhandled message type");
   }
+}
+
+// getWindowTheme (the Sidecar's pages and Mirage; the Mac's
+// CommonMessageRouter → WindowThemeMessageRouter.handleGetWindowTheme):
+// `{windowId}` names a Space browser, or a surface's own browser (the
+// Sidecar pane, a Peek), which takes its origin window's theme.
+void PhiCoordinator::AnswerWindowTheme(const std::string& request_id,
+                                       const std::string& payload_json) {
+  if (!framework_ || request_id.empty()) {
+    return;
+  }
+  const std::optional<base::DictValue> payload =
+      base::JSONReader::ReadDict(payload_json, base::JSON_PARSE_RFC);
+  const std::optional<double> window_id =
+      payload ? payload->FindDouble("windowId") : std::nullopt;
+  if (!window_id) {
+    framework_->FailExtensionMessage(request_id.c_str(),
+                                     "Invalid window theme request");
+    return;
+  }
+  const BrowserId asked{static_cast<int64_t>(*window_id)};
+  BrowserId palette_browser = asked;
+  PhiShellWindow* window = registry_.ControllerForBrowser(asked);
+  if (!window) {
+    if (const PhiSurfacePanel* panel =
+            surface_coordinator_.registry().Find(asked)) {
+      palette_browser = BrowserId{panel->origin_window_id()};
+      window = registry_.ControllerForBrowser(palette_browser);
+    }
+  }
+  if (!window) {
+    framework_->FailExtensionMessage(request_id.c_str(), "Window not found");
+    return;
+  }
+  const std::string json = window->WindowThemeJson(palette_browser, asked.value);
+  framework_->RespondToExtensionMessage(request_id.c_str(), json.c_str());
 }
 
 PhiShellWindow* PhiCoordinator::WindowShowingTab(TabId tab_id) {
@@ -5509,6 +5561,11 @@ bool PhiCoordinator::AccountSigningIn() const {
   return account_.AccountSigningIn();
 }
 
+bool PhiCoordinator::AccountSignedInForNewTabPage() const {
+  return account_.AccountInfo(nullptr, nullptr) ||
+         account_.has_test_feedback_account();
+}
+
 bool PhiCoordinator::AccountIsGuest() const {
   // The Mac's ApplicationState.isGuest: the profile button shows no avatar
   // in Guest Mode even while a session is signing in over it.
@@ -5929,6 +5986,7 @@ void PhiCoordinator::NoteAccountChanged() {
   // shell's bottom bar recomposes, so a late avatar fetch reaches it.
   for (PhiShellWindow* controller : registry_.Controllers()) {
     controller->InvalidateBottomBar();
+    controller->NoteSignInChanged();
   }
   if (onboarding_) {
     onboarding_->OnAccountChanged();
