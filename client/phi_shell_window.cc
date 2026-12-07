@@ -5762,9 +5762,18 @@ void PhiShellWindow::PlaceKioskArrival(BrowserId browser) {
   }
   const phi_framework::WindowSnapshot snapshot =
       phi_framework::ToOwnedSnapshot(*view);
+  const bool at_top = services_.prefs && services_.prefs->NewTabsAtTop() &&
+                      layout_mode_ != PhiLayoutMode::kComfortable;
   for (const phi_framework::TabSnapshot& tab : snapshot.tabs) {
     if (tab.active) {
-      OmniboxPlaceOrdinaryNewTab(browser, tab.index);
+      if (at_top) {
+        OmniboxPlaceOrdinaryNewTab(browser, tab.index);
+      } else if (tab.tag.empty() && tab.split_id.empty()) {
+        // Chromium puts a routed open after the active tab, not at the
+        // end: move it after the list's last row (the Mac's
+        // createTabAtNewTabPosition at the bottom, PHI-2305).
+        MoveToNewTabPosition(browser, tab.id);
+      }
       return;
     }
   }
