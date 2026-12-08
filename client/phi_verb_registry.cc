@@ -1000,6 +1000,8 @@ constexpr PhiParamField kSettingsSet[] = {
      "The bottom bar's Feedback button."},
     {"sidebarBottomBarShowsChat", kParamBool, kOptional, "",
      "The bottom bar's Chat button (Performance)."},
+    {"sidebarBottomBarShowsArchive", kParamBool, kOptional, "",
+     "The bottom bar's Archive button (opens Archived Tabs)."},
     {"topBarShowsChat", kParamBool, kOptional, "",
      "The toolbar's Chat button (Comfortable)."},
     {"sidebarTransparency", kParamInt, kOptional, "",

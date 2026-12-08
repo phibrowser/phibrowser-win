@@ -1211,6 +1211,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsGet(
           coordinator_->settings().bottom_bar_feedback);
   out.Set("sidebarBottomBarShowsChat",
           coordinator_->settings().bottom_bar_chat);
+  out.Set("sidebarBottomBarShowsArchive",
+          coordinator_->settings().bottom_bar_archive);
   out.Set("topBarShowsChat", coordinator_->settings().top_bar_chat);
   out.Set("sidebarTransparency",
           coordinator_->settings().sidebar_transparency);
@@ -1298,6 +1300,7 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
       {"sidebarBottomBarShowsDownloads", PhiBottomButton::kDownloads},
       {"sidebarBottomBarShowsFeedback", PhiBottomButton::kFeedback},
       {"sidebarBottomBarShowsChat", PhiBottomButton::kChat},
+      {"sidebarBottomBarShowsArchive", PhiBottomButton::kArchive},
       {"topBarShowsChat", PhiBottomButton::kTopBarChat},
   };
   for (const auto& entry : kBottomButtons) {
@@ -1458,6 +1461,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
           coordinator_->settings().bottom_bar_feedback);
   out.Set("sidebarBottomBarShowsChat",
           coordinator_->settings().bottom_bar_chat);
+  out.Set("sidebarBottomBarShowsArchive",
+          coordinator_->settings().bottom_bar_archive);
   out.Set("topBarShowsChat", coordinator_->settings().top_bar_chat);
   out.Set("sidebarTransparency",
           coordinator_->settings().sidebar_transparency);

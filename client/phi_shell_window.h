@@ -530,7 +530,16 @@ class SpacesHost {
 // kTopBarChat is comfortable's toolbar Chat capsule (the Mac's
 // GeneralSettings.topBarShowsChat, the tab strip menu's Toolbar Buttons): a
 // switch of its own, apart from the bar's.
-enum class PhiBottomButton { kProfile, kDownloads, kFeedback, kChat, kTopBarChat };
+// kArchive opens Archived Tabs (History > View Archive); Windows-only, off
+// by default.
+enum class PhiBottomButton {
+  kProfile,
+  kDownloads,
+  kFeedback,
+  kChat,
+  kTopBarChat,
+  kArchive,
+};
 
 // The client-wide chrome preferences: layout, palette, previews, the
 // bookmark-bar flags, the sidebar width. PhiPreferences implements it.
