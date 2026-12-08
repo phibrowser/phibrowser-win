@@ -3351,9 +3351,18 @@ void PhiSidebarView::ShowScrollbars() {
   if (scrollbar_animation_) {
     PhiAnimator::ForThread().Cancel(scrollbar_animation_);
   }
+  // Shown now; then nothing changes on screen until the hold is over, so
+  // only the fade's frames repaint the gutter. Repainting it through the
+  // hold too redrew every visible row at the display's rate for as long as
+  // the wheel kept turning.
+  ::InvalidateRect(hwnd, &gutter, FALSE);
   scrollbar_animation_ = PhiAnimator::ForThread().Animate(
       hwnd, kScrollbarHoldMs + kScrollbarFadeMs, PhiEasing::kLinear,
-      [gutter](double, RECT* dirty) { *dirty = gutter; },
+      [gutter](double t, RECT* dirty) {
+        if (t * (kScrollbarHoldMs + kScrollbarFadeMs) >= kScrollbarHoldMs) {
+          *dirty = gutter;
+        }
+      },
       [this, hwnd, gutter] {
         scrollbar_animation_ = 0;
         ::InvalidateRect(hwnd, &gutter, FALSE);  // Faded out.
@@ -4532,6 +4541,20 @@ void PhiSidebarView::DrawSurfaceTile(HDC dc,
                    palette.label);
 }
 
+namespace {
+
+// False when a row at `rect` lies wholly outside what `dc` will draw, so its
+// paint can be skipped. A paint of the window's invalid rectangle only
+// (PhiShellWindow's WM_PAINT) clips `dc` to it: one row's change, or a list
+// of several hundred rows, then draws just the rows in that rectangle. No
+// margin: a row draws inside its bounds, and a margin would redraw both
+// neighbours of every row that changes.
+bool RowInClip(HDC dc, const RECT& rect) {
+  return ::RectVisible(dc, &rect) != FALSE;
+}
+
+}  // namespace
+
 void PhiSidebarView::PaintBand(HDC dc,
                                const PhiSidebarRects& layout,
                                const PhiPalette& palette) {
@@ -4647,6 +4670,9 @@ void PhiSidebarView::PaintBand(HDC dc,
                    static_cast<int>(offset.dy));
       cell.right += static_cast<int>(offset.dw);
       cell.bottom += static_cast<int>(offset.dh);
+    }
+    if (!RowInClip(dc, cell)) {
+      continue;
     }
     const bool pin_hovered =
         hover_kind == HoverKind::kPin &&
@@ -4919,6 +4945,9 @@ void PhiSidebarView::PaintBand(HDC dc,
       const SlideVec offset = RowSlide(bookmark.guid);
       ::OffsetRect(&pill, static_cast<int>(offset.dx),
                    static_cast<int>(offset.dy));
+    }
+    if (!RowInClip(dc, pill)) {
+      continue;
     }
     pill.top += Scaled(kRowPad);
     pill.bottom -= Scaled(kRowPad);
@@ -5391,6 +5420,9 @@ void PhiSidebarView::PaintBand(HDC dc,
     }
     RECT pill = row.bounds;
     ::OffsetRect(&pill, dx, dy);
+    if (!RowInClip(dc, pill)) {
+      continue;
+    }
     RECT close_box = row.close_box;
     ::OffsetRect(&close_box, dx, dy);
     if (!layout.horizontal_tabs) {

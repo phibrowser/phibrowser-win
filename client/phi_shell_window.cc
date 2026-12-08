@@ -6586,14 +6586,42 @@ void PhiShellWindow::InvalidateChangedBands(
     }
   };
   if (!same_rects(after.rows, before.rows)) {
-    // The rows' band: the whole sidebar under the caption in the vertical
-    // layouts, the caption band (the strip) in comfortable. The caption
-    // band and the content are untouched by a row change otherwise.
-    invalidate(layout.horizontal_tabs
-                   ? layout.title_bar
-                   : RECT{0, layout.title_bar.bottom, layout.sidebar.right,
-                          layout.client.bottom});
-    invalidate(layout.bookmark_bar);  // Its pills are bookmark rows.
+    // A few rows that changed in place (a title, a favicon, the sound of a
+    // tab, which one is active) repaint alone: the vertical layouts draw a
+    // row inside its bounds. Rows that came, went or moved, and
+    // comfortable's strip (its active tab joins the address row and carries
+    // an outline), repaint the whole band.
+    constexpr size_t kMaxRowsInPlace = 4;
+    std::vector<RECT> in_place;
+    bool bookmark_row = false;  // The bookmark bar's pills are these rows.
+    bool whole_band = layout.horizontal_tabs ||
+                      after.rows.size() != before.rows.size();
+    for (size_t i = 0; !whole_band && i < after.rows.size(); ++i) {
+      if (!::EqualRect(&after.rows[i].second, &before.rows[i].second)) {
+        whole_band = true;
+      } else if (after.rows[i].first != before.rows[i].first) {
+        in_place.push_back(after.rows[i].second);
+        bookmark_row |= after.rows[i].first.starts_with("b:") ||
+                        before.rows[i].first.starts_with("b:");
+        whole_band = in_place.size() > kMaxRowsInPlace;
+      }
+    }
+    if (whole_band) {
+      // The rows' band: the whole sidebar under the caption in the vertical
+      // layouts, the caption band (the strip) in comfortable. The caption
+      // band and the content are untouched by a row change otherwise.
+      invalidate(layout.horizontal_tabs
+                     ? layout.title_bar
+                     : RECT{0, layout.title_bar.bottom, layout.sidebar.right,
+                            layout.client.bottom});
+    } else {
+      for (const RECT& row : in_place) {
+        invalidate(row);
+      }
+    }
+    if (whole_band || bookmark_row) {
+      invalidate(layout.bookmark_bar);
+    }
   }
   if (after.page_color != before.page_color ||
       after.reader_shown != before.reader_shown) {
@@ -6901,11 +6929,12 @@ void PhiShellWindow::PrepareBackdropPixels(const PhiPalette& palette) {
                : std::vector<uint32_t>();
   if (!sidebar_backdrop_) {
     // Opaque frame: only the sidebar's ground moves.
-    for (int y = 0; y < back_buffer_size_.cy; ++y) {
+    const RECT span = BackdropSpan();
+    for (int y = span.top; y < span.bottom; ++y) {
       auto row = pixels.subspan(static_cast<size_t>(y) * width,
                                 static_cast<size_t>(sidebar));
       const uint32_t ground = grounds[static_cast<size_t>(y)];
-      for (int x = 0; x < sidebar; ++x) {
+      for (int x = span.left; x < std::min<int>(sidebar, span.right); ++x) {
         row[x] = (row[x] & 0xFFFFFF) == rgb
                      ? ground
                      : PhiBackdropPixelOver(row[x], rgb, ground,
@@ -6955,12 +6984,13 @@ void PhiShellWindow::PrepareCardBackdrop(const PhiPalette& palette,
   const auto in = [](const RECT& r, int x, int y) {
     return x >= r.left && x < r.right && y >= r.top && y < r.bottom;
   };
-  for (int y = 0; y < back_buffer_size_.cy; ++y) {
+  const RECT span = BackdropSpan();
+  for (int y = span.top; y < span.bottom; ++y) {
     auto row = pixels.subspan(static_cast<size_t>(y) * width,
                               static_cast<size_t>(width));
     const uint32_t tint =
         gradient ? grounds[static_cast<size_t>(y)] : flat_tint;
-    for (int x = 0; x < sidebar; ++x) {
+    for (int x = span.left; x < std::min<int>(sidebar, span.right); ++x) {
       row[x] = (row[x] & 0xFFFFFF) == rgb
                    ? tint
                    : PhiBackdropPixelOver(row[x], rgb, tint,
@@ -6972,7 +7002,7 @@ void PhiShellWindow::PrepareCardBackdrop(const PhiPalette& palette,
     // Chromium supplies the ground tint and clipped opaque page layers.
     // Leave the shell underneath clear so its tint is not applied twice.
     // Only the rounded address-row corners expose ground in shell chrome.
-    for (int x = sidebar; x < width; ++x) {
+    for (int x = std::max<int>(sidebar, span.left); x < span.right; ++x) {
       if (in(layout.content, x, y)) {
         // A slide's composite stands in for the page: keep it.
         row[x] = content_opaque ? (row[x] | 0xFF000000u) : 0;
@@ -7068,16 +7098,17 @@ void PhiShellWindow::PrepareFrameGlass(const PhiPalette& palette,
   auto pixels = UNSAFE_BUFFERS(base::span<uint32_t>(
       static_cast<uint32_t*>(back_buffer_bits_),
       static_cast<size_t>(width) * height));
-  for (int y = 0; y < height; ++y) {
+  const RECT span = BackdropSpan();
+  for (int y = span.top; y < span.bottom; ++y) {
     auto row = pixels.subspan(static_cast<size_t>(y) * width,
                               static_cast<size_t>(width));
     const uint32_t tint =
         gradient ? grounds[static_cast<size_t>(y)] : flat_tint;
-    for (int x = 0; x < sidebar; ++x) {
+    for (int x = span.left; x < std::min<int>(sidebar, span.right); ++x) {
       row[x] = over(row[x], rgb, tint,
                     std::max(DiscCoverage(avatar_disc_, x, y), field_coverage(x, y)));
     }
-    for (int x = sidebar; x < width; ++x) {
+    for (int x = std::max<int>(sidebar, span.left); x < span.right; ++x) {
       uint32_t& pixel = row[x];
       if (in(layout.content, x, y)) {
         // Chromium paints the page (opaque) and its corners' ground.
@@ -7105,6 +7136,15 @@ void PhiShellWindow::PrepareFrameGlass(const PhiPalette& palette,
       }
     }
   }
+}
+
+RECT PhiShellWindow::BackdropSpan() const {
+  const RECT whole = {0, 0, back_buffer_size_.cx, back_buffer_size_.cy};
+  RECT span = whole;
+  if (!::IsRectEmpty(&paint_clip_)) {
+    ::IntersectRect(&span, &paint_clip_, &whole);
+  }
+  return span;
 }
 
 HDC PhiShellWindow::AcquireBackBuffer(HDC dc, HGDIOBJ* old_bitmap) {
@@ -12336,6 +12376,9 @@ void PhiShellWindow::PaintChrome(HDC dc,
   // The Space tint, painted over the WHOLE client area: the content card is
   // inset, so the ground shows around it on every side. Banded by hand rather
   // than GradientFill, which lives in msimg32 and is not linked here.
+  // Saved and restored, not reset: a paint of the invalid rectangle only
+  // (WM_PAINT) arrives with its own clip.
+  const int ground_clip = ::SaveDC(dc);
   ::ExcludeClipRect(dc, layout.content.left, layout.content.top,
                     layout.content.right, layout.content.bottom);
   // Flat (docs/windows-native-ui.md §2.3: no vertical band gradient).
@@ -12345,7 +12388,7 @@ void PhiShellWindow::PaintChrome(HDC dc,
     ::DeleteObject(ground);
   }
 
-  ::SelectClipRgn(dc, nullptr);
+  ::RestoreDC(dc, ground_clip);
 
   // The pane (§4.2): flush to the window's top, right and bottom; its LEFT
   // corners round at kContentRadius against the sidebar's tint, a 1 px
@@ -12429,7 +12472,14 @@ void PhiShellWindow::PaintChrome(HDC dc,
   // painted AFTER the row's ground so the fill cannot cover them
   // (phi_caption_band.h owns their hot states).
   caption_band_->Paint(dc, /*with_buttons=*/!caption_buttons_suppressed_);
-  if (!floating_layout_) caption_band_->SyncIsland();
+  // The window controls' island (Performance) is redrawn with the chrome,
+  // except by a paint that only touches the sidebar's rows below the
+  // caption: nothing the island shows changes with a row.
+  const bool rows_only =
+      !::IsRectEmpty(&paint_clip_) && !layout.horizontal_tabs &&
+      paint_clip_.right <= layout.sidebar.right &&
+      paint_clip_.top >= layout.title_bar.bottom;
+  if (!floating_layout_ && !rows_only) caption_band_->SyncIsland();
 
   if (layout.app_icon.right > layout.app_icon.left) {
     const auto& logo = PhiLogoBgra256();
@@ -14026,6 +14076,22 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           // it), so give those buffer pixels a defined color for the rare
           // blit with no child covering them (startup, degenerate states) —
           // the window ground, not white, or dark themes flash.
+          // Only the invalid rectangle reaches the screen (the BitBlt below),
+          // so only it is redrawn: one row's change no longer recomposes the
+          // whole window. The drawing layer skips what the clip box leaves
+          // out (phi_dwrite's tiles, GDI itself). A slide and a sidebar
+          // resize preview own the whole buffer and keep the full compose.
+          RECT dirty = {};
+          const bool partial =
+              ::IntersectRect(&dirty, &ps.rcPaint, &rc) &&
+              !::EqualRect(&dirty, &rc) && !self->sidebar_resize_snapshot_ &&
+              !self->content_slide_->running() &&
+              !self->content_slide_->EnteringDC();
+          if (partial) {
+            ::IntersectClipRect(mem, dirty.left, dirty.top, dirty.right,
+                                dirty.bottom);
+            self->paint_clip_ = dirty;
+          }
           HBRUSH fill = ::CreateSolidBrush(self->BackgroundFill());
           ::FillRect(mem, &rc, fill);
           ::DeleteObject(fill);
@@ -14036,6 +14102,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           const PhiPalette palette = self->CurrentPalette();
           self->ComposeFrame(mem, palette);
           self->PrepareBackdropPixels(palette);
+          self->paint_clip_ = RECT{};
           if (self->sidebar_resize_snapshot_) {
             self->PaintSidebarResizePreview(mem);
           }

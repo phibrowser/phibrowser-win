@@ -1988,6 +1988,11 @@ class PhiShellWindow : public PhiHitSource,
   HBITMAP back_buffer_ = nullptr;
   RAW_PTR_EXCLUSION void* back_buffer_bits_ = nullptr;
   SIZE back_buffer_size_{};
+  // The part of the backbuffer the paint in progress redraws: the window's
+  // invalid rectangle, or empty for the whole buffer. Drawing is clipped to
+  // it and PrepareBackdropPixels converts only those pixels, since the rest
+  // of the buffer still holds the converted pixels of earlier paints.
+  RECT paint_clip_{};
   bool sidebar_backdrop_ = false;
   // A Space switch's reveal just showed the entering page: native pages
   // keep square corners until it has drawn (kRevealSettleTimer, PHI-2238).
@@ -2302,6 +2307,9 @@ class PhiShellWindow : public PhiHitSource,
   void ComposeSlideFrame();
   // The client-sized back buffer WM_PAINT composes into, (re)made for `dc`.
   HDC AcquireBackBuffer(HDC dc, HGDIOBJ* old_bitmap);
+  // The backbuffer pixels PrepareBackdropPixels converts: `paint_clip_`, or
+  // the whole buffer when no partial paint is in progress.
+  RECT BackdropSpan() const;
   // The half of LayoutContents that places what sits against the content
   // rect — the browser child, the watch overlay, the corner caps.
   void PlaceContentChildren(const Layout& layout);

@@ -423,6 +423,9 @@ bool PhiDrawColorText(HDC dc,
       !EnsureState()) {
     return false;
   }
+  if (!::RectVisible(dc, &rect)) {
+    return true;  // Outside the DC's clip: drawn, as far as anyone can see.
+  }
   IDWriteTextFormat* format = FormatFor(pixel_size);
   if (!format) {
     return false;
@@ -506,6 +509,9 @@ bool PhiDrawIconGlyph(HDC dc,
   if (glyph.empty() || pixel_size <= 0 || rect.right <= rect.left ||
       rect.bottom <= rect.top || !EnsureState()) {
     return false;
+  }
+  if (!::RectVisible(dc, &rect)) {
+    return true;  // Outside the DC's clip.
   }
   DWriteState& state = State();
   IDWriteFontFace* face = IconFace();
@@ -613,6 +619,11 @@ bool PhiDrawBgra(HDC dc,
       dest.bottom <= dest.top || !EnsureState()) {
     return false;
   }
+  if (!::RectVisible(dc, &dest)) {
+    // Outside the DC's clip (a paint of the window's invalid rectangle
+    // only): binding the target and scaling the image would draw nothing.
+    return true;
+  }
   DWriteState& state = State();
   const COLORREF background = SampleBackground(dc, dest);
   if (FAILED(state.target->BindDC(dc, &dest))) {
@@ -661,6 +672,9 @@ bool PhiBlendBgra(HDC dc,
   if (!bgra || width <= 0 || height <= 0 || dest.right <= dest.left ||
       dest.bottom <= dest.top) {
     return false;
+  }
+  if (!::RectVisible(dc, &dest)) {
+    return true;  // Outside the DC's clip.
   }
   const BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
   if (ScratchSurface* scratch = EnsureScratch(width, height)) {
