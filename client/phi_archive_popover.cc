@@ -3,8 +3,12 @@
 
 #include "client/phi_archive_popover.h"
 
+#include <windowsx.h>
+
 #include <algorithm>
+#include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,6 +46,14 @@ constexpr int kViewArchiveKey = -1;
 // (the framework fetches it in the background after the first miss).
 constexpr UINT kFaviconRetryMs = 500;
 constexpr int kFaviconAttempts = 6;
+
+// A failed restore says why in a band above the footer for a moment.
+constexpr int kErrorBand = 24;
+constexpr UINT kErrorShowMs = 3000;
+
+// Bumped by every Open(): a Restore() callback that outlives its popover
+// (or lands on a newer one) recognises it is stale and does nothing.
+uint64_t g_generation = 0;
 
 void FillRect(HDC dc, const RECT& r, COLORREF color) {
   HBRUSH brush = ::CreateSolidBrush(color);
@@ -118,7 +130,9 @@ class Popover : public PhiPopover {
     instance = this;  // Before Show(): activation churn can destroy us.
     SetPalette(PhiFlyoutPalette(colors));
     Reposition(placement_, {Scaled(kPanelWidth), Scaled(kPanelHeight)});
+    generation_ = ++g_generation;
     favicon_retry_ = NewTimer();
+    error_timer_ = NewTimer();
     if (PhiTabArchive* archive = PhiTabArchive::Instance()) {
       observer_ = archive->AddObserver([this] { Refresh(); });
     }
@@ -138,6 +152,12 @@ class Popover : public PhiPopover {
     if (id == favicon_retry_.id()) {
       favicon_retry_.Stop();
       Invalidate();  // Paint asks again for the visible misses.
+    } else if (id == error_timer_.id()) {
+      error_timer_.Stop();
+      error_key_.clear();
+      UpdateScrollBounds();
+      BuildHits();
+      Invalidate();
     }
   }
 
@@ -167,7 +187,25 @@ class Popover : public PhiPopover {
     OnHover(hit, -1);
     if (hover_footer_) {
       OpenFullArchive();
+      return;
     }
+    if (hover_row_ >= 0 && hover_row_ < static_cast<int>(rows_.size())) {
+      RestoreRow(static_cast<size_t>(hover_row_));
+    }
+  }
+
+  LRESULT OnMessage(UINT message,
+                    WPARAM wparam,
+                    LPARAM lparam,
+                    bool* handled) override {
+    if (message == WM_LBUTTONDBLCLK) {
+      // The second press of a double-click restores nothing more: the row
+      // under it may already be the NEXT entry. The WM_LBUTTONUP that
+      // follows is held off by quiet_until_.
+      *handled = true;
+      return 0;
+    }
+    return PhiPopover::OnMessage(message, wparam, lparam, handled);
   }
 
   void OnDpiChanged(UINT) override {
@@ -181,6 +219,7 @@ class Popover : public PhiPopover {
 
   void OnNcDestroy() override {
     favicon_retry_.Stop();
+    error_timer_.Stop();
     if (observer_ != 0) {
       if (PhiTabArchive* archive = PhiTabArchive::Instance()) {
         archive->RemoveObserver(observer_);
@@ -247,7 +286,7 @@ class Popover : public PhiPopover {
         continue;
       }
       AddHit(visible, static_cast<int>(i), RowTitle(rows_[i]),
-             PhiHitRole::kListItem);
+             PhiHitRole::kListItem, false, rows_[i].id != restoring_id_);
     }
     AddHit(FooterRect(), kViewArchiveKey,
            PhiStr("app.historyMenu.viewArchive"), PhiHitRole::kButton);
@@ -258,6 +297,9 @@ class Popover : public PhiPopover {
     ::GetClientRect(hwnd(), &rc);
     rc.top += Scaled(6);
     rc.bottom -= Scaled(kBottomBar);
+    if (!error_key_.empty()) {
+      rc.bottom -= Scaled(kErrorBand);
+    }
     return rc;
   }
 
@@ -370,7 +412,7 @@ class Popover : public PhiPopover {
       text.right = tag.left - Scaled(8);
     }
     ::SelectObject(dc, TitleFont());
-    ::SetTextColor(dc, p.label);
+    ::SetTextColor(dc, record.id == restoring_id_ ? p.label_tertiary : p.label);
     const std::wstring title = RowTitle(record);
     PhiDrawTextAA(dc, title.c_str(), -1, &text,
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
@@ -397,6 +439,17 @@ class Popover : public PhiPopover {
       PaintRow(dc, i, row);
     }
     ::RestoreDC(dc, saved);
+
+    if (!error_key_.empty()) {
+      RECT band = {client.left + Scaled(16), list.bottom,
+                   client.right - Scaled(16), list.bottom + Scaled(kErrorBand)};
+      HGDIOBJ old = ::SelectObject(dc, SmallFont());
+      ::SetTextColor(dc, p.accent);
+      PhiDrawTextAA(dc, PhiStr(error_key_.c_str()), -1, &band,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
+                        DT_NOPREFIX);
+      ::SelectObject(dc, old);
+    }
 
     // Bottom bar: divider + trailing "View Archive ›".
     RECT bar = client;
@@ -434,6 +487,49 @@ class Popover : public PhiPopover {
     ::DeleteObject(pen);
   }
 
+  // Restores one entry into the Space the popover lists. The archive
+  // removes the record and notifies (Refresh() drops the row) BEFORE `done`
+  // runs, and `done` may run inside Restore() itself.
+  void RestoreRow(size_t index) {
+    PhiTabArchive* archive = PhiTabArchive::Instance();
+    const uint64_t now = ::GetTickCount64();
+    if (!archive || !restoring_id_.empty() || now < quiet_until_) {
+      return;
+    }
+    // A double-click's second release lands on whatever row slid under
+    // it once the first one left the list.
+    quiet_until_ = now + ::GetDoubleClickTime();
+    const std::string id = rows_[index].id;  // A copy: rows_ is rebuilt.
+    restoring_id_ = id;
+    error_key_.clear();
+    error_timer_.Stop();
+    UpdateScrollBounds();
+    BuildHits();
+    Invalidate();
+    const uint64_t generation = generation_;
+    archive->Restore(
+        {id}, space_id_,
+        [generation, id](const std::set<std::string>& restored,
+                         const std::string& error) {
+          Popover* self = instance;
+          if (!self || self->generation_ != generation) {
+            return;
+          }
+          self->OnRestored(restored.count(id) > 0, error);
+        });
+  }
+
+  void OnRestored(bool ok, const std::string& error) {
+    restoring_id_.clear();
+    if (!ok) {
+      error_key_ = error.empty() ? "history.error.unavailable" : error;
+      error_timer_.Start(kErrorShowMs);
+    }
+    UpdateScrollBounds();
+    BuildHits();
+    Invalidate();
+  }
+
   // Opening the History page refocuses and destroys this panel: resolve
   // the shell's menu first, dismiss, then run the command without touching
   // a member again.
@@ -454,6 +550,11 @@ class Popover : public PhiPopover {
   std::string space_id_;
   Placement placement_;
   Timer favicon_retry_;
+  Timer error_timer_;
+  uint64_t generation_ = 0;
+  std::string restoring_id_;   // The entry whose Restore() is in flight.
+  uint64_t quiet_until_ = 0;   // Row clicks are ignored until this tick.
+  std::string error_key_;      // A history.error.* key while shown.
   int observer_ = 0;
   std::vector<PhiTabArchiveRecord> rows_;
   std::map<std::string, Icon> favicons_;            // By host.
