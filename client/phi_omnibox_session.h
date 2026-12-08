@@ -841,6 +841,15 @@ class PhiOmniboxSession {
   // Opens rows_[index]; `ctrl` switches to the row's open tab when it has
   // one (PhiOmniboxOpenFor).
   void CommitRow(int index, bool ctrl);
+  // Ctrl+Enter or a Ctrl+click opens a page behind the current tab (the
+  // Mac's 057c2cf1, as Chrome and Safari do), except on a row that has an
+  // open tab (Hold Ctrl to switch). Off on the native new-tab page and in
+  // a placeholder browser, where there is no page to stay on, and while
+  // the field pairs a split.
+  bool OpensCtrlCommitInBackground() const;
+  // Opens `text` (a row's URL or what was typed, resolved as the omnibox
+  // would) in a new tab and gives the focus back to the tab that had it.
+  bool OpenInBackgroundTab(const std::wstring& text);
   // Shift+Delete or the row's ×: Chromium forgets a deletable row and the
   // running query reports the shorter set.
   void DeleteRow(int index);

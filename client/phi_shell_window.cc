@@ -294,6 +294,9 @@ constexpr UINT kDownloadQuickPollMs = 150;
 constexpr ULONGLONG kDownloadQuickWatchMs = 1500;
 constexpr double kPageColorFadeMs = 250.0;
 constexpr double kFloatingSlideMs = 150.0;
+// How far outside the window a pointer that left from the floating panel can
+// go and still keep it open (the Mac's floatingSidebarOvershootDistance).
+constexpr int kFloatingOvershootDip = 200;
 
 // The native address EDIT is opaque. Keep its entire rounded capsule opaque
 // too, including when Performance puts it over the sidebar's glass.
@@ -7995,6 +7998,11 @@ void PhiShellWindow::OnChromeClick(int x, int y) {
     if (LeaveReaderViewForNavigation()) {
       return;
     }
+    if (::GetKeyState(VK_CONTROL) < 0 && omnibox_->can_go_back() &&
+        BackForwardInNewTab(/*forward=*/false,
+                            /*foreground=*/::GetKeyState(VK_SHIFT) < 0)) {
+      return;
+    }
     if (const BrowserId browser = active_browser_id(); browser.valid()) {
       framework_->GoBack(browser.value);
     }
@@ -8002,6 +8010,11 @@ void PhiShellWindow::OnChromeClick(int x, int y) {
   }
   if (framework_ && ::PtInRect(&layout.forward, pt)) {
     if (LeaveReaderViewForNavigation()) {
+      return;
+    }
+    if (::GetKeyState(VK_CONTROL) < 0 && omnibox_->can_go_forward() &&
+        BackForwardInNewTab(/*forward=*/true,
+                            /*foreground=*/::GetKeyState(VK_SHIFT) < 0)) {
       return;
     }
     if (const BrowserId browser = active_browser_id(); browser.valid()) {
@@ -8365,7 +8378,11 @@ unsigned PhiShellWindow::SplitPaneCardCorners(const RECT& pane) {
 }
 
 std::string PhiShellWindow::ReplacementUrlForStoredRow(
-    const MenuRow& row) const {
+    const MenuRow& row,
+    std::wstring* page_title) const {
+  if (page_title) {
+    page_title->clear();
+  }
   // The Mac's replacementURLForPinnedTab / replacementURLForBookmark: a
   // single cell, open, its tab in no split, on a page other than the saved
   // one, and nothing from an incognito window.
@@ -8384,6 +8401,11 @@ std::string PhiShellWindow::ReplacementUrlForStoredRow(
     if (!tab.split_id.empty() || tab.url.empty() || tab.url == row.url ||
         tab.surface != phi_framework::TabSurface::kContent) {
       return std::string();
+    }
+    if (page_title) {
+      *page_title = PhiReplacementPageTitle(base::UTF8ToWide(tab.title),
+                                            row.title,
+                                            base::UTF8ToWide(tab.url));
     }
     return tab.url;
   }
@@ -9206,6 +9228,47 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
   }
 }
 
+bool PhiShellWindow::BackForwardInNewTab(bool forward, bool foreground) {
+  // The Mac's goBackInNewTab / goForwardInNewTab (edbc4374), as in Chrome:
+  // a copy of the tab, its history included, goes back (or forward) beside
+  // it. Chromium's own Duplicate makes the copy and activates it; a split
+  // pane keeps the plain click (a pane's copy would leave the split).
+  const BrowserId browser = active_browser_id();
+  const TabSnapshot* active = model_ ? model_->ActiveTab(browser) : nullptr;
+  if (!framework_ || !browser.valid() || !active || !active->split_id.empty() ||
+      AgentHoldsInput()) {
+    return false;
+  }
+  const TabId original = active->id;
+  if (!framework_->ExecuteChromiumCommand(browser.value, IDC_DUPLICATE_TAB)) {
+    return false;
+  }
+  // Read fresh from the framework: the model hears of the copy later.
+  TabId copy;
+  if (const phi_framework::WindowSnapshotView* view =
+          framework_->Snapshot(browser)) {
+    for (const TabSnapshot& tab : phi_framework::ToOwnedSnapshot(*view).tabs) {
+      if (tab.active) {
+        copy = tab.id;
+      }
+    }
+  }
+  if (!copy.valid() || copy == original) {
+    // The copy is not the active tab: going back here would move the
+    // original instead.
+    return true;
+  }
+  if (forward) {
+    framework_->GoForward(browser.value);
+  } else {
+    framework_->GoBack(browser.value);
+  }
+  if (!foreground) {
+    framework_->ActivateTabById(browser.value, original.value);
+  }
+  return true;
+}
+
 void PhiShellWindow::DuplicateTabRow(BrowserId browser, const MenuRow& row) {
   if (!framework_) {
     return;
@@ -9457,8 +9520,11 @@ void PhiShellWindow::ShowPinnedCellMenu(POINT pt, const MenuRow& row) {
   PhiPinnedMenuInputs in;
   in.split_cell = !row.url_b.empty();
   in.pane_count = 2 + static_cast<int>(row.more_urls.size());
-  const std::string current_url = ReplacementUrlForStoredRow(row);
+  std::wstring current_title;
+  const std::string current_url =
+      ReplacementUrlForStoredRow(row, &current_title);
   in.can_replace_url = !current_url.empty();
+  in.can_replace_title = !current_title.empty();
   in.horizontal = row.layout == "horizontal";
   in.open = row.open;
   in.custom_icon = !row.icon.empty();
@@ -9536,10 +9602,15 @@ void PhiShellWindow::ShowPinnedCellMenu(POINT pt, const MenuRow& row) {
     }
   } else if (action.is("pin.editSplit")) {
     EditStoredSplit(row.guid, /*pinned=*/true);
-  } else if (action.is("pin.replaceUrl") && services_.sidebar &&
-             !current_url.empty()) {
+  } else if ((action.is("pin.replaceUrl") ||
+              action.is("pin.replaceUrlTitle")) &&
+             services_.sidebar && !current_url.empty()) {
     // Saves only: the page stays where it is.
     services_.sidebar->SetStoredRowUrl(row.guid, current_url);
+    if (action.is("pin.replaceUrlTitle") && !current_title.empty()) {
+      services_.sidebar->RenameStoredRow(row.guid,
+                                         base::WideToUTF8(current_title));
+    }
   } else if (action.is("pin.unpin") && !row.guid.empty()) {
     // The cell goes; a live bound tab returns to the tab list as a normal
     // tab (the tags are cleared), where "Open new tabs" puts a new tab
@@ -9564,8 +9635,11 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
   in.split_row = !row.url_b.empty();
   in.pane_count = 2 + static_cast<int>(row.more_urls.size());
   in.horizontal = row.layout == "horizontal";
-  const std::string current_url = ReplacementUrlForStoredRow(row);
+  std::wstring current_title;
+  const std::string current_url =
+      ReplacementUrlForStoredRow(row, &current_title);
   in.can_replace_url = !current_url.empty();
+  in.can_replace_title = !current_title.empty();
   if (!row.folder && !incognito_) {
     // A bookmark belongs to a Space's stored rows; an Incognito Space keeps
     // none.
@@ -9600,9 +9674,13 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
     }
   } else if (action.is("bm.editSplit")) {
     EditStoredSplit(row.guid, /*pinned=*/false);
-  } else if (action.is("bm.replaceUrl") && services_.sidebar &&
-             !current_url.empty()) {
+  } else if ((action.is("bm.replaceUrl") || action.is("bm.replaceUrlTitle")) &&
+             services_.sidebar && !current_url.empty()) {
     services_.sidebar->SetStoredRowUrl(row.guid, current_url);
+    if (action.is("bm.replaceUrlTitle") && !current_title.empty()) {
+      services_.sidebar->RenameStoredRow(row.guid,
+                                         base::WideToUTF8(current_title));
+    }
   } else if (action.is("bm.open") && !row.url.empty()) {
     OpenOrFocusPinned(row.guid, row.url);
   } else if (action.is("bm.openSplit") && framework_ && !row.url.empty()) {
@@ -11665,10 +11743,15 @@ void PhiShellWindow::FloatingSidebarTick() {
     floating_flyout_ = nullptr;
   }
   // A pointer that reached the panel and ran on out of the window, past its
-  // edge, keeps the panel out wherever it goes outside; back in the window,
-  // over the page, the usual countdown runs (Mac 29179ff9).
-  const bool ran_out =
-      floating_pointer_reached_ && ::PtInRect(&shell_rc, cursor) == FALSE;
+  // edge, keeps the panel out while it stays within 200 DIP of the window;
+  // further out it is on another display or app, and back in the window,
+  // over the page, the usual countdown runs (Mac 29179ff9, beab0be8).
+  RECT reach = shell_rc;
+  ::InflateRect(&reach, Scaled(kFloatingOvershootDip),
+                Scaled(kFloatingOvershootDip));
+  const bool ran_out = floating_pointer_reached_ &&
+                       ::PtInRect(&shell_rc, cursor) == FALSE &&
+                       ::PtInRect(&reach, cursor) != FALSE;
   const bool held = inside || ran_out || sidebar_->drag_armed() ||
                     PhiModalDepthFor(shell_hwnd_) > 0 ||
                     floating_flyout_ != nullptr;

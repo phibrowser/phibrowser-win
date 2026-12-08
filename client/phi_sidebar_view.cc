@@ -994,6 +994,19 @@ bool PhiSidebarView::OnMiddleClick(POINT pt) {
     Apply(SidebarClose{row.key, -1});
     return true;
   }
+  for (const ShortcutRow& pin : pinned_) {
+    if (!::PtInRect(&pin.bounds, pt)) {
+      continue;
+    }
+    // An open pin's live tab closes and the pin stays (the Mac's
+    // closeOpenPinnedTab); a pinned split closes the pane under the
+    // pointer only.
+    int pane = -1;
+    if (!agent_holds_input_ && !OpenPinAt(pt, &pane).empty()) {
+      Apply(SidebarClose{pin.key, pane});
+    }
+    return true;
+  }
   for (const ShortcutRow& bookmark : bookmarks_) {
     if (!::PtInRect(&bookmark.bounds, pt)) {
       continue;

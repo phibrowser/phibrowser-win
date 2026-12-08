@@ -422,6 +422,13 @@ void PhiOmniboxSession::Commit(HWND edit) {
   if (typed.empty()) {
     return;
   }
+  if (::GetKeyState(VK_CONTROL) < 0 && ::GetKeyState(VK_MENU) >= 0 &&
+      OpensCtrlCommitInBackground() && OpenInBackgroundTab(typed)) {
+    new_tab_pending_ = false;
+    FinishCommit();
+    Sync(/*force=*/true);  // The current page stays: so does its URL.
+    return;
+  }
   shell_->OmniboxNativePageCommitting();
   // The framework resolves what was typed the way the omnibox would — a bare
   // host becomes a URL, free text becomes a search.
@@ -614,6 +621,54 @@ void PhiOmniboxSession::FinishCommit() {
   HideFloating(/*focus_content=*/false);
   shell_->OmniboxPairSplit(split_anchor);
   shell_->OmniboxFocusContent();
+}
+
+bool PhiOmniboxSession::OpensCtrlCommitInBackground() const {
+  const HWND native = shell_->OmniboxNativePageField();
+  return !shell_->OmniboxBrowserPlaceholding() && !split_anchor_.valid() &&
+         !(native && FocusedField() == native);
+}
+
+bool PhiOmniboxSession::OpenInBackgroundTab(const std::wstring& text) {
+  phi_framework::PhiFramework* framework = shell_->OmniboxFramework();
+  const BrowserId window = shell_->OmniboxBrowser();
+  if (!framework || !window.valid() || text.empty()) {
+    return false;
+  }
+  TabId current;
+  if (const phi_framework::WindowSnapshotView* view =
+          framework->Snapshot(window)) {
+    for (const phi_framework::TabSnapshot& tab :
+         phi_framework::ToOwnedSnapshot(*view).tabs) {
+      if (tab.active) {
+        current = tab.id;
+      }
+    }
+  }
+  if (!current.valid()) {
+    return false;
+  }
+  // Born blank and active, so Navigate gives the text the full omnibox
+  // resolution (OpenTab loads a URL literally); then the focus goes back.
+  const TabId opened = framework->OpenTab(window, "");
+  if (!opened.valid()) {
+    return false;
+  }
+  framework->Navigate(window.value, base::WideToUTF8(text).c_str());
+  framework->ActivateTabById(window.value, current.value);
+  int index = -1;
+  if (const phi_framework::WindowSnapshotView* view =
+          framework->Snapshot(window)) {
+    for (const phi_framework::TabSnapshot& tab :
+         phi_framework::ToOwnedSnapshot(*view).tabs) {
+      if (tab.id == opened) {
+        index = tab.index;
+      }
+    }
+  }
+  // An ordinary new tab, placed by "Open new tabs at top" (PHI-2332).
+  shell_->OmniboxPlaceOrdinaryNewTab(window, index);
+  return true;
 }
 
 void PhiOmniboxSession::Repaint() {
@@ -1121,6 +1176,16 @@ void PhiOmniboxSession::CommitRow(int index, bool ctrl) {
     // engine's site (the Mac's b0a536db); Tab alone raises the chip.
     OpenEngineSite(row);
     return;
+  }
+  if (ctrl && !row.has_tab_match && OpensCtrlCommitInBackground()) {
+    const std::wstring& url = row.url.empty() ? row.fill : row.url;
+    if (!url.empty() && OpenInBackgroundTab(url)) {
+      new_tab_pending_ = false;
+      ClosePopup(/*stop_query=*/true);
+      FinishCommit();
+      Sync(/*force=*/true);  // The current page stays: so does its URL.
+      return;
+    }
   }
   const int line = row.line;
   // The framework opens it with Chromium's own semantics (fixup, shortcuts

@@ -6,6 +6,8 @@
 
 #include "client/phi_features.h"
 
+#include <algorithm>
+#include <cwctype>
 #include <utility>
 
 #include "client/phi_i18n.h"
@@ -463,8 +465,9 @@ PhiMenuSpec PhiBuildPinnedCellMenu(const PhiPinnedMenuInputs& in) {
     }
   }
   // The Mac's Edit…: the pin's address (a split pin keeps its panes).
-  // With it, "Replace Saved URL with Current" (the Mac's `0d8342c4`): the
-  // two share a submenu, and the second only saves.
+  // With it, "Replace URL with Current Page" (the Mac's `0d8342c4`): the
+  // two share a submenu, and the second only saves; "Replace URL and Title"
+  // joins them when the page's title would change the name (68ff87a9).
   if (!in.split_cell) {
     PhiMenuItem replace = PhiMenuItem::Command(
         "pin.replaceUrl",
@@ -473,6 +476,11 @@ PhiMenuSpec PhiBuildPinnedCellMenu(const PhiPinnedMenuInputs& in) {
     std::vector<PhiMenuItem> edit;
     edit.push_back(PhiMenuItem::Command("pin.editUrl", PhiStr("contextMenu.editURL")));
     edit.push_back(std::move(replace));
+    if (in.can_replace_url && in.can_replace_title) {
+      edit.push_back(PhiMenuItem::Command(
+          "pin.replaceUrlTitle",
+          PhiStr("sidebar.pinnedTabContextMenu.replaceSavedURLAndTitle")));
+    }
     items.push_back(PhiMenuItem::Submenu(
         PhiStr("sidebar.pinnedTabContextMenu.editSubmenu"), std::move(edit)));
   }
@@ -520,13 +528,19 @@ PhiMenuSpec PhiBuildBookmarkRowMenu(const PhiBookmarkMenuInputs& in) {
   }
   items.push_back(PhiMenuItem::Command("bm.rename", PhiStr("contextMenu.rename")));
   if (!in.folder && !in.split_row) {
-    // The Mac's Edit…, with "Replace Saved URL with Current" beside it.
+    // The Mac's Edit…, with "Replace URL with Current Page" (and "…URL and
+    // Title…") beside it.
     PhiMenuItem replace = PhiMenuItem::Command(
         "bm.replaceUrl", PhiStr("sidebar.bookmarkContextMenu.replaceSavedURL"));
     replace.enabled = in.can_replace_url;
     std::vector<PhiMenuItem> edit;
     edit.push_back(PhiMenuItem::Command("bm.editUrl", PhiStr("contextMenu.editURL")));
     edit.push_back(std::move(replace));
+    if (in.can_replace_url && in.can_replace_title) {
+      edit.push_back(PhiMenuItem::Command(
+          "bm.replaceUrlTitle",
+          PhiStr("sidebar.bookmarkContextMenu.replaceSavedURLAndTitle")));
+    }
     items.push_back(PhiMenuItem::Submenu(
         PhiStr("sidebar.bookmarkContextMenu.editSubmenu"), std::move(edit)));
   }
@@ -557,6 +571,59 @@ PhiMenuSpec PhiBuildBookmarkRowMenu(const PhiBookmarkMenuInputs& in) {
   items.push_back(PhiMenuItem::Command(
       "bm.remove", in.folder ? PhiStr("contextMenu.deleteFolder") : PhiStr("contextMenu.delete")));
   return spec;
+}
+
+std::wstring PhiReplacementPageTitle(const std::wstring& page_title,
+                                     const std::wstring& saved_title,
+                                     const std::wstring& url) {
+  constexpr wchar_t kSpace[] = L" \t\r\n";
+  const size_t first = page_title.find_first_not_of(kSpace);
+  if (first == std::wstring::npos) {
+    return std::wstring();
+  }
+  const std::wstring text =
+      page_title.substr(first, page_title.find_last_not_of(kSpace) - first + 1);
+  if (text == saved_title || text == url) {
+    return std::wstring();
+  }
+  // Chromium's display title of an untitled page can drop the scheme, the
+  // user info, "www." and a bare root slash.
+  std::wstring rest;
+  for (const wchar_t* scheme : {L"http://", L"https://"}) {
+    const std::wstring_view prefix(scheme);
+    if (url.size() >= prefix.size() &&
+        std::equal(prefix.begin(), prefix.end(), url.begin(),
+                   [](wchar_t a, wchar_t b) { return a == ::towlower(b); })) {
+      rest = url.substr(prefix.size());
+    }
+  }
+  if (rest.empty()) {
+    return text;
+  }
+  const size_t host_end = rest.find_first_of(L"/?#");
+  if (const size_t at = rest.substr(0, host_end).rfind(L'@');
+      at != std::wstring::npos) {
+    rest.erase(0, at + 1);
+  }
+  if (rest.size() >= 1 && rest.back() == L'/' &&
+      rest.find_first_of(L"/?#") == rest.size() - 1) {
+    rest.pop_back();  // Only the root slash, with no query or fragment.
+  }
+  auto matches = [&text](std::wstring address) {
+    if (text == address) {
+      return true;
+    }
+    for (size_t at = address.find(L"%20"); at != std::wstring::npos;
+         at = address.find(L"%20", at + 1)) {
+      address.replace(at, 3, L" ");
+    }
+    return text == address;
+  };
+  if (matches(rest) ||
+      (rest.compare(0, 4, L"www.") == 0 && matches(rest.substr(4)))) {
+    return std::wstring();
+  }
+  return text;
 }
 
 // --- The tab area ----------------------------------------------------------

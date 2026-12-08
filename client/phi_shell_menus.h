@@ -229,6 +229,10 @@ struct PhiPinnedMenuInputs {
   // The bound tab's page has left the saved address: "Replace Saved URL with
   // Current" is live (single cells only).
   bool can_replace_url = false;
+  // The bound tab's title differs from the saved name too (and is not just
+  // its address): "Replace URL and Title with Current Page" is offered
+  // (the Mac's 68ff87a9).
+  bool can_replace_title = false;
   // A single cell wears its own icon: "Reset Icon" is offered (Mac 91740002
   // has it in the picker; the Windows picker has no slot for it).
   bool custom_icon = false;
@@ -242,11 +246,21 @@ struct PhiBookmarkMenuInputs {
   bool split_row = false;
   int pane_count = 2;  // As PhiPinnedMenuInputs'.
   bool horizontal = false;
-  bool can_replace_url = false;  // As PhiPinnedMenuInputs'.
+  bool can_replace_url = false;    // As PhiPinnedMenuInputs'.
+  bool can_replace_title = false;  // As PhiPinnedMenuInputs'.
   PhiMuteRow mute = PhiMuteRow::kNone;  // Leaf rows with a live tab only.
   std::vector<PhiMenuChoice> spaces;  // Leaf rows only.
 };
 PhiMenuSpec PhiBuildBookmarkRowMenu(const PhiBookmarkMenuInputs& in);
+
+// The title "Replace URL and Title with Current Page" saves for a stored
+// row whose page `url` shows `page_title` (the Mac's SavedPageReplacement):
+// the trimmed title, or empty when it is blank, equals `saved_title`, or is
+// only the page's address as Chromium shows an untitled page (with or
+// without the http(s) scheme, "www." and the root slash).
+std::wstring PhiReplacementPageTitle(const std::wstring& page_title,
+                                     const std::wstring& saved_title,
+                                     const std::wstring& url);
 
 // The bookmark BAR's bare run (the Mac BookmarkBar's own menu(for:)): root
 // folder creation only; a pill gets the bookmark row's menu above.

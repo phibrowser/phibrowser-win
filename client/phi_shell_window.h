@@ -935,6 +935,10 @@ class PhiShellWindow : public PhiHitSource,
   // Navigation). False when no such surface is up and the command is an
   // ordinary one.
   bool LeaveReaderViewForNavigation();
+  // Ctrl+click on Back or Forward (Ctrl+Shift: foreground): the page opens
+  // in a copy of the tab that keeps its history. False when the active tab
+  // cannot be copied (a split pane, an agent's drive), for the plain click.
+  bool BackForwardInNewTab(bool forward, bool foreground);
   // What the tab a Peek was opened from is bound to, for the peek's usage
   // metric — the Mac's peekOpenerKind: "pinned", "bookmark" or "normal"
   // (a tab in the strip, or one this window's tree does not know).
@@ -1872,9 +1876,13 @@ class PhiShellWindow : public PhiHitSource,
   void CloseTabsById(BrowserId browser, const std::vector<TabId>& tabs);
   // Ctrl+W with a selection up: the selection closes. True when it did.
   bool CloseSidebarMultiSelection();
-  // The address "Replace Saved URL with Current" would save for the stored
+  // The address "Replace URL with Current Page" would save for the stored
   // cell `row`: its bound tab's, or empty when the row is not offered it.
-  std::string ReplacementUrlForStoredRow(const MenuRow& row) const;
+  // `page_title`, when given, receives what "Replace URL and Title" would
+  // save as the name (PhiReplacementPageTitle; empty: not offered).
+  std::string ReplacementUrlForStoredRow(
+      const MenuRow& row,
+      std::wstring* page_title = nullptr) const;
   void ShowPinnedCellMenu(POINT pt, const MenuRow& row);
   void ShowBookmarkRowMenu(POINT pt, const MenuRow& row);
   // `space_only`: the Space block alone — a right-click on a Space pip or

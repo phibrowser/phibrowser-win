@@ -14945,7 +14945,7 @@
   },
   "sidebar.bookmarkContextMenu.replaceSavedURL": {
    "de": "Gespeicherte URL durch aktuelle ersetzen",
-   "en": "Replace Saved URL with Current",
+   "en": "Replace URL with Current Page",
    "es": "Reemplazar la URL guardada por la actual",
    "fr": "Remplacer l'URL enregistrée par l'URL actuelle",
    "ja": "保存したURLを現在のURLに置き換え",
@@ -14953,6 +14953,9 @@
    "nl": "Vervang bewaarde URL door de huidige",
    "zh-Hans": "将已保存的网址替换为当前网址",
    "zh-Hant": "以目前網址取代已儲存的網址"
+  },
+  "sidebar.bookmarkContextMenu.replaceSavedURLAndTitle": {
+   "en": "Replace URL and Title with Current Page"
   },
   "sidebar.bookmarks.dropHint": {
    "de": "Hier ablegen, um ein Lesezeichen zu erstellen",
@@ -15385,7 +15388,7 @@
   },
   "sidebar.pinnedTabContextMenu.replaceSavedURL": {
    "de": "Gespeicherte URL durch aktuelle ersetzen",
-   "en": "Replace Saved URL with Current",
+   "en": "Replace URL with Current Page",
    "es": "Reemplazar la URL guardada por la actual",
    "fr": "Remplacer l'URL enregistrée par l'URL actuelle",
    "ja": "保存したURLを現在のURLに置き換え",
@@ -15393,6 +15396,9 @@
    "nl": "Vervang bewaarde URL door de huidige",
    "zh-Hans": "将已保存的网址替换为当前网址",
    "zh-Hant": "以目前網址取代已儲存的網址"
+  },
+  "sidebar.pinnedTabContextMenu.replaceSavedURLAndTitle": {
+   "en": "Replace URL and Title with Current Page"
   },
   "sidebar.pinnedTabs.emptyHint": {
    "de": "Ziehe Tabs hierher oder hefte sie aus der Tab-Liste an",

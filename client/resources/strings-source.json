@@ -9044,7 +9044,11 @@
   },
   "sidebar.bookmarkContextMenu.replaceSavedURL": {
    "comment": "Mac key (translations by key); contextMenu — bookmark row: saves the open page's address as the bookmark's",
-   "en": "Replace Saved URL with Current"
+   "en": "Replace URL with Current Page"
+  },
+  "sidebar.bookmarkContextMenu.replaceSavedURLAndTitle": {
+   "comment": "Mac key (translations by key); contextMenu — bookmark row: saves the open page's address and title as the bookmark's (Mac 68ff87a9)",
+   "en": "Replace URL and Title with Current Page"
   },
   "sidebar.bookmarks.dropHint": {
    "comment": "sidebar — the empty bookmark band's one-row drop zone while a tab or pin drags (no Mac counterpart); used at phi_sidebar_view.cc",
@@ -9258,7 +9262,11 @@
   },
   "sidebar.pinnedTabContextMenu.replaceSavedURL": {
    "comment": "Mac key (translations by key); contextMenu — pinned cell: saves the open page's address as the pin's",
-   "en": "Replace Saved URL with Current"
+   "en": "Replace URL with Current Page"
+  },
+  "sidebar.pinnedTabContextMenu.replaceSavedURLAndTitle": {
+   "comment": "Mac key (translations by key); contextMenu — pinned cell: saves the open page's address and title as the pin's (Mac 68ff87a9)",
+   "en": "Replace URL and Title with Current Page"
   },
   "sidebar.pinnedTabs.emptyHint": {
    "comment": "sidebar — the empty pinned band's drop zone while a tab drags (the Mac's emptyView hint); used at phi_sidebar_view.cc",
