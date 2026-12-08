@@ -31,7 +31,7 @@ namespace phi_client {
 namespace {
 
 // Metrics, in DIP.
-constexpr int kPanelWidth = 320;
+constexpr int kPanelWidth = 280;
 constexpr int kPanelHeight = 360;
 constexpr int kRowHeight = 36;
 constexpr int kListPad = 8;  // Horizontal list padding.
