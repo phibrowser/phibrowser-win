@@ -4539,6 +4539,11 @@ void PhiShellWindow::SetSidebarCollapsed(bool collapsed) {
   // preview card, a pip's Space card) belonged to rows that are about to
   // move or vanish (PHI-2300).
   DropSidebarHover();
+  // A tab multi-selection ends with the band it was made on (Ctrl+W would
+  // otherwise close tabs the user can no longer see as selected).
+  if (sidebar_) {
+    sidebar_->ClearMultiSelection();
+  }
   sidebar_collapsed_ = collapsed;
   if (!collapsed) {
     DestroyFloatingPanel();

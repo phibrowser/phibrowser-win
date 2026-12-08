@@ -868,12 +868,24 @@ void PhiSidebarView::InvalidateRows() {
   }
 }
 
-void PhiSidebarView::PruneMultiSelection() {
-  if (active_tab_id_.value != multi_anchor_active_) {
+void PhiSidebarView::PruneMultiSelection(PhiLayoutMode mode) {
+  const bool layout_changed = mode != multi_layout_mode_;
+  multi_layout_mode_ = mode;
+  const bool focus_changed = active_tab_id_.value != multi_anchor_active_;
+  if (focus_changed) {
     multi_anchor_active_ = active_tab_id_.value;
     multi_anchor_tab_ = 0;
   }
   if (multi_selected_.empty()) {
+    return;
+  }
+  if (layout_changed || focus_changed) {
+    // The rows it was made on are not the ones in front of the user any
+    // more (a strip that never shows it, or a selection built around
+    // another active tab): a right-click or Ctrl+W must not act on it.
+    // Building a selection never changes the active tab, so this never
+    // ends one being built.
+    multi_selected_.clear();
     return;
   }
   std::set<int> live;
@@ -2525,7 +2537,9 @@ void PhiSidebarView::Rebuild() {
   }
   // The rows the pointer, the keyboard and a screen reader all address.
   rows_horizontal_ = layout.horizontal_tabs;
-  PruneMultiSelection();
+  PruneMultiSelection(prefs_host_ ? prefs_host_->LayoutMode()
+                      : layout.horizontal_tabs ? PhiLayoutMode::kComfortable
+                                               : PhiLayoutMode::kBalanced);
   PublishHits(layout);
   // A drag in flight re-resolves against the rows it now sees.
   if (drag_) {

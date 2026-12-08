@@ -88,6 +88,7 @@ int PhiIndexOfKey(const Rows& rows, const SidebarKey& key) {
 #include "client/phi_sidebar_actions.h"
 #include "client/phi_sidebar_drag_session.h"
 #include "client/phi_sidebar_drop.h"
+#include "client/phi_shell_layout.h"
 #include "client/phi_sidebar_layout.h"
 #include "client/phi_theme.h"
 #include "client/phi_window.h"
@@ -1126,6 +1127,10 @@ class PhiSidebarView {
   // is one unit (all its panes). The active tab is in it implicitly while
   // the set is not empty; pins and bookmark rows are never in it (the Mac's
   // bookmark multi-selection is not ported). The vertical sidebar only.
+  // Like the Mac's BrowserState, it never outlives the rows it was made on:
+  // a layout change and any change of the active tab end it
+  // (PruneMultiSelection), and so does hiding or showing the sidebar
+  // (PhiShellWindow::SetSidebarCollapsed).
   bool HasMultiSelection() const { return !multi_selected_.empty(); }
   // Whether the row paints as selected: a member, or the active row while
   // a selection is up.
@@ -1142,8 +1147,11 @@ class PhiSidebarView {
   // Ctrl/Shift+click on the tab row at `row_index`; true when the press
   // was a selection gesture (nothing activates then).
   bool HandleMultiSelectionClick(size_t row_index, bool shift);
-  // Drops the members whose rows are gone (closed, another Space shown).
-  void PruneMultiSelection();
+  // Ends the selection when the layout mode changed or another tab became
+  // active (Ctrl+1..9, a new tab, a Space switch: the Mac's focusingTab
+  // didSet and layoutMode sink); otherwise drops the members whose rows are
+  // gone (closed).
+  void PruneMultiSelection(PhiLayoutMode mode);
   void InvalidateRows();
   // Every constant in this class is a DESIGN UNIT — a pixel at 100%
   // scaling; nothing reaches the screen without going through here.
@@ -1254,6 +1262,8 @@ class PhiSidebarView {
   // The active tab the anchor was set under: a focus change resets the
   // anchor (the Mac's 17c0d54c), so a range starts from the new active row.
   int multi_anchor_active_ = 0;
+  // The layout mode the rows were last built in.
+  PhiLayoutMode multi_layout_mode_ = PhiLayoutMode::kBalanced;
 
   std::vector<TabRow> tabs_;
   std::optional<PhiPalette> active_tab_page_palette_;
