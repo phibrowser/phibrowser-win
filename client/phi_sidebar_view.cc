@@ -1142,7 +1142,15 @@ void PhiSidebarView::OnHoverExpandTimer() {
 
 bool PhiSidebarView::OnSlideTimer() {
   if (const HWND shell = shell_hwnd()) {
-    ::InvalidateRect(shell, nullptr, FALSE);
+    // A frame of the reorder glide moves rows inside their band and nothing
+    // else: the sidebar in the vertical layouts, the strip's row in
+    // comfortable. With the sidebar collapsed the rows are the floating
+    // panel's, which follows the shell's paints, so the whole shell it is.
+    const PhiSidebarRects layout = shell_->SidebarRects();
+    const RECT& band = layout.horizontal_tabs ? layout.title_bar
+                                              : layout.sidebar;
+    const bool whole = BandHidden(layout) || ::IsRectEmpty(&band);
+    ::InvalidateRect(shell, whole ? nullptr : &band, FALSE);
   }
   return drag_ && drag_->SlideRunning();
 }

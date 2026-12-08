@@ -164,7 +164,9 @@ void PhiCaptionBand::SyncIsland() {
       SetDrawerOpen(false);
     }
   }
-  PaintIsland();
+  // Called from every chrome paint, window move and resize step: the layer
+  // is only drawn again when something it shows has changed.
+  PaintIsland(/*only_if_changed=*/true);
   PlaceIsland(/*show=*/true);
 }
 
@@ -238,7 +240,7 @@ void PhiCaptionBand::ScheduleDrawerClose() {
   }
 }
 
-void PhiCaptionBand::PaintIsland() {
+void PhiCaptionBand::PaintIsland(bool only_if_changed) {
   if (!island_) return;
   const RECT r = DrawerRect();
   const int width = r.right - r.left;
@@ -249,6 +251,43 @@ void PhiCaptionBand::PaintIsland() {
   const int radius = shell_->CaptionScaled(8);
   const int lip =
       std::min(height, shell_->CaptionScaled(shell_metrics::kPerformanceDrawerLip));
+  // Everything the layer is drawn from (PaintButtons included): its size,
+  // the buttons' places inside it, the colours, the glyph font, and which
+  // button is hot. The drawer's place in the window is PlaceIsland's.
+  const PhiCaptionRects rects = shell_->CaptionRects();
+  const std::vector<int64_t> key = {
+      island_ ? reinterpret_cast<int64_t>(island_) : 0,
+      width,
+      height,
+      radius,
+      lip,
+      static_cast<int64_t>(ground),
+      static_cast<int64_t>(p.label),
+      static_cast<int64_t>(p.ink),
+      static_cast<int64_t>(p.hover),
+      static_cast<int64_t>(p.accent),
+      static_cast<int64_t>(rects.mode),
+      rects.title_bar.right > rects.title_bar.left,
+      rects.caption_min.left - r.left,
+      rects.caption_min.right - r.left,
+      rects.caption_min.top - r.top,
+      rects.caption_min.bottom - r.top,
+      rects.caption_max.left - r.left,
+      rects.caption_max.right - r.left,
+      rects.caption_close.left - r.left,
+      rects.caption_close.right - r.left,
+      rects.tabs_top - r.top,
+      rects.title_bar.top - r.top,
+      rects.title_bar.bottom - r.top,
+      hot_caption_,
+      shell_hwnd_ && ::IsZoomed(shell_hwnd_),
+      drawer_open_,
+      reinterpret_cast<int64_t>(shell_->CaptionGlyphFont()),
+  };
+  if (only_if_changed && key == island_key_) {
+    return;
+  }
+  island_key_ = key;
   PhiCommitShapedLayer(island_, width, height, [&](HDC dc) {
     RECT all = {0, 0, width, height};
     HBRUSH brush = ::CreateSolidBrush(ground);

@@ -4,6 +4,8 @@
 #ifndef PHIBROWSER_WIN_CLIENT_PHI_CAPTION_BAND_H_
 #define PHIBROWSER_WIN_CLIENT_PHI_CAPTION_BAND_H_
 
+#include <cstdint>
+#include <vector>
 #include <windows.h>
 
 #include "base/memory/raw_ptr_exclusion.h"
@@ -169,7 +171,10 @@ class PhiCaptionBand {
   static LRESULT CALLBACK IslandProc(HWND, UINT, WPARAM, LPARAM);
   RECT DrawerRect();
   void PlaceIsland(bool show);
-  void PaintIsland();
+  // `only_if_changed`: skip the redraw when nothing the layer shows has
+  // changed since it was last drawn (SyncIsland, which runs on every paint,
+  // move and resize step).
+  void PaintIsland(bool only_if_changed = false);
   void SetDrawerOpen(bool open);
   void StepDrawer();
   void ScheduleDrawerClose();
@@ -201,6 +206,8 @@ class PhiCaptionBand {
   ULONGLONG notch_last_press_ = 0;
   POINT notch_last_press_pt_{};
   double drawer_t_ = 0.0;  // 0 closed (the lip only) .. 1 pulled out.
+  // What the island's layer was last drawn from (PaintIsland).
+  std::vector<int64_t> island_key_;
   double slide_from_ = 0.0;
   ULONGLONG slide_start_ = 0;
   void SetCaptionHot(int code);

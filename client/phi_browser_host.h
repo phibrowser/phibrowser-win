@@ -468,6 +468,15 @@ class PhiBrowserHost {
   // child: the browser renders via DirectComposition, which ignores a
   // region on the child itself, but hwnd AIRSPACE is honoured.
   std::array<HWND, 4> corner_caps_ = {};
+  // What each cap's layer was last committed from (CommitCornerCap).
+  struct CornerCapCommit {
+    HWND cap = nullptr;
+    int radius = 0;
+    COLORREF tint = 0;
+    COLORREF border = 0;
+    bool committed = false;
+  };
+  std::array<CornerCapCommit, 4> corner_cap_commits_ = {};
   // The Chrome-style link-target bubble at the content's bottom-left (the
   // Mac StatusURLView): a shell-child sibling raised over the browser child,
   // like the corner caps. Created on first use; text empty = hidden.

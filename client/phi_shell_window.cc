@@ -4790,6 +4790,13 @@ void PhiShellWindow::RecordShellFrame() {
   // shell around it at the same moments, so the next start can open the
   // window it came from. A maximized, minimized or fullscreen shell is not
   // its restored frame, and a parked card is off the client.
+  // Not on every step of a border or caption drag: each record marks the
+  // preferences dirty, and their file was rewritten and flushed about four
+  // times a second for as long as the drag ran. WM_EXITSIZEMOVE records the
+  // frame the drag ends on.
+  if (in_size_move_) {
+    return;
+  }
   const HWND card = browsers_ ? browsers_->content_hwnd() : nullptr;
   if (agent_ || !services_.prefs || !shell_hwnd_ || !card ||
       !::IsWindow(card) || !::IsWindowVisible(shell_hwnd_) ||
@@ -6762,6 +6769,13 @@ PhiPalette PhiShellWindow::BarPalette() const {
   return page ? PhiPageBarPalette(palette, *page) : palette;
 }
 
+void PhiShellWindow::ForgetDwmState() {
+  dwm_dark_.reset();
+  dwm_backdrop_type_.reset();
+  dwm_frame_margin_.reset();
+  dwm_caption_color_.reset();
+}
+
 void PhiShellWindow::UpdateSidebarBackdrop() {
   if (!shell_hwnd_ || destroying_) {
     return;
@@ -6780,8 +6794,14 @@ void PhiShellWindow::UpdateSidebarBackdrop() {
   const BOOL dark = SettledDark();
   const bool was_dark = backdrop_dark_;
   backdrop_dark_ = dark != FALSE;
-  ::DwmSetWindowAttribute(shell_hwnd_, DWMWA_USE_IMMERSIVE_DARK_MODE,
-                          &dark, sizeof(dark));
+  // DWM keeps a window's attributes: each is sent only when its value
+  // changes (ForgetDwmState drops what is remembered when DWM may have).
+  // This runs on every relayout, a resize step included.
+  if (!dwm_dark_ || *dwm_dark_ != dark) {
+    ::DwmSetWindowAttribute(shell_hwnd_, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                            &dark, sizeof(dark));
+    dwm_dark_ = dark;
+  }
   // Desktop Acrylic exposes the wallpaper/windows behind the sidebar.
   // Where DWM has no system backdrop (Windows 10, Windows 11 before 22H2)
   // the acrylic accent stands in (GitHub phibrowser/phibrowser-win#10);
@@ -6794,11 +6814,15 @@ void PhiShellWindow::UpdateSidebarBackdrop() {
       !enabled ? DWMSBT_NONE
       : mica   ? DWMSBT_MAINWINDOW
                : DWMSBT_TRANSIENTWINDOW;
-  const bool system_backdrop =
-      !PhiForceLegacyAcrylic() &&
-      SUCCEEDED(::DwmSetWindowAttribute(shell_hwnd_,
-                                        DWMWA_SYSTEMBACKDROP_TYPE, &type,
-                                        sizeof(type)));
+  bool system_backdrop = false;
+  if (!PhiForceLegacyAcrylic()) {
+    if (!dwm_backdrop_type_ || *dwm_backdrop_type_ != static_cast<int>(type)) {
+      dwm_backdrop_accepted_ = SUCCEEDED(::DwmSetWindowAttribute(
+          shell_hwnd_, DWMWA_SYSTEMBACKDROP_TYPE, &type, sizeof(type)));
+      dwm_backdrop_type_ = static_cast<int>(type);
+    }
+    system_backdrop = dwm_backdrop_accepted_;
+  }
   legacy_backdrop_path_ = !system_backdrop;
   // The system backdrop goes solid by itself while the window is inactive
   // (Microsoft's Mica / acrylic fallback rules); the accent does not, and
@@ -6831,7 +6855,12 @@ void PhiShellWindow::UpdateSidebarBackdrop() {
     // per-pixel alpha above an accent.
     margins = {-1, -1, -1, -1};
   }
-  if (FAILED(::DwmExtendFrameIntoClientArea(shell_hwnd_, &margins))) {
+  if (!dwm_frame_margin_ || *dwm_frame_margin_ != margins.cxLeftWidth) {
+    dwm_frame_extended_ =
+        SUCCEEDED(::DwmExtendFrameIntoClientArea(shell_hwnd_, &margins));
+    dwm_frame_margin_ = margins.cxLeftWidth;
+  }
+  if (!dwm_frame_extended_) {
     sidebar_backdrop_ = false;
   }
   // With Settings ▸ Personalization ▸ Colors ▸ "Show accent color on title
@@ -6845,8 +6874,11 @@ void PhiShellWindow::UpdateSidebarBackdrop() {
   const COLORREF caption = sidebar_backdrop_ && !legacy_acrylic_
                                ? DWMWA_COLOR_NONE
                                : DWMWA_COLOR_DEFAULT;
-  ::DwmSetWindowAttribute(shell_hwnd_, DWMWA_CAPTION_COLOR, &caption,
-                          sizeof(caption));
+  if (!dwm_caption_color_ || *dwm_caption_color_ != caption) {
+    ::DwmSetWindowAttribute(shell_hwnd_, DWMWA_CAPTION_COLOR, &caption,
+                            sizeof(caption));
+    dwm_caption_color_ = caption;
+  }
   frame_glass_ = sidebar_backdrop_ && services_.prefs &&
                  services_.prefs->TranslucentFrame();
   if (frame_glass_ != dwm_caption_hidden_) {
@@ -13942,12 +13974,28 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
             self->RebuildAppMenu();
           }
         }
+        // Composition restarted, or the theme or a system setting changed:
+        // whatever DWM held for this window is sent again.
+        self->ForgetDwmState();
         self->UpdateSidebarBackdrop();
         self->PlaceContentChildren(self->ComputeWindowLayout());
         self->PushSplitViewStyle();
         ::InvalidateRect(hwnd, nullptr, FALSE);
       }
       return ::DefWindowProcW(hwnd, msg, wparam, lparam);
+    case WM_ENTERSIZEMOVE:
+      if (self) {
+        self->in_size_move_ = true;
+      }
+      break;
+    case WM_EXITSIZEMOVE:
+      if (self) {
+        // The frame the drag ended on, once (RecordShellFrame holds back
+        // while the loop runs).
+        self->in_size_move_ = false;
+        self->RecordShellFrame();
+      }
+      break;
     case WM_SIZE:
       if (self) {
         self->CloseExtensionPopup();

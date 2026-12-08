@@ -247,7 +247,14 @@ class PhiPeekShadow : public PhiPanel {
     }
     opacity_ = value;
     if (layer_ && alive()) {
-      layer_->Commit(hwnd(), nullptr, opacity_);
+      // Only the layer's strength changes: Windows takes a new constant
+      // alpha without the pixels, so a frame of the fade does not send the
+      // page-sized surface again. The full commit stays as the fallback.
+      BLENDFUNCTION blend = {AC_SRC_OVER, 0, opacity_, AC_SRC_ALPHA};
+      if (!::UpdateLayeredWindow(hwnd(), nullptr, nullptr, nullptr, nullptr,
+                                 nullptr, 0, &blend, ULW_ALPHA)) {
+        layer_->Commit(hwnd(), nullptr, opacity_);
+      }
     }
   }
 

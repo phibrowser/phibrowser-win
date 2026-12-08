@@ -521,9 +521,19 @@ bool PhiBrowserHost::CommitCornerCap(int index) {
   // circle the frame's PhiStrokeRoundRectAA of kContentRadius + 1 follows,
   // so the two meet at the cap's edge.
   const int ground_height = shell_->BrowserHostClientRect().bottom;
-  return PhiCommitCornerCap(corner_caps_[index], index, radius,
-                            GroundTintAt(palette, y, ground_height),
-                            palette.border);
+  // The layer is the same until the cap, its size or one of its two colours
+  // changes: a resize step moves the cap (PositionCornerCaps) and commits
+  // nothing.
+  const COLORREF tint = GroundTintAt(palette, y, ground_height);
+  const COLORREF border = palette.border;
+  CornerCapCommit& last = corner_cap_commits_[index];
+  if (last.cap == corner_caps_[index] && last.radius == radius &&
+      last.tint == tint && last.border == border) {
+    return last.committed;
+  }
+  last = {corner_caps_[index], radius, tint, border,
+          PhiCommitCornerCap(corner_caps_[index], index, radius, tint, border)};
+  return last.committed;
 }
 
 void PhiBrowserHost::RefreshCornerCaps() {

@@ -1993,6 +1993,18 @@ class PhiShellWindow : public PhiHitSource,
   // it and PrepareBackdropPixels converts only those pixels, since the rest
   // of the buffer still holds the converted pixels of earlier paints.
   RECT paint_clip_{};
+  // What this window's DWM attributes were last set to, so that a relayout
+  // (every step of a resize) sends only the ones that changed. Empty = not
+  // sent yet, or forgotten (ForgetDwmState).
+  std::optional<BOOL> dwm_dark_;
+  std::optional<int> dwm_backdrop_type_;
+  bool dwm_backdrop_accepted_ = false;
+  std::optional<int> dwm_frame_margin_;
+  bool dwm_frame_extended_ = false;
+  std::optional<COLORREF> dwm_caption_color_;
+  // Between WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE: the user is dragging the
+  // window or one of its borders.
+  bool in_size_move_ = false;
   bool sidebar_backdrop_ = false;
   // A Space switch's reveal just showed the entering page: native pages
   // keep square corners until it has drawn (kRevealSettleTimer, PHI-2238).
@@ -2310,6 +2322,9 @@ class PhiShellWindow : public PhiHitSource,
   // The backbuffer pixels PrepareBackdropPixels converts: `paint_clip_`, or
   // the whole buffer when no partial paint is in progress.
   RECT BackdropSpan() const;
+  // Drops what is remembered of the DWM attributes: the next
+  // UpdateSidebarBackdrop sends them all again.
+  void ForgetDwmState();
   // The half of LayoutContents that places what sits against the content
   // rect — the browser child, the watch overlay, the corner caps.
   void PlaceContentChildren(const Layout& layout);
