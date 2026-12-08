@@ -200,8 +200,14 @@ class Popover : public PhiPopover {
                     bool* handled) override {
     if (message == WM_LBUTTONDBLCLK) {
       // The second press of a double-click restores nothing more: the row
-      // under it may already be the NEXT entry. The WM_LBUTTONUP that
-      // follows is held off by quiet_until_.
+      // under it may already be the NEXT entry. Its release, however long
+      // the press is held, is swallowed too.
+      swallow_release_ = true;
+      *handled = true;
+      return 0;
+    }
+    if (message == WM_LBUTTONUP && swallow_release_) {
+      swallow_release_ = false;
       *handled = true;
       return 0;
     }
@@ -233,6 +239,11 @@ class Popover : public PhiPopover {
   }
 
  private:
+  struct FaviconAttempts {
+    int count = 0;
+    uint64_t next_ms = 0;  // No new ask for this host before this tick.
+  };
+
   struct Icon {
     std::vector<unsigned char> bgra;
     int width = 0;
@@ -337,16 +348,21 @@ class Popover : public PhiPopover {
     if (auto it = favicons_.find(host); it != favicons_.end()) {
       return &it->second;
     }
-    int& attempts = favicon_attempts_[host];
-    if (!framework_ || attempts >= kFaviconAttempts) {
+    // One ask per host per retry tick, however many rows share it and
+    // however often the panel repaints, so the budget spans real time.
+    FaviconAttempts& attempts = favicon_attempts_[host];
+    const uint64_t now = ::GetTickCount64();
+    if (!framework_ || attempts.count >= kFaviconAttempts ||
+        now < attempts.next_ms) {
       return nullptr;
     }
-    ++attempts;
+    ++attempts.count;
+    attempts.next_ms = now + kFaviconRetryMs / 2;  // The tick may run early.
     int w = 0, h = 0;
     const unsigned char* pixels =
         framework_->FaviconForUrlBgra(browser_id_, url.c_str(), &w, &h);
     if (!pixels || w <= 0 || h <= 0) {
-      if (attempts < kFaviconAttempts && !favicon_retry_.running()) {
+      if (attempts.count < kFaviconAttempts && !favicon_retry_.running()) {
         favicon_retry_.Start(kFaviconRetryMs);
       }
       return nullptr;
@@ -554,11 +570,12 @@ class Popover : public PhiPopover {
   uint64_t generation_ = 0;
   std::string restoring_id_;   // The entry whose Restore() is in flight.
   uint64_t quiet_until_ = 0;   // Row clicks are ignored until this tick.
+  bool swallow_release_ = false;  // A double-click's second release.
   std::string error_key_;      // A history.error.* key while shown.
   int observer_ = 0;
   std::vector<PhiTabArchiveRecord> rows_;
   std::map<std::string, Icon> favicons_;            // By host.
-  std::map<std::string, int> favicon_attempts_;     // By host.
+  std::map<std::string, FaviconAttempts> favicon_attempts_;  // By host.
   int scroll_ = 0;
   int max_scroll_ = 0;
   int hover_row_ = -1;
