@@ -1794,6 +1794,7 @@ class PhiShellWindow : public PhiHitSource,
     // profile menu and of the app menu, as on Mac.
     RECT sidebar_profile{};    // The Mac's ProfileButton, left-most.
     RECT sidebar_downloads{};  // The bottom bar's own Downloads button.
+    RECT sidebar_archive{};    // The bottom bar's Archive button.
     RECT memory{}, feedback{}, chat{};
     RECT extensions{};     // The puzzle button (in-field / bottom bar / header).
     // The app menu button (⋯): comfortable's toolbar trailing button, the
@@ -2328,7 +2329,7 @@ class PhiShellWindow : public PhiHitSource,
   RECT HoverRect(HoverKind kind, int index);
   void SetHover(HoverKind kind, int index);
   // The chrome buttons a kNav hover indexes, in PaintChrome's order.
-  std::array<RECT, 24> NavHoverTable(const Layout& layout) const;
+  std::array<RECT, 25> NavHoverTable(const Layout& layout) const;
   // The 12/600 face the Space chip, the agent chip and the Feedback pill
   // share; built on demand and rebuilt when the DPI moves.
   HFONT EnsureChipNameFont();

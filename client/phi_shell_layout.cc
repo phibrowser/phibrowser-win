@@ -501,7 +501,8 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   // its sticky New Tab row reach the sidebar's bottom edge.
   const bool bar_chat = chat_shown && performance && in.bottom_chat;
   const bool bar_empty = !in.bottom_profile && !in.bottom_downloads &&
-                         !in.ai_enabled && !in.bottom_feedback && !bar_chat;
+                         !in.bottom_archive && !in.ai_enabled &&
+                         !in.bottom_feedback && !bar_chat;
   const int bar_h = bar_empty ? 0 : scaled(kBottomBarHeight);
   const int bar_top = h - scaled(kBottomSpacer) - bar_h;
   // The bottom Space switcher (the Mac's SidebarSpacesStripFooter) stands
@@ -621,6 +622,18 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     out.feedback = {br - scaled(kFeedbackPillWidth), feedback_top, br,
                     feedback_top + scaled(kPillHeight)};
   }
+  // The Archive button closes the left group, and only where it fits: at
+  // the narrowest sidebar the left group would otherwise run into Chat and
+  // Feedback, which do not make room.
+  if (in.bottom_archive) {
+    const int right_edge = !out.feedback.empty() ? out.feedback.left
+                           : !out.chat.empty()   ? out.chat.left
+                                                 : sidebar - inset;
+    if (bx + btn <= right_edge - btn_gap) {
+      out.sidebar_archive = {bx, bar_mid - btn / 2, bx + btn,
+                             bar_mid + btn / 2};
+    }
+  }
 
   out.tabs_left = inset;
   out.tabs_limit = media_top - scaled(kFavoritesSpacer);
@@ -646,6 +659,7 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     out.media_card = zero;
     out.sidebar_profile = zero;
     out.sidebar_downloads = zero;
+    out.sidebar_archive = zero;
     out.memory = zero;
     out.feedback = zero;
     if (performance) {

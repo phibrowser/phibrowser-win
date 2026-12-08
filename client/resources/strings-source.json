@@ -11010,6 +11010,21 @@
    "comment": "Mac key (translations by key); contextMenu — Bottom Buttons ▸ Downloads button",
    "en": "Downloads"
   },
+  "common.tabAreaContextMenu.bottomButtons.archive": {
+   "comment": "Windows-only (no Mac key); contextMenu, Bottom Buttons > Archive button, which opens Archived Tabs (History > View Archive); phi_shell_menus.cc",
+   "en": "Archive",
+   "translations": {
+    "de": "Archiv",
+    "es": "Archivo",
+    "fr": "Archives",
+    "ja": "アーカイブ",
+    "ko": "보관된 탭",
+    "nl": "Archief",
+    "pt-BR": "Arquivo",
+    "zh-Hans": "归档",
+    "zh-Hant": "封存"
+   }
+  },
   "common.tabAreaContextMenu.bottomButtons.feedback": {
    "comment": "Mac key (translations by key); contextMenu — Bottom Buttons ▸ Feedback button",
    "en": "Feedback"

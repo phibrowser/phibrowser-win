@@ -4582,6 +4582,18 @@
    "zh-Hans": "为所有标签页添加书签",
    "zh-Hant": "將所有分頁加入書籤"
   },
+  "common.tabAreaContextMenu.bottomButtons.archive": {
+   "de": "Archiv",
+   "en": "Archive",
+   "es": "Archivo",
+   "fr": "Archives",
+   "ja": "アーカイブ",
+   "ko": "보관된 탭",
+   "nl": "Archief",
+   "pt-BR": "Arquivo",
+   "zh-Hans": "归档",
+   "zh-Hant": "封存"
+  },
   "common.tabAreaContextMenu.bottomButtons.chat": {
    "de": "Chat",
    "en": "Chat",

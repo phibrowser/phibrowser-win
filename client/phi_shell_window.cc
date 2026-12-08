@@ -829,6 +829,7 @@ PhiShellWindow::Layout PhiShellWindow::ToLayout(
   out.media_card = PhiToRect(shell.media_card);
   out.sidebar_profile = PhiToRect(shell.sidebar_profile);
   out.sidebar_downloads = PhiToRect(shell.sidebar_downloads);
+  out.sidebar_archive = PhiToRect(shell.sidebar_archive);
   out.memory = PhiToRect(shell.memory);
   out.feedback = PhiToRect(shell.feedback);
   out.chat = PhiToRect(shell.chat);
@@ -921,6 +922,9 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
         services_.prefs->BottomBarShows(PhiBottomButton::kDownloads);
     in.bottom_feedback =
         services_.prefs->BottomBarShows(PhiBottomButton::kFeedback);
+    in.bottom_archive =
+        services_.prefs->BottomBarShows(PhiBottomButton::kArchive);
+    in.archive_disabled = ShowsIncognito();
     in.bottom_chat = services_.prefs->BottomBarShows(PhiBottomButton::kChat);
     in.top_bar_chat =
         services_.prefs->BottomBarShows(PhiBottomButton::kTopBarChat);
@@ -5315,7 +5319,7 @@ PhiDragBitmap PhiShellWindow::CaptureChromeRect(const RECT& client_rect) {
 
 
 
-std::array<RECT, 24> PhiShellWindow::NavHoverTable(
+std::array<RECT, 25> PhiShellWindow::NavHoverTable(
     const Layout& layout) const {
   // The nav buttons' hover washes (back/forward/reload/search).
   // The first six MUST stay in the paint table's order — PaintChrome keys
@@ -5334,7 +5338,8 @@ std::array<RECT, 24> PhiShellWindow::NavHoverTable(
   // chevron (PhiSidebarView::kStripOverflowNavOrdinal); 22 the bottom
   // bar's profile (avatar) button — hovered for its tooltip only, it has
   // no wash (§4.2); 23 comfortable's pinned chevron
-  // (PhiSidebarView::kPinnedOverflowNavOrdinal).
+  // (PhiSidebarView::kPinnedOverflowNavOrdinal); 24 the bottom bar's
+  // Archive button.
   return {layout.back,        layout.forward,    layout.reload,
           layout.search_tabs, sidebar_->add_tab_button(),   layout.app_menu,
           RECT{},             layout.memory,     layout.feedback,
@@ -5343,7 +5348,7 @@ std::array<RECT, 24> PhiShellWindow::NavHoverTable(
           RECT{},             layout.agent_chip, layout.sidebar_downloads,
           layout.copy_link,   layout.site_menu,  layout.update,
           sidebar_->strip_overflow_button(),     layout.sidebar_profile,
-          sidebar_->pinned_overflow_button()};
+          sidebar_->pinned_overflow_button(), layout.sidebar_archive};
 }
 
 // The client rect a hovered element's wash covers, empty for none — so a
@@ -5690,6 +5695,7 @@ std::wstring PhiShellWindow::ChromeTipAt(POINT pt) {
       {layout.reader, "appMenu.readerView"},
       {layout.sidebar_profile, "profile.button.accessibilityLabel"},
       {layout.sidebar_downloads, "app.downloads"},
+      {layout.sidebar_archive, "app.historyMenu.viewArchive"},
       {layout.feedback, "appMenu.reportIssue"},
       {layout.chat, "sidebar.chat"},
   };
@@ -8549,6 +8555,23 @@ void PhiShellWindow::OnChromeClick(int x, int y) {
     }
     return;
   }
+  if (::PtInRect(&layout.sidebar_archive, pt)) {
+    // The Archive button: History > View Archive. The menu greys it in a
+    // private window or Space and OnCommand does not refuse it there, so
+    // the button checks too (it paints disabled).
+    if (ShowsIncognito()) {
+      return;
+    }
+    if (services_.window) {
+      services_.window->CaptureAnalytics(
+          kAnalyticsModuleFeature, kEventFeatureEntryTapped,
+          PhiFeatureEntryProperties("archive", "sidebar"));
+    }
+    if (PhiAppMenu* bar = app_menu()) {
+      bar->OnCommand(kCmdViewArchive);
+    }
+    return;
+  }
   if (::PtInRect(&layout.feedback, pt)) {
     OpenFeedback();  // The sidebar's Feedback capsule (SidebarBottomBar).
     return;
@@ -10737,6 +10760,8 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
         services_.prefs->BottomBarShows(PhiBottomButton::kDownloads);
     in.bottom_feedback =
         services_.prefs->BottomBarShows(PhiBottomButton::kFeedback);
+    in.bottom_archive =
+        services_.prefs->BottomBarShows(PhiBottomButton::kArchive);
     // Balanced keeps Chat in the address row: the bar hosts it in
     // performance only.
     in.bottom_chat_offered = layout_mode_ == PhiLayoutMode::kPerformance &&
@@ -10810,6 +10835,7 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
     const PhiBottomButton button =
         action.target.id == "profile"     ? PhiBottomButton::kProfile
         : action.target.id == "downloads" ? PhiBottomButton::kDownloads
+        : action.target.id == "archive"   ? PhiBottomButton::kArchive
         : action.target.id == "chat"      ? PhiBottomButton::kChat
                                           : PhiBottomButton::kFeedback;
     services_.prefs->SetBottomBarShows(button,
@@ -13817,6 +13843,17 @@ void PhiShellWindow::PaintChrome(HDC dc,
           dc, art_rc, PhiButtonInk(state, ink, ink.label), ink.accent,
           state == PhiButtonState::kHover ? ink.hover : ink.ground_top,
           static_cast<int>(dpi()), USER_DEFAULT_SCREEN_DPI);
+    }
+    if (layout.sidebar_archive.right > layout.sidebar_archive.left) {
+      // The bottom bar's Archive button, nav-hover ordinal 24: Fluent's
+      // outlined Package glyph, greyed where View Archive is unavailable.
+      const PhiButtonState state = ShowsIncognito() ? PhiButtonState::kDisabled
+                                   : bottom_hot(18) ? PhiButtonState::kHover
+                                                    : PhiButtonState::kRest;
+      const PhiPalette& ink = row_palette(layout.sidebar_archive);
+      PhiPaintIconButton(dc, layout.sidebar_archive, L"\uE7B8", state, ink,
+                         ink.label, Scaled(fluent::kIconToolbar),
+                         Scaled(fluent::kButtonRadius));
     }
     if (layout.memory.right > layout.memory.left) {
       const PhiPalette& ink = row_palette(layout.memory);

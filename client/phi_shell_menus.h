@@ -314,6 +314,7 @@ struct PhiTabAreaMenuInputs {
   bool bottom_buttons = false;
   bool bottom_profile = true;
   bool bottom_downloads = true;
+  bool bottom_archive = false;
   bool bottom_feedback = true;
   // The Chat row (the Mac's 73b37ca2), offered only where the bar hosts
   // Chat: performance, with the Sidecar's capsule available.
