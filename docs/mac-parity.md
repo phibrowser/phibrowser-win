@@ -7,8 +7,8 @@ either the decision to leave it out or that it still needs to be built.
 It is a list of surfaces, not of code: how a feature is implemented is in
 the owning doc each row points to.
 
-**Checked against phibrowser-mac `08eb6116` (2026-12-07) and
-phibrowser-win dev `3597338`, on 2026-12-07.**
+**Checked against phibrowser-mac `6a51b1a9` (2026-12-07) and
+phibrowser-win dev `0a156c3`, on 2026-12-08.**
 
 ## Legend
 
@@ -344,6 +344,32 @@ it, pointing at the owning doc.
 ## 9. Triage log
 
 One table per pass, newest first. Commits are in Mac history order.
+
+### 2026-12-08 — phibrowser-mac `08eb6116` → `6a51b1a9` (46 commits, 11 merges)
+
+Every diff read against Windows `origin/dev` `13e47a3`. Ported the same day as client `0a156c3` on dev,
+run on gmk against an origin/dev build (cu scenario `mac-parity-1208`, 5/5 PASS; each item differs from
+the baseline as intended). No row changes status, so §7 is unchanged. Waiting on a decision: undo/redo,
+the reload menu while DevTools is open, and hiding a closing window early (rows below).
+
+| Mac | Verdict | Windows |
+|---|---|---|
+| `de942533` | done | A middle click on an open pin closes its live tab and the pin stays; on a pinned split only the pane under the pointer closes. Sidebar bookmarks already closed this way (`0a156c3`). |
+| `057c2cf1` (#462) | done | Ctrl+Enter or a Ctrl+click on a row opens typed text or the row in a new background tab; a row with an open tab still switches to it. Off in the native new-tab page's field, in a placeholder browser and while pairing a split (`0a156c3`). |
+| `68ff87a9` (#447) | done | "Replace URL and Title with Current Page" beside "Replace URL with Current Page" (renamed) in the pin and bookmark Edit submenus; not offered when the title is blank, unchanged or only the address (`0a156c3`). No Undo entry: Windows has no undo for saved rows. |
+| `edbc4374` (#464) | done (part) | Ctrl+click on Back or Forward (Ctrl+Shift: foreground) opens the page in a copy of the tab that keeps its history, through `IDC_DUPLICATE_TAB`; a split pane keeps the plain click (`0a156c3`). Missing: the right-click Back/Forward list with Show Full History needs a fork export of the navigation entries (ABI). |
+| `beab0be8` (PHI-2341) | done (part) | A pointer that left the floating panel keeps it out only within 200 DIP of the window (`0a156c3`). The reveal half was already right: Windows shows the panel after a 300 ms dwell inside the window's edge strip. |
+| `1d1ee609` (PHI-2366) | done | In content fullscreen the Windows layout gives the page every pixel, so no sidebar row can hover. |
+| `48a1c645`, `950bec42` (#487) | done | Of the 126 changed keys only the Replace URL pair is used on Windows; catalog regenerated against Mac dev in `0a156c3`. The rest are start-over and Undo strings. The new "…AndTitle" keys are English-only on the Mac too. |
+| `6d0f48c1`, `cc6bc6f5`, `4beb6472`, `280b18cf` | decide | Undo and Redo of tab, pin, bookmark, group, split and Space actions per window: about 6,000 lines over every sidebar gesture; Windows has only Clear Tabs undo. Product call and a design. L. |
+| `6a51b1a9` | decide | Normal / Hard / Empty Cache reload menu while DevTools inspects the tab: the client cannot tell whether DevTools is open. Needs a fork export, or a call to offer the menu always. |
+| `54d4d140` | decide | Take a closing window off screen before its Spaces are torn down: needs the fork's new "unloading" close state to hide safely. Measure Windows close time first. |
+| `fde46dd4`, `7ec1b311`, `86374ed5`, `f432ac17`, `a54aeda0`, `22871721`, `7672ecc3`, `140f8113`, `15035e03`, `4d01383d`, `00b9b4a4`, `c69080fd`, `a494edba`, `002370c7`, `b6150028`, `a6496d34` (PHI-2002 C2) | decide | Start over for sync, the approving side (another device's request, its verification code, the Settings device list). Stays with PHI-2002 above. |
+| `6c3bdcaa`, `216468d3` | port (batch) | Naming an unnamed device from the account's phi key, with retries; joins the sync engine batch. |
+| `0be8db05` | watch | An empty insertion slot while reordering Spaces: Windows drags pips with an insertion line, not a live re-flow. Revisit with a live reorder preview. |
+| `2446663d`, `1fa1d783` | skip | Mac-only: the SwiftUI Spaces strip replaced by an AppKit row, and a drag sourced by a re-centred second strip. |
+| `3f905678` | skip | Mac docs (sync E2E cases). |
+| `8058a003`, `464b8b69`, `7381275a`, `ffb30bfb`, `96fdec6d`, `e16983c9`, `4180d2e5`, `d0eeaa54`, `0b38c955`, `3d5863f2` | skip | Merges (`950bec42` is with the i18n row). |
 
 ### 2026-12-07 — phibrowser-mac `80c25622` → `08eb6116` (80 commits, 17 merges)
 
