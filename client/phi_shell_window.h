@@ -1079,6 +1079,8 @@ class PhiShellWindow : public PhiHitSource,
   // an Incognito Space on screen (content-level — the look, the omnibox
   // glyph, the new-tab page, the greyed bookmark and pin rows).
   bool ShowsIncognito() const;
+  // The profile that owns `space`, empty when the Space is unknown.
+  std::string ProfileIdForSpace(const std::string& space) const;
   // For satellite surfaces (search palette, popovers) that act through the
   // same seams the controller does — each takes the ONE interface its own
   // job needs, never the set (docs/architecture-review.md §3.5).
@@ -1590,6 +1592,9 @@ class PhiShellWindow : public PhiHitSource,
   // The bottom bar's Downloads button and its live state (cue, progress)
   // for agentSpace.window.layout.
   RECT downloads_button_rect();
+  // The bottom bar's Archive button; empty when hidden or when it does not
+  // fit (agentSpace.window.layout).
+  RECT archive_button_rect();
   std::string DownloadIndicatorJson() const {
     return download_indicator_.StateJson();
   }

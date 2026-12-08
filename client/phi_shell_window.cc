@@ -44,6 +44,7 @@
 #include "client/phi_animator.h"
 #include "client/phi_clear_tabs_icon.h"
 #include "client/phi_downloads_model.h"
+#include "client/phi_archive_popover.h"
 #include "client/phi_downloads_popover.h"
 #include "client/phi_library.h"
 #include "client/phi_page_screenshot.h"
@@ -8556,9 +8557,9 @@ void PhiShellWindow::OnChromeClick(int x, int y) {
     return;
   }
   if (::PtInRect(&layout.sidebar_archive, pt)) {
-    // The Archive button: History > View Archive. The menu greys it in a
-    // private window or Space and OnCommand does not refuse it there, so
-    // the button checks too (it paints disabled).
+    // The Archive button: the current Space's archived tabs, Arc-style.
+    // Nothing is archived off the record, so the button is inert in a
+    // private window or Space (it paints disabled).
     if (ShowsIncognito()) {
       return;
     }
@@ -8567,8 +8568,15 @@ void PhiShellWindow::OnChromeClick(int x, int y) {
           kAnalyticsModuleFeature, kEventFeatureEntryTapped,
           PhiFeatureEntryProperties("archive", "sidebar"));
     }
-    if (PhiAppMenu* bar = app_menu()) {
-      bar->OnCommand(kCmdViewArchive);
+    const BrowserId browser = active_browser_id();
+    const std::string& space = active_space();
+    const std::string profile = ProfileIdForSpace(space);
+    if (services_.spaces && framework_ && browser.valid() &&
+        !profile.empty()) {
+      PhiArchivePopover::Toggle(
+          shell_hwnd_, LayoutToScreen(layout.sidebar_archive),
+          services_.spaces->PaletteForSlot(slot_.value), framework_, browser,
+          profile, space);
     }
     return;
   }
@@ -8953,6 +8961,22 @@ void PhiShellWindow::InvalidateBottomBar() {
 
 RECT PhiShellWindow::downloads_button_rect() {
   return ComputeLayout().sidebar_downloads;
+}
+
+RECT PhiShellWindow::archive_button_rect() {
+  return ComputeLayout().sidebar_archive;
+}
+
+std::string PhiShellWindow::ProfileIdForSpace(const std::string& space) const {
+  if (!services_.spaces) {
+    return std::string();
+  }
+  for (const PhiSpaceView& view : services_.spaces->Spaces()) {
+    if (view.id == space) {
+      return view.profile_id;
+    }
+  }
+  return std::string();
 }
 
 void PhiShellWindow::ArmDownloadWatch(UINT period_ms) {
@@ -10774,12 +10798,7 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
   }
   if (!incognito_) {
     in.can_delete_space = services_.spaces->CanDeleteSpace(space);
-    for (const PhiSpaceView& view : services_.spaces->Spaces()) {
-      if (view.id == space) {
-        in.active_profile = view.profile_id;
-        break;
-      }
-    }
+    in.active_profile = ProfileIdForSpace(space);
     // The default Space's window cannot be re-bound (a fresh shell's first
     // browser lands there), so its rows read the binding out but stay
     // disabled.

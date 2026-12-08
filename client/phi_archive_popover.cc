@@ -1,0 +1,494 @@
+// Copyright 2026 Phinomenon Inc.
+// Licensed under the Apache License, Version 2.0; see the LICENSE file.
+
+#include "client/phi_archive_popover.h"
+
+#include <algorithm>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "base/compiler_specific.h"
+#include "base/containers/span.h"
+#include "base/memory/raw_ptr_exclusion.h"
+#include "base/strings/utf_string_conversions.h"
+#include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
+#include "client/phi_app_menu.h"
+#include "client/phi_dwrite.h"
+#include "client/phi_i18n.h"
+#include "client/phi_popover.h"
+#include "client/phi_shell_window.h"
+#include "client/phi_tab_archive.h"
+#include "client/phi_util.h"
+
+namespace phi_client {
+
+namespace {
+
+// Metrics, in DIP.
+constexpr int kPanelWidth = 320;
+constexpr int kPanelHeight = 360;
+constexpr int kRowHeight = 36;
+constexpr int kListPad = 8;  // Horizontal list padding.
+constexpr int kIconSize = 16;
+constexpr int kIconGap = 10;
+constexpr int kBottomBar = 33;
+
+// hits_ keys: row i is i, the footer has its own key.
+constexpr int kViewArchiveKey = -1;
+
+// Favicons: a missing host is asked again on this tick, a few times at most
+// (the framework fetches it in the background after the first miss).
+constexpr UINT kFaviconRetryMs = 500;
+constexpr int kFaviconAttempts = 6;
+
+void FillRect(HDC dc, const RECT& r, COLORREF color) {
+  HBRUSH brush = ::CreateSolidBrush(color);
+  ::FillRect(dc, &r, brush);
+  ::DeleteObject(brush);
+}
+
+std::string HostOf(const std::string& url) {
+  const size_t scheme = url.find("://");
+  if (scheme == std::string::npos) {
+    return std::string();
+  }
+  std::string rest = url.substr(scheme + 3);
+  rest = rest.substr(0, rest.find_first_of("/?#"));
+  if (const size_t at = rest.rfind('@'); at != std::string::npos) {
+    rest = rest.substr(at + 1);
+  }
+  return rest;
+}
+
+// The row's one-line label: the first member's title, else its host, else
+// its URL, with " +N" for the other members of a split.
+std::wstring RowTitle(const PhiTabArchiveRecord& record) {
+  if (record.members.empty()) {
+    return std::wstring();
+  }
+  const PhiTabArchiveRecord::Member& first = record.members.front();
+  std::string label = first.title;
+  if (label.empty()) {
+    label = HostOf(first.url);
+  }
+  if (label.empty()) {
+    label = first.url;
+  }
+  std::wstring title = base::UTF8ToWide(label);
+  if (record.members.size() > 1) {
+    title += L" +" + std::to_wstring(record.members.size() - 1);
+  }
+  return title;
+}
+
+class Popover : public PhiPopover {
+ public:
+  static Popover* instance;
+
+  Popover(phi_framework::PhiFramework* framework,
+          BrowserId browser,
+          std::string profile_id,
+          std::string space_id)
+      : framework_(framework),
+        browser_id_(browser.value),
+        profile_id_(std::move(profile_id)),
+        space_id_(std::move(space_id)) {}
+
+  ~Popover() override = default;
+
+  bool Open(HWND owner, const RECT& anchor, const PhiPalette& colors) {
+    ClassSpec spec;
+    spec.name = L"PhiArchivePopover";
+    spec.style = CS_DBLCLKS;
+
+    Options options;  // Activating, DWM-rounded, 500 ms opening grace.
+
+    placement_.anchor = anchor;
+    placement_.side = PhiPopoverSide::kAbove;
+    placement_.gap_dip = 8;
+    placement_.flip = false;  // The bottom-bar button always drops upward.
+    placement_.monitor_from_owner = true;
+
+    SIZE probe = {1, 1};
+    if (!CreatePopover(spec, owner, probe, placement_, options)) {
+      return false;
+    }
+    instance = this;  // Before Show(): activation churn can destroy us.
+    SetPalette(PhiFlyoutPalette(colors));
+    Reposition(placement_, {Scaled(kPanelWidth), Scaled(kPanelHeight)});
+    favicon_retry_ = NewTimer();
+    if (PhiTabArchive* archive = PhiTabArchive::Instance()) {
+      observer_ = archive->AddObserver([this] { Refresh(); });
+    }
+    Refresh();
+    Show();
+    return true;
+  }
+
+ protected:
+  void Paint(HDC dc, const RECT&) override {
+    RECT client = {};
+    ::GetClientRect(hwnd(), &client);
+    PaintPanel(dc, client);
+  }
+
+  void OnTimerFired(UINT_PTR id) override {
+    if (id == favicon_retry_.id()) {
+      favicon_retry_.Stop();
+      Invalidate();  // Paint asks again for the visible misses.
+    }
+  }
+
+  void OnHover(int hit, int) override {
+    hover_row_ = -1;
+    hover_footer_ = false;
+    if (hit < 0) {
+      return;
+    }
+    const int key = hits_[static_cast<size_t>(hit)].key;
+    if (key == kViewArchiveKey) {
+      hover_footer_ = true;
+      return;
+    }
+    hover_row_ = key;
+  }
+
+  void OnWheel(int delta, POINT) override {
+    scroll_ = std::max(
+        0, std::min(max_scroll_, scroll_ - delta * Scaled(kRowHeight) /
+                                               WHEEL_DELTA));
+    BuildHits();
+    Invalidate();
+  }
+
+  void OnClick(int hit, POINT) override {
+    OnHover(hit, -1);
+    if (hover_footer_) {
+      OpenFullArchive();
+    }
+  }
+
+  void OnDpiChanged(UINT) override {
+    // Placement again, not a resize in place: the panel hangs ABOVE its
+    // button. The scroll bounds depend on the scaled row height.
+    Reposition(placement_, {Scaled(kPanelWidth), Scaled(kPanelHeight)});
+    UpdateScrollBounds();
+    BuildHits();
+    Invalidate();
+  }
+
+  void OnNcDestroy() override {
+    favicon_retry_.Stop();
+    if (observer_ != 0) {
+      if (PhiTabArchive* archive = PhiTabArchive::Instance()) {
+        archive->RemoveObserver(observer_);
+      }
+      observer_ = 0;
+    }
+    PhiPopover::RecordClose(owner());
+    if (instance == this) {
+      instance = nullptr;
+    }
+  }
+
+ private:
+  struct Icon {
+    std::vector<unsigned char> bgra;
+    int width = 0;
+    int height = 0;
+  };
+
+  HFONT TitleFont() { return fonts().Get(13, FW_NORMAL); }
+  HFONT SmallFont() { return fonts().Get(11, FW_NORMAL); }
+  HFONT GlyphFont() {
+    PhiFontDesc desc;
+    desc.size = 12;
+    desc.face = PhiIconFaceName();
+    return fonts().Get(desc);
+  }
+
+  // The archive of this profile, kept to the Space the popover was opened
+  // for. List() is newest first and leaves pending entries out.
+  void Refresh() {
+    rows_.clear();
+    if (PhiTabArchive* archive = PhiTabArchive::Instance()) {
+      for (PhiTabArchiveRecord& record : archive->List(profile_id_)) {
+        if (record.source_space_id == space_id_ && !record.members.empty()) {
+          rows_.push_back(std::move(record));
+        }
+      }
+    }
+    UpdateScrollBounds();
+    BuildHits();
+    Invalidate();
+  }
+
+  void UpdateScrollBounds() {
+    const RECT list = ListRect();
+    const int list_h = static_cast<int>(list.bottom - list.top);
+    max_scroll_ = std::max(
+        0, static_cast<int>(rows_.size()) * Scaled(kRowHeight) - list_h);
+    scroll_ = std::min(scroll_, max_scroll_);
+  }
+
+  // THE layout pass: every visible row and the footer link, into the
+  // base's hit list. Re-run whenever the rows or the scroll offset move.
+  void BuildHits() {
+    ClearHits();
+    const RECT list = ListRect();
+    for (size_t i = 0; i < rows_.size(); ++i) {
+      const RECT row = RowRect(static_cast<int>(i));
+      RECT visible = row;
+      visible.top = std::max(row.top, list.top);
+      visible.bottom = std::min(row.bottom, list.bottom);
+      if (visible.bottom <= visible.top) {
+        continue;
+      }
+      AddHit(visible, static_cast<int>(i), RowTitle(rows_[i]),
+             PhiHitRole::kListItem);
+    }
+    AddHit(FooterRect(), kViewArchiveKey,
+           PhiStr("app.historyMenu.viewArchive"), PhiHitRole::kButton);
+  }
+
+  RECT ListRect() const {
+    RECT rc;
+    ::GetClientRect(hwnd(), &rc);
+    rc.top += Scaled(6);
+    rc.bottom -= Scaled(kBottomBar);
+    return rc;
+  }
+
+  RECT RowRect(int index) const {
+    const RECT list = ListRect();
+    const int top = list.top + index * Scaled(kRowHeight) - scroll_;
+    return {list.left + Scaled(kListPad), top,
+            list.right - Scaled(kListPad), top + Scaled(kRowHeight)};
+  }
+
+  RECT FooterRect() {
+    RECT rc;
+    ::GetClientRect(hwnd(), &rc);
+    RECT measure = {0, 0, 0, 0};
+    HDC dc = ::GetDC(hwnd());
+    HGDIOBJ old = ::SelectObject(dc, SmallFont());
+    PhiDrawTextAA(dc, PhiStr("app.historyMenu.viewArchive"), -1, &measure,
+                  DT_CALCRECT | DT_SINGLELINE);
+    ::SelectObject(dc, old);
+    ::ReleaseDC(hwnd(), dc);
+    const int w = measure.right + Scaled(8 + 4 + 10 + 8);
+    const int h = measure.bottom + Scaled(8);
+    const int mid = rc.bottom - Scaled(kBottomBar) / 2;
+    return {rc.right - Scaled(12) - w, mid - h / 2, rc.right - Scaled(12),
+            mid + h / 2};
+  }
+
+  // The cached favicon for `url`'s host, asking the framework on a miss.
+  // The framework's pointer only lives until its next call: copy it out.
+  const Icon* Favicon(const std::string& url) {
+    const std::string host = HostOf(url);
+    if (host.empty()) {
+      return nullptr;
+    }
+    if (auto it = favicons_.find(host); it != favicons_.end()) {
+      return &it->second;
+    }
+    int& attempts = favicon_attempts_[host];
+    if (!framework_ || attempts >= kFaviconAttempts) {
+      return nullptr;
+    }
+    ++attempts;
+    int w = 0, h = 0;
+    const unsigned char* pixels =
+        framework_->FaviconForUrlBgra(browser_id_, url.c_str(), &w, &h);
+    if (!pixels || w <= 0 || h <= 0) {
+      if (attempts < kFaviconAttempts && !favicon_retry_.running()) {
+        favicon_retry_.Start(kFaviconRetryMs);
+      }
+      return nullptr;
+    }
+    // SAFETY: FaviconForUrlBgra reports the size of the buffer it returned.
+    const auto span = UNSAFE_BUFFERS(base::span<const unsigned char>(
+        pixels, static_cast<size_t>(w) * static_cast<size_t>(h) * 4));
+    Icon icon;
+    icon.bgra.assign(span.begin(), span.end());
+    icon.width = w;
+    icon.height = h;
+    return &favicons_.emplace(host, std::move(icon)).first->second;
+  }
+
+  void PaintEmpty(HDC dc, const RECT& list) {
+    const PhiPalette& p = palette();
+    const int mid = (list.top + list.bottom) / 2;
+    HGDIOBJ old = ::SelectObject(dc, TitleFont());
+    ::SetTextColor(dc, p.label);
+    RECT title = {list.left + Scaled(16), mid - Scaled(20),
+                  list.right - Scaled(16), mid};
+    PhiDrawTextAA(dc, PhiStr("history.empty.title.archives"), -1, &title,
+                  DT_CENTER | DT_BOTTOM | DT_SINGLELINE | DT_NOPREFIX);
+    ::SelectObject(dc, SmallFont());
+    ::SetTextColor(dc, p.label_dim);
+    RECT message = {list.left + Scaled(16), mid + Scaled(4),
+                    list.right - Scaled(16), list.bottom};
+    PhiDrawTextAA(dc, PhiStr("history.empty.message.archives"), -1, &message,
+                  DT_CENTER | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+    ::SelectObject(dc, old);
+  }
+
+  void PaintRow(HDC dc, size_t i, const RECT& row) {
+    const PhiPalette& p = palette();
+    const PhiTabArchiveRecord& record = rows_[i];
+    if (hover_row_ == static_cast<int>(i)) {
+      PhiFillRoundRectAA(dc, row, Scaled(6), p.hover_strong);
+    }
+    const int mid = (row.top + row.bottom) / 2;
+    const int icon_px = Scaled(kIconSize);
+    const RECT icon = {row.left + Scaled(8), mid - icon_px / 2,
+                       row.left + Scaled(8) + icon_px,
+                       mid - icon_px / 2 + icon_px};
+    if (const Icon* favicon = Favicon(record.members.front().url)) {
+      PhiDrawBgra(dc, icon, favicon->bgra.data(), favicon->width,
+                  favicon->height);
+    } else {
+      PhiFillRoundRectAA(dc, icon, Scaled(4), p.hover);
+    }
+
+    RECT text = {icon.right + Scaled(kIconGap), row.top,
+                 row.right - Scaled(8), row.bottom};
+    HGDIOBJ old = ::SelectObject(dc, SmallFont());
+    if (record.from_kiosk) {
+      const wchar_t* kiosk = PhiStr("history.archiveFilter.kiosk");
+      RECT measure = {0, 0, 0, 0};
+      PhiDrawTextAA(dc, kiosk, -1, &measure, DT_CALCRECT | DT_SINGLELINE);
+      RECT tag = {text.right - measure.right, row.top, text.right,
+                  row.bottom};
+      ::SetTextColor(dc, p.label_dim);
+      PhiDrawTextAA(dc, kiosk, -1, &tag,
+                    DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+      text.right = tag.left - Scaled(8);
+    }
+    ::SelectObject(dc, TitleFont());
+    ::SetTextColor(dc, p.label);
+    const std::wstring title = RowTitle(record);
+    PhiDrawTextAA(dc, title.c_str(), -1, &text,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
+                      DT_NOPREFIX);
+    ::SelectObject(dc, old);
+  }
+
+  void PaintPanel(HDC dc, const RECT& client) {
+    const PhiPalette& p = palette();
+    FillRect(dc, client, p.window_bg);
+    ::SetBkMode(dc, TRANSPARENT);
+
+    const RECT list = ListRect();
+    if (rows_.empty()) {
+      PaintEmpty(dc, list);
+    }
+    const int saved = ::SaveDC(dc);
+    ::IntersectClipRect(dc, list.left, list.top, list.right, list.bottom);
+    for (size_t i = 0; i < rows_.size(); ++i) {
+      const RECT row = RowRect(static_cast<int>(i));
+      if (row.bottom <= list.top || row.top >= list.bottom) {
+        continue;
+      }
+      PaintRow(dc, i, row);
+    }
+    ::RestoreDC(dc, saved);
+
+    // Bottom bar: divider + trailing "View Archive ›".
+    RECT bar = client;
+    bar.top = client.bottom - Scaled(kBottomBar);
+    FillRect(dc, bar, p.window_bg);
+    RECT divider = {bar.left, bar.top, bar.right, bar.top + 1};
+    FillRect(dc, divider, PhiBlend(p.label, p.window_bg, 26));
+    const RECT button = FooterRect();
+    if (hover_footer_) {
+      PhiFillRoundRectAA(dc, button, Scaled(6),
+                         PhiBlend(p.accent, p.window_bg, 15));
+    }
+    HGDIOBJ old = ::SelectObject(dc, SmallFont());
+    ::SetTextColor(dc, p.accent);
+    RECT text = {button.left + Scaled(8), button.top,
+                 button.right - Scaled(18), button.bottom};
+    PhiDrawTextAA(dc, PhiStr("app.historyMenu.viewArchive"), -1, &text,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    ::SelectObject(dc, GlyphFont());
+    RECT chevron = {text.right, button.top, button.right, button.bottom};
+    PhiDrawTextAA(dc, L"", 1, &chevron,
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    ::SelectObject(dc, old);
+
+    // Hairline border, Windows 10 only (DWM draws it along the curve on 11).
+    if (dwm_rounded()) {
+      return;
+    }
+    HPEN pen = ::CreatePen(PS_SOLID, 1, p.border);
+    HGDIOBJ old_pen = ::SelectObject(dc, pen);
+    HGDIOBJ old_brush = ::SelectObject(dc, ::GetStockObject(NULL_BRUSH));
+    ::Rectangle(dc, client.left, client.top, client.right, client.bottom);
+    ::SelectObject(dc, old_brush);
+    ::SelectObject(dc, old_pen);
+    ::DeleteObject(pen);
+  }
+
+  // Opening the History page refocuses and destroys this panel: resolve
+  // the shell's menu first, dismiss, then run the command without touching
+  // a member again.
+  void OpenFullArchive() {
+    PhiShellWindow* shell = PhiShellWindow::FromHwnd(owner());
+    PhiAppMenu* bar = shell ? shell->app_menu() : nullptr;
+    Dismiss();
+    if (bar) {
+      bar->OnCommand(kCmdViewArchive);
+    }
+  }
+
+  // Not rewritten to raw_ptr: the popover lives strictly inside the
+  // framework's lifetime (owned popup of the shell window).
+  RAW_PTR_EXCLUSION phi_framework::PhiFramework* framework_;
+  int64_t browser_id_;
+  std::string profile_id_;
+  std::string space_id_;
+  Placement placement_;
+  Timer favicon_retry_;
+  int observer_ = 0;
+  std::vector<PhiTabArchiveRecord> rows_;
+  std::map<std::string, Icon> favicons_;            // By host.
+  std::map<std::string, int> favicon_attempts_;     // By host.
+  int scroll_ = 0;
+  int max_scroll_ = 0;
+  int hover_row_ = -1;
+  bool hover_footer_ = false;
+};
+
+Popover* Popover::instance = nullptr;
+
+}  // namespace
+
+void PhiArchivePopover::Toggle(HWND owner,
+                               const RECT& anchor_screen,
+                               const PhiPalette& palette,
+                               phi_framework::PhiFramework* framework,
+                               BrowserId browser,
+                               const std::string& profile_id,
+                               const std::string& space_id) {
+  if (Popover::instance) {
+    Popover::instance->Dismiss();
+    return;
+  }
+  // The click that dismissed the popover (deactivating it) must not
+  // immediately reopen it.
+  if (PhiPopover::ShouldSuppressReopen(owner)) {
+    return;
+  }
+  Popover* popover = new Popover(framework, browser, profile_id, space_id);
+  popover->DeleteWhenDestroyed();
+  if (!popover->Open(owner, anchor_screen, palette)) {
+    delete popover;
+  }
+}
+
+}  // namespace phi_client

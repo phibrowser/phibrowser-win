@@ -187,6 +187,9 @@ PhiVerbResult PhiControlDispatcher::VerbWindowLayout(
   // sidebar hidden or in comfortable.
   out.Set("profile", RectDict(shell->profile_rect()));
   out.Set("downloads", RectDict(shell->downloads_button_rect()));
+  // The bottom bar's Archive button; empty when hidden or when it does not
+  // fit.
+  out.Set("archive", RectDict(shell->archive_button_rect()));
   if (std::optional<base::Value> indicator = base::JSONReader::Read(
           shell->DownloadIndicatorJson(), base::JSON_PARSE_RFC)) {
     out.Set("downloadsIndicator", std::move(*indicator));
