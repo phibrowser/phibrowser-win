@@ -240,6 +240,38 @@ void PhiMigrationWindow::Rebuild() {
                             snapshot_.taken_names, selection_);
   plan_ = PhiPlanArcMigration(snapshot_.sidebar, snapshot_.arc_profiles,
                               snapshot_.taken_names, selection_);
+  // A profile an earlier run made is landed into again: show its name, not
+  // the de-duplicated name of a new one.
+  for (PhiArcPreviewRow& row : rows_) {
+    auto recorded = snapshot_.journal.profiles.find(row.profile_directory);
+    if (recorded == snapshot_.journal.profiles.end()) {
+      continue;
+    }
+    auto existing = snapshot_.existing_profiles.find(recorded->second.target);
+    if (existing != snapshot_.existing_profiles.end()) {
+      row.display_name = existing->second;
+    }
+  }
+}
+
+std::wstring PhiMigrationWindow::SummaryText() const {
+  if (!CanStart()) {
+    return std::wstring();
+  }
+  // A rerun creates only what an earlier run did not.
+  const PhiArcJournalCounts counts = PhiArcCountAgainstJournal(
+      plan_, snapshot_.journal, snapshot_.existing_profiles,
+      snapshot_.existing_spaces);
+  std::wstring text = PhiStrF(
+      "app.browserMigration.preview.summary",
+      {PhiStrN("app.browserMigration.preview.profileCount",
+               static_cast<long long>(counts.profiles_new)),
+       PhiStrN("app.browserMigration.preview.spaceCount", counts.spaces_new)});
+  if (counts.spaces_already > 0) {
+    text += L"\n" + PhiStrN("app.browserMigration.preview.alreadyPresent",
+                            counts.spaces_already);
+  }
+  return text;
 }
 
 void PhiMigrationWindow::Refresh(PhiMigrationSnapshot snapshot) {
@@ -597,15 +629,7 @@ void PhiMigrationWindow::Layout() {
     notice_h.push_back(MeasureHeight(SmallFont(), n, width));
     under += notice_h.back() + Scaled(8);
   }
-  std::wstring summary;
-  if (CanStart()) {
-    summary = PhiStrF(
-        "app.browserMigration.preview.summary",
-        {PhiStrN("app.browserMigration.preview.profileCount",
-                 static_cast<long long>(plan_.profiles.size())),
-         PhiStrN("app.browserMigration.preview.spaceCount",
-                 plan_.space_count)});
-  }
+  const std::wstring summary = SummaryText();
   const int summary_h = std::max(MeasureHeight(BodyFont(), summary, width),
                                  MeasureHeight(BodyFont(), L"X", width));
   under += Scaled(kGapDip) + summary_h + Scaled(kGapDip);
@@ -910,14 +934,7 @@ void PhiMigrationWindow::Paint(HDC dc, const RECT&) {
     }
   }
   text(BodyFont(), c.label,
-       CanStart()
-           ? PhiStrF("app.browserMigration.preview.summary",
-                     {PhiStrN("app.browserMigration.preview.profileCount",
-                              static_cast<long long>(plan_.profiles.size())),
-                      PhiStrN("app.browserMigration.preview.spaceCount",
-                              plan_.space_count)})
-           : std::wstring(),
-       summary_rect_, DT_WORDBREAK);
+       SummaryText(), summary_rect_, DT_WORDBREAK);
   for (const Notice& notice : notices_) {
     text(SmallFont(), notice.blocker ? c.error : c.secondary, notice.text,
          notice.rect, DT_WORDBREAK);
@@ -1090,6 +1107,12 @@ std::string PhiMigrationWindow::StateJson() const {
   state.Set("historyLimit",
             PhiHistoryImportLimitToken(selection_.history_limit));
   state.Set("migratedBefore", snapshot_.MigratedBefore(selection_));
+  const PhiArcJournalCounts counts = PhiArcCountAgainstJournal(
+      plan_, snapshot_.journal, snapshot_.existing_profiles,
+      snapshot_.existing_spaces);
+  state.Set("toCreateProfiles", counts.profiles_new);
+  state.Set("toCreateSpaces", counts.spaces_new);
+  state.Set("alreadyMigratedSpaces", counts.spaces_already);
   base::ListValue notices;
   if (plan_changed_) {
     notices.Append("planChanged");

@@ -440,6 +440,9 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
         ::KillTimer(hwnd, kArcMigrationWindowTimer);
         self->OnArcMigrationWindowTimeout();
         return 0;
+      case kArcMigrationPersistTimer:
+        self->PollArcMigrationPersisted();
+        return 0;
       default:
         return 0;
     }

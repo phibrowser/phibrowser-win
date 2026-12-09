@@ -223,6 +223,9 @@ class PhiCoordinator : public SidebarHost,
   // "Migrate from Arc…" (PHI-2342, phi_coordinator_arc_migration.cc).
   void RequestArcMigration() override;
   bool ArcMigrationRunning() const override;
+  // The current account's last Arc migration report, for
+  // agentSpace.migration.status (empty when none ran this session).
+  base::DictValue ArcMigrationLastReport() const;
   bool ArcMigrationAvailable() const override;
   // The framework delegate itself: the client's ONE entry point from the
   // browser, handed to the framework by PhiClientCreateDelegate.
@@ -1570,6 +1573,11 @@ class PhiCoordinator : public SidebarHost,
   static constexpr UINT_PTR kArcMigrationStepTimer = 11;
   static constexpr UINT_PTR kArcMigrationWindowTimer = 12;
   static constexpr UINT kArcMigrationWindowTimeoutMs = 30 * 1000;
+  // The wait for a new profile to reach Local State before the migration
+  // writes anything bound to it (polled; Chromium commits it lazily).
+  static constexpr UINT_PTR kArcMigrationPersistTimer = 13;
+  static constexpr UINT kArcMigrationPersistPollMs = 250;
+  static constexpr int kArcMigrationPersistTries = 240;  // A minute.
   static constexpr UINT kAdoptParkedDelayMs = 250;
   static constexpr int kAdoptParkedTries = 20;
   // How long opens wait for a windowless session restore before they go ahead
@@ -1756,10 +1764,21 @@ class PhiCoordinator : public SidebarHost,
                                   const std::string& profile_id) override;
   // PhiArcMigration::Host (phi_coordinator_arc_migration.cc):
   void ArcMigrationRequestProfile(const std::string& display_name) override;
-  std::string ArcMigrationCreateSpace(const std::string& name,
-                                      const std::string& profile_id,
-                                      const std::string& icon,
-                                      const std::string& theme_id) override;
+  std::vector<std::pair<std::string, std::string>> ArcMigrationProfiles()
+      override;
+  bool ArcMigrationCreateSpace(const std::string& space_id,
+                               const std::string& name,
+                               const std::string& profile_id,
+                               const std::string& icon,
+                               const std::string& theme_id) override;
+  bool ArcMigrationHasSpace(const std::string& space_id,
+                            const std::string& profile_id) override;
+  std::vector<std::string> ArcMigrationSpacesOf(
+      const std::string& profile_id) override;
+  bool ArcMigrationSaveJournal(const PhiArcJournal& journal) override;
+  bool ArcMigrationProfilePersisted(const std::string& profile_id) override;
+  void ArcMigrationAwaitPersisted(const std::string& profile_id) override;
+  void PollArcMigrationPersisted();
   PhiTabStore& ArcMigrationTabStore() override { return tab_store_; }
   void ArcMigrationOpenWindow(const std::string& profile_id,
                               const std::string& space_id) override;
@@ -1801,6 +1820,9 @@ class PhiCoordinator : public SidebarHost,
   // The per-account record of finished migrations (the Mac's
   // addMigratedBrowserSource), and the check a new run warns on.
   std::wstring ArcMigrationMarkerPath();
+  std::wstring ArcMigrationMarkerPath(const std::string& account);
+  // The journal beside the marker (phi_arc_migration_journal.h).
+  std::wstring ArcMigrationJournalPath();
   // The Arc Spaces of `sidebar` an earlier migration on this account
   // already brought over (`full_plan` = every Space ticked).
   std::set<std::string> ArcMigratedSpaceIds(
@@ -1811,6 +1833,13 @@ class PhiCoordinator : public SidebarHost,
   std::unique_ptr<PhiArcMigration> arc_migration_;
   // The running migration's history choice (PhiArcMigrationSelection's).
   int arc_migration_history_limit_ = kPhiDefaultHistoryImportLimit;
+  std::string arc_migration_report_account_;
+  // The account the running (or last) migration started on.
+  std::string arc_migration_account_;
+  // The profile ArcMigrationAwaitPersisted waits on, and the polls left.
+  std::string arc_migration_persist_profile_;
+  int arc_migration_persist_tries_ = 0;
+  base::DictValue arc_migration_report_;
   std::vector<std::function<void()>> arc_migration_steps_;
   void OpenSpaceOnNewProfile(SlotId slot,
                              const std::string& profile_id) override;
