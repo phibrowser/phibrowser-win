@@ -695,6 +695,39 @@
    "zh-Hans": "Phi 无法确定它属于哪个个人资料，因此会将它归入 {0}。",
    "zh-Hant": "Phi 無法判斷這個空間屬於哪個設定檔，因此會將它放到 {0} 之下。"
   },
+  "app.browserMigration.preview.heading": {
+   "de": "Sieh dir an, was erstellt wird",
+   "en": "Review what will be created",
+   "es": "Revisa lo que se creará",
+   "fr": "Vérifiez ce qui sera créé",
+   "ja": "作成される内容を確認",
+   "ko": "만들어질 항목 확인",
+   "nl": "Bekijk wat er wordt aangemaakt",
+   "zh-Hans": "确认将要创建的内容",
+   "zh-Hant": "檢視將建立的內容"
+  },
+  "app.browserMigration.preview.noSpaces": {
+   "de": "Keine Spaces",
+   "en": "No Spaces",
+   "es": "Sin Espacios",
+   "fr": "Aucun Espace",
+   "ja": "スペースなし",
+   "ko": "스페이스 없음",
+   "nl": "Geen Spaces",
+   "zh-Hans": "没有空间",
+   "zh-Hant": "沒有任何空間"
+  },
+  "app.browserMigration.preview.nothingTicked": {
+   "de": "Wähle mindestens einen Space zum Migrieren aus.",
+   "en": "Choose at least one Space to migrate.",
+   "es": "Elige al menos un Espacio para migrar.",
+   "fr": "Choisissez au moins un Espace à migrer.",
+   "ja": "移行するスペースを1つ以上選択してください。",
+   "ko": "마이그레이션할 스페이스를 하나 이상 선택해 주세요.",
+   "nl": "Kies minstens één Space om te migreren.",
+   "zh-Hans": "请至少选择一个要迁移的空间。",
+   "zh-Hant": "請至少選擇一個要移轉的空間。"
+  },
   "app.browserMigration.preview.nothingToMigrate": {
    "de": "Phi hat {0} gefunden, aber hier gibt es nichts zu migrieren: Kein {1}-Profil enthält Daten, die Phi übernehmen kann.",
    "en": "Phi found {0}, but there's nothing here to migrate — no {1} profile has data Phi can move.",
@@ -705,6 +738,9 @@
    "nl": "Phi heeft {0} gevonden, maar er valt hier niets te migreren: geen enkel {1}-profiel heeft gegevens die Phi kan overzetten.",
    "zh-Hans": "Phi 找到了 {0}，但这里没有可迁移的内容：没有任何 {1} 个人资料包含 Phi 可以迁移的数据。",
    "zh-Hant": "Phi 找到了 {0}，但這裡沒有可移轉的內容：沒有任何 {1} 設定檔含有 Phi 可以移轉的資料。"
+  },
+  "app.browserMigration.preview.planChanged": {
+   "en": "Arc changed since this list was made. Check it, then start again."
   },
   "app.browserMigration.preview.profileCount.one": {
    "de": "{0} Profil",
