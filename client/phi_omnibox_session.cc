@@ -1186,8 +1186,15 @@ void PhiOmniboxSession::HidePopup() {
 
 void PhiOmniboxSession::ClosePopup(bool stop_query) {
   HidePopup();
-  if (stop_query) {
-    new_tab_pending_ = false;  // The gesture was abandoned.
+  if (stop_query && !floating_) {
+    // The gesture was abandoned. Not while the floating card is up: the
+    // card IS the gesture, and it ends only when the card goes (HideFloating
+    // and OnFloatingDestroyed clear floating_ before they get here). Emptying
+    // the card's text or a focus blip inside its opening grace closes the
+    // list too, and must not turn a new-tab card into one that navigates
+    // the current tab — the Mac fixes the target when the omnibox opens
+    // (OmniBoxViewModel.opennedFromCurrentTab) and keeps it until a reset.
+    new_tab_pending_ = false;
     split_anchor_ = TabId();
   }
   const BrowserId browser = shell_->OmniboxBrowser();
