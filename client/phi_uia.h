@@ -164,6 +164,7 @@ struct PhiUiaHitState {
   std::wstring name;
   bool selected = false;
   bool enabled = true;
+  bool mixed = false;
 };
 
 std::vector<PhiUiaHitState> PhiUiaSnapshot(const std::vector<PhiHit>& hits);

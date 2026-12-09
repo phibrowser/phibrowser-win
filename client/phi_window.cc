@@ -714,7 +714,8 @@ void PhiWindow::AddHit(const RECT& bounds,
                        std::wstring name,
                        PhiHitRole role,
                        bool selected,
-                       bool enabled) {
+                       bool enabled,
+                       bool mixed) {
   PhiHit hit;
   hit.bounds = PhiFromRect(bounds);
   hit.key = key;
@@ -722,6 +723,7 @@ void PhiWindow::AddHit(const RECT& bounds,
   hit.role = role;
   hit.selected = selected;
   hit.enabled = enabled;
+  hit.mixed = mixed;
   hits_.push_back(std::move(hit));
 }
 

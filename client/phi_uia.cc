@@ -142,6 +142,7 @@ std::vector<PhiUiaHitState> PhiUiaSnapshot(const std::vector<PhiHit>& hits) {
     state.name = hit.name;
     state.selected = hit.selected;
     state.enabled = hit.enabled;
+    state.mixed = hit.mixed;
     out.push_back(std::move(state));
   }
   return out;
@@ -171,7 +172,8 @@ PhiUiaChanges PhiUiaDiff(const std::vector<PhiUiaHitState>& before,
     if (before[i].name != after[i].name) {
       changes.renamed.push_back(index);
     }
-    if (before[i].selected != after[i].selected) {
+    if (before[i].selected != after[i].selected ||
+        before[i].mixed != after[i].mixed) {
       changes.reselected.push_back(index);
     }
     if (before[i].enabled != after[i].enabled) {
@@ -854,7 +856,9 @@ IFACEMETHODIMP PhiUiaElement::get_ToggleState(ToggleState* state) {
   if (!hit) {
     return UIA_E_ELEMENTNOTAVAILABLE;
   }
-  *state = hit->selected ? ToggleState_On : ToggleState_Off;
+  *state = hit->mixed      ? ToggleState_Indeterminate
+           : hit->selected ? ToggleState_On
+                           : ToggleState_Off;
   return S_OK;
 }
 
