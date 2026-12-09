@@ -11755,6 +11755,18 @@
   "settings.advanced.mv2Support.restartPrompt.cancelButton": {
    "comment": "Mac key (translations by key); Settings ▸ Developer ▸ Allow Manifest V2 extensions and its restart prompt (phi_settings_window.cc)",
    "en": "Cancel"
+  },
+  "browser.reloadMenu.normalReload": {
+   "comment": "Mac key (translations by key); right-click on Reload while DevTools is open (phi_shell_window.cc)",
+   "en": "Normal Reload"
+  },
+  "browser.reloadMenu.hardReload": {
+   "comment": "Mac key (translations by key); right-click on Reload while DevTools is open (phi_shell_window.cc)",
+   "en": "Hard Reload"
+  },
+  "browser.reloadMenu.emptyCacheAndHardReload": {
+   "comment": "Mac key (translations by key); right-click on Reload while DevTools is open (phi_shell_window.cc)",
+   "en": "Empty Cache and Hard Reload"
   }
  }
 }

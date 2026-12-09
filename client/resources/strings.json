@@ -3412,6 +3412,39 @@
    "zh-Hans": "无法在此网页使用阅读模式",
    "zh-Hant": "這個網頁無法使用閱讀模式"
   },
+  "browser.reloadMenu.emptyCacheAndHardReload": {
+   "de": "Cache leeren und vollständig aktualisieren",
+   "en": "Empty Cache and Hard Reload",
+   "es": "Vaciar la caché y recargar de manera forzada",
+   "fr": "Vider le cache et effectuer une actualisation forcée",
+   "ja": "キャッシュの消去とハード再読み込み",
+   "ko": "캐시 비우기 및 강력 새로고침",
+   "nl": "Wis cache en laad geforceerd opnieuw",
+   "zh-Hans": "清空缓存并硬性重新加载",
+   "zh-Hant": "清除快取並強制重新載入"
+  },
+  "browser.reloadMenu.hardReload": {
+   "de": "Vollständiges Aktualisieren (Hard Reload)",
+   "en": "Hard Reload",
+   "es": "Recargar de manera forzada",
+   "fr": "Actualisation forcée",
+   "ja": "ハード再読み込み",
+   "ko": "강력 새로고침",
+   "nl": "Laad geforceerd opnieuw",
+   "zh-Hans": "硬性重新加载",
+   "zh-Hant": "強制重新載入"
+  },
+  "browser.reloadMenu.normalReload": {
+   "de": "Normales Aktualisieren",
+   "en": "Normal Reload",
+   "es": "Recargar normalmente",
+   "fr": "Actualisation normale",
+   "ja": "通常の再読み込み",
+   "ko": "일반 새로고침",
+   "nl": "Laad normaal opnieuw",
+   "zh-Hans": "正常重新加载",
+   "zh-Hant": "正常重新載入"
+  },
   "browser.screenshot.applyCrop": {
    "de": "Anwenden",
    "en": "Apply",

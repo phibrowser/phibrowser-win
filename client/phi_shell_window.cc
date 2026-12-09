@@ -9423,6 +9423,45 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
   }
 }
 
+bool PhiShellWindow::ShowReloadMenu(POINT pt) {
+  const RECT reload = ComputeLayout().reload;
+  if (!::PtInRect(&reload, pt)) {
+    return false;
+  }
+  // The Mac's ReloadMenuPresenter: only while the button shows Reload (not
+  // Stop) and a DevTools window, docked or undocked, inspects the page the
+  // button reloads — the presented peek's while one is up.
+  const BrowserId browser = PageCommandBrowser();
+  if (!framework_ || !browser.valid() || omnibox_->nav_loading() ||
+      AgentHoldsInput() || !framework_->IsDevToolsOpen(browser.value)) {
+    return true;
+  }
+  PhiMenuSpec spec;
+  spec.items.push_back(PhiMenuItem::Command(
+      "reload.normal", PhiStr("browser.reloadMenu.normalReload")));
+  spec.items.push_back(PhiMenuItem::Command(
+      "reload.hard", PhiStr("browser.reloadMenu.hardReload")));
+  spec.items.push_back(PhiMenuItem::Command(
+      "reload.emptyCache",
+      PhiStr("browser.reloadMenu.emptyCacheAndHardReload")));
+  const PhiMenuAction action = PhiRunPopupMenu(
+      spec, PopupAt(pt, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON));
+  if (!framework_) {
+    return true;
+  }
+  if (action.is("reload.normal")) {
+    framework_->Reload(browser.value, /*bypass_cache=*/false);
+  } else if (action.is("reload.hard")) {
+    framework_->Reload(browser.value, /*bypass_cache=*/true);
+  } else if (action.is("reload.emptyCache")) {
+    // Chromium's own: empties the profile's whole HTTP cache, then reloads
+    // bypassing the cache, as Chrome's menu does.
+    framework_->ExecuteChromiumCommand(browser.value,
+                                       IDC_RELOAD_CLEARING_CACHE);
+  }
+  return true;
+}
+
 bool PhiShellWindow::BackForwardInNewTab(bool forward, bool foreground) {
   // The Mac's goBackInNewTab / goForwardInNewTab (edbc4374), as in Chrome:
   // a copy of the tab, its history included, goes back (or forward) beside
@@ -10542,6 +10581,11 @@ void PhiShellWindow::OnChromeContextMenu(int x, int y) {
     } else if (action.is("sidebar.hide")) {
       SetSidebarCollapsed(true);
     }
+    return;
+  }
+  // Reload offers its DevTools menu wherever it sits (sidebar header,
+  // Comfortable and Performance caption rows, the floating panel's header).
+  if (ShowReloadMenu(pt)) {
     return;
   }
   // The bookmark bar is carved off the content, not the band: its pills

@@ -956,6 +956,10 @@ class PhiShellWindow : public PhiHitSource,
   // in a copy of the tab that keeps its history. False when the active tab
   // cannot be copied (a split pane, an agent's drive), for the plain click.
   bool BackForwardInNewTab(bool forward, bool foreground);
+  // A right-click on Reload while DevTools inspects the page (Mac 6a51b1a9,
+  // as in Chrome): Normal Reload, Hard Reload, Empty Cache and Hard Reload.
+  // True when the press was on Reload, menu or not.
+  bool ShowReloadMenu(POINT pt);
   // What the tab a Peek was opened from is bound to, for the peek's usage
   // metric — the Mac's peekOpenerKind: "pinned", "bookmark" or "normal"
   // (a tab in the strip, or one this window's tree does not know).
