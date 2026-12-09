@@ -71,6 +71,39 @@ const MenuFonts& FontsFor(UINT dpi) {
   return it->second;
 }
 
+// What Windows adds to an owner-drawn row's measured width, per DPI: two
+// average characters of the system menu font (the "menucharsize" gap, the
+// average of a-z and A-Z as GdiGetCharDimensions takes it), not the check
+// mark's SM_CXMENUCHECK, which is wider (15 against ~11 px at 96 dpi). Taking
+// the check mark's width off left every menu ~4 px short of what it measured:
+// enough to elide a short Space name in a one-row Move to Space submenu
+// ("xx" drawn as "x..", PHI-2393).
+int SystemRowExtra(HDC dc, UINT dpi) {
+  static auto* const extra = new std::map<UINT, int>;
+  if (auto it = extra->find(dpi); it != extra->end()) {
+    return it->second;
+  }
+  int added = ::GetSystemMetricsForDpi(SM_CXMENUCHECK, dpi);
+  NONCLIENTMETRICSW metrics = {sizeof(metrics)};
+  if (::SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics),
+                                   &metrics, 0, dpi)) {
+    if (HFONT font = ::CreateFontIndirectW(&metrics.lfMenuFont)) {
+      static constexpr wchar_t kLetters[] =
+          L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      HGDIOBJ previous = ::SelectObject(dc, font);
+      SIZE extent = {};
+      if (::GetTextExtentPoint32W(dc, kLetters, 52, &extent) &&
+          extent.cx > 0) {
+        added = 2 * ((extent.cx / 26 + 1) / 2);
+      }
+      ::SelectObject(dc, previous);
+      ::DeleteObject(font);
+    }
+  }
+  extra->emplace(dpi, added);
+  return added;
+}
+
 const PhiMenuRow* RowFromData(ULONG_PTR data) {
   if (!data) {
     return nullptr;
@@ -636,12 +669,12 @@ bool PhiMenuOnMeasureItem(HWND owner, MEASUREITEMSTRUCT* measure) {
              TextWidth(dc, fonts.shortcut, row->shortcut);
   }
   width += Scale(row->submenu ? kArrowRoom : kPad, dpi);
-  ::ReleaseDC(owner, dc);
   width = std::max(width, Scale(row->min_width_dip, dpi));
-  // The system adds the check-mark column to what we report, and lays the
-  // row out at that total: hand it the width WITHOUT that column so the
-  // popup is the width we measured (Chromium's NativeMenuWin does the same).
-  width -= ::GetSystemMetricsForDpi(SM_CXMENUCHECK, dpi);
+  // The system adds its own gap to what we report and lays the row out at
+  // that total: hand it the width WITHOUT that gap so the row is the width
+  // we measured.
+  width -= SystemRowExtra(dc, dpi);
+  ::ReleaseDC(owner, dc);
   measure->itemWidth = static_cast<UINT>(std::max(width, 0));
   measure->itemHeight = static_cast<UINT>(Scale(
       row->fit_height_dip > 0 ? row->fit_height_dip : row->height_dip, dpi));
