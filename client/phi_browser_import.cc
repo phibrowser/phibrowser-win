@@ -963,18 +963,6 @@ PhiArcLoadStatus PhiLoadArcSidebar(const std::string& untitled,
   return PhiArcLoadStatus::kOk;
 }
 
-int PhiLandArcSpaceAtRoot(PhiTabStore& store,
-                          const std::string& profile_id,
-                          const std::string& space_id,
-                          const PhiArcSpace& space) {
-  int written = 0;
-  for (const PhiImportBookmark& child : space.root.children) {
-    written += LandTree(store, profile_id, space_id, std::string(), child,
-                        store::Source::kArc);
-  }
-  return written;
-}
-
 int PhiLandChromiumBookmarks(PhiTabStore& store,
                              const std::string& profile_id,
                              const std::string& space_id,
