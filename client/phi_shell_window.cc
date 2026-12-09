@@ -8913,9 +8913,10 @@ RECT PhiShellWindow::SecurityCueChipRect(const Layout& layout) {
 
 std::vector<PhiMenuChoice> PhiShellWindow::SpaceMenuChoices(
     bool with_incognito) const {
-  // Every Space but the one this slot shows — the Mac's
-  // appendSpaceTransferMenuItems. Ids, never rows: the list may be rebuilt
-  // while the menu is up.
+  // Every Space but the one this slot shows, each with its icon — the Mac's
+  // appendSpaceTransferMenuItems (SpaceIconView.menuImage). Ids, never rows:
+  // the list may be rebuilt while the menu is up. A Space without an icon
+  // leaves the icon column empty, as in the switcher.
   std::vector<PhiMenuChoice> choices;
   if (!services_.spaces) {
     return choices;
@@ -8929,6 +8930,7 @@ std::vector<PhiMenuChoice> PhiShellWindow::SpaceMenuChoices(
     choice.id = space.id;
     choice.label = MenuLabel(base::UTF8ToWide(
         !space.name.empty() ? space.name : "Space " + space.id));
+    choice.glyph = base::UTF8ToWide(space.icon_text);
     choices.push_back(std::move(choice));
   }
   return choices;

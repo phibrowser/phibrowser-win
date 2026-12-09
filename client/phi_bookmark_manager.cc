@@ -19,11 +19,13 @@
 #include "client/phi_client_analytics.h"
 #include "client/phi_dwrite.h"
 #include "client/phi_folder_icons.h"
+#include "client/phi_glyph_bitmap.h"
 #include "client/phi_history_page.h"
 #include "client/phi_i18n.h"
 #include "client/phi_mac_icons.h"
 #include "client/phi_new_tab_page.h"
 #include "client/phi_opaque_edit.h"
+#include "client/phi_popup_chrome.h"
 #include "client/phi_prompt.h"
 #include "client/phi_theme.h"
 #include "client/phi_shell_window.h"
@@ -1298,6 +1300,7 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
     }
   }
   std::vector<PhiMenuChoice> spaces;
+  std::vector<HBITMAP> space_bitmaps;  // Alive while the menu holds them.
   if (batch) {
     // The Mac's appendMultiSelectionActions: Duplicate and Copy Links when
     // anything opens, the Space transfer (a folder goes with its subtree,
@@ -1322,6 +1325,18 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
                       spaces[i].label.c_str());
         ::AppendMenuW(clone, MF_STRING, kCloneSpaceBase + i,
                       spaces[i].label.c_str());
+        // Each row wears its Space's icon, as the shell's menus do; one
+        // bitmap serves both rows. No icon, no bitmap. The ink is the
+        // label's in the appearance PhiTrackPopupMenu gives this plain menu.
+        if (spaces[i].glyph.empty()) {
+          continue;
+        }
+        if (HBITMAP bitmap = PhiSpaceGlyphBitmap(
+                spaces[i].glyph, Scaled(16), PhiPopupColorsNow().label)) {
+          space_bitmaps.push_back(bitmap);
+          PhiSetMenuItemBitmap(move, kMoveSpaceBase + i, bitmap);
+          PhiSetMenuItemBitmap(clone, kCloneSpaceBase + i, bitmap);
+        }
       }
       ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
       ::AppendMenuW(
@@ -1372,6 +1387,9 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
       menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON,
       screen.x, screen.y, 0, hwnd(), nullptr));
   ::DestroyMenu(menu);
+  for (HBITMAP bitmap : space_bitmaps) {
+    ::DeleteObject(bitmap);
+  }
 
   if (chosen >= kMoveSpaceBase && chosen < kCloneSpaceBase + spaces.size() &&
       controller_) {
