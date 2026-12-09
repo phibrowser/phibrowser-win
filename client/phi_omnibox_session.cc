@@ -397,7 +397,7 @@ void PhiOmniboxSession::ShowFieldMenu(HWND edit, POINT screen) {
     if (text.empty()) {
       return;
     }
-    ::SetWindowTextW(edit, text.c_str());
+    SetFieldText(edit, text, text.size(), text.size());
     ClosePopup(/*stop_query=*/false);
     Commit(edit);
   }
