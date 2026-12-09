@@ -301,6 +301,9 @@ class PhiAppMenuShell {
   // Bookmarks page) goes where "Open new tabs" puts a new tab (PHI-2305).
   virtual void MenuPlaceNewTab(BrowserId browser, TabId tab) = 0;
   virtual bool MenuCanRedoClearTabs() const = 0;
+  // The Undo / Redo rows' labels: the window history's next step
+  // ("Undo Close Tab", "Redo Move Tabs (Work)"), PHI-2360.
+  virtual std::wstring MenuUndoLabel(bool redo) const = 0;
   // Capture Full Page / Capture Area… (docs/page-screenshots.md): a web
   // page in front of the user and no capture running; then start one.
   virtual bool MenuCanCapturePage() = 0;
@@ -465,6 +468,9 @@ class PhiAppMenu {
 
   RAW_PTR_EXCLUSION PhiAppMenuShell* const services_;  // Owns this.
   PhiMenuRowStore rows_;
+  // The Undo / Redo rows, relabelled on every open.
+  RAW_PTR_EXCLUSION PhiMenuRow* undo_row_ = nullptr;
+  RAW_PTR_EXCLUSION PhiMenuRow* redo_row_ = nullptr;
   HWND shell_ = nullptr;  // Owner for TrackPopupMenu (commands route here).
   HMENU root_ = nullptr;
   HMENU spaces_ = nullptr;

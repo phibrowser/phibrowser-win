@@ -8286,6 +8286,10 @@
    "comment": "Mac key (translations by key); settings — Shortcuts pane fixed row title (phi_settings_types.h PhiBuildShortcutRows)",
    "en": "Quit Phi"
   },
+  "settings.shortcuts.command.redo": {
+   "comment": "Mac key (translations by key); the ⋯ menu's Redo row with nothing to redo (phi_coordinator_undo.cc).",
+   "en": "Redo"
+  },
   "settings.shortcuts.command.reloadPage": {
    "comment": "Mac key (translations by key); settings — Shortcuts pane row title (phi_preferences.cc kRebindableShortcuts)",
    "en": "Reload Page"
@@ -8357,6 +8361,10 @@
   "settings.shortcuts.command.toggleSidebar": {
    "comment": "Mac key (translations by key); settings — Shortcuts pane row title (phi_preferences.cc kRebindableShortcuts)",
    "en": "Toggle Sidebar"
+  },
+  "settings.shortcuts.command.undo": {
+   "comment": "Mac key (translations by key); the ⋯ menu's Undo row with nothing to undo (phi_coordinator_undo.cc).",
+   "en": "Undo"
   },
   "settings.shortcuts.command.viewPageSource": {
    "comment": "Mac key (translations by key); settings — Shortcuts pane row title (phi_preferences.cc kRebindableShortcuts)",
@@ -9806,6 +9814,188 @@
     "zh-Hans": "也将被移除。此操作无法撤销。",
     "zh-Hant": "也會一併移除。此操作無法復原。"
    }
+  },
+  "spaceUndo.action.addBookmark": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Add Bookmark"
+  },
+  "spaceUndo.action.addBookmarks": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Add Bookmarks"
+  },
+  "spaceUndo.action.addFolder": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Add Folder"
+  },
+  "spaceUndo.action.addToGroup": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Add to Group"
+  },
+  "spaceUndo.action.changeFolderIcon": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Change Icon"
+  },
+  "spaceUndo.action.changeGroupColor": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Change Group Color"
+  },
+  "spaceUndo.action.closeTab": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Close Tab"
+  },
+  "spaceUndo.action.closeTabs": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Close Tabs"
+  },
+  "spaceUndo.action.deleteBookmark": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Delete Bookmark"
+  },
+  "spaceUndo.action.deleteBookmarks": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Delete Bookmarks"
+  },
+  "spaceUndo.action.deleteSpace": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Delete Space"
+  },
+  "spaceUndo.action.editBookmark": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Edit Bookmark"
+  },
+  "spaceUndo.action.groupTabs": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Group Tabs"
+  },
+  "spaceUndo.action.inSpace": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name for a step in another Space (phi_coordinator_undo.cc): {0} the action, {1} the Space's name.",
+   "en": "{0} ({1})",
+   "interim": {
+    "de": "{0} ({1})",
+    "es": "{0} ({1})",
+    "fr": "{0} ({1})",
+    "ja": "{0}（{1}）",
+    "ko": "{0} ({1})",
+    "nl": "{0} ({1})",
+    "zh-Hans": "{0}（{1}）",
+    "zh-Hant": "{0}（{1}）"
+   }
+  },
+  "spaceUndo.action.moveBookmark": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move Bookmark"
+  },
+  "spaceUndo.action.moveBookmarkToSpace": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move Bookmark to Space"
+  },
+  "spaceUndo.action.moveBookmarks": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move Bookmarks"
+  },
+  "spaceUndo.action.moveBookmarksToSpace": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move Bookmarks to Space"
+  },
+  "spaceUndo.action.moveGroup": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move Group"
+  },
+  "spaceUndo.action.movePinnedTab": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move Pinned Tab"
+  },
+  "spaceUndo.action.moveSplit": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move Split"
+  },
+  "spaceUndo.action.moveTab": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move Tab"
+  },
+  "spaceUndo.action.moveTabToSpace": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move Tab to Space"
+  },
+  "spaceUndo.action.moveTabs": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move Tabs"
+  },
+  "spaceUndo.action.moveTabsToSpace": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move Tabs to Space"
+  },
+  "spaceUndo.action.moveToBookmarks": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move to Bookmarks"
+  },
+  "spaceUndo.action.moveToPinnedTabs": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move to Pinned Tabs"
+  },
+  "spaceUndo.action.moveToSpace": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move to Space"
+  },
+  "spaceUndo.action.moveToTabs": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Move to Tabs"
+  },
+  "spaceUndo.action.pinSplit": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Pin Split"
+  },
+  "spaceUndo.action.pinTab": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Pin Tab"
+  },
+  "spaceUndo.action.pinTabs": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Pin Tabs"
+  },
+  "spaceUndo.action.removeFromGroup": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Remove from Group"
+  },
+  "spaceUndo.action.renameBookmark": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Rename"
+  },
+  "spaceUndo.action.renameGroup": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Rename Group"
+  },
+  "spaceUndo.action.replaceSavedURL": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Replace URL"
+  },
+  "spaceUndo.action.replaceSavedURLAndTitle": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Replace URL and Title"
+  },
+  "spaceUndo.action.ungroup": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Ungroup Tabs"
+  },
+  "spaceUndo.action.unpinTab": {
+   "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Unpin Tab"
+  },
+  "spaceUndo.menu.redo": {
+   "comment": "Mac key (translations by key); the ⋯ menu's Redo row with the window history's next step (phi_coordinator_undo.cc, PHI-2360); {0} is a spaceUndo.action.* name.",
+   "en": "Redo {0}"
+  },
+  "spaceUndo.menu.undo": {
+   "comment": "Mac key (translations by key); the ⋯ menu's Undo row with the window history's next step (phi_coordinator_undo.cc, PHI-2360); {0} is a spaceUndo.action.* name.",
+   "en": "Undo {0}"
+  },
+  "spaceUndo.unavailable.redo": {
+   "comment": "Mac key (translations by key); toast when a Redo step's target changed since (phi_coordinator_undo.cc); {0} is the action name.",
+   "en": "Can't redo {0}. It changed since then."
+  },
+  "spaceUndo.unavailable.undo": {
+   "comment": "Mac key (translations by key); toast when an Undo step's target changed since (phi_coordinator_undo.cc); {0} is the action name.",
+   "en": "Can't undo {0}. It changed since then."
   },
   "spaces.builtIn.incognito.numberedName": {
    "comment": "spaces — Incognito Spaces (docs/incognito-space-port.md), phi_space_manager.cc / phi_shell_window.cc",

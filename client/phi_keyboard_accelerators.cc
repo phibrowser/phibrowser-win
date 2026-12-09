@@ -64,9 +64,11 @@ constexpr PhiKeyboardAccelerators::Accelerator kAccelerators[] = {
     {'7', true, false, false, kCmdSpace7},
     {'8', true, false, false, kCmdSpace8},
     {'9', true, false, false, kCmdSpace9},
-    // The Mac's Edit ▸ Undo / Redo (⌘Z / ⇧⌘Z) for Clear All Tabs.
+    // The Mac's Edit ▸ Undo / Redo (⌘Z / ⇧⌘Z): the window's Undo history.
     {'Z', true, false, false, kCmdUndoClearTabs},
     {'Z', true, true, false, kCmdRedoClearTabs},
+    // Windows' own Redo chord as well (PHI-2360).
+    {'Y', true, false, false, kCmdRedoClearTabs},
 };
 
 // A native text field (the address field, an inline rename, the find bar)

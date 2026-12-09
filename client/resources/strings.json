@@ -4099,22 +4099,14 @@
    "en": "{0} bookmark",
    "es": "{0} marcador",
    "fr": "{0} favori",
-   "ja": "{0}件のブックマーク",
-   "ko": "북마크 {0}개",
-   "nl": "{0} bladwijzer",
-   "zh-Hans": "{0} 个书签",
-   "zh-Hant": "{0} 個書籤"
+   "nl": "{0} bladwijzer"
   },
   "common.bookmarkDeletion.bookmarksDescription.other": {
    "de": "{0} Lesezeichen",
    "en": "{0} bookmarks",
    "es": "{0} marcadores",
    "fr": "{0} favoris",
-   "ja": "{0}件のブックマーク",
-   "ko": "북마크 {0}개",
-   "nl": "{0} bladwijzers",
-   "zh-Hans": "{0} 个书签",
-   "zh-Hant": "{0} 個書籤"
+   "nl": "{0} bladwijzers"
   },
   "common.bookmarkDeletion.bookmarksMessage": {
    "de": "Folgendes wird gelöscht: {0}",
@@ -13997,6 +13989,17 @@
    "zh-Hans": "退出 Phi",
    "zh-Hant": "結束 Phi"
   },
+  "settings.shortcuts.command.redo": {
+   "de": "Wiederholen",
+   "en": "Redo",
+   "es": "Rehacer",
+   "fr": "Rétablir",
+   "ja": "やり直す",
+   "ko": "실행 복귀",
+   "nl": "Opnieuw",
+   "zh-Hans": "重做",
+   "zh-Hant": "重做"
+  },
   "settings.shortcuts.command.reloadPage": {
    "de": "Seite neu laden",
    "en": "Reload Page",
@@ -14194,6 +14197,17 @@
    "nl": "Toon of verberg zijbalk",
    "zh-Hans": "显示或隐藏侧边栏",
    "zh-Hant": "顯示或隱藏側邊欄"
+  },
+  "settings.shortcuts.command.undo": {
+   "de": "Widerrufen",
+   "en": "Undo",
+   "es": "Deshacer",
+   "fr": "Annuler",
+   "ja": "取り消す",
+   "ko": "실행 취소",
+   "nl": "Herstel",
+   "zh-Hans": "撤销",
+   "zh-Hant": "復原"
   },
   "settings.shortcuts.command.viewPageSource": {
    "de": "Seitenquelltext anzeigen",
@@ -15340,18 +15354,26 @@
    "zh-Hant": "在新分頁中開啟"
   },
   "sidebar.bookmarkContextMenu.replaceSavedURL": {
-   "de": "Gespeicherte URL durch aktuelle ersetzen",
+   "de": "URL durch aktuelle Seite ersetzen",
    "en": "Replace URL with Current Page",
-   "es": "Reemplazar la URL guardada por la actual",
-   "fr": "Remplacer l'URL enregistrée par l'URL actuelle",
-   "ja": "保存したURLを現在のURLに置き換え",
-   "ko": "저장된 URL을 현재 URL로 바꾸기",
-   "nl": "Vervang bewaarde URL door de huidige",
-   "zh-Hans": "将已保存的网址替换为当前网址",
-   "zh-Hant": "以目前網址取代已儲存的網址"
+   "es": "Reemplazar la URL por la de la página actual",
+   "fr": "Remplacer l'URL par celle de la page actuelle",
+   "ja": "URLを現在のページに置き換え",
+   "ko": "URL을 현재 페이지로 바꾸기",
+   "nl": "Vervang URL door de huidige pagina",
+   "zh-Hans": "将网址替换为当前页面",
+   "zh-Hant": "以目前頁面取代網址"
   },
   "sidebar.bookmarkContextMenu.replaceSavedURLAndTitle": {
-   "en": "Replace URL and Title with Current Page"
+   "de": "URL und Titel durch aktuelle Seite ersetzen",
+   "en": "Replace URL and Title with Current Page",
+   "es": "Reemplazar la URL y el título por los de la página actual",
+   "fr": "Remplacer l'URL et le titre par ceux de la page actuelle",
+   "ja": "URLとタイトルを現在のページに置き換え",
+   "ko": "URL 및 제목을 현재 페이지로 바꾸기",
+   "nl": "Vervang URL en titel door de huidige pagina",
+   "zh-Hans": "将网址和标题替换为当前页面",
+   "zh-Hant": "以目前頁面取代網址與標題"
   },
   "sidebar.bookmarks.dropHint": {
    "de": "Hier ablegen, um ein Lesezeichen zu erstellen",
@@ -15783,18 +15805,26 @@
    "zh-Hant": "編輯釘選分頁"
   },
   "sidebar.pinnedTabContextMenu.replaceSavedURL": {
-   "de": "Gespeicherte URL durch aktuelle ersetzen",
+   "de": "URL durch aktuelle Seite ersetzen",
    "en": "Replace URL with Current Page",
-   "es": "Reemplazar la URL guardada por la actual",
-   "fr": "Remplacer l'URL enregistrée par l'URL actuelle",
-   "ja": "保存したURLを現在のURLに置き換え",
-   "ko": "저장된 URL을 현재 URL로 바꾸기",
-   "nl": "Vervang bewaarde URL door de huidige",
-   "zh-Hans": "将已保存的网址替换为当前网址",
-   "zh-Hant": "以目前網址取代已儲存的網址"
+   "es": "Reemplazar la URL por la de la página actual",
+   "fr": "Remplacer l'URL par celle de la page actuelle",
+   "ja": "URLを現在のページに置き換え",
+   "ko": "URL을 현재 페이지로 바꾸기",
+   "nl": "Vervang URL door de huidige pagina",
+   "zh-Hans": "将网址替换为当前页面",
+   "zh-Hant": "以目前頁面取代網址"
   },
   "sidebar.pinnedTabContextMenu.replaceSavedURLAndTitle": {
-   "en": "Replace URL and Title with Current Page"
+   "de": "URL und Titel durch aktuelle Seite ersetzen",
+   "en": "Replace URL and Title with Current Page",
+   "es": "Reemplazar la URL y el título por los de la página actual",
+   "fr": "Remplacer l'URL et le titre par ceux de la page actuelle",
+   "ja": "URLとタイトルを現在のページに置き換え",
+   "ko": "URL 및 제목을 현재 페이지로 바꾸기",
+   "nl": "Vervang URL en titel door de huidige pagina",
+   "zh-Hans": "将网址和标题替换为当前页面",
+   "zh-Hant": "以目前頁面取代網址與標題"
   },
   "sidebar.pinnedTabs.emptyHint": {
    "de": "Ziehe Tabs hierher oder hefte sie aus der Tab-Liste an",
@@ -16686,6 +16716,479 @@
    "nl": "worden ook verwijderd. Dit kan niet ongedaan worden gemaakt.",
    "zh-Hans": "也将被移除。此操作无法撤销。",
    "zh-Hant": "也會一併移除。此操作無法復原。"
+  },
+  "spaceUndo.action.addBookmark": {
+   "de": "Lesezeichen hinzufügen",
+   "en": "Add Bookmark",
+   "es": "Agregar marcador",
+   "fr": "Ajouter un favori",
+   "ja": "ブックマークを追加",
+   "ko": "북마크 추가",
+   "nl": "Voeg bladwijzer toe",
+   "zh-Hans": "添加书签",
+   "zh-Hant": "加入書籤"
+  },
+  "spaceUndo.action.addBookmarks": {
+   "de": "Lesezeichen hinzufügen",
+   "en": "Add Bookmarks",
+   "es": "Agregar marcadores",
+   "fr": "Ajouter des favoris",
+   "ja": "ブックマークを追加",
+   "ko": "북마크 추가",
+   "nl": "Voeg bladwijzers toe",
+   "zh-Hans": "添加书签",
+   "zh-Hant": "加入書籤"
+  },
+  "spaceUndo.action.addFolder": {
+   "de": "Ordner hinzufügen",
+   "en": "Add Folder",
+   "es": "Agregar carpeta",
+   "fr": "Ajouter un dossier",
+   "ja": "フォルダを追加",
+   "ko": "폴더 추가",
+   "nl": "Voeg map toe",
+   "zh-Hans": "添加文件夹",
+   "zh-Hant": "新增資料夾"
+  },
+  "spaceUndo.action.addToGroup": {
+   "de": "Zu Gruppe hinzufügen",
+   "en": "Add to Group",
+   "es": "Agregar a grupo",
+   "fr": "Ajouter à un groupe",
+   "ja": "グループに追加",
+   "ko": "그룹에 추가",
+   "nl": "Voeg toe aan groep",
+   "zh-Hans": "添加到标签页组",
+   "zh-Hant": "加入群組"
+  },
+  "spaceUndo.action.changeFolderIcon": {
+   "de": "Symbol ändern",
+   "en": "Change Icon",
+   "es": "Cambiar icono",
+   "fr": "Modifier l'icône",
+   "ja": "アイコンを変更",
+   "ko": "아이콘 변경",
+   "nl": "Wijzig symbool",
+   "zh-Hans": "更改图标",
+   "zh-Hant": "變更圖示"
+  },
+  "spaceUndo.action.changeGroupColor": {
+   "de": "Gruppenfarbe ändern",
+   "en": "Change Group Color",
+   "es": "Cambiar color del grupo",
+   "fr": "Modifier la couleur du groupe",
+   "ja": "グループのカラーを変更",
+   "ko": "그룹 색상 변경",
+   "nl": "Wijzig groepskleur",
+   "zh-Hans": "更改标签页组颜色",
+   "zh-Hant": "變更群組顏色"
+  },
+  "spaceUndo.action.closeTab": {
+   "de": "Tab schließen",
+   "en": "Close Tab",
+   "es": "Cerrar pestaña",
+   "fr": "Fermer l'onglet",
+   "ja": "タブを閉じる",
+   "ko": "탭 닫기",
+   "nl": "Sluit tabblad",
+   "zh-Hans": "关闭标签页",
+   "zh-Hant": "關閉分頁"
+  },
+  "spaceUndo.action.closeTabs": {
+   "de": "Tabs schließen",
+   "en": "Close Tabs",
+   "es": "Cerrar pestañas",
+   "fr": "Fermer les onglets",
+   "ja": "タブを閉じる",
+   "ko": "탭 닫기",
+   "nl": "Sluit tabbladen",
+   "zh-Hans": "关闭标签页",
+   "zh-Hant": "關閉分頁"
+  },
+  "spaceUndo.action.deleteBookmark": {
+   "de": "Lesezeichen löschen",
+   "en": "Delete Bookmark",
+   "es": "Eliminar marcador",
+   "fr": "Supprimer le favori",
+   "ja": "ブックマークを削除",
+   "ko": "북마크 삭제",
+   "nl": "Verwijder bladwijzer",
+   "zh-Hans": "删除书签",
+   "zh-Hant": "刪除書籤"
+  },
+  "spaceUndo.action.deleteBookmarks": {
+   "de": "Lesezeichen löschen",
+   "en": "Delete Bookmarks",
+   "es": "Eliminar marcadores",
+   "fr": "Supprimer les favoris",
+   "ja": "ブックマークを削除",
+   "ko": "북마크 삭제",
+   "nl": "Verwijder bladwijzers",
+   "zh-Hans": "删除书签",
+   "zh-Hant": "刪除書籤"
+  },
+  "spaceUndo.action.deleteSpace": {
+   "de": "Space löschen",
+   "en": "Delete Space",
+   "es": "Eliminar Espacio",
+   "fr": "Supprimer l'Espace",
+   "ja": "スペースを削除",
+   "ko": "스페이스 삭제",
+   "nl": "Verwijder Space",
+   "zh-Hans": "删除空间",
+   "zh-Hant": "刪除空間"
+  },
+  "spaceUndo.action.editBookmark": {
+   "de": "Lesezeichen bearbeiten",
+   "en": "Edit Bookmark",
+   "es": "Editar marcador",
+   "fr": "Modifier le favori",
+   "ja": "ブックマークを編集",
+   "ko": "북마크 편집",
+   "nl": "Wijzig bladwijzer",
+   "zh-Hans": "编辑书签",
+   "zh-Hant": "編輯書籤"
+  },
+  "spaceUndo.action.groupTabs": {
+   "de": "Tabs gruppieren",
+   "en": "Group Tabs",
+   "es": "Agrupar pestañas",
+   "fr": "Grouper les onglets",
+   "ja": "タブをグループ化",
+   "ko": "탭을 그룹으로 묶기",
+   "nl": "Groepeer tabbladen",
+   "zh-Hans": "将标签页分组",
+   "zh-Hant": "將分頁加入新群組"
+  },
+  "spaceUndo.action.inSpace": {
+   "de": "{0} ({1})",
+   "en": "{0} ({1})",
+   "es": "{0} ({1})",
+   "fr": "{0} ({1})",
+   "ja": "{0}（{1}）",
+   "ko": "{0} ({1})",
+   "nl": "{0} ({1})",
+   "zh-Hans": "{0}（{1}）",
+   "zh-Hant": "{0}（{1}）"
+  },
+  "spaceUndo.action.moveBookmark": {
+   "de": "Lesezeichen verschieben",
+   "en": "Move Bookmark",
+   "es": "Mover marcador",
+   "fr": "Déplacer le favori",
+   "ja": "ブックマークを移動",
+   "ko": "북마크 이동",
+   "nl": "Verplaats bladwijzer",
+   "zh-Hans": "移动书签",
+   "zh-Hant": "移動書籤"
+  },
+  "spaceUndo.action.moveBookmarkToSpace": {
+   "de": "Lesezeichen in Space verschieben",
+   "en": "Move Bookmark to Space",
+   "es": "Mover marcador a otro Espacio",
+   "fr": "Déplacer le favori vers un Espace",
+   "ja": "ブックマークをスペースに移動",
+   "ko": "북마크를 스페이스로 이동",
+   "nl": "Verplaats bladwijzer naar Space",
+   "zh-Hans": "将书签移到空间",
+   "zh-Hant": "將書籤移至空間"
+  },
+  "spaceUndo.action.moveBookmarks": {
+   "de": "Lesezeichen verschieben",
+   "en": "Move Bookmarks",
+   "es": "Mover marcadores",
+   "fr": "Déplacer les favoris",
+   "ja": "ブックマークを移動",
+   "ko": "북마크 이동",
+   "nl": "Verplaats bladwijzers",
+   "zh-Hans": "移动书签",
+   "zh-Hant": "移動書籤"
+  },
+  "spaceUndo.action.moveBookmarksToSpace": {
+   "de": "Lesezeichen in Space verschieben",
+   "en": "Move Bookmarks to Space",
+   "es": "Mover marcadores a otro Espacio",
+   "fr": "Déplacer les favoris vers un Espace",
+   "ja": "ブックマークをスペースに移動",
+   "ko": "북마크를 스페이스로 이동",
+   "nl": "Verplaats bladwijzers naar Space",
+   "zh-Hans": "将书签移到空间",
+   "zh-Hant": "將書籤移至空間"
+  },
+  "spaceUndo.action.moveGroup": {
+   "de": "Gruppe verschieben",
+   "en": "Move Group",
+   "es": "Mover grupo",
+   "fr": "Déplacer le groupe",
+   "ja": "グループを移動",
+   "ko": "그룹 이동",
+   "nl": "Verplaats groep",
+   "zh-Hans": "移动标签页组",
+   "zh-Hant": "移動群組"
+  },
+  "spaceUndo.action.movePinnedTab": {
+   "de": "Angehefteten Tab verschieben",
+   "en": "Move Pinned Tab",
+   "es": "Mover pestaña fijada",
+   "fr": "Déplacer l'onglet épinglé",
+   "ja": "固定タブを移動",
+   "ko": "고정 탭 이동",
+   "nl": "Verplaats vastgezet tabblad",
+   "zh-Hans": "移动固定标签页",
+   "zh-Hant": "移動釘選分頁"
+  },
+  "spaceUndo.action.moveSplit": {
+   "de": "Split verschieben",
+   "en": "Move Split",
+   "es": "Mover vista dividida",
+   "fr": "Déplacer la Split View",
+   "ja": "分割表示を移動",
+   "ko": "분할 이동",
+   "nl": "Verplaats split",
+   "zh-Hans": "移动分屏",
+   "zh-Hant": "移動分割畫面"
+  },
+  "spaceUndo.action.moveTab": {
+   "de": "Tab verschieben",
+   "en": "Move Tab",
+   "es": "Mover pestaña",
+   "fr": "Déplacer l'onglet",
+   "ja": "タブを移動",
+   "ko": "탭 이동",
+   "nl": "Verplaats tabblad",
+   "zh-Hans": "移动标签页",
+   "zh-Hant": "移動分頁"
+  },
+  "spaceUndo.action.moveTabToSpace": {
+   "de": "Tab in Space verschieben",
+   "en": "Move Tab to Space",
+   "es": "Mover pestaña a otro Espacio",
+   "fr": "Déplacer l'onglet vers un Espace",
+   "ja": "タブをスペースに移動",
+   "ko": "탭을 스페이스로 이동",
+   "nl": "Verplaats tabblad naar Space",
+   "zh-Hans": "将标签页移到空间",
+   "zh-Hant": "將分頁移至空間"
+  },
+  "spaceUndo.action.moveTabs": {
+   "de": "Tabs verschieben",
+   "en": "Move Tabs",
+   "es": "Mover pestañas",
+   "fr": "Déplacer les onglets",
+   "ja": "タブを移動",
+   "ko": "탭 이동",
+   "nl": "Verplaats tabbladen",
+   "zh-Hans": "移动标签页",
+   "zh-Hant": "移動分頁"
+  },
+  "spaceUndo.action.moveTabsToSpace": {
+   "de": "Tabs in Space verschieben",
+   "en": "Move Tabs to Space",
+   "es": "Mover pestañas a otro Espacio",
+   "fr": "Déplacer les onglets vers un Espace",
+   "ja": "タブをスペースに移動",
+   "ko": "탭을 스페이스로 이동",
+   "nl": "Verplaats tabbladen naar Space",
+   "zh-Hans": "将标签页移到空间",
+   "zh-Hant": "將分頁移至空間"
+  },
+  "spaceUndo.action.moveToBookmarks": {
+   "de": "In Lesezeichen verschieben",
+   "en": "Move to Bookmarks",
+   "es": "Mover a marcadores",
+   "fr": "Déplacer vers les favoris",
+   "ja": "ブックマークに移動",
+   "ko": "북마크로 이동",
+   "nl": "Verplaats naar bladwijzers",
+   "zh-Hans": "移到书签",
+   "zh-Hant": "移至書籤"
+  },
+  "spaceUndo.action.moveToPinnedTabs": {
+   "de": "In angeheftete Tabs verschieben",
+   "en": "Move to Pinned Tabs",
+   "es": "Mover a pestañas fijadas",
+   "fr": "Déplacer vers les onglets épinglés",
+   "ja": "固定タブに移動",
+   "ko": "고정된 탭으로 이동",
+   "nl": "Verplaats naar vastgezette tabbladen",
+   "zh-Hans": "移到固定标签页",
+   "zh-Hant": "移至釘選分頁"
+  },
+  "spaceUndo.action.moveToSpace": {
+   "de": "In Space verschieben",
+   "en": "Move to Space",
+   "es": "Mover a otro Espacio",
+   "fr": "Déplacer vers un Espace",
+   "ja": "スペースに移動",
+   "ko": "스페이스로 이동",
+   "nl": "Verplaats naar Space",
+   "zh-Hans": "移到空间",
+   "zh-Hant": "移至空間"
+  },
+  "spaceUndo.action.moveToTabs": {
+   "de": "In Tabs verschieben",
+   "en": "Move to Tabs",
+   "es": "Mover a pestañas",
+   "fr": "Déplacer vers les onglets",
+   "ja": "タブに移動",
+   "ko": "탭으로 이동",
+   "nl": "Verplaats naar tabbladen",
+   "zh-Hans": "移到标签页列表",
+   "zh-Hant": "移至分頁列表"
+  },
+  "spaceUndo.action.pinSplit": {
+   "de": "Split anheften",
+   "en": "Pin Split",
+   "es": "Fijar vista dividida",
+   "fr": "Épingler le Split View",
+   "ja": "分割表示を固定",
+   "ko": "분할 고정",
+   "nl": "Zet split vast",
+   "zh-Hans": "固定分屏",
+   "zh-Hant": "釘選分割畫面"
+  },
+  "spaceUndo.action.pinTab": {
+   "de": "Tab anpinnen",
+   "en": "Pin Tab",
+   "es": "Fijar pestaña",
+   "fr": "Épingler l'onglet",
+   "ja": "タブを固定",
+   "ko": "탭 고정",
+   "nl": "Zet tabblad vast",
+   "zh-Hans": "固定标签页",
+   "zh-Hant": "釘選分頁"
+  },
+  "spaceUndo.action.pinTabs": {
+   "de": "Tabs anpinnen",
+   "en": "Pin Tabs",
+   "es": "Fijar pestañas",
+   "fr": "Épingler les onglets",
+   "ja": "タブを固定",
+   "ko": "탭 고정",
+   "nl": "Zet tabbladen vast",
+   "zh-Hans": "固定标签页",
+   "zh-Hant": "釘選分頁"
+  },
+  "spaceUndo.action.removeFromGroup": {
+   "de": "Aus Gruppe entfernen",
+   "en": "Remove from Group",
+   "es": "Quitar del grupo",
+   "fr": "Retirer du groupe",
+   "ja": "グループから削除",
+   "ko": "그룹에서 제거",
+   "nl": "Verwijder uit groep",
+   "zh-Hans": "从标签组中移除",
+   "zh-Hant": "從群組移除"
+  },
+  "spaceUndo.action.renameBookmark": {
+   "de": "Umbenennen",
+   "en": "Rename",
+   "es": "Renombrar",
+   "fr": "Renommer",
+   "ja": "名前を変更",
+   "ko": "이름 변경",
+   "nl": "Wijzig naam",
+   "zh-Hans": "重命名",
+   "zh-Hant": "重新命名"
+  },
+  "spaceUndo.action.renameGroup": {
+   "de": "Gruppe umbenennen",
+   "en": "Rename Group",
+   "es": "Renombrar grupo",
+   "fr": "Renommer le groupe",
+   "ja": "グループの名前を変更",
+   "ko": "그룹 이름 변경",
+   "nl": "Wijzig groepsnaam",
+   "zh-Hans": "重命名标签组",
+   "zh-Hant": "重新命名群組"
+  },
+  "spaceUndo.action.replaceSavedURL": {
+   "de": "URL ersetzen",
+   "en": "Replace URL",
+   "es": "Reemplazar URL",
+   "fr": "Remplacer l'URL",
+   "ja": "URLを置き換え",
+   "ko": "URL 바꾸기",
+   "nl": "Vervang URL",
+   "zh-Hans": "替换网址",
+   "zh-Hant": "取代網址"
+  },
+  "spaceUndo.action.replaceSavedURLAndTitle": {
+   "de": "URL und Titel ersetzen",
+   "en": "Replace URL and Title",
+   "es": "Reemplazar URL y título",
+   "fr": "Remplacer l'URL et le titre",
+   "ja": "URLとタイトルを置き換え",
+   "ko": "URL 및 제목 바꾸기",
+   "nl": "Vervang URL en titel",
+   "zh-Hans": "替换网址和标题",
+   "zh-Hant": "取代網址與標題"
+  },
+  "spaceUndo.action.ungroup": {
+   "de": "Tab-Gruppierung aufheben",
+   "en": "Ungroup Tabs",
+   "es": "Desagrupar pestañas",
+   "fr": "Dissocier les onglets",
+   "ja": "タブのグループを解除",
+   "ko": "탭 그룹 해제",
+   "nl": "Maak groepering van tabbladen ongedaan",
+   "zh-Hans": "取消标签页分组",
+   "zh-Hant": "取消群組"
+  },
+  "spaceUndo.action.unpinTab": {
+   "de": "Tab lösen",
+   "en": "Unpin Tab",
+   "es": "No fijar la pestaña",
+   "fr": "Désépingler l'onglet",
+   "ja": "タブの固定を解除",
+   "ko": "탭 고정 해제",
+   "nl": "Maak tabblad los",
+   "zh-Hans": "取消固定标签页",
+   "zh-Hant": "取消釘選分頁"
+  },
+  "spaceUndo.menu.redo": {
+   "de": "{0} wiederholen",
+   "en": "Redo {0}",
+   "es": "Rehacer {0}",
+   "fr": "Rétablir {0}",
+   "ja": "やり直す- {0}",
+   "ko": "{0} 실행 복귀",
+   "nl": "Opnieuw ‘{0}’",
+   "zh-Hans": "重做{0}",
+   "zh-Hant": "重做{0}"
+  },
+  "spaceUndo.menu.undo": {
+   "de": "{0} widerrufen",
+   "en": "Undo {0}",
+   "es": "Deshacer {0}",
+   "fr": "Annuler {0}",
+   "ja": "取り消す- {0}",
+   "ko": "{0} 실행 취소",
+   "nl": "Herstel ‘{0}’",
+   "zh-Hans": "撤销{0}",
+   "zh-Hant": "復原{0}"
+  },
+  "spaceUndo.unavailable.redo": {
+   "de": "„{0}“ kann nicht wiederholt werden. Seitdem hat sich etwas geändert.",
+   "en": "Can't redo {0}. It changed since then.",
+   "es": "No se puede rehacer “{0}”. Hubo cambios desde entonces.",
+   "fr": "Impossible de rétablir « {0} ». Des éléments ont changé depuis.",
+   "ja": "「{0}」をやり直せません。その後、変更がありました。",
+   "ko": "{0} 작업을 다시 실행할 수 없어요. 그 이후에 변경됐어요.",
+   "nl": "Kan ‘{0}’ niet opnieuw uitvoeren. Er is sindsdien iets gewijzigd.",
+   "zh-Hans": "无法重做「{0}」。相关内容此后已有更改。",
+   "zh-Hant": "無法重做「{0}」。相關內容在那之後已變更。"
+  },
+  "spaceUndo.unavailable.undo": {
+   "de": "„{0}“ kann nicht widerrufen werden. Seitdem hat sich etwas geändert.",
+   "en": "Can't undo {0}. It changed since then.",
+   "es": "No se puede deshacer “{0}”. Hubo cambios desde entonces.",
+   "fr": "Impossible d'annuler « {0} ». Des éléments ont changé depuis.",
+   "ja": "「{0}」を取り消せません。その後、変更がありました。",
+   "ko": "{0} 작업을 실행 취소할 수 없어요. 그 이후에 변경됐어요.",
+   "nl": "Kan ‘{0}’ niet herstellen. Er is sindsdien iets gewijzigd.",
+   "zh-Hans": "无法撤销「{0}」。相关内容此后已有更改。",
+   "zh-Hant": "無法復原「{0}」。相關內容在那之後已變更。"
   },
   "spaces.builtIn.incognito.numberedName": {
    "de": "Inkognito {0}",

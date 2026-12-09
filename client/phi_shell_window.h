@@ -222,6 +222,17 @@ class SidebarHost {
   virtual bool Apply(int64_t slot,
                      const SidebarCommand& command,
                      const SidebarTree& tree) = 0;
+  // The window's Undo history (the Mac's Space Undo, PHI-2360): what runs
+  // between Begin and End is ONE entry named `action` (a spaceUndo.action.*
+  // key; nullptr names it from what changed) in the slot's history. Nested
+  // gestures join the outermost. `extra_spaces` names Spaces besides the
+  // slot's own the gesture may change (a Move to Space's target). Apply
+  // records the commands that change rows, groups or the tab order by itself.
+  virtual void BeginUndoGesture(int64_t slot,
+                                const char* action,
+                                const std::vector<std::string>& extra_spaces =
+                                    std::vector<std::string>()) = 0;
+  virtual void EndUndoGesture(int64_t slot) = 0;
   // Peek/Reader surfaces attached to tabs of `browser`: origin tab id ->
   // kind. The model puts the indicator on whichever row owns the origin.
   virtual std::map<int, SidebarSurface> AttachedSurfaces(
@@ -344,8 +355,8 @@ class SidebarHost {
                                          const std::string& url,
                                          bool folder) = 0;
   // Re-homes a bookmark under another Space's root (the Mac's
-  // moveBookmarks(toSpace:)); `clone` copies instead. Folders and pins
-  // are refused.
+  // moveBookmarks(toSpace:)); `clone` copies instead. A folder goes (or is
+  // copied) with everything under it; pins are refused.
   virtual bool MoveStoredRowToSpace(const std::string& guid,
                                     const std::string& space_id,
                                     bool clone) = 0;
@@ -353,6 +364,35 @@ class SidebarHost {
   // Space's pins — the Mac's transferPinnedTab over LocalStore::TransferPin.
   virtual bool TransferPinToSpace(const std::string& guid,
                                   const std::string& space_id) = 0;
+};
+
+// One window Undo step (PHI-2360) for what runs while it lives: the
+// gestures that do more than one SidebarHost::Apply, or that change rows
+// or groups outside Apply. A null `action` records nothing, so a menu can
+// wrap every choice and name only the undoable ones.
+class PhiUndoScope {
+ public:
+  PhiUndoScope(SidebarHost* host,
+               int64_t slot,
+               const char* action,
+               const std::vector<std::string>& extra_spaces =
+                   std::vector<std::string>())
+      : host_(action ? host : nullptr), slot_(slot) {
+    if (host_) {
+      host_->BeginUndoGesture(slot_, action, extra_spaces);
+    }
+  }
+  ~PhiUndoScope() {
+    if (host_) {
+      host_->EndUndoGesture(slot_);
+    }
+  }
+  PhiUndoScope(const PhiUndoScope&) = delete;
+  PhiUndoScope& operator=(const PhiUndoScope&) = delete;
+
+ private:
+  RAW_PTR_EXCLUSION SidebarHost* host_;
+  int64_t slot_;
 };
 
 // The Space list, switching, creation, per-Space theme and the default role.
@@ -683,8 +723,14 @@ class WindowHost {
   virtual bool ArcMigrationRunning() const = 0;
   virtual bool ArcMigrationAvailable() const = 0;
   // Clear All Tabs (the Mac's BrowserState+ClearTabs): closes `browser`'s
-  // ordinary background tabs; each Space keeps its cleanups' Undo and Redo
-  // (the ⋯ rows, Ctrl+Z / Ctrl+Shift+Z and the toast's Undo button).
+  // ordinary background tabs.
+  //
+  // Undo / Redo (PHI-2360, the Mac's Space Undo): ONE history per window,
+  // across the Spaces it shows, of tab closes and cleanups, pins, bookmarks,
+  // groups, tab reorders and moves to another Space (the ⋯ rows, Ctrl+Z,
+  // Ctrl+Shift+Z / Ctrl+Y and the cleanup toast's Undo button). `browser`
+  // names the window by any of its Space browsers. The *ClearTabs names are
+  // kept from when the history held only cleanups.
   virtual bool CanClearAllTabs(BrowserId browser) const = 0;
   virtual void ClearAllTabs(BrowserId browser) = 0;
   virtual bool CanUndoClearTabs(BrowserId browser) const = 0;
@@ -700,6 +746,13 @@ class WindowHost {
   // Redo steps.
   virtual std::pair<int, int> ClearTabsHistoryDepth(
       BrowserId browser) const = 0;
+  // The ⋯ row's label: "Undo Close Tab", "Redo Move Tabs (Work)" when the
+  // step belongs to another Space, or plain "Undo" / "Redo" with nothing
+  // to do.
+  virtual std::wstring UndoMenuLabel(BrowserId browser, bool redo) const = 0;
+  // agentSpace.window.layout's view: each stack's action keys, oldest first.
+  virtual std::vector<std::string> UndoHistoryActions(BrowserId browser,
+                                                      bool redo) const = 0;
   // The client's one analytics capture path (phi_client_analytics.h):
   // the harness ring, then the collector's consent gate and allow-list.
   virtual void CaptureAnalytics(const char* module,
@@ -2572,6 +2625,7 @@ class PhiShellWindow : public PhiHitSource,
   bool MenuCanUndoClearTabs() const override;
   void MenuPlaceNewTab(BrowserId browser, TabId tab) override;
   bool MenuCanRedoClearTabs() const override;
+  std::wstring MenuUndoLabel(bool redo) const override;
   bool MenuCanCapturePage() override;
   void MenuCapturePage(bool area) override;
   void MenuSplitWithNewTab() override;

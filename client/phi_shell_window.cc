@@ -2609,6 +2609,12 @@ bool PhiShellWindow::MenuCanRedoClearTabs() const {
          services_.window->CanRedoClearTabs(MenuActiveBrowser());
 }
 
+std::wstring PhiShellWindow::MenuUndoLabel(bool redo) const {
+  return services_.window
+             ? services_.window->UndoMenuLabel(MenuActiveBrowser(), redo)
+             : std::wstring();
+}
+
 bool PhiShellWindow::MenuCanCapturePage() {
   return !AgentHoldsInput() && PhiPageScreenshot::CanCapture(this);
 }
@@ -9079,12 +9085,10 @@ void PhiShellWindow::CloseTabsInDirection(BrowserId browser,
   if (!framework_ || !snapshot || AgentHoldsInput()) {
     return;
   }
-  // Closed by stable id: the ids are collected first, so the shifting strip
-  // is nobody's problem.
-  for (const TabId id :
-       PhiDirectionalCloseTargets(snapshot->tabs, anchors, direction)) {
-    framework_->CloseTabById(browser.value, id.value);
-  }
+  // Closed by stable id as one batch, one Undo step: the ids are collected
+  // first, so the shifting strip is nobody's problem.
+  CloseTabsById(browser,
+                PhiDirectionalCloseTargets(snapshot->tabs, anchors, direction));
 }
 
 std::set<int> PhiShellWindow::GroupMemberTabIds(
@@ -9124,6 +9128,12 @@ void PhiShellWindow::ShowGroupHeaderMenu(POINT pt,
   if (!framework_ || !browser) {
     return;
   }
+  PhiUndoScope undo(services_.sidebar, slot_.value,
+                    action.is("group.rename")    ? "spaceUndo.action.renameGroup"
+                    : action.is("group.ungroup") ? "spaceUndo.action.ungroup"
+                    : action.is("group.color")
+                        ? "spaceUndo.action.changeGroupColor"
+                        : nullptr);
   if (action.is("group.newTab")) {
     // A fresh tab, added to the group (the Mac's newTabInGroup).
     const TabId created = framework_->OpenTab(BrowserId{browser}, "");
@@ -9143,7 +9153,18 @@ void PhiShellWindow::ShowGroupHeaderMenu(POINT pt,
   } else if (action.is("group.ungroup")) {
     framework_->UngroupTabGroup(browser, group_id.c_str());
   } else if (action.is("group.close")) {
-    framework_->CloseTabGroup(browser, group_id.c_str());
+    // Its members as one batch: one Undo step brings the group back.
+    const std::set<int> members =
+        GroupMemberTabIds(BrowserId{browser}, group_id);
+    std::vector<TabId> tabs;
+    for (const int id : members) {
+      tabs.push_back(TabId{id});
+    }
+    if (services_.window && !tabs.empty()) {
+      CloseTabsById(BrowserId{browser}, tabs);
+    } else {
+      framework_->CloseTabGroup(browser, group_id.c_str());
+    }
   } else if (action.is("group.closeBefore") || action.is("group.closeAfter")) {
     // A group anchor is every member: the group's whole range survives.
     CloseTabsInDirection(BrowserId{browser},
@@ -9309,6 +9330,12 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
   if (!browser.valid()) {
     return;
   }
+  // Each choice that changes rows or groups is one Undo step (PHI-2360);
+  // Apply records the rest by itself.
+  PhiUndoScope undo(services_.sidebar, slot_.value,
+                    action.is("tab.addToFolder") || action.is("tab.newFolder")
+                        ? "spaceUndo.action.addBookmark"
+                        : nullptr);
   if (action.is("tab.moveToSpace")) {
     sidebar_->Apply(
         SidebarMoveToSpace{row.key, action.target.id, /*clone=*/false});
@@ -9411,9 +9438,8 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
     // tabs live in their cells and stay. Closed by stable id, so the ids are
     // collected first and the shifting strip is nobody's problem.
     if (const WindowSnapshot* snapshot = model_->Get(browser)) {
-      for (const TabId id : PhiOtherCloseTargets(snapshot->tabs, row_tabs)) {
-        framework_->CloseTabById(browser.value, id.value);
-      }
+      // One batch, one Undo step (the Mac's CloseTabsUndoCommand).
+      CloseTabsById(browser, PhiOtherCloseTargets(snapshot->tabs, row_tabs));
     }
   } else if (action.is("tab.closeBefore") || action.is("tab.closeAfter")) {
     CloseTabsInDirection(browser, row_tabs,
@@ -9748,9 +9774,9 @@ void PhiShellWindow::ShowMultiSelectionMenu(POINT pt) {
   const bool any_split =
       std::any_of(rows.begin(), rows.end(),
                   [](const MenuRow& row) { return row.merged; });
-  // Folders do not travel between Spaces on Windows (MoveStoredRowToSpace),
-  // so a selected folder leaves both Space submenus out.
-  if (!in.incognito && !any_split && in.folder_count == 0) {
+  // A selected folder goes with everything under it (PHI-2360, the Mac's
+  // bookmarkRoots).
+  if (!in.incognito && !any_split) {
     in.spaces = SpaceMenuChoices(/*with_incognito=*/false);
   }
   // Tabs only: a bookmark has to open a tab first, which the Mac does for
@@ -9793,6 +9819,22 @@ void PhiShellWindow::ShowMultiSelectionMenu(POINT pt) {
       }
     }
   };
+  // The whole batch is ONE Undo step (PHI-2360, the Mac's undoGesture).
+  const char* undo_action = nullptr;
+  if (action.is("multi.deleteBookmarks")) {
+    undo_action = "spaceUndo.action.deleteBookmarks";
+  } else if (action.is("multi.addToBookmarks") ||
+             action.is("multi.newFolder")) {
+    undo_action = "spaceUndo.action.addBookmarks";
+  } else if (action.is("multi.addToFolder")) {
+    undo_action = rows.empty() ? "spaceUndo.action.moveBookmarks"
+                               : "spaceUndo.action.addBookmarks";
+  } else if (action.is("multi.newGroup")) {
+    undo_action = "spaceUndo.action.groupTabs";
+  } else if (action.is("multi.joinGroup")) {
+    undo_action = "spaceUndo.action.addToGroup";
+  }
+  PhiUndoScope undo(services_.sidebar, slot_.value, undo_action);
   if (action.is("multi.deleteBookmarks")) {
     DeleteSelectedBookmarks(marks, in.bookmark_count, in.folder_count);
   } else if (action.is("multi.openAsSplit") && framework_ && rows.size() >= 2) {
@@ -9815,7 +9857,7 @@ void PhiShellWindow::ShowMultiSelectionMenu(POINT pt) {
       cmd.keys.push_back(row.key);
     }
     for (const ShortcutRow& mark : marks) {
-      cmd.keys.push_back(mark.key);  // Bookmark cells; folders never get here.
+      cmd.keys.push_back(mark.key);  // Bookmark cells and folders.
     }
     sidebar_->Apply(cmd);
   } else if (action.is("multi.duplicate")) {
@@ -10115,6 +10157,8 @@ void PhiShellWindow::ShowPinnedCellMenu(POINT pt, const MenuRow& row) {
   } else if (action.is("pin.copyPane")) {
     CopyPaneUrl(row, action.target.id);
   } else if (action.is("pin.rename") && services_.sidebar) {
+    PhiUndoScope undo(services_.sidebar, slot_.value,
+                      "spaceUndo.action.renameBookmark");
     std::wstring name = row.title;
     if (PhiPromptText(shell_hwnd_, PhiStr("sidebar.renamePinnedTab"),
                       PhiStr("sidebar.enterANewNameFor"), &name,
@@ -10133,10 +10177,14 @@ void PhiShellWindow::ShowPinnedCellMenu(POINT pt, const MenuRow& row) {
                                 row.icon);
     }
     if (!picked.empty()) {
+      PhiUndoScope undo(services_.sidebar, slot_.value,
+                        "spaceUndo.action.changeFolderIcon");
       services_.sidebar->SetStoredRowIcon(row.guid, picked);
     }
   } else if (action.is("pin.resetIcon") && services_.sidebar &&
              !row.guid.empty()) {
+    PhiUndoScope undo(services_.sidebar, slot_.value,
+                      "spaceUndo.action.changeFolderIcon");
     services_.sidebar->SetStoredRowIcon(row.guid, std::string());
   } else if (action.is("pin.convertSplit")) {
     // Flip what the cell REMEMBERS, and the live split too when it is
@@ -10149,6 +10197,8 @@ void PhiShellWindow::ShowPinnedCellMenu(POINT pt, const MenuRow& row) {
     if (PhiPromptText(shell_hwnd_, PhiStr("common.pinnedTabEditor.editTitle"),
                       PhiStr("sidebar.address"), &edited) &&
         !edited.empty()) {
+      PhiUndoScope undo(services_.sidebar, slot_.value,
+                        "spaceUndo.action.editBookmark");
       services_.sidebar->SetStoredRowUrl(row.guid, base::WideToUTF8(edited));
     }
   } else if (action.is("pin.editSplit")) {
@@ -10156,7 +10206,11 @@ void PhiShellWindow::ShowPinnedCellMenu(POINT pt, const MenuRow& row) {
   } else if ((action.is("pin.replaceUrl") ||
               action.is("pin.replaceUrlTitle")) &&
              services_.sidebar && !current_url.empty()) {
-    // Saves only: the page stays where it is.
+    // Saves only: the page stays where it is. URL and title are one step.
+    PhiUndoScope undo(services_.sidebar, slot_.value,
+                      action.is("pin.replaceUrlTitle") && !current_title.empty()
+                          ? "spaceUndo.action.replaceSavedURLAndTitle"
+                          : "spaceUndo.action.replaceSavedURL");
     services_.sidebar->SetStoredRowUrl(row.guid, current_url);
     if (action.is("pin.replaceUrlTitle") && !current_title.empty()) {
       services_.sidebar->RenameStoredRow(row.guid,
@@ -10167,6 +10221,8 @@ void PhiShellWindow::ShowPinnedCellMenu(POINT pt, const MenuRow& row) {
     // tab (the tags are cleared), where "Open new tabs" puts a new tab
     // (PHI-2305, the Mac's movePinnedTabOut(to: newTabPositionIndex)).
     const std::vector<TabId> live = row.live_ids;
+    PhiUndoScope undo(services_.sidebar, slot_.value,
+                      "spaceUndo.action.unpinTab");
     sidebar_->Apply(SidebarRemoveCell{SidebarKey::Cell(row.guid)});
     if (!live.empty()) {
       MoveToNewTabPosition(browser, live.front());
@@ -10191,9 +10247,9 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
       ReplacementUrlForStoredRow(row, &current_title);
   in.can_replace_url = !current_url.empty();
   in.can_replace_title = !current_title.empty();
-  if (!row.folder && !incognito_) {
+  if (!incognito_) {
     // A bookmark belongs to a Space's stored rows; an Incognito Space keeps
-    // none.
+    // none. A folder goes with everything under it (PHI-2360).
     in.spaces = SpaceMenuChoices(/*with_incognito=*/false);
   }
   if (!row.folder) {
@@ -10210,23 +10266,31 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
   if (!browser.valid()) {
     return;  // The slot lost the browser under the menu.
   }
+  const SidebarKey row_key = row.folder ? SidebarKey::Folder(row.guid)
+                                        : SidebarKey::Cell(row.guid);
   if (action.is("bm.moveToSpace")) {
-    sidebar_->Apply(SidebarMoveToSpace{SidebarKey::Cell(row.guid),
-                                       action.target.id, /*clone=*/false});
+    sidebar_->Apply(
+        SidebarMoveToSpace{row_key, action.target.id, /*clone=*/false});
   } else if (action.is("bm.cloneToSpace")) {
-    sidebar_->Apply(SidebarMoveToSpace{SidebarKey::Cell(row.guid),
-                                       action.target.id, /*clone=*/true});
+    sidebar_->Apply(
+        SidebarMoveToSpace{row_key, action.target.id, /*clone=*/true});
   } else if (action.is("bm.editUrl") && services_.sidebar) {
     std::wstring edited = base::UTF8ToWide(row.url);
     if (PhiPromptText(shell_hwnd_, PhiStr("common.bookmarkEditor.editTitle"),
                       PhiStr("sidebar.address"), &edited) &&
         !edited.empty()) {
+      PhiUndoScope undo(services_.sidebar, slot_.value,
+                        "spaceUndo.action.editBookmark");
       services_.sidebar->SetStoredRowUrl(row.guid, base::WideToUTF8(edited));
     }
   } else if (action.is("bm.editSplit")) {
     EditStoredSplit(row.guid, /*pinned=*/false);
   } else if ((action.is("bm.replaceUrl") || action.is("bm.replaceUrlTitle")) &&
              services_.sidebar && !current_url.empty()) {
+    PhiUndoScope undo(services_.sidebar, slot_.value,
+                      action.is("bm.replaceUrlTitle") && !current_title.empty()
+                          ? "spaceUndo.action.replaceSavedURLAndTitle"
+                          : "spaceUndo.action.replaceSavedURL");
     services_.sidebar->SetStoredRowUrl(row.guid, current_url);
     if (action.is("bm.replaceUrlTitle") && !current_title.empty()) {
       services_.sidebar->RenameStoredRow(row.guid,
@@ -10270,6 +10334,8 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
                       PhiStr(row.folder ? "bookmarkManager.enterANewNameFor2"
                                         : "bookmarkManager.enterANewNameFor"),
                       &name, /*confirm_label=*/nullptr, kPhiNameRules)) {
+      PhiUndoScope undo(services_.sidebar, slot_.value,
+                        "spaceUndo.action.renameBookmark");
       services_.sidebar->RenameStoredRow(row.guid, base::WideToUTF8(name));
     }
   } else if (action.is("bm.convertSplit")) {
@@ -10284,6 +10350,8 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
       picked = PhiPickFolderIcon(this, anchor, row.icon);
     }
     if (!picked.empty()) {
+      PhiUndoScope undo(services_.sidebar, slot_.value,
+                        "spaceUndo.action.changeFolderIcon");
       services_.sidebar->SetStoredRowIcon(row.guid, picked);
     }
   } else if (action.is("bm.newFolder") && row.folder && services_.sidebar) {
@@ -10294,6 +10362,8 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
                       /*confirm_label=*/nullptr, kPhiNameRules)) {
       // Disclose the parent so the new child is visible where it lands.
       sidebar_->Expand(row.guid);
+      PhiUndoScope undo(services_.sidebar, slot_.value,
+                        "spaceUndo.action.addFolder");
       services_.sidebar->AddBookmarkFolder(slot_.value, row.guid,
                                            base::WideToUTF8(name));
     }
@@ -10352,6 +10422,8 @@ bool PhiShellWindow::ShowBookmarkBarContextMenu(POINT pt) {
                       PhiStr("app.bookmarkFolderDialog.createTitle"),
                       PhiStr("bookmarkManager.folderName"), &name,
                       /*confirm_label=*/nullptr, kPhiNameRules)) {
+      PhiUndoScope undo(services_.sidebar, slot_.value,
+                        "spaceUndo.action.addFolder");
       services_.sidebar->AddBookmarkFolder(slot_.value, std::string(),
                                            base::WideToUTF8(name));
     }
@@ -10455,6 +10527,8 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
                       PhiStr("app.bookmarkFolderDialog.createTitle"),
                       PhiStr("bookmarkManager.folderName"), &name,
                       /*confirm_label=*/nullptr, kPhiNameRules)) {
+      PhiUndoScope undo(services_.sidebar, slot_.value,
+                        "spaceUndo.action.addFolder");
       services_.sidebar->AddBookmarkFolder(slot_.value, std::string(),
                                base::WideToUTF8(name));
     }

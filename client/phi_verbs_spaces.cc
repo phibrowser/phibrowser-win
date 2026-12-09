@@ -236,10 +236,12 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesCreate(
   if (from_agent) {
     coordinator_->SetSpaceTheme(id, theme_id);
   }
-  if (ctx.caller == ControlCaller::kInternal) {
+  if (ctx.caller == ControlCaller::kInternal &&
+      ctx.params.String("surface") != "undo") {
     // The user's own create form (the Mac's space_created is the panel's,
     // never an agent's spaces.create): counts and the form's surface
-    // (RequestCreateSpaceWithOptions), not the Space.
+    // (RequestCreateSpaceWithOptions), not the Space. A Space an Undo of
+    // its deletion brings back (PHI-2360) is no creation.
     coordinator_->CaptureAnalytics(
         kAnalyticsModuleSpaces, kEventSpaceCreated,
         PhiSpaceCreatedProperties(

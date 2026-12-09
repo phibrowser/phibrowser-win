@@ -1658,6 +1658,20 @@ bool PhiCoordinator::ApplyMove(SlotId slot,
 bool PhiCoordinator::Apply(int64_t slot_number,
                            const SidebarCommand& command,
                            const SidebarTree& tree) {
+  std::vector<std::string> extra_spaces;
+  const char* action = UndoActionFor(command, tree, &extra_spaces);
+  if (!action) {
+    return ApplyCommand(slot_number, command, tree);
+  }
+  BeginUndoGesture(slot_number, action, extra_spaces);
+  const bool ok = ApplyCommand(slot_number, command, tree);
+  EndUndoGesture(slot_number);
+  return ok;
+}
+
+bool PhiCoordinator::ApplyCommand(int64_t slot_number,
+                                  const SidebarCommand& command,
+                                  const SidebarTree& tree) {
   if (!framework_) {
     return false;
   }
@@ -1745,6 +1759,27 @@ bool PhiCoordinator::Apply(int64_t slot_number,
             // (asked first), as Ctrl+W does.
             if (PhiShellWindow* shell = registry_.Get(slot);
                 shell && shell->CloseTabEndsIncognitoSpace()) {
+              return true;
+            }
+            // A plain tab or split row's close is one Undo step (the Mac's
+            // CloseTabsUndoCommand); a pin's or bookmark's tab closes into
+            // its cell, which stays, so it is not recorded.
+            if (cmd.key.kind != SidebarKey::Kind::kCell &&
+                !stored_split_row(cmd.key)) {
+              std::vector<TabId> tabs;
+              for (int pane = 0; pane < kSidebarMaxPanes; ++pane) {
+                if (cmd.pane >= 0 && cmd.pane != pane) {
+                  continue;
+                }
+                if (const int tab = TabOfKey(tree, cmd.key, pane); tab != 0) {
+                  tabs.push_back(TabId{tab});
+                }
+              }
+              if (tabs.empty()) {
+                return false;
+              }
+              StartCloseTabs(browser, tabs, /*redo=*/false);
+              refresh();
               return true;
             }
             bool ok = false;
@@ -1970,7 +2005,8 @@ bool PhiCoordinator::Apply(int64_t slot_number,
             return any;
           },
           [&](const SidebarMoveToSpace& cmd) {
-            if (cmd.key.kind == SidebarKey::Kind::kCell) {
+            if (cmd.key.kind == SidebarKey::Kind::kCell ||
+                cmd.key.kind == SidebarKey::Kind::kFolder) {
               return MoveStoredRowToSpace(cmd.key.id, cmd.space_id, cmd.clone);
             }
             const TabId tab{TabOfKey(tree, cmd.key, 0)};
@@ -1983,17 +2019,39 @@ bool PhiCoordinator::Apply(int64_t slot_number,
           [&](const SidebarMoveRowsToSpace& cmd) {
             std::vector<TabId> tabs;
             bool acted = false;
+            // A folder takes its subtree along; a selected row inside a
+            // selected folder goes with the folder, not on its own (the
+            // Mac's bookmarkRoots).
+            std::set<std::string> folders;
             for (const SidebarKey& key : cmd.keys) {
-              if (key.kind == SidebarKey::Kind::kCell) {
-                // A selected bookmark: the stored row re-homes (or copies)
-                // under the target Space's root.
-                acted = MoveStoredRowToSpace(key.id, cmd.space_id,
-                                             cmd.clone) ||
-                        acted;
-                continue;
-              }
               if (key.kind == SidebarKey::Kind::kFolder) {
-                continue;  // Folders do not travel between Spaces.
+                folders.insert(key.id);
+              }
+            }
+            const auto inside_selected_folder = [&](const std::string& guid) {
+              std::optional<PhiRow> row = tab_store_.Find(guid);
+              for (int depth = 0; row && depth < 64; ++depth) {
+                if (row->parent_guid.empty()) {
+                  return false;
+                }
+                if (folders.count(row->parent_guid)) {
+                  return true;
+                }
+                row = tab_store_.Find(row->parent_guid);
+              }
+              return false;
+            };
+            for (const SidebarKey& key : cmd.keys) {
+              if (key.kind == SidebarKey::Kind::kCell ||
+                  key.kind == SidebarKey::Kind::kFolder) {
+                // A selected bookmark or folder: the stored row re-homes
+                // (or copies) under the target Space's root.
+                if (!inside_selected_folder(key.id)) {
+                  acted = MoveStoredRowToSpace(key.id, cmd.space_id,
+                                               cmd.clone) ||
+                          acted;
+                }
+                continue;
               }
               const TabId tab{TabOfKey(tree, key, 0)};
               if (window_model_.FindTab(browser, tab)) {
@@ -3060,74 +3118,13 @@ void PhiCoordinator::StartClearTabs(BrowserId browser, bool redo) {
   PhiClearedTabsBatch batch = PhiCaptureClearedTabs(*snapshot, candidates);
   batch.serial = ++cleared_tabs_serial_;
   batch.registered = redo;
+  if (!redo) {
+    close_entries_pending_.insert(batch.serial);
+  }
   clear_tabs_[browser.value].Begin(std::move(batch));
   for (const TabId id : candidates) {
     framework_->CloseTabById(browser.value, id.value);
   }
-}
-
-bool PhiCoordinator::CanUndoClearTabs(BrowserId browser) const {
-  const auto it = clear_tabs_.find(browser.value);
-  return it != clear_tabs_.end() && it->second.CanUndo() &&
-         !ClearTabsRestoring(browser) && !ClearTabsAgentHeld(browser);
-}
-
-bool PhiCoordinator::CanRedoClearTabs(BrowserId browser) const {
-  const auto it = clear_tabs_.find(browser.value);
-  return it != clear_tabs_.end() && it->second.CanRedo() &&
-         !ClearTabsRestoring(browser) && !ClearTabsAgentHeld(browser);
-}
-
-std::pair<int, int> PhiCoordinator::ClearTabsHistoryDepth(
-    BrowserId browser) const {
-  const auto it = clear_tabs_.find(browser.value);
-  if (it == clear_tabs_.end()) {
-    return {0, 0};
-  }
-  return {it->second.UndoDepth(), it->second.redo};
-}
-
-void PhiCoordinator::UndoClearTabs(BrowserId browser) {
-  if (!CanUndoClearTabs(browser)) {
-    return;
-  }
-  PhiClearTabsHistory& history = clear_tabs_[browser.value];
-  std::optional<PhiClearedTabsBatch> batch = history.PopForUndo();
-  if (!batch || batch->closed.empty()) {
-    return;  // A Redo that found nothing to close: its step is spent.
-  }
-  history.restoring = true;
-  history.restoring_deadline = ::GetTickCount64() + kClearTabsRestoreCapMs;
-  std::vector<int> restored = RestoreClearedTabs(browser, *batch);
-  if (batch->selection && !history.redo_closes.empty()) {
-    // Redo closes exactly what came back (CloseTabsUndoCommand's redo).
-    history.redo_closes.back() = std::move(restored);
-  }
-}
-
-void PhiCoordinator::RedoClearTabs(BrowserId browser) {
-  if (!CanRedoClearTabs(browser)) {
-    return;
-  }
-  PhiClearTabsHistory& history = clear_tabs_[browser.value];
-  --history.redo;
-  std::vector<int> again;
-  if (!history.redo_closes.empty()) {
-    again = std::move(history.redo_closes.back());
-    history.redo_closes.pop_back();
-  }
-  if (!again.empty()) {
-    // A selection close's Redo: the restored tabs close again.
-    std::vector<TabId> tabs;
-    for (const int id : again) {
-      tabs.push_back(TabId{id});
-    }
-    StartCloseTabs(browser, tabs, /*redo=*/true);
-    return;
-  }
-  // A fresh cleanup of what is behind the foreground now, tabs opened since
-  // the Undo included (the Mac's Redo).
-  StartClearTabs(browser, /*redo=*/true);
 }
 
 void PhiCoordinator::CloseTabsUndoable(BrowserId browser,
@@ -3155,10 +3152,33 @@ void PhiCoordinator::StartCloseTabs(BrowserId browser,
     batch.selection = true;
     batch.serial = ++cleared_tabs_serial_;
     batch.registered = redo;
+    if (!redo) {
+      close_entries_pending_.insert(batch.serial);
+    }
     clear_tabs_[browser.value].Begin(std::move(batch));
   }
-  // One strip command (ABI 15); per tab when the framework refuses.
-  if (framework_->CloseTabsByIds(browser, tabs.data(),
+  // One strip command (ABI 15); per tab when the framework refuses. The
+  // batch takes a split's partners along, so a close that names only some
+  // panes of a split (Ctrl+W on one pane) goes per tab.
+  bool partial_split = false;
+  if (snapshot) {
+    std::set<int> named;
+    for (const TabId tab : tabs) {
+      named.insert(tab.value);
+    }
+    for (const phi_framework::SplitSnapshot& split : snapshot->splits) {
+      const std::vector<TabId> panes = PhiSplitPanes(split);
+      const auto in = std::count_if(panes.begin(), panes.end(),
+                                    [&](TabId pane) {
+                                      return named.count(pane.value) > 0;
+                                    });
+      if (in > 0 && in < static_cast<long>(panes.size())) {
+        partial_split = true;
+      }
+    }
+  }
+  if (!partial_split &&
+      framework_->CloseTabsByIds(browser, tabs.data(),
                                  static_cast<int>(tabs.size()))) {
     return;
   }
@@ -3184,10 +3204,16 @@ void PhiCoordinator::NoteClearedTabs(
   if (serial == 0) {
     return;
   }
+  // The window's Undo history gets the step (PHI-2360).
+  const bool fresh = close_entries_pending_.count(serial) > 0;
+  RecordCloseEntry(snapshot.window, serial);
   for (const PhiClearedTabsBatch& batch : history.batches) {
     if (batch.serial == serial && batch.selection) {
       return;  // A selection close: Ctrl+Z works, no toast (as on the Mac).
     }
+  }
+  if (!fresh) {
+    return;  // A Redo's cleanup: no toast.
   }
   // The Mac's toast names the shortcut; this one also carries the Undo as a
   // button, for the newest cleanup only. A newer cleanup replaces it.
@@ -3199,11 +3225,12 @@ void PhiCoordinator::NoteClearedTabs(
         PhiStrF("tabs.clearAll.confirmation", {L"Ctrl+Z"}), std::wstring(),
         kClearedTabsToastMs, PhiStr("tabs.clearAll.undoFallback"),
         [this, browser, serial] {
-          const auto entry = clear_tabs_.find(browser.value);
-          PhiClearedTabsBatch* top =
-              entry == clear_tabs_.end() ? nullptr : entry->second.Top();
-          if (top && top->serial == serial) {
-            UndoClearTabs(browser);
+          // Only while the cleanup is still the window's newest step.
+          const SlotId slot = SlotOfBrowser(browser);
+          const auto entry = window_undo_.find(slot.value);
+          if (entry != window_undo_.end() && !entry->second.undo.empty() &&
+              entry->second.undo.back().close_serial == serial) {
+            RunUndo(slot, /*redo=*/false);
           }
         });
   }
@@ -3211,7 +3238,8 @@ void PhiCoordinator::NoteClearedTabs(
 
 std::vector<int> PhiCoordinator::RestoreClearedTabs(
     BrowserId browser,
-    const PhiClearedTabsBatch& batch) {
+    const PhiClearedTabsBatch& batch,
+    std::map<int, int>* new_ids) {
   std::vector<int> restored;
   const phi_framework::WindowSnapshot* snapshot = window_model_.Get(browser);
   if (!framework_ || !snapshot) {
@@ -3311,6 +3339,9 @@ std::vector<int> PhiCoordinator::RestoreClearedTabs(
     for (const int id : batch.order) {
       if (std::optional<int> now = ids->FindInt(base::NumberToString(id))) {
         restored.push_back(*now);
+        if (new_ids) {
+          (*new_ids)[id] = *now;
+        }
       }
     }
   }
@@ -3974,9 +4005,11 @@ bool PhiCoordinator::MoveStoredRowToSpace(const std::string& guid,
                                           const std::string& space_id,
                                           bool clone) {
   const std::optional<PhiRow> found = tab_store_.Find(guid);
-  if (!found || found->type != PhiRowType::kBookmark || found->url.empty() ||
-      found->space_id == space_id) {
-    return false;  // Folders and pins do not travel between Spaces.
+  const bool folder =
+      found && found->type == PhiRowType::kBookmarkFolder;
+  if (!found || (found->type != PhiRowType::kBookmark && !folder) ||
+      (!folder && found->url.empty()) || found->space_id == space_id) {
+    return false;  // Pins do not travel between Spaces this way.
   }
   const PhiRow row = *found;  // AddBookmark may reallocate the store's rows.
   const Space* target = space_manager_->Find(space_id);
@@ -3988,7 +4021,20 @@ bool PhiCoordinator::MoveStoredRowToSpace(const std::string& guid,
     // identity, and with it its sync id — re-homed under the target's
     // root, with the move recorded as a location edit. Tabs bound to it in
     // the source Space go back to being plain tabs there, as before.
-    const std::vector<BoundTab> bound = TabsBoundTo(guid);
+    // A folder's subtree goes with it (the store retags it); every tab
+    // bound to a bookmark in it is let go in the source Space (the Mac's
+    // detachedBookmarkGuids).
+    std::vector<BoundTab> bound = TabsBoundTo(guid);
+    if (folder) {
+      for (const PhiRow& inner :
+           tab_store_.BookmarkTree(row.profile_id, row.space_id,
+                                   PhiFaviconForm::kNone)) {
+        if (inner.guid != guid && FolderHolds(guid, inner.guid)) {
+          const std::vector<BoundTab> more = TabsBoundTo(inner.guid);
+          bound.insert(bound.end(), more.begin(), more.end());
+        }
+      }
+    }
     if (!local_store_.MoveBookmarksToSpace({guid}, row.profile_id,
                                            target->profile_id, space_id,
                                            std::nullopt, std::nullopt)) {
@@ -4002,6 +4048,16 @@ bool PhiCoordinator::MoveStoredRowToSpace(const std::string& guid,
     registry_.InvalidateAll();
     NotifySettingsObservers(PhiSettingsChange::kStoredRows);
     return true;
+  }
+  if (folder) {
+    // A folder's CLONE copies the whole subtree under the target's root
+    // (the Mac's cloneBookmarks with a folder).
+    const bool ok = !CloneBookmarkSubtree(row, target->profile_id, space_id,
+                                          std::string())
+                         .empty();
+    registry_.InvalidateAll();
+    NotifySettingsObservers(PhiSettingsChange::kStoredRows);
+    return ok;
   }
   // A CLONE is a new bookmark (the Mac's cloneBookmarks): at the target's
   // root, carrying the favicon and — for a split bookmark — the second pane
@@ -4815,8 +4871,13 @@ bool PhiCoordinator::DeleteSpace(const std::string& space_id) {
     RequestCloseIncognitoSpace(space_id);
     return live;
   }
+  // Undo brings it back as a new Space (PHI-2360): read it while it exists.
+  std::optional<PhiUndoEntry> undo = CaptureSpaceDeletion(space_id);
   if (!space_manager_->DeleteSpace(space_id)) {
     return false;
+  }
+  if (undo) {
+    RecordSpaceDeletion(std::move(*undo));
   }
   CaptureAnalytics(kAnalyticsModuleSpaces, kEventSpaceDeleted,
                    base::DictValue());
@@ -4865,6 +4926,14 @@ void PhiCoordinator::ForgetSpaceData(const std::string& space_id) {
   tab_store_.RemoveForSpace(space_id);
   url_router_->DropRulesForSpace(space_id);
   session_restore_->ForgetSpace(space_id);
+  // Every window's Undo steps in that Space go with it (the Mac's rule).
+  for (auto& [slot, history] : window_undo_) {
+    const auto in_space = [&](const PhiUndoEntry& entry) {
+      return entry.space_id == space_id;
+    };
+    std::erase_if(history.undo, in_space);
+    std::erase_if(history.redo, in_space);
+  }
   // A user delete (not sync's own purge) tombstones the account's Space.
   if (sync_keys_ && !space_manager_->sync_applying()) {
     sync_keys_->NoteLocalSpaceDeleted(space_id);
@@ -8285,6 +8354,7 @@ void PhiCoordinator::MaybeEnterClosing() {
 }
 
 void PhiCoordinator::RemoveSlot(SlotId slot) {
+  window_undo_.erase(slot.value);  // Closing a window drops its history.
   std::optional<PhiWindowRegistry::Slot> taken = registry_.Take(slot);
   if (!taken || !taken->controller) {
     return;

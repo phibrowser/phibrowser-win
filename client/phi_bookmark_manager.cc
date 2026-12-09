@@ -1092,8 +1092,12 @@ void PhiBookmarkManager::EndDrag(bool commit) {
     }
     // Each root before the same anchor, in outline order: the block keeps
     // its order (moveSelectedBookmarks).
+    const std::vector<std::string> roots = SelectedRoots();
+    PhiUndoScope undo(controller_->sidebar_host(), controller_->slot().value,
+                      roots.size() == 1 ? "spaceUndo.action.moveBookmark"
+                                        : "spaceUndo.action.moveBookmarks");
     bool moved = false;
-    for (const std::string& guid : SelectedRoots()) {
+    for (const std::string& guid : roots) {
       moved = controller_->ApplySidebarCommand(SidebarMove{key_of(guid), place}) ||
               moved;
     }
@@ -1159,6 +1163,8 @@ void PhiBookmarkManager::NewFolder(const std::string& parent_guid) {
   if (!parent_guid.empty()) {
     expanded_.insert(parent_guid);
   }
+  PhiUndoScope undo(controller_->sidebar_host(), controller_->slot().value,
+                    "spaceUndo.action.addFolder");
   controller_->sidebar_host()->AddBookmarkFolder(controller_->slot().value,
                                                  parent_guid,
                                                  base::WideToUTF8(name));
@@ -1177,6 +1183,8 @@ void PhiBookmarkManager::EditRow(const Row& row) {
                     PhiStr(row.folder ? "bookmarkManager.enterANewNameFor2"
                                       : "bookmarkManager.enterANewNameFor"),
                     &name, /*confirm_label=*/nullptr, kPhiNameRules)) {
+    PhiUndoScope undo(controller_->sidebar_host(), controller_->slot().value,
+                      "spaceUndo.action.renameBookmark");
     controller_->sidebar_host()->RenameStoredRow(row.guid,
                                                  base::WideToUTF8(name));
     MarkEdited();
@@ -1241,9 +1249,15 @@ void PhiBookmarkManager::DeleteSelection() {
       return;
     }
   }
-  for (const std::string& guid : guids) {
-    // A folder takes its subtree.
-    controller_->sidebar_host()->RemoveStoredRow(guid);
+  {
+    // One Undo step for the whole delete (PHI-2360).
+    PhiUndoScope undo(controller_->sidebar_host(), controller_->slot().value,
+                      guids.size() == 1 ? "spaceUndo.action.deleteBookmark"
+                                        : "spaceUndo.action.deleteBookmarks");
+    for (const std::string& guid : guids) {
+      // A folder takes its subtree.
+      controller_->sidebar_host()->RemoveStoredRow(guid);
+    }
   }
   MarkEdited();
   selected_.clear();
@@ -1286,9 +1300,9 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
   std::vector<PhiMenuChoice> spaces;
   if (batch) {
     // The Mac's appendMultiSelectionActions: Duplicate and Copy Links when
-    // anything opens, the Space transfer without folders (they do not
-    // travel on Windows), then "Delete N …". The group items are not
-    // ported: they need the opened tabs' ids.
+    // anything opens, the Space transfer (a folder goes with its subtree,
+    // PHI-2360), then "Delete N …". The group items are not ported: they
+    // need the opened tabs' ids.
     if (batch_bookmarks > 0) {
       ::AppendMenuW(
           menu, MF_STRING, kDuplicate,
@@ -1297,7 +1311,7 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
           menu, MF_STRING, kCopyLinks,
           PhiStr("common.tabMultiSelectionContextMenu.copyLinksAction"));
     }
-    if (batch_folders == 0 && controller_) {
+    if (controller_) {
       spaces = controller_->BookmarkSpaceChoices();
     }
     if (!spaces.empty()) {
@@ -1368,8 +1382,9 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
       cmd.space_id = spaces[at].id;
       cmd.clone = clone;
       for (const Row& r : rows_) {
-        if (selected_.count(r.guid) > 0 && !r.folder) {
-          cmd.keys.push_back(SidebarKey::Cell(r.guid));
+        if (selected_.count(r.guid) > 0) {
+          cmd.keys.push_back(r.folder ? SidebarKey::Folder(r.guid)
+                                      : SidebarKey::Cell(r.guid));
         }
       }
       controller_->ApplySidebarCommand(cmd);

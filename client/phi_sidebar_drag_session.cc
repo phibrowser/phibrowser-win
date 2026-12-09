@@ -1279,6 +1279,13 @@ bool PhiSidebarDragSession::MoveSelection(const SidebarPlace& place) {
   // Each row goes before the same anchor in list order, so the block keeps
   // its order. Into the pinned grid or the bookmarks every row becomes its
   // own cell, as one dragged row does.
+  // The whole block is one Undo step (PHI-2360).
+  PhiUndoScope undo(view_->sidebar_host(), view_->slot().value,
+                    place.section == SidebarPlace::Section::kTabs
+                        ? "spaceUndo.action.moveTabs"
+                    : place.section == SidebarPlace::Section::kPinned
+                        ? "spaceUndo.action.pinTabs"
+                        : "spaceUndo.action.moveToBookmarks");
   bool acted = false;
   for (const SidebarKey& key : selection_) {
     acted = view_->Apply(SidebarMove{key, target}) || acted;

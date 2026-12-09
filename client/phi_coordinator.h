@@ -53,6 +53,7 @@
 #include "client/phi_preferences.h"
 #include "client/phi_profile_service.h"
 #include "client/phi_space_manager.h"
+#include "client/phi_space_undo.h"
 #include "client/phi_store.h"
 #include "client/phi_tab_store.h"
 #include "client/phi_theme.h"
@@ -385,6 +386,16 @@ class PhiCoordinator : public SidebarHost,
   bool Apply(int64_t slot,
              const SidebarCommand& command,
              const SidebarTree& tree) override;
+  // Apply's body: Apply wraps it in one Undo step when the command is one
+  // the window history records (phi_coordinator_undo.cc).
+  bool ApplyCommand(int64_t slot,
+                    const SidebarCommand& command,
+                    const SidebarTree& tree);
+  // The Undo action a command records as (nullptr: none), and the Spaces
+  // besides the slot's it may change.
+  const char* UndoActionFor(const SidebarCommand& command,
+                            const SidebarTree& tree,
+                            std::vector<std::string>* extra_spaces) const;
   std::map<int, SidebarSurface> AttachedSurfaces(int64_t browser) const override;
   BrowserId PresentedPeekBrowser(int64_t browser) const override;
   HWND PresentedPeekHwnd(int64_t browser) const override;
@@ -1219,6 +1230,11 @@ class PhiCoordinator : public SidebarHost,
   // Clear All Tabs: each browser's cleanup history (Undo / Redo).
   std::map<int64_t, PhiClearTabsHistory> clear_tabs_;
   uint64_t cleared_tabs_serial_ = 0;
+  // Each user window's Undo history, by slot (PHI-2360).
+  std::map<int64_t, PhiWindowUndo> window_undo_;
+  // Close batches started by a user close (not a Redo): each becomes a
+  // history step at its first confirmed removal.
+  std::set<uint64_t> close_entries_pending_;
   // The shell slots, the browser -> slot map, the kiosks and the creations
   // in flight (docs/architecture-review.md §3.4). Every "which window"
   // question goes through here.
@@ -1255,13 +1271,50 @@ class PhiCoordinator : public SidebarHost,
                       const std::vector<TabId>& tabs,
                       bool redo);
   std::pair<int, int> ClearTabsHistoryDepth(BrowserId browser) const override;
+  std::wstring UndoMenuLabel(BrowserId browser, bool redo) const override;
+  std::vector<std::string> UndoHistoryActions(BrowserId browser,
+                                              bool redo) const override;
+  // --- The window Undo history (phi_coordinator_undo.cc, PHI-2360) -------
+  void BeginUndoGesture(int64_t slot,
+                        const char* action,
+                        const std::vector<std::string>& extra_spaces) override;
+  void EndUndoGesture(int64_t slot) override;
+  // The slot hosting `browser` (any of its Space browsers), or invalid.
+  SlotId SlotOfBrowser(BrowserId browser) const;
+  // Whether gestures in `slot` record: a user window showing a regular
+  // Space (an Incognito Space records tab closes only, as on the Mac).
+  bool UndoRecordsIn(SlotId slot) const;
+  bool CanRunUndo(SlotId slot, bool redo) const;
+  void RunUndo(SlotId slot, bool redo);
+  // Rows of `spaces` and the strips of `browsers`, read now.
+  PhiUndoState CaptureUndoState(const std::set<std::string>& spaces,
+                                const std::set<int64_t>& browsers);
+  // Drives the delta's rows and tabs to its after side (`forward`, a Redo)
+  // or its before side (an Undo). False when nothing it names is left.
+  bool ApplyUndoDelta(const PhiUndoDelta& delta,
+                      bool forward,
+                      PhiUndoIds& ids);
+  bool UndoCloseEntry(PhiUndoEntry& entry, PhiUndoIds& ids);
+  bool RedoCloseEntry(PhiUndoEntry& entry, PhiUndoIds& ids);
+  // A confirmed first removal of the close batch `serial` in `browser`.
+  void RecordCloseEntry(BrowserId browser, uint64_t serial);
+  // A new step was recorded in `slot`: its Redo steps go.
+  void DropRedo(SlotId slot);
+  // A user deletion of `space_id`, read before it goes: the step's record,
+  // or nullopt for a Space Undo does not bring back (Incognito, agent).
+  std::optional<PhiUndoEntry> CaptureSpaceDeletion(const std::string& space_id);
+  // Files it on the front window's history, in the Space it shows now.
+  void RecordSpaceDeletion(PhiUndoEntry entry);
+  bool UndoSpaceDeletion(SlotId slot, PhiUndoEntry& entry, PhiUndoIds& ids);
+  bool RedoSpaceDeletion(PhiUndoEntry& entry);
   // A cleanup of `browser`'s background tabs; `redo` registers it at once.
   void StartClearTabs(BrowserId browser, bool redo);
   bool ClearTabsRestoring(BrowserId browser) const;
   bool ClearTabsAgentHeld(BrowserId browser) const;
   // Returns the restored tabs' new ids.
   std::vector<int> RestoreClearedTabs(BrowserId browser,
-                                      const PhiClearedTabsBatch& batch);
+                                      const PhiClearedTabsBatch& batch,
+                                      std::map<int, int>* new_ids = nullptr);
   void NoteClearedTabs(const phi_framework::WindowSnapshot& snapshot);
   void FolioShowToast(int64_t window_id,
                       const std::wstring& title,
@@ -1408,6 +1461,14 @@ class PhiCoordinator : public SidebarHost,
                         bool to_bookmark,
                         const std::string& parent_guid,
                         int index);
+  // Whether `guid` lies anywhere under the folder `folder`.
+  bool FolderHolds(const std::string& folder, const std::string& guid) const;
+  // Copies `row` (a folder with everything under it, or one bookmark) into
+  // `space_id` under `parent` ("" = the root); returns the copy's guid.
+  std::string CloneBookmarkSubtree(const PhiRow& row,
+                                   const std::string& profile_id,
+                                   const std::string& space_id,
+                                   const std::string& parent);
   bool MoveStoredRowToSpace(const std::string& guid,
                             const std::string& space_id,
                             bool clone) override;  // Also the Library's.

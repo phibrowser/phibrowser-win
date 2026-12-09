@@ -232,8 +232,10 @@ void PhiAppMenu::BuildStatic() {
   // The Mac's File ▸ Clear All Tabs, then its Edit ▸ Undo / Redo (the
   // cleanup history of the Space on screen).
   row(root_, kCmdClearAllTabs, "appMenu.clearAllTabs", fluent::kDelete);
-  row(root_, kCmdUndoClearTabs, "appMenu.undoClearAllTabs", nullptr, false);
-  row(root_, kCmdRedoClearTabs, "appMenu.redoClearAllTabs", nullptr, false);
+  undo_row_ =
+      row(root_, kCmdUndoClearTabs, "appMenu.undoClearAllTabs", nullptr, false);
+  redo_row_ =
+      row(root_, kCmdRedoClearTabs, "appMenu.redoClearAllTabs", nullptr, false);
   rows_.AppendSeparator(root_);
   sub(root_, spaces_, "appMenu.spaces", fluent::kTabs);
   sub(root_, history_, "appMenu.history", fluent::kHistory);
@@ -450,6 +452,13 @@ void PhiAppMenu::RefreshRoot() {
   SetEnabled(root_, kCmdClearAllTabs, services_->MenuCanClearAllTabs());
   SetEnabled(root_, kCmdUndoClearTabs, services_->MenuCanUndoClearTabs());
   SetEnabled(root_, kCmdRedoClearTabs, services_->MenuCanRedoClearTabs());
+  // The window history's next step names the rows (the Mac's Edit menu).
+  if (undo_row_ && rows_.Find(root_, kCmdUndoClearTabs) == undo_row_) {
+    undo_row_->label = PhiEscapeMenuText(services_->MenuUndoLabel(false));
+  }
+  if (redo_row_ && rows_.Find(root_, kCmdRedoClearTabs) == redo_row_) {
+    redo_row_->label = PhiEscapeMenuText(services_->MenuUndoLabel(true));
+  }
   const bool can_capture = services_->MenuCanCapturePage();
   SetEnabled(root_, kCmdCaptureFullPage, can_capture);
   SetEnabled(root_, kCmdCaptureArea, can_capture);
@@ -1157,8 +1166,19 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
         SidebarHost* sidebar = c->MenuSidebarHost();
         if (!sidebar || !sidebar->CloseStoredSplitOfTab(
                             target.value, c->MenuActiveTab().value)) {
-          c->MenuFramework()->CloseTabById(target.value,
-                                           c->MenuActiveTab().value);
+          // A plain tab's close is one Undo step (PHI-2360); a pin's or
+          // bookmark's tab closes into its cell, which stays.
+          const phi_framework::TabSnapshot* active =
+              c->MenuModel() ? c->MenuModel()->FindTab(target,
+                                                       c->MenuActiveTab())
+                             : nullptr;
+          if (active && active->tag.empty() && c->MenuWindowHost()) {
+            c->MenuWindowHost()->CloseTabsUndoable(target,
+                                                   {c->MenuActiveTab()});
+          } else {
+            c->MenuFramework()->CloseTabById(target.value,
+                                             c->MenuActiveTab().value);
+          }
         }
       } else if (target.valid() && c->MenuModel()) {
         // Only a known, empty browser is a placeholder. A cold Space whose
@@ -1428,6 +1448,8 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
       // The page in front of the user: the presented peek's page when one
       // is up, else the active tab's (the Mac's pageCommandTarget).
       if (c->MenuSidebarHost() && !c->MenuIncognito()) {
+        PhiUndoScope undo(c->MenuSidebarHost(), c->MenuSlot().value,
+                          "spaceUndo.action.addBookmark");
         c->MenuSidebarHost()->RequestBookmarkActiveTab(
             c->MenuSlot().value, c->MenuPageCommandBrowser().value);
       }

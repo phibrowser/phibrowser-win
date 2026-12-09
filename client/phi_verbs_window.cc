@@ -273,6 +273,21 @@ PhiVerbResult PhiControlDispatcher::VerbWindowLayout(
     history.Set("undo", depth.first);
     history.Set("redo", depth.second);
     out.Set("clearTabsHistory", std::move(history));
+    // The window's Undo history (PHI-2360): each stack's action keys,
+    // oldest first, and the ⋯ rows' labels.
+    base::DictValue undo;
+    for (const bool redo : {false, true}) {
+      base::ListValue actions;
+      for (const std::string& action :
+           host.UndoHistoryActions(shell->active_browser_id(), redo)) {
+        actions.Append(action);
+      }
+      undo.Set(redo ? "redo" : "undo", std::move(actions));
+      undo.Set(redo ? "redoLabel" : "undoLabel",
+               base::WideToUTF8(
+                   host.UndoMenuLabel(shell->active_browser_id(), redo)));
+    }
+    out.Set("undoHistory", std::move(undo));
   }
   out.Set("rowHeight", shell->tab_row_height());
   out.Set("rowGap", shell->tab_row_gap());
