@@ -2477,7 +2477,7 @@ Opens the Arc migration preview window, as the app menu's "Migrate from Arc…" 
 
 #### `agentSpace.migration.status`
 
-The preview window's profiles and Spaces with their ticks, the summary, the notices, and whether a migration is running.
+The preview window's profiles and Spaces with their ticks, the summary, the notices, whether a migration is running, and the last run's counts (created, already there, removed since).
 
 - **Capabilities**: `host`
 - **Scope**: app-wide.
