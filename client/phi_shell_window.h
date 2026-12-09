@@ -960,6 +960,13 @@ class PhiShellWindow : public PhiHitSource,
   // as in Chrome): Normal Reload, Hard Reload, Empty Cache and Hard Reload.
   // True when the press was on Reload, menu or not.
   bool ShowReloadMenu(POINT pt);
+  // A right-click on Back or Forward (Mac edbc4374, GitHub #464): the tab's
+  // back (or forward) entries, nearest first with their favicons, then Show
+  // Full History. Ctrl on an entry opens it in a copy of the tab (Ctrl+Shift:
+  // foreground). Over a presented Peek it lists the Peek's own history, as
+  // Back/Forward walk it (PHI-2335). True when the press was on Back or
+  // Forward, menu or not.
+  bool ShowNavigationHistoryMenu(POINT pt);
   // What the tab a Peek was opened from is bound to, for the peek's usage
   // metric — the Mac's peekOpenerKind: "pinned", "bookmark" or "normal"
   // (a tab in the strip, or one this window's tree does not know).

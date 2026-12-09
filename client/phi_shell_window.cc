@@ -9462,6 +9462,110 @@ bool PhiShellWindow::ShowReloadMenu(POINT pt) {
   return true;
 }
 
+bool PhiShellWindow::ShowNavigationHistoryMenu(POINT pt) {
+  const Layout layout = ComputeLayout();
+  const bool on_back = ::PtInRect(&layout.back, pt) != FALSE;
+  const bool on_forward = ::PtInRect(&layout.forward, pt) != FALSE;
+  if (!on_back && !on_forward) {
+    return false;
+  }
+  // The Mac's NavigationHistoryMenuPresenter: a disabled button, an agent's
+  // drive or a reader overlay (which Back would leave) shows no list.
+  const bool forward = on_forward;
+  if (!framework_ || AgentHoldsInput() ||
+      (forward ? !omnibox_->can_go_forward() : !omnibox_->can_go_back())) {
+    return true;
+  }
+  // Over a presented Peek the buttons walk the Peek's own history
+  // (PeekBackForward, PHI-2335), so the list is the Peek's too and the tab
+  // beneath is never moved; otherwise a reader over the tab is left first.
+  const BrowserId page = PageCommandBrowser();
+  const bool over_peek = page.valid() && page != active_browser_id();
+  if (!over_peek && LeaveReaderViewForNavigation()) {
+    return true;
+  }
+  const BrowserId browser = over_peek ? page : active_browser_id();
+  if (!browser.valid()) {
+    return true;
+  }
+  std::optional<base::Value> parsed = base::JSONReader::Read(
+      framework_->NavigationHistoryJson(browser.value, forward),
+      base::JSON_PARSE_RFC);
+  if (!parsed || !parsed->is_list() || parsed->GetList().empty()) {
+    return true;
+  }
+  // Chrome's BackForwardMenuModel caps a title at 70 characters too.
+  constexpr size_t kMaxTitleChars = 70;
+  PhiMenuSpec spec;
+  for (const base::Value& value : parsed->GetList()) {
+    const base::DictValue* dict = value.GetIfDict();
+    const std::optional<int> id = dict ? dict->FindInt("id") : std::nullopt;
+    if (!id) {
+      continue;
+    }
+    const std::string* url = dict->FindString("url");
+    const std::string* title = dict->FindString("title");
+    std::wstring label = base::UTF8ToWide(
+        title && !title->empty() ? *title : (url ? *url : std::string()));
+    if (label.size() > kMaxTitleChars) {
+      label = label.substr(0, kMaxTitleChars) + L"\u2026";
+    }
+    PhiMenuItem item =
+        PhiMenuItem::Command("nav.historyEntry", PhiEscapeMenuText(label));
+    item.target.id = base::NumberToString(*id);
+    if (url) {
+      item.target.url = *url;
+      // The history-backed icon; a miss schedules a fetch and the row shows
+      // none this time, where the Mac waits a quarter second for it.
+      int width = 0;
+      int height = 0;
+      const unsigned char* pixels = framework_->FaviconForUrlBgra(
+          browser.value, url->c_str(), &width, &height);
+      if (pixels && width > 0 && height > 0) {
+        const size_t bytes = static_cast<size_t>(width) * height * 4;
+        // SAFETY: FaviconForUrlBgra reports the dimensions of the buffer it
+        // just returned.
+        const auto span =
+            UNSAFE_BUFFERS(base::span<const unsigned char>(pixels, bytes));
+        item.favicon.assign(span.begin(), span.end());
+        item.favicon_width = width;
+        item.favicon_height = height;
+      }
+    }
+    spec.items.push_back(std::move(item));
+  }
+  if (spec.empty()) {
+    return true;
+  }
+  spec.items.push_back(PhiMenuItem::Separator());
+  PhiMenuItem history = PhiMenuItem::Command(
+      "nav.showFullHistory",
+      PhiStr("browser.navigationHistoryMenu.showFullHistory"));
+  history.enabled = !incognito_;
+  spec.items.push_back(std::move(history));
+  const PhiMenuAction action = PhiRunPopupMenu(
+      spec, PopupAt(pt, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON));
+  if (action.is("nav.historyEntry")) {
+    int entry_id = 0;
+    if (!base::StringToInt(action.target.id, &entry_id) || !framework_) {
+      return true;
+    }
+    // Read when the entry is chosen, as the Mac reads NSEvent.modifierFlags.
+    // A Peek's page has no strip of its own to take a copy: there an entry
+    // always opens in place.
+    const bool new_tab = !over_peek && ::GetKeyState(VK_CONTROL) < 0;
+    const int disposition =
+        !new_tab ? 0 : (::GetKeyState(VK_SHIFT) < 0 ? 2 : 1);
+    framework_->GoToNavigationHistoryEntry(browser.value, entry_id,
+                                           disposition);
+  } else if (action.is("nav.showFullHistory")) {
+    if (PhiAppMenu* bar = app_menu()) {
+      bar->OnCommand(kCmdShowFullHistory);
+    }
+  }
+  return true;
+}
+
 bool PhiShellWindow::BackForwardInNewTab(bool forward, bool foreground) {
   // The Mac's goBackInNewTab / goForwardInNewTab (edbc4374), as in Chrome:
   // a copy of the tab, its history included, goes back (or forward) beside
@@ -10586,6 +10690,11 @@ void PhiShellWindow::OnChromeContextMenu(int x, int y) {
   // Reload offers its DevTools menu wherever it sits (sidebar header,
   // Comfortable and Performance caption rows, the floating panel's header).
   if (ShowReloadMenu(pt)) {
+    return;
+  }
+  // Back and Forward list their history wherever they sit (sidebar header,
+  // Comfortable and Performance caption rows, the floating panel's header).
+  if (ShowNavigationHistoryMenu(pt)) {
     return;
   }
   // The bookmark bar is carved off the content, not the band: its pills

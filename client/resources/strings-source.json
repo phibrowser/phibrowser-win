@@ -11767,6 +11767,10 @@
   "browser.reloadMenu.emptyCacheAndHardReload": {
    "comment": "Mac key (translations by key); right-click on Reload while DevTools is open (phi_shell_window.cc)",
    "en": "Empty Cache and Hard Reload"
+  },
+  "browser.navigationHistoryMenu.showFullHistory": {
+   "comment": "Mac key (translations by key); right-click on Back or Forward: the last row of the history list, opens the History page (phi_shell_window.cc)",
+   "en": "Show Full History"
   }
  }
 }

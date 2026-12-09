@@ -3379,6 +3379,17 @@
    "zh-Hans": "反馈",
    "zh-Hant": "意見回饋"
   },
+  "browser.navigationHistoryMenu.showFullHistory": {
+   "de": "Gesamtverlauf anzeigen",
+   "en": "Show Full History",
+   "es": "Mostrar historial completo",
+   "fr": "Afficher l'historique complet",
+   "ja": "全履歴を表示",
+   "ko": "방문 기록 전체 보기",
+   "nl": "Toon volledige geschiedenis",
+   "zh-Hans": "显示全部历史记录",
+   "zh-Hant": "顯示完整歷史記錄"
+  },
   "browser.newTabPage.incognitoLabel": {
    "de": "Inkognito",
    "en": "Incognito",
