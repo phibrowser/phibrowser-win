@@ -9451,15 +9451,51 @@ void PhiShellWindow::ShowMultiSelectionMenu(POINT pt) {
   // with whichever action runs, as on the Mac.
   const BrowserId opening_browser = active_browser_id();
   const std::vector<MenuRow> rows = MultiSelectedRows();
-  if (!opening_browser.valid() || rows.empty()) {
+  const std::vector<ShortcutRow> marks =
+      sidebar_ ? sidebar_->MultiSelectedBookmarks() : std::vector<ShortcutRow>();
+  if (!opening_browser.valid() || (rows.empty() && marks.empty())) {
     return;
   }
   PhiTabMultiSelectionMenuInputs in;
   in.incognito = ShowsIncognito();
+  in.has_tabs = !rows.empty();
+  std::set<std::string> selected_folders;
+  for (const ShortcutRow& mark : marks) {
+    if (mark.folder) {
+      ++in.folder_count;
+      selected_folders.insert(mark.guid);
+    } else {
+      ++in.bookmark_count;
+    }
+  }
   if (!in.incognito && services_.sidebar) {
     in.folders = BookmarkFolderChoices();
+    if (!selected_folders.empty()) {
+      // A folder cannot go into itself or under itself
+      // (canMoveSelectedBookmarks): those choices leave.
+      const std::set<std::string> blocked =
+          FolderSubtreeGuids(selected_folders);
+      std::erase_if(in.folders, [&](const PhiMenuChoice& choice) {
+        return blocked.count(choice.id) > 0;
+      });
+    }
   }
   in.groups = GroupMenuChoices(std::string());
+  // Move / Clone to Space: not out of an Incognito Space, and never into
+  // one (the Mac's canMoveMultiSelection). Split rows keep the single-row
+  // menu's rule here: a merged row offers no Space transfer.
+  const bool any_split =
+      std::any_of(rows.begin(), rows.end(),
+                  [](const MenuRow& row) { return row.merged; });
+  // Folders do not travel between Spaces on Windows (MoveStoredRowToSpace),
+  // so a selected folder leaves both Space submenus out.
+  if (!in.incognito && !any_split && in.folder_count == 0) {
+    in.spaces = SpaceMenuChoices(/*with_incognito=*/false);
+  }
+  // Tabs only: a bookmark has to open a tab first, which the Mac does for
+  // pairs only (pendingURLString); that path is not ported.
+  in.can_open_as_split = !any_split && marks.empty() && rows.size() >= 2 &&
+                         rows.size() <= static_cast<size_t>(kSidebarMaxPanes);
   const PhiMenuAction action = PhiRunPopupMenu(
       PhiBuildTabMultiSelectionMenu(in),
       PopupAt(pt, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON));
@@ -9484,22 +9520,66 @@ void PhiShellWindow::ShowMultiSelectionMenu(POINT pt) {
     }
     return json + "]";
   };
-  if (action.is("multi.duplicate")) {
-    for (const MenuRow& row : rows) {
-      DuplicateTabRow(browser, row);
+  // The bookmark rows a Move to folder / Add to Bookmark takes along
+  // (bookmarkMultiSelectedTabs: tabs become bookmarks, bookmarks move).
+  const auto move_marks_into = [&](const std::string& folder) {
+    SidebarPlace place;
+    place.section = SidebarPlace::Section::kBookmarks;
+    place.parent_guid = folder;
+    for (const ShortcutRow& mark : marks) {
+      if (mark.guid != folder) {
+        sidebar_->Apply(SidebarMove{mark.key, place});
+      }
     }
-  } else if (action.is("multi.copyLinks")) {
-    // One address per line, panes in order (copyURLsToPasteboard).
-    std::string text;
+  };
+  if (action.is("multi.deleteBookmarks")) {
+    DeleteSelectedBookmarks(marks, in.bookmark_count, in.folder_count);
+  } else if (action.is("multi.openAsSplit") && framework_ && rows.size() >= 2) {
+    // One split of every selected tab, in list order (the Mac's
+    // openMultiSelectedTabsAsSplit): a pair first, then a pane at a time.
+    const char* created = framework_->CreateSplitViewForTabs(
+        browser.value, rows[0].id.value, rows[1].id.value, "vertical");
+    const std::string split_id = created ? created : "";
+    for (size_t i = 2; i < rows.size() && !split_id.empty(); ++i) {
+      framework_->AddTabToSplitById(browser, split_id.c_str(), rows[i].id,
+                                    static_cast<int>(i));
+    }
+    ScheduleRefresh();
+  } else if (action.is("multi.moveToSpace") ||
+             action.is("multi.cloneToSpace")) {
+    SidebarMoveRowsToSpace cmd;
+    cmd.space_id = action.target.id;
+    cmd.clone = action.is("multi.cloneToSpace");
     for (const MenuRow& row : rows) {
-      std::vector<std::string> urls = {row.url, row.url_b};
-      urls.insert(urls.end(), row.more_urls.begin(), row.more_urls.end());
-      for (const std::string& url : urls) {
-        if (!url.empty()) {
-          text += (text.empty() ? "" : "\n") + url;
+      cmd.keys.push_back(row.key);
+    }
+    for (const ShortcutRow& mark : marks) {
+      cmd.keys.push_back(mark.key);  // Bookmark cells; folders never get here.
+    }
+    sidebar_->Apply(cmd);
+  } else if (action.is("multi.duplicate")) {
+    // One strip command (ABI 15, duplicateMultiSelectedTabs): each copy
+    // next to its source, split pairs kept, only the last one activated.
+    // Per row when the framework refuses.
+    if (tab_ids.empty() || !framework_ ||
+        !framework_->DuplicateTabsByIds(browser, tab_ids.data(),
+                                        static_cast<int>(tab_ids.size()))) {
+      for (const MenuRow& row : rows) {
+        DuplicateTabRow(browser, row);
+      }
+    }
+    // Selected bookmarks open as fresh, unbound tabs
+    // (duplicateBookmarkRoots); a folder has nothing to open.
+    if (framework_) {
+      for (const ShortcutRow& mark : marks) {
+        if (!mark.folder && !mark.url.empty()) {
+          framework_->OpenTab(browser, mark.url.c_str());
         }
       }
     }
+  } else if (action.is("multi.copyLinks")) {
+    // One address per line, panes in order (copyURLsToPasteboard).
+    const std::string text = SelectionLinksText(rows, marks);
     if (!text.empty()) {
       CopyTextToClipboard(shell_hwnd_, base::UTF8ToWide(text));
     }
@@ -9514,6 +9594,7 @@ void PhiShellWindow::ShowMultiSelectionMenu(POINT pt) {
       services_.sidebar->AddBookmarkRow(slot_.value, folder,
                                         base::WideToUTF8(row.title), row.url);
     }
+    move_marks_into(folder);
   } else if (action.is("multi.newFolder") && services_.sidebar) {
     std::wstring name = PhiStr("common.bookmarkFolder.defaultName");
     if (PhiPromptText(shell_hwnd_,
@@ -9527,6 +9608,7 @@ void PhiShellWindow::ShowMultiSelectionMenu(POINT pt) {
           services_.sidebar->AddBookmarkRow(
               slot_.value, folder, base::WideToUTF8(row.title), row.url);
         }
+        move_marks_into(folder);
       }
     }
   } else if (action.is("multi.newGroup") && framework_) {
@@ -9545,10 +9627,74 @@ void PhiShellWindow::ShowMultiSelectionMenu(POINT pt) {
       keep.insert(id.value);
     }
     if (const WindowSnapshot* snapshot = model_->Get(browser)) {
-      for (const TabId id : PhiOtherCloseTargets(snapshot->tabs, keep)) {
-        framework_->CloseTabById(browser.value, id.value);
-      }
+      // closeTabs(keeping:): one batch close for everything outside.
+      CloseTabsById(browser, PhiOtherCloseTargets(snapshot->tabs, keep));
     }
+  }
+}
+
+std::set<std::string> PhiShellWindow::FolderSubtreeGuids(
+    const std::set<std::string>& folders) const {
+  std::set<std::string> out;
+  if (!services_.sidebar) {
+    return out;
+  }
+  const std::function<void(const std::string&)> walk =
+      [&](const std::string& parent) {
+        for (const PhiStoredRowView& stored :
+             services_.sidebar->BookmarkRows(slot_.value, parent)) {
+          if (stored.folder && out.insert(stored.guid).second) {
+            walk(stored.guid);
+          }
+        }
+      };
+  for (const std::string& folder : folders) {
+    out.insert(folder);
+    walk(folder);
+  }
+  return out;
+}
+
+void PhiShellWindow::DeleteSelectedBookmarks(
+    const std::vector<ShortcutRow>& marks,
+    int bookmark_count,
+    int folder_count) {
+  if (marks.empty()) {
+    return;
+  }
+  // The Mac's confirmBookmarkDeletion: "Delete N …?" with what goes.
+  const std::wstring bookmarks_phrase =
+      PhiStrN("common.bookmarkDeletion.bookmarksDescription", bookmark_count);
+  const std::wstring folders_phrase =
+      PhiStrN("common.bookmarkDeletion.foldersDescription", folder_count);
+  std::wstring title;
+  std::wstring message;
+  if (bookmark_count == 0) {
+    title = PhiStrN("common.bookmarkDeletion.foldersTitle", folder_count);
+    message = PhiStrF("common.bookmarkDeletion.foldersMessage",
+                      {folders_phrase});
+  } else if (folder_count == 0) {
+    title = PhiStrN("common.bookmarkDeletion.bookmarksTitle", bookmark_count);
+    message = PhiStrF("common.bookmarkDeletion.bookmarksMessage",
+                      {bookmarks_phrase});
+  } else {
+    title = PhiStrN("common.bookmarkDeletion.itemsTitle",
+                    bookmark_count + folder_count);
+    message = PhiStrF("common.bookmarkDeletion.mixedItemsMessage",
+                      {folders_phrase, bookmarks_phrase});
+  }
+  message += L" ";
+  message += PhiStr("common.bookmarkDeletion.irreversibleWarning");
+  if (!PhiConfirm(shell_hwnd_, title.c_str(), message.c_str(),
+                  PhiStr("common.bookmarkDeletion.deleteButton"))) {
+    return;
+  }
+  for (const ShortcutRow& mark : marks) {
+    // A folder takes its subtree; an open bookmark's tab closes with it,
+    // as the single row's Delete does.
+    sidebar_->Apply(SidebarRemoveCell{mark.folder
+                                          ? SidebarKey::Folder(mark.guid)
+                                          : SidebarKey::Cell(mark.guid)});
   }
 }
 
@@ -9557,8 +9703,23 @@ void PhiShellWindow::CloseTabsById(BrowserId browser,
   if (!framework_ || !browser.valid()) {
     return;
   }
-  // By stable id: the ids are collected first, so the strip shifting under
-  // each close is nobody's problem.
+  if (tabs.empty()) {
+    return;
+  }
+  if (services_.window) {
+    // One undoable step on the Space's history, closed as one batch
+    // (PHI-2360, the Mac's CloseTabsUndoCommand; ABI 15 batch close).
+    services_.window->CloseTabsUndoable(browser, tabs);
+    return;
+  }
+  // One strip command for the lot (ABI 15, the Mac's batch close 5787c25a).
+  if (framework_->CloseTabsByIds(browser, tabs.data(),
+                                 static_cast<int>(tabs.size()))) {
+    return;
+  }
+  // Refused (no tab proxy for the window): one by one, by stable id — the
+  // ids are collected first, so the strip shifting under each close is
+  // nobody's problem.
   for (const TabId id : tabs) {
     framework_->CloseTabById(browser.value, id.value);
   }
@@ -9584,6 +9745,58 @@ bool PhiShellWindow::CloseSidebarMultiSelection() {
 
 bool PhiShellWindow::ClearSidebarMultiSelection() {
   return sidebar_ && sidebar_->ClearMultiSelection();
+}
+
+bool PhiShellWindow::ApplySidebarCommand(const SidebarCommand& command) {
+  return sidebar_ && sidebar_->Apply(command);
+}
+
+std::vector<PhiMenuChoice> PhiShellWindow::BookmarkSpaceChoices() const {
+  if (ShowsIncognito()) {
+    return {};
+  }
+  return SpaceMenuChoices(/*with_incognito=*/false);
+}
+
+// static
+std::string PhiShellWindow::SelectionLinksText(
+    const std::vector<MenuRow>& rows,
+    const std::vector<ShortcutRow>& marks) {
+  std::string text;
+  const auto add = [&text](const std::string& url) {
+    if (!url.empty()) {
+      text += (text.empty() ? "" : "\n") + url;
+    }
+  };
+  for (const MenuRow& row : rows) {
+    add(row.url);
+    add(row.url_b);
+    for (const std::string& url : row.more_urls) {
+      add(url);
+    }
+  }
+  for (const ShortcutRow& mark : marks) {
+    add(mark.url);
+    add(mark.url_b);
+    for (const ShortcutRow::ExtraPane& pane : mark.more) {
+      add(pane.url);
+    }
+  }
+  return text;
+}
+
+bool PhiShellWindow::MenuCopyMultiSelectionUrls() {
+  if (!sidebar_ || !sidebar_->HasMultiSelection()) {
+    return false;
+  }
+  const std::string text =
+      SelectionLinksText(MultiSelectedRows(), sidebar_->MultiSelectedBookmarks());
+  sidebar_->ClearMultiSelection();
+  if (text.empty()) {
+    return false;  // Nothing with an address: the plain copy runs.
+  }
+  CopyTextToClipboard(shell_hwnd_, base::UTF8ToWide(text));
+  return true;
 }
 
 bool PhiShellWindow::MenuCloseTabClosesMultiSelection() {
@@ -10309,6 +10522,12 @@ void PhiShellWindow::OnChromeContextMenu(int x, int y) {
   for (const ShortcutRow& bookmark : sidebar_->bookmarks()) {
     if (!::PtInRect(&bookmark.bounds, pt)) {
       continue;
+    }
+    if (sidebar_->BookmarkMultiSelected(bookmark)) {
+      // A bookmark in the selection opens the batch menu, as a selected
+      // tab row does (the Mac's SidebarTabListViewController menu).
+      ShowMultiSelectionMenu(pt);
+      return;
     }
     MenuRow snapshot;
     snapshot.key = bookmark.key;

@@ -691,6 +691,11 @@ class WindowHost {
   virtual bool CanRedoClearTabs(BrowserId browser) const = 0;
   virtual void UndoClearTabs(BrowserId browser) = 0;
   virtual void RedoClearTabs(BrowserId browser) = 0;
+  // A tab multi-selection's close as ONE undoable step on the same history
+  // (the Mac's CloseTabsUndoCommand, PHI-2360): Ctrl+Z puts the tabs back
+  // with their order, groups and splits; Ctrl+Shift+Z closes them again.
+  virtual void CloseTabsUndoable(BrowserId browser,
+                                 const std::vector<TabId>& tabs) = 0;
   // agentSpace.window.layout's view of that history: the Undo steps and the
   // Redo steps.
   virtual std::pair<int, int> ClearTabsHistoryDepth(
@@ -982,6 +987,11 @@ class PhiShellWindow : public PhiHitSource,
   // same seams the controller does — each takes the ONE interface its own
   // job needs, never the set (docs/architecture-review.md §3.5).
   SidebarHost* sidebar_host() const { return services_.sidebar; }
+  // The bookmark manager's way into the sidebar's commands: they resolve
+  // against this window's own sidebar tree, the Space the manager lists.
+  bool ApplySidebarCommand(const SidebarCommand& command);
+  // Move / Clone to Space targets for bookmarks (never an Incognito Space).
+  std::vector<PhiMenuChoice> BookmarkSpaceChoices() const;
   SpacesHost* spaces_host() const { return services_.spaces; }
   ChromePrefsHost* prefs_host() const { return services_.prefs; }
   AgentHost* agent_host() const { return services_.agent; }
@@ -1873,6 +1883,13 @@ class PhiShellWindow : public PhiHitSource,
   std::vector<MenuRow> MultiSelectedRows() const;
   static std::vector<TabId> MenuRowTabIds(const MenuRow& row);
   void ShowMultiSelectionMenu(POINT pt);
+  // Every folder guid at or under `folders` in this Space's outline.
+  std::set<std::string> FolderSubtreeGuids(
+      const std::set<std::string>& folders) const;
+  // The batch menu's "Delete N Bookmarks / Folders / Items", confirmed.
+  void DeleteSelectedBookmarks(const std::vector<ShortcutRow>& marks,
+                               int bookmark_count,
+                               int folder_count);
   void CloseTabsById(BrowserId browser, const std::vector<TabId>& tabs);
   // Ctrl+W with a selection up: the selection closes. True when it did.
   bool CloseSidebarMultiSelection();
@@ -2538,6 +2555,11 @@ class PhiShellWindow : public PhiHitSource,
   void MenuOpenFeedback() override;
   bool MenuCloseTabEndsIncognitoSpace() override;
   bool MenuCloseTabClosesMultiSelection() override;
+  bool MenuCopyMultiSelectionUrls() override;
+  // Every address of the selected rows, one per line, panes in order, then
+  // the selected bookmarks' (copyURLsToPasteboard's text).
+  static std::string SelectionLinksText(const std::vector<MenuRow>& rows,
+                                        const std::vector<ShortcutRow>& marks);
   void MenuCloseIncognitoSpace() override;
   void MenuCreateSpace() override;
   void MenuEditSpaceTheme() override;

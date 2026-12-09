@@ -324,6 +324,10 @@ class PhiAppMenuShell {
   // Ctrl+W with the sidebar's tab multi-selection up closes the selection
   // (PHI-2163, the Mac's handleCloseTab). True when it took the close.
   virtual bool MenuCloseTabClosesMultiSelection() = 0;
+  // Copy URL (Ctrl+Shift+C) with the multi-selection up copies every
+  // selected row's address and ends the selection (the Mac's
+  // copySelectedTabURLs). True when it took the copy.
+  virtual bool MenuCopyMultiSelectionUrls() = 0;
   // Ends the active Incognito Space (asked first).
   virtual void MenuCloseIncognitoSpace() = 0;
   virtual void MenuCreateSpace() = 0;

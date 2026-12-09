@@ -462,6 +462,10 @@
    "comment": "app — used in phi_coordinator.cc",
    "en": "Close Window"
   },
+  "app.copyTabURLsToast.multiple": {
+   "comment": "Mac key (translations by key); toast after Copy URL (Ctrl+Shift+C) copied every address of the tab multi-selection (phi_app_menu.cc kCmdCopyUrl)",
+   "en": "URLs Copied"
+  },
   "app.copyTabURLsToast.single": {
    "comment": "menuBar — used at phi_menu_bar.cc:927",
    "en": "URL Copied"
@@ -2077,6 +2081,70 @@
    "comment": "menuBar — used at phi_menu_bar.cc:335",
    "en": "Stop\tEsc"
   },
+  "common.bookmarkDeletion.bookmarksDescription.one": {
+   "comment": "sidebar tab multi-selection (Mac key common.bookmarkDeletion.singleBookmarkDescription), delete confirmation phrase: N bookmarks, singular",
+   "en": "{0} bookmark"
+  },
+  "common.bookmarkDeletion.bookmarksDescription.other": {
+   "comment": "sidebar tab multi-selection (Mac key common.bookmarkDeletion.multipleBookmarksDescription), delete confirmation phrase: N bookmarks, plural",
+   "en": "{0} bookmarks"
+  },
+  "common.bookmarkDeletion.bookmarksMessage": {
+   "comment": "sidebar tab multi-selection and bookmark manager (Mac key), delete confirmation body; {0} = the bookmarks phrase",
+   "en": "{0} will be deleted."
+  },
+  "common.bookmarkDeletion.bookmarksTitle.one": {
+   "comment": "sidebar tab multi-selection (Mac key common.bookmarkDeletion.singleBookmarkTitle), delete confirmation title, bookmarks only, singular",
+   "en": "Delete {0} Bookmark?"
+  },
+  "common.bookmarkDeletion.bookmarksTitle.other": {
+   "comment": "sidebar tab multi-selection (Mac key common.bookmarkDeletion.multipleBookmarksTitle), delete confirmation title, bookmarks only, plural",
+   "en": "Delete {0} Bookmarks?"
+  },
+  "common.bookmarkDeletion.cancelButton": {
+   "comment": "sidebar tab multi-selection and bookmark manager (Mac key), delete confirmation: cancel button",
+   "en": "Cancel"
+  },
+  "common.bookmarkDeletion.deleteButton": {
+   "comment": "sidebar tab multi-selection and bookmark manager (Mac key), delete confirmation: destructive button",
+   "en": "Delete"
+  },
+  "common.bookmarkDeletion.foldersDescription.one": {
+   "comment": "sidebar tab multi-selection (Mac key common.bookmarkDeletion.singleFolderDescription), delete confirmation phrase: N folders and their contents, singular",
+   "en": "{0} folder and its contents"
+  },
+  "common.bookmarkDeletion.foldersDescription.other": {
+   "comment": "sidebar tab multi-selection (Mac key common.bookmarkDeletion.multipleFoldersDescription), delete confirmation phrase: N folders and their contents, plural",
+   "en": "{0} folders and their contents"
+  },
+  "common.bookmarkDeletion.foldersMessage": {
+   "comment": "sidebar tab multi-selection and bookmark manager (Mac key), delete confirmation body; {0} = the folders phrase",
+   "en": "{0} will be deleted."
+  },
+  "common.bookmarkDeletion.foldersTitle.one": {
+   "comment": "sidebar tab multi-selection (Mac key common.bookmarkDeletion.singleFolderTitle), delete confirmation title, folders only, singular",
+   "en": "Delete {0} Folder?"
+  },
+  "common.bookmarkDeletion.foldersTitle.other": {
+   "comment": "sidebar tab multi-selection (Mac key common.bookmarkDeletion.multipleFoldersTitle), delete confirmation title, folders only, plural",
+   "en": "Delete {0} Folders?"
+  },
+  "common.bookmarkDeletion.irreversibleWarning": {
+   "comment": "sidebar tab multi-selection and bookmark manager (Mac key), delete confirmation: appended to the body",
+   "en": "This action cannot be undone."
+  },
+  "common.bookmarkDeletion.itemsTitle.one": {
+   "comment": "sidebar tab multi-selection (Mac key common.bookmarkDeletion.mixedItemsTitle), delete confirmation title, bookmarks and folders, singular",
+   "en": "Delete {0} Items?"
+  },
+  "common.bookmarkDeletion.itemsTitle.other": {
+   "comment": "sidebar tab multi-selection (Mac key common.bookmarkDeletion.mixedItemsTitle), delete confirmation title, bookmarks and folders, plural",
+   "en": "Delete {0} Items?"
+  },
+  "common.bookmarkDeletion.mixedItemsMessage": {
+   "comment": "sidebar tab multi-selection and bookmark manager (Mac key), delete confirmation body; {0} = folders phrase, {1} = bookmarks phrase",
+   "en": "{0} and {1} will be deleted."
+  },
   "common.bookmarkEditor.editTitle": {
    "comment": "sidebar — used at phi_shell_window.cc:6094",
    "en": "Edit Bookmark"
@@ -2170,6 +2238,30 @@
   "common.tabMultiSelectionContextMenu.copyLinksAction": {
    "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: copy the links of every selected tab, one per line",
    "en": "Copy Links"
+  },
+  "common.tabMultiSelectionContextMenu.deleteBookmarks.one": {
+   "comment": "sidebar tab multi-selection (Mac key common.tabMultiSelectionContextMenu.deleteSingleBookmarkAction), batch menu: delete the selected bookmarks, singular",
+   "en": "Delete {0} Bookmark"
+  },
+  "common.tabMultiSelectionContextMenu.deleteBookmarks.other": {
+   "comment": "sidebar tab multi-selection (Mac key common.tabMultiSelectionContextMenu.deleteMultipleBookmarksAction), batch menu: delete the selected bookmarks, plural",
+   "en": "Delete {0} Bookmarks"
+  },
+  "common.tabMultiSelectionContextMenu.deleteFolders.one": {
+   "comment": "sidebar tab multi-selection (Mac key common.tabMultiSelectionContextMenu.deleteSingleFolderAction), batch menu: delete the selected folders, singular",
+   "en": "Delete {0} Folder"
+  },
+  "common.tabMultiSelectionContextMenu.deleteFolders.other": {
+   "comment": "sidebar tab multi-selection (Mac key common.tabMultiSelectionContextMenu.deleteMultipleFoldersAction), batch menu: delete the selected folders, plural",
+   "en": "Delete {0} Folders"
+  },
+  "common.tabMultiSelectionContextMenu.deleteItems.one": {
+   "comment": "sidebar tab multi-selection (Mac key common.tabMultiSelectionContextMenu.deleteSingleItemAction), batch menu: delete selected bookmarks and folders, singular",
+   "en": "Delete {0} Item"
+  },
+  "common.tabMultiSelectionContextMenu.deleteItems.other": {
+   "comment": "sidebar tab multi-selection (Mac key common.tabMultiSelectionContextMenu.deleteMultipleItemsAction), batch menu: delete selected bookmarks and folders, plural",
+   "en": "Delete {0} Items"
   },
   "common.tabMultiSelectionContextMenu.duplicateTabsAction": {
    "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: duplicate every selected tab",

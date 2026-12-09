@@ -1126,12 +1126,22 @@ class PhiSidebarView {
   // click, a click on empty sidebar, Esc or an action ends it. A split row
   // is one unit (all its panes). The active tab is in it implicitly while
   // the set is not empty; pins and bookmark rows are never in it (the Mac's
-  // bookmark multi-selection is not ported). The vertical sidebar only.
+  // bookmark multi-selection is not ported). The vertical sidebar and the
+  // horizontal strip alike.
   // Like the Mac's BrowserState, it never outlives the rows it was made on:
   // a layout change and any change of the active tab end it
   // (PruneMultiSelection), and so does hiding or showing the sidebar
   // (PhiShellWindow::SetSidebarCollapsed).
-  bool HasMultiSelection() const { return !multi_selected_.empty(); }
+  bool HasMultiSelection() const {
+    return !multi_selected_.empty() || !multi_bookmarks_.empty();
+  }
+  // Whether a sidebar bookmark or folder row is in the selection (the
+  // Mac's bookmark multi-selection, ccbfaaba): a member, or the opened
+  // bookmark holding the active tab while a selection is up.
+  bool BookmarkMultiSelected(const ShortcutRow& row) const;
+  // The selected bookmark and folder rows, outline order, without the
+  // rows inside a selected folder.
+  std::vector<ShortcutRow> MultiSelectedBookmarks() const;
   // Whether the row paints as selected: a member, or the active row while
   // a selection is up.
   bool RowMultiSelected(const TabRow& row) const;
@@ -1147,6 +1157,15 @@ class PhiSidebarView {
   // Ctrl/Shift+click on the tab row at `row_index`; true when the press
   // was a selection gesture (nothing activates then).
   bool HandleMultiSelectionClick(size_t row_index, bool shift);
+  // The same gestures on the bookmark outline's row at `row_index`.
+  bool HandleBookmarkMultiSelectionClick(size_t row_index, bool shift);
+  // One selectable unit: a bookmark outline row or a tab-list row.
+  struct SelectionUnit {
+    bool bookmark = false;
+    size_t index = 0;
+  };
+  std::vector<SelectionUnit> VisibleUnits() const;
+  bool HandleUnitClick(SelectionUnit target, bool shift);
   // Ends the selection when the layout mode changed or another tab became
   // active (Ctrl+1..9, a new tab, a Space switch: the Mac's focusingTab
   // didSet and layoutMode sink); otherwise drops the members whose rows are
@@ -1262,6 +1281,10 @@ class PhiSidebarView {
   // The active tab the anchor was set under: a focus change resets the
   // anchor (the Mac's 17c0d54c), so a range starts from the new active row.
   int multi_anchor_active_ = 0;
+  // The selected bookmark and folder guids, and the guid a Shift+click
+  // ranges from when the anchor is a bookmark row.
+  std::set<std::string> multi_bookmarks_;
+  std::string multi_anchor_guid_;
   // The layout mode the rows were last built in.
   PhiLayoutMode multi_layout_mode_ = PhiLayoutMode::kBalanced;
 

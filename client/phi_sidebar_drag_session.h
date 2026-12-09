@@ -172,6 +172,14 @@ class PhiSidebarDragSession {
   void Commit();
   // The tab row a press armed WITHOUT activating it.
   void NoteClickTab(TabId tab_id) { click_tab_id_ = tab_id; }
+  // The press was on a row of a tab multi-selection: the drag carries every
+  // selected row (`keys`, list order, the pressed row among them), the
+  // Mac's multi-row drag (b798f639, 0a4e05e7, 7325123f, aeb2d254).
+  void SetSelection(std::vector<SidebarKey> keys) {
+    selection_ = std::move(keys);
+  }
+  bool carries_selection() const { return selection_.size() > 1; }
+  int selection_size() const { return static_cast<int>(selection_.size()); }
   // The folder row a press armed WITHOUT disclosing it.
   void NoteClickFolder(const std::string& guid) { click_folder_guid_ = guid; }
 
@@ -431,6 +439,12 @@ class PhiSidebarDragSession {
   bool split_drop_can_add_ = false;
   // Pane mode: the pane a drop replaces, or the slot it inserts at.
   int split_drop_target_ = -1;
+  // A multi-selection drag's rows (empty: a single-item drag).
+  std::vector<SidebarKey> selection_;
+  // Applies `place` to every selected row in list order (a block move).
+  bool MoveSelection(const SidebarPlace& place);
+  // The selection's live tabs, every pane, in list order.
+  std::vector<TabId> SelectionTabs() const;
 };
 
 }  // namespace phi_client

@@ -214,6 +214,18 @@ struct PhiTabMultiSelectionMenuInputs {
   bool incognito = false;              // No bookmark block.
   std::vector<PhiMenuChoice> folders;  // Labels already indented.
   std::vector<PhiMenuChoice> groups;   // Labels already carry the count.
+  // Move to Space / Clone to Space targets (the Mac's
+  // appendSpaceTransferMenuItems); empty leaves both submenus out.
+  std::vector<PhiMenuChoice> spaces;
+  // Two to four rows, none already split: "Open as Split" (the Mac's
+  // canOpenAsSplit).
+  bool can_open_as_split = false;
+  // What the selection holds: tab rows (the active one counts), and
+  // bookmark and folder rows (the Mac's bookmark multi-selection). A
+  // folder hides the group and close items (multiSelectionContext).
+  bool has_tabs = true;
+  int bookmark_count = 0;
+  int folder_count = 0;
 };
 PhiMenuSpec PhiBuildTabMultiSelectionMenu(
     const PhiTabMultiSelectionMenuInputs& in);

@@ -219,6 +219,11 @@ PhiMenuSpec PhiBuildTabMultiSelectionMenu(
   items.push_back(PhiMenuItem::Command(
       "multi.copyLinks",
       PhiStr("common.tabMultiSelectionContextMenu.copyLinksAction")));
+  if (in.can_open_as_split) {
+    items.push_back(PhiMenuItem::Command(
+        "multi.openAsSplit",
+        PhiStr("common.tabMultiSelectionContextMenu.openAsSplitAction")));
+  }
   items.push_back(PhiMenuItem::Separator());
   if (!in.incognito) {
     // Bookmark writes are unavailable off the record: the whole block goes.
@@ -238,21 +243,52 @@ PhiMenuSpec PhiBuildTabMultiSelectionMenu(
         std::move(folder_items)));
     items.push_back(PhiMenuItem::Separator());
   }
-  items.push_back(PhiMenuItem::Command(
-      "multi.newGroup",
-      PhiStr("common.tabMultiSelectionContextMenu.addToNewGroupAction")));
-  if (!in.groups.empty()) {
-    items.push_back(PhiMenuItem::Submenu(
-        PhiStr("common.tabMultiSelectionContextMenu.moveToGroupSubmenu"),
-        ChoiceRows(in.groups, "multi.joinGroup")));
+  const bool tab_items = in.has_tabs && in.folder_count == 0;
+  if (tab_items) {
+    items.push_back(PhiMenuItem::Command(
+        "multi.newGroup",
+        PhiStr("common.tabMultiSelectionContextMenu.addToNewGroupAction")));
+    if (!in.groups.empty()) {
+      items.push_back(PhiMenuItem::Submenu(
+          PhiStr("common.tabMultiSelectionContextMenu.moveToGroupSubmenu"),
+          ChoiceRows(in.groups, "multi.joinGroup")));
+    }
   }
-  items.push_back(PhiMenuItem::Separator());
-  items.push_back(PhiMenuItem::Command(
-      "multi.close",
-      PhiStr("common.tabMultiSelectionContextMenu.closeTabsAction")));
-  items.push_back(PhiMenuItem::Command(
-      "multi.closeOthers",
-      PhiStr("common.tabMultiSelectionContextMenu.closeOtherTabsAction")));
+  if (!in.spaces.empty()) {
+    items.push_back(PhiMenuItem::Separator());
+    items.push_back(PhiMenuItem::Submenu(
+        PhiStr("common.tabMultiSelectionContextMenu.moveToSpaceSubmenu"),
+        ChoiceRows(in.spaces, "multi.moveToSpace")));
+    items.push_back(PhiMenuItem::Submenu(
+        PhiStr("common.tabMultiSelectionContextMenu.cloneToSpaceSubmenu"),
+        ChoiceRows(in.spaces, "multi.cloneToSpace")));
+  }
+  if (tab_items) {
+    items.push_back(PhiMenuItem::Separator());
+    items.push_back(PhiMenuItem::Command(
+        "multi.close",
+        PhiStr("common.tabMultiSelectionContextMenu.closeTabsAction")));
+    items.push_back(PhiMenuItem::Command(
+        "multi.closeOthers",
+        PhiStr("common.tabMultiSelectionContextMenu.closeOtherTabsAction")));
+  }
+  if (in.bookmark_count + in.folder_count > 0) {
+    // "Delete N Bookmarks / Folders / Items" (deleteBookmarksTitle).
+    const char* family =
+        in.bookmark_count == 0
+            ? "common.tabMultiSelectionContextMenu.deleteFolders"
+        : in.folder_count == 0
+            ? "common.tabMultiSelectionContextMenu.deleteBookmarks"
+            : "common.tabMultiSelectionContextMenu.deleteItems";
+    const int count = in.bookmark_count == 0  ? in.folder_count
+                      : in.folder_count == 0 ? in.bookmark_count
+                                             : in.bookmark_count + in.folder_count;
+    if (!items.empty() && !items.back().separator) {
+      items.push_back(PhiMenuItem::Separator());
+    }
+    items.push_back(
+        PhiMenuItem::Command("multi.deleteBookmarks", PhiStrN(family, count)));
+  }
   return spec;
 }
 
@@ -1076,9 +1112,10 @@ constexpr RowDecor kRowDecor[] = {
     {"tab.close", L"Ctrl+W", false, fluent::kCancel},
     {"tab.closeOthers", nullptr, false, nullptr},
     {"multi.duplicate", nullptr, false, fluent::kCopy},
-    {"multi.copyLinks", nullptr, false, fluent::kLink},
+    {"multi.copyLinks", L"Ctrl+Shift+C", false, fluent::kLink},
     {"multi.addToBookmarks", nullptr, false, fluent::kFavoriteStar},
     {"multi.close", L"Ctrl+W", false, fluent::kCancel},
+    {"multi.deleteBookmarks", nullptr, true, fluent::kDelete},
     {"tab.closeBefore", nullptr, false, nullptr},
     {"tab.closeAfter", nullptr, false, nullptr},
     {"tab.removeSplit", nullptr, false, nullptr},

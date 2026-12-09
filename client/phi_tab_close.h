@@ -200,6 +200,10 @@ struct PhiClearedTabsBatch {
     std::string group_id;
   };
   uint64_t serial = 0;
+  // A tab multi-selection's Close Tabs / Ctrl+W / Close Other Tabs (the
+  // Mac's CloseTabsUndoCommand) rather than a Clear All Tabs: no toast, and
+  // its Redo closes the restored tabs again instead of clearing afresh.
+  bool selection = false;
   std::vector<Page> pages;
   std::vector<int> order;  // The whole strip when it was cleared.
   std::vector<GroupSnapshot> groups;  // Those a cleared page belonged to.
@@ -223,6 +227,10 @@ struct PhiClearTabsHistory {
   static constexpr size_t kMaxSteps = 50;
   std::vector<PhiClearedTabsBatch> batches;  // Oldest first.
   int redo = 0;
+  // One per Redo step, newest last: the tabs a selection close's Redo
+  // closes again (the restore's new ids). Empty for a Clear All Tabs step,
+  // whose Redo runs a fresh cleanup.
+  std::vector<std::vector<int>> redo_closes;
   bool restoring = false;
   uint64_t restoring_deadline = 0;  // GetTickCount64; a lost snapshot's cap.
 
@@ -276,6 +284,7 @@ struct PhiClearTabsHistory {
         if (!batch.registered) {
           batch.registered = true;
           redo = 0;
+          redo_closes.clear();
         }
         first = batch.serial;
       }
@@ -290,6 +299,7 @@ struct PhiClearTabsHistory {
         PhiClearedTabsBatch batch = std::move(*it);
         batches.erase(std::next(it).base());
         ++redo;
+        redo_closes.emplace_back();
         return batch;
       }
     }

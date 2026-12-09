@@ -1953,6 +1953,32 @@ bool PhiCoordinator::Apply(int64_t slot_number,
             RequestTabToSpace(slot, tab, cmd.space_id, !cmd.clone);
             return true;
           },
+          [&](const SidebarMoveRowsToSpace& cmd) {
+            std::vector<TabId> tabs;
+            bool acted = false;
+            for (const SidebarKey& key : cmd.keys) {
+              if (key.kind == SidebarKey::Kind::kCell) {
+                // A selected bookmark: the stored row re-homes (or copies)
+                // under the target Space's root.
+                acted = MoveStoredRowToSpace(key.id, cmd.space_id,
+                                             cmd.clone) ||
+                        acted;
+                continue;
+              }
+              if (key.kind == SidebarKey::Kind::kFolder) {
+                continue;  // Folders do not travel between Spaces.
+              }
+              const TabId tab{TabOfKey(tree, key, 0)};
+              if (window_model_.FindTab(browser, tab)) {
+                tabs.push_back(tab);
+              }
+            }
+            if (tabs.empty()) {
+              return acted;
+            }
+            RequestTabsToSpace(slot, tabs, cmd.space_id, !cmd.clone);
+            return true;
+          },
       },
       command);
 }
@@ -3045,17 +3071,73 @@ void PhiCoordinator::UndoClearTabs(BrowserId browser) {
   }
   history.restoring = true;
   history.restoring_deadline = ::GetTickCount64() + kClearTabsRestoreCapMs;
-  RestoreClearedTabs(browser, *batch);
+  std::vector<int> restored = RestoreClearedTabs(browser, *batch);
+  if (batch->selection && !history.redo_closes.empty()) {
+    // Redo closes exactly what came back (CloseTabsUndoCommand's redo).
+    history.redo_closes.back() = std::move(restored);
+  }
 }
 
 void PhiCoordinator::RedoClearTabs(BrowserId browser) {
   if (!CanRedoClearTabs(browser)) {
     return;
   }
-  --clear_tabs_[browser.value].redo;
+  PhiClearTabsHistory& history = clear_tabs_[browser.value];
+  --history.redo;
+  std::vector<int> again;
+  if (!history.redo_closes.empty()) {
+    again = std::move(history.redo_closes.back());
+    history.redo_closes.pop_back();
+  }
+  if (!again.empty()) {
+    // A selection close's Redo: the restored tabs close again.
+    std::vector<TabId> tabs;
+    for (const int id : again) {
+      tabs.push_back(TabId{id});
+    }
+    StartCloseTabs(browser, tabs, /*redo=*/true);
+    return;
+  }
   // A fresh cleanup of what is behind the foreground now, tabs opened since
   // the Undo included (the Mac's Redo).
   StartClearTabs(browser, /*redo=*/true);
+}
+
+void PhiCoordinator::CloseTabsUndoable(BrowserId browser,
+                                       const std::vector<TabId>& tabs) {
+  StartCloseTabs(browser, tabs, /*redo=*/false);
+}
+
+void PhiCoordinator::StartCloseTabs(BrowserId browser,
+                                    const std::vector<TabId>& tabs,
+                                    bool redo) {
+  if (!framework_ || tabs.empty()) {
+    return;
+  }
+  const phi_framework::WindowSnapshot* snapshot = window_model_.Get(browser);
+  std::vector<TabId> live;
+  if (snapshot) {
+    for (const TabId tab : tabs) {
+      if (window_model_.FindTab(browser, tab)) {
+        live.push_back(tab);
+      }
+    }
+  }
+  if (snapshot && !live.empty() && !ClearTabsRestoring(browser)) {
+    PhiClearedTabsBatch batch = PhiCaptureClearedTabs(*snapshot, live);
+    batch.selection = true;
+    batch.serial = ++cleared_tabs_serial_;
+    batch.registered = redo;
+    clear_tabs_[browser.value].Begin(std::move(batch));
+  }
+  // One strip command (ABI 15); per tab when the framework refuses.
+  if (framework_->CloseTabsByIds(browser, tabs.data(),
+                                 static_cast<int>(tabs.size()))) {
+    return;
+  }
+  for (const TabId tab : tabs) {
+    framework_->CloseTabById(browser.value, tab.value);
+  }
 }
 
 void PhiCoordinator::NoteClearedTabs(
@@ -3074,6 +3156,11 @@ void PhiCoordinator::NoteClearedTabs(
   const uint64_t serial = history.NoteRemovals(live);
   if (serial == 0) {
     return;
+  }
+  for (const PhiClearedTabsBatch& batch : history.batches) {
+    if (batch.serial == serial && batch.selection) {
+      return;  // A selection close: Ctrl+Z works, no toast (as on the Mac).
+    }
   }
   // The Mac's toast names the shortcut; this one also carries the Undo as a
   // button, for the newest cleanup only. A newer cleanup replaces it.
@@ -3095,11 +3182,13 @@ void PhiCoordinator::NoteClearedTabs(
   }
 }
 
-void PhiCoordinator::RestoreClearedTabs(BrowserId browser,
-                                        const PhiClearedTabsBatch& batch) {
+std::vector<int> PhiCoordinator::RestoreClearedTabs(
+    BrowserId browser,
+    const PhiClearedTabsBatch& batch) {
+  std::vector<int> restored;
   const phi_framework::WindowSnapshot* snapshot = window_model_.Get(browser);
   if (!framework_ || !snapshot) {
-    return;
+    return restored;
   }
   // The record in one call, so the strip goes straight from the cleared order
   // to the restored one and no focus moves.
@@ -3185,8 +3274,20 @@ void PhiCoordinator::RestoreClearedTabs(BrowserId browser,
     base::JSONWriter::Write(list, &out);
     return out;
   };
-  framework_->RestoreTabs(browser.value, json(order).c_str(),
-                          json(groups).c_str(), json(splits).c_str());
+  const char* result =
+      framework_->RestoreTabs(browser.value, json(order).c_str(),
+                              json(groups).c_str(), json(splits).c_str());
+  // {"key": newTabId, ...}, in the record's strip order.
+  std::optional<base::DictValue> ids =
+      base::JSONReader::ReadDict(result ? result : "", base::JSON_PARSE_RFC);
+  if (ids) {
+    for (const int id : batch.order) {
+      if (std::optional<int> now = ids->FindInt(base::NumberToString(id))) {
+        restored.push_back(*now);
+      }
+    }
+  }
+  return restored;
 }
 
 void PhiCoordinator::FolioShowToast(int64_t window_id,
@@ -4259,7 +4360,41 @@ void PhiCoordinator::RequestTabToSpace(SlotId slot,
   if (source->ShowsIncognito() && !model::IsIncognitoSpaceId(space_id)) {
     return;
   }
+  TransferTabToSpace(source, ResolveBrowser(slot), tab, space_id, move);
+}
+
+void PhiCoordinator::RequestTabsToSpace(SlotId slot,
+                                        const std::vector<TabId>& tabs,
+                                        const std::string& space_id,
+                                        bool move) {
+  PhiShellWindow* source = registry_.Get(slot);
+  if (!source || !framework_ || tabs.empty() ||
+      source->active_space() == space_id) {
+    return;
+  }
+  if (source->ShowsIncognito() && !model::IsIncognitoSpaceId(space_id)) {
+    return;
+  }
   const BrowserId source_browser = ResolveBrowser(slot);
+  // Each tab lands where a new tab would (MoveToNewTabPosition). At the
+  // top, every arrival goes above the last one, so the batch is sent last
+  // first to keep the list's order (the Mac's base index + offset).
+  const bool at_top = preferences_.NewTabsAtTop() &&
+                      preferences_.LayoutMode() != PhiLayoutMode::kComfortable;
+  std::vector<TabId> order = tabs;
+  if (at_top) {
+    std::reverse(order.begin(), order.end());
+  }
+  for (const TabId tab : order) {
+    TransferTabToSpace(source, source_browser, tab, space_id, move);
+  }
+}
+
+void PhiCoordinator::TransferTabToSpace(PhiShellWindow* source,
+                                        BrowserId source_browser,
+                                        TabId tab,
+                                        const std::string& space_id,
+                                        bool move) {
   // The tab's URL — the clone and cold-Space paths re-open it.
   std::string url;
   if (const phi_framework::TabSnapshot* live =

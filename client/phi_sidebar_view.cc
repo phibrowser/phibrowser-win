@@ -627,6 +627,19 @@ bool PhiSidebarView::OnStoredRowClick(POINT pt) {
   }
   for (const ShortcutRow& bookmark : bookmarks_) {
     if (::PtInRect(&bookmark.bounds, pt)) {
+      // Ctrl+click toggles the row into the tab multi-selection, Shift+click
+      // ranges to it (the Mac's bookmark multi-selection, ccbfaaba); a folder
+      // takes part as one unit.
+      const bool ctrl = (::GetKeyState(VK_CONTROL) & 0x8000) != 0;
+      const bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
+      const bool alt = (::GetKeyState(VK_MENU) & 0x8000) != 0;
+      if ((ctrl || shift) && !alt &&
+          !(bookmark.close_box.right > bookmark.close_box.left &&
+            ::PtInRect(&bookmark.close_box, pt)) &&
+          HandleBookmarkMultiSelectionClick(
+              static_cast<size_t>(&bookmark - bookmarks_.data()), shift)) {
+        return true;
+      }
       ClearMultiSelection();
       if (bookmark.attached_surface != SidebarSurface::kContent &&
           ::PtInRect(&bookmark.surface_box, pt)) {
@@ -723,14 +736,34 @@ bool PhiSidebarView::OnContentRowClick(POINT pt) {
     const bool ctrl = (::GetKeyState(VK_CONTROL) & 0x8000) != 0;
     const bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
     const bool alt = (::GetKeyState(VK_MENU) & 0x8000) != 0;
-    if ((ctrl || shift) && !alt && !rows_horizontal_ &&
-        !::PtInRect(&row.close_box, pt) &&
+    // The horizontal strip selects the same way (the Mac's TabStrip
+    // handleMultiSelectionClick); its pinned tabs are cells, never rows.
+    if ((ctrl || shift) && !alt && !::PtInRect(&row.close_box, pt) &&
         HandleMultiSelectionClick(static_cast<size_t>(&row - tabs_.data()),
                                   shift)) {
       return true;
     }
+    // A plain press on a row of the selection keeps it: the press may turn
+    // into a drag of the whole selection (the Mac's b798f639). A release
+    // without a drag ends it in the session's commit, as a click does.
+    const bool drags_selection =
+        !ctrl && !shift && !alt && RowMultiSelected(row) &&
+        !::PtInRect(&row.close_box, pt) &&
+        row.attached_surface == SidebarSurface::kContent &&
+        row.MutePaneAt(pt) < 0 && row.PaneAt(pt) <= 0 &&
+        LiftPaneAt(static_cast<size_t>(&row - tabs_.data()), pt) < 0;
+    if (drags_selection) {
+      const std::vector<SidebarKey> keys = MultiSelectedRowKeys();
+      ArmDrag(row.key, pt);
+      NoteDragClickTab(row.id);
+      if (drag_ && keys.size() > 1) {
+        drag_->SetSelection(keys);
+      }
+      return true;
+    }
     ClearMultiSelection();
     multi_anchor_tab_ = row.id.value;
+    multi_anchor_guid_.clear();
     if (framework_) {
       if (row.attached_surface != SidebarSurface::kContent &&
           ::PtInRect(&row.surface_box, pt)) {
@@ -814,7 +847,7 @@ bool RowVisible(const TabRow& row) {
 }  // namespace
 
 bool PhiSidebarView::RowMultiSelected(const TabRow& row) const {
-  if (multi_selected_.empty()) {
+  if (!HasMultiSelection()) {
     return false;
   }
   if (RowHoldsActiveTab(row)) {
@@ -826,6 +859,15 @@ bool PhiSidebarView::RowMultiSelected(const TabRow& row) const {
     }
   }
   return false;
+}
+
+bool PhiSidebarView::BookmarkMultiSelected(const ShortcutRow& row) const {
+  if (!HasMultiSelection()) {
+    return false;
+  }
+  // The active tab, when it is an opened bookmark, brings its bookmark in
+  // implicitly (the Mac's insertActiveBookmarkIntoMultiSelectionIfNeeded).
+  return multi_bookmarks_.count(row.guid) > 0 || (row.active && !row.folder);
 }
 
 std::vector<std::vector<TabId>> PhiSidebarView::MultiSelectedRowTabs() const {
@@ -853,11 +895,34 @@ std::vector<SidebarKey> PhiSidebarView::MultiSelectedRowKeys() const {
   return out;
 }
 
+std::vector<ShortcutRow> PhiSidebarView::MultiSelectedBookmarks() const {
+  // Outline order. A row inside a selected folder goes with the folder
+  // (the Mac's bookmark roots), so it is not listed on its own.
+  std::vector<ShortcutRow> out;
+  std::set<std::string> taken;
+  for (const ShortcutRow& row : bookmarks_) {
+    if (taken.count(row.parent_guid)) {
+      if (row.folder) {
+        taken.insert(row.guid);  // Its children are covered too.
+      }
+      continue;
+    }
+    if (BookmarkMultiSelected(row)) {
+      out.push_back(row);
+      if (row.folder) {
+        taken.insert(row.guid);
+      }
+    }
+  }
+  return out;
+}
+
 bool PhiSidebarView::ClearMultiSelection() {
-  if (multi_selected_.empty()) {
+  if (!HasMultiSelection()) {
     return false;
   }
   multi_selected_.clear();
+  multi_bookmarks_.clear();
   InvalidateRows();
   return true;
 }
@@ -875,8 +940,9 @@ void PhiSidebarView::PruneMultiSelection(PhiLayoutMode mode) {
   if (focus_changed) {
     multi_anchor_active_ = active_tab_id_.value;
     multi_anchor_tab_ = 0;
+    multi_anchor_guid_.clear();
   }
-  if (multi_selected_.empty()) {
+  if (!HasMultiSelection()) {
     return;
   }
   if (layout_changed || focus_changed) {
@@ -886,6 +952,7 @@ void PhiSidebarView::PruneMultiSelection(PhiLayoutMode mode) {
     // Building a selection never changes the active tab, so this never
     // ends one being built.
     multi_selected_.clear();
+    multi_bookmarks_.clear();
     return;
   }
   std::set<int> live;
@@ -899,89 +966,160 @@ void PhiSidebarView::PruneMultiSelection(PhiLayoutMode mode) {
   }
   std::erase_if(multi_selected_,
                 [&](int id) { return live.count(id) == 0; });
+  // A bookmark deleted, or folded away under a collapsed folder, leaves
+  // (the Mac's pruneMultiSelectionBookmarks).
+  std::set<std::string> shown;
+  for (const ShortcutRow& row : bookmarks_) {
+    shown.insert(row.guid);
+  }
+  std::erase_if(multi_bookmarks_, [&](const std::string& guid) {
+    return shown.count(guid) == 0;
+  });
+}
+
+std::vector<PhiSidebarView::SelectionUnit> PhiSidebarView::VisibleUnits()
+    const {
+  // The units a Shift+click ranges over, in the order they are on screen:
+  // the bookmark outline, then the tab list (the Mac's visible outline
+  // rows; collapsed folders and groups hide their members).
+  std::vector<SelectionUnit> units;
+  if (!rows_horizontal_) {
+    for (size_t i = 0; i < bookmarks_.size(); ++i) {
+      units.push_back({true, i});
+    }
+  }
+  for (size_t i = 0; i < tabs_.size(); ++i) {
+    if (RowVisible(tabs_[i])) {
+      units.push_back({false, i});
+    }
+  }
+  return units;
 }
 
 bool PhiSidebarView::HandleMultiSelectionClick(size_t row_index, bool shift) {
   if (row_index >= tabs_.size()) {
     return false;
   }
-  const TabRow& target = tabs_[row_index];
+  return HandleUnitClick({false, row_index}, shift);
+}
+
+bool PhiSidebarView::HandleBookmarkMultiSelectionClick(size_t row_index,
+                                                       bool shift) {
+  if (row_index >= bookmarks_.size() || rows_horizontal_) {
+    return false;
+  }
+  return HandleUnitClick({true, row_index}, shift);
+}
+
+bool PhiSidebarView::HandleUnitClick(SelectionUnit target, bool shift) {
   // Members are ids that are not the active tab's: toggling the active row
   // is a no-op, as on the Mac (it is in the selection implicitly).
-  const auto selectable = [](const TabRow& row) {
+  const auto tab_ids = [](const TabRow& row) {
     std::vector<int> ids;
     if (!RowHoldsActiveTab(row)) {
       ids = RowTabIds(row);
     }
     return ids;
   };
-  if (!shift) {
-    // Ctrl+click (toggleMultiSelection; a split row toggles as one unit).
-    const std::vector<int> ids = selectable(target);
-    const bool any_selected =
-        std::any_of(ids.begin(), ids.end(),
-                    [&](int id) { return multi_selected_.count(id) > 0; });
-    for (const int id : ids) {
-      if (any_selected) {
-        multi_selected_.erase(id);
-      } else {
+  const auto set_anchor = [&](SelectionUnit unit) {
+    if (unit.bookmark) {
+      multi_anchor_guid_ = bookmarks_[unit.index].guid;
+      multi_anchor_tab_ = 0;
+    } else {
+      multi_anchor_tab_ = tabs_[unit.index].id.value;
+      multi_anchor_guid_.clear();
+    }
+  };
+  const auto add_unit = [&](SelectionUnit unit) {
+    if (unit.bookmark) {
+      multi_bookmarks_.insert(bookmarks_[unit.index].guid);
+    } else {
+      for (const int id : tab_ids(tabs_[unit.index])) {
         multi_selected_.insert(id);
       }
     }
-    multi_anchor_tab_ = target.id.value;
+  };
+  if (!shift) {
+    // Ctrl+click (toggleMultiSelection / toggleBookmarkMultiSelection; a
+    // split row toggles as one unit).
+    if (target.bookmark) {
+      const std::string& guid = bookmarks_[target.index].guid;
+      if (!multi_bookmarks_.erase(guid)) {
+        multi_bookmarks_.insert(guid);
+      }
+    } else {
+      const std::vector<int> ids = tab_ids(tabs_[target.index]);
+      const bool any_selected =
+          std::any_of(ids.begin(), ids.end(),
+                      [&](int id) { return multi_selected_.count(id) > 0; });
+      for (const int id : ids) {
+        if (any_selected) {
+          multi_selected_.erase(id);
+        } else {
+          multi_selected_.insert(id);
+        }
+      }
+    }
+    set_anchor(target);
     InvalidateRows();
     return true;
   }
-  // Shift+click (handleMultiSelectionRangeClick): the visible rows from the
-  // anchor to the target REPLACE the selection. The anchor is the last
-  // clicked row, else the first selected row, else the active row, else
-  // the target itself.
-  std::vector<size_t> visible;
-  for (size_t i = 0; i < tabs_.size(); ++i) {
-    if (RowVisible(tabs_[i])) {
-      visible.push_back(i);
-    }
-  }
+  // Shift+click (handleMultiSelectionRangeClick): the visible units from the
+  // anchor to the target REPLACE the selection; one range may hold
+  // bookmarks and tabs. The anchor is the last clicked unit, else the first
+  // selected one, else the active row, else the target itself.
+  const std::vector<SelectionUnit> visible = VisibleUnits();
   const auto position_of = [&](auto&& pred) -> std::optional<size_t> {
     for (size_t v = 0; v < visible.size(); ++v) {
-      if (pred(tabs_[visible[v]])) {
+      if (pred(visible[v])) {
         return v;
       }
     }
     return std::nullopt;
   };
   std::optional<size_t> anchor;
-  if (multi_anchor_tab_ != 0) {
-    anchor = position_of([&](const TabRow& row) {
-      const std::vector<int> ids = RowTabIds(row);
+  if (!multi_anchor_guid_.empty()) {
+    anchor = position_of([&](SelectionUnit unit) {
+      return unit.bookmark && bookmarks_[unit.index].guid == multi_anchor_guid_;
+    });
+  } else if (multi_anchor_tab_ != 0) {
+    anchor = position_of([&](SelectionUnit unit) {
+      if (unit.bookmark) {
+        return false;
+      }
+      const std::vector<int> ids = RowTabIds(tabs_[unit.index]);
       return std::find(ids.begin(), ids.end(), multi_anchor_tab_) != ids.end();
     });
   }
   if (!anchor) {
-    anchor = position_of([&](const TabRow& row) {
-      return !RowHoldsActiveTab(row) && RowMultiSelected(row);
+    anchor = position_of([&](SelectionUnit unit) {
+      return unit.bookmark
+                 ? multi_bookmarks_.count(bookmarks_[unit.index].guid) > 0
+                 : !RowHoldsActiveTab(tabs_[unit.index]) &&
+                       RowMultiSelected(tabs_[unit.index]);
     });
   }
   if (!anchor) {
-    anchor = position_of(RowHoldsActiveTab);
+    anchor = position_of([&](SelectionUnit unit) {
+      return unit.bookmark ? bookmarks_[unit.index].active
+                           : RowHoldsActiveTab(tabs_[unit.index]);
+    });
   }
-  const std::optional<size_t> at =
-      position_of([&](const TabRow& row) { return &row == &target; });
+  const std::optional<size_t> at = position_of([&](SelectionUnit unit) {
+    return unit.bookmark == target.bookmark && unit.index == target.index;
+  });
   multi_selected_.clear();
+  multi_bookmarks_.clear();
   if (!anchor || !at) {
-    for (const int id : selectable(target)) {
-      multi_selected_.insert(id);
-    }
-    multi_anchor_tab_ = target.id.value;
+    add_unit(target);
+    set_anchor(target);
   } else {
     const size_t lo = std::min(*anchor, *at);
     const size_t hi = std::max(*anchor, *at);
     for (size_t v = lo; v <= hi; ++v) {
-      for (const int id : selectable(tabs_[visible[v]])) {
-        multi_selected_.insert(id);
-      }
+      add_unit(visible[v]);
     }
-    multi_anchor_tab_ = tabs_[visible[*anchor]].id.value;
+    set_anchor(visible[*anchor]);
   }
   InvalidateRows();
   return true;
@@ -3203,6 +3341,7 @@ base::ListValue PhiSidebarView::LayoutRowsJson() const {
     base::DictValue extra;
     extra.Set("guid", bookmark.guid);
     extra.Set("folder", bookmark.folder);
+    extra.Set("multiSelected", BookmarkMultiSelected(bookmark));
     extra.Set("expanded", bookmark.expanded);
     extra.Set("depth", bookmark.depth);
     extra.Set("parentGuid", bookmark.parent_guid);
@@ -4994,6 +5133,9 @@ void PhiSidebarView::PaintBand(HDC dc,
         PhiStrokeRounded(dc, pill, kRowSelectedBg, kActivePillBorder,
                       Scaled(kCornerRadius));
       }
+    } else if (BookmarkMultiSelected(bookmark)) {
+      // A multi-selection member: the emphasized wash, as a tab row has.
+      PhiFillRounded(dc, pill, palette.hover_strong, Scaled(kCornerRadius));
     } else if (bookmark_hovered) {
       PhiFillRounded(dc, pill, palette.hover, Scaled(kCornerRadius));
     }
@@ -5019,7 +5161,10 @@ void PhiSidebarView::PaintBand(HDC dc,
     // dimmed title stays either way, as on Mac.
     const bool dim_a = dormant_a && dim_reclaimed;
     const bool dim_b = dormant_b && dim_reclaimed;
-    const COLORREF bookmark_bg = bookmark.active ? kRowSelectedBg : kTintTop;
+    const COLORREF bookmark_bg =
+        bookmark.active                   ? kRowSelectedBg
+        : BookmarkMultiSelected(bookmark) ? palette.hover_strong
+                                          : kTintTop;
     if (bookmark.folder) {
       // The Mac paints a Lottie folder carrying the chosen symbol on its
       // face; with no Lottie runtime here the symbol itself IS the row icon,
@@ -5454,8 +5599,7 @@ void PhiSidebarView::PaintBand(HDC dc,
     const bool row_hovered =
         hover_kind == HoverKind::kTab &&
         hover_index == static_cast<int>(&row - tabs_.data());
-    const bool row_multi_selected =
-        !layout.horizontal_tabs && RowMultiSelected(row);
+    const bool row_multi_selected = RowMultiSelected(row);
     // The agent operating mask's badge, on rows an agent is holding. On the
     // strip it is the Mac's corner badge (TabItemView.layoutStatusBadge: the
     // 12pt TabCornerBadgeMetrics box at the cell's top-right, 2pt overhang),
@@ -5486,7 +5630,11 @@ void PhiSidebarView::PaintBand(HDC dc,
         PhiFillRoundedTop(dc, pill, row_palette.window_bg,
                           Scaled(kCornerRadius));
       } else {
-        if (row_hovered || strip_lifted) {
+        if (row_multi_selected) {
+          // A multi-selection member: the emphasized wash, as in the list.
+          PhiFillRoundedTop(dc, pill, palette.hover_strong,
+                            Scaled(kCornerRadius));
+        } else if (row_hovered || strip_lifted) {
           PhiFillRoundedTop(dc, pill, palette.hover, Scaled(kCornerRadius));
         }
         // The divider rides the tab's trailing edge, inset vertically so it
@@ -5530,8 +5678,10 @@ void PhiSidebarView::PaintBand(HDC dc,
     const COLORREF ground = row.group_id.empty() ? kTintTop : palette.hover;
     const COLORREF row_bg =
         layout.horizontal_tabs
-            ? (row.active ? row_palette.window_bg
-                          : strip_lifted ? palette.hover : ground)
+            ? (row.active             ? row_palette.window_bg
+               : row_multi_selected   ? palette.hover_strong
+               : strip_lifted         ? palette.hover
+                                      : ground)
             : (is_dragged || (row_multi_selected && !row.active)
                    ? palette.hover_strong
                    : row.active ? kRowSelectedBg : ground);

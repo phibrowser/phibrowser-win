@@ -1740,9 +1740,10 @@ class PHI_ABI_INTERFACE PhiFramework {
   virtual bool MoveTabToWindowById(WindowId source,
                                    TabId tab,
                                    WindowId destination) = 0;
-  // Detaches the given tabs (one or two; a split's pair moves together —
-  // Chromium detaches the split collection whole) into a NEW window in the
-  // same profile — the drag-out gesture. The new window is announced
+  // Detaches the given tabs (any number since ABI 15 — a tab multi-selection's
+  // tear-off; a split's panes move together — Chromium detaches the split
+  // collection whole) into a NEW window in the same profile — the drag-out
+  // gesture. The new window is announced
   // normally (kind kUser, token 0). False when they cover the whole strip.
   virtual bool MoveTabsToNewWindowByIds(WindowId window,
                                         const TabId* tabs,
@@ -2216,6 +2217,24 @@ class PHI_ABI_INTERFACE PhiFramework {
   // Every window starts watched (never throttled) until the client says
   // otherwise. Does nothing for an unknown window.
   virtual void SetWindowWatched(int64_t window_id, bool watched) = 0;
+
+  // --- Batch tab commands (ABI 15) -------------------------------------------
+  // The Mac's batch close and duplicate (TabsProxy::CloseTabs / DuplicateTabs,
+  // 4d9bceef9d9; Mac client 5787c25a), for a tab multi-selection: ONE strip
+  // command for the lot instead of a call per tab, so the client sees one
+  // round of updates and nothing activates tab by tab on the way.
+  //
+  // Closes the named tabs (stable ids; unknown ids are skipped). A split's
+  // partner and a tab group's close confirmation behave as Chromium's own
+  // multi-tab close. False on an unknown window, when no id is in it, or while
+  // an agent drives the window.
+  virtual bool CloseTabsByIds(WindowId window, const TabId* tabs, int count) = 0;
+  // Duplicates the named tabs: each copy lands next to its source with its
+  // history, a split's panes are duplicated as a split, and only the last copy
+  // activates. Same refusals as CloseTabsByIds.
+  virtual bool DuplicateTabsByIds(WindowId window,
+                                  const TabId* tabs,
+                                  int count) = 0;
 };
 
 // --- In-process DevTools transport (docs/architecture-review.md §3.7) ----
@@ -2286,7 +2305,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 14;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 15;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework

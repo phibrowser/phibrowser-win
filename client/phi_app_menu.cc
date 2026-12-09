@@ -1217,6 +1217,12 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
       return true;
     }
     case kCmdCopyUrl: {
+      if (c->MenuCopyMultiSelectionUrls()) {
+        // "URLs Copied" (OverlayToastCenter's multiple form).
+        PhiShowToast(c->MenuShellWindow(), c->MenuPalette(),
+                     PhiStr("app.copyTabURLsToast.multiple"));
+        return true;
+      }
       // The nav state's url is the page in front of the user — the presented
       // peek's, when one is up (PhiShellWindow::RebuildNavState).
       const std::wstring url = c->MenuNavState().url;

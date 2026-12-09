@@ -1233,6 +1233,17 @@
    "zh-Hans": "关闭窗口",
    "zh-Hant": "關閉視窗"
   },
+  "app.copyTabURLsToast.multiple": {
+   "de": "URLs kopiert",
+   "en": "URLs Copied",
+   "es": "URL copiadas",
+   "fr": "URL copiées",
+   "ja": "複数のURLをコピーしました",
+   "ko": "URL 복사됨",
+   "nl": "URL’s gekopieerd",
+   "zh-Hans": "已拷贝网址",
+   "zh-Hant": "已複製網址"
+  },
   "app.copyTabURLsToast.single": {
    "de": "URL kopiert",
    "en": "URL Copied",
@@ -4039,6 +4050,182 @@
    "zh-Hans": "停止\tEsc",
    "zh-Hant": "停止載入\tEsc"
   },
+  "common.bookmarkDeletion.bookmarksDescription.one": {
+   "de": "{0} Lesezeichen",
+   "en": "{0} bookmark",
+   "es": "{0} marcador",
+   "fr": "{0} favori",
+   "ja": "{0}件のブックマーク",
+   "ko": "북마크 {0}개",
+   "nl": "{0} bladwijzer",
+   "zh-Hans": "{0} 个书签",
+   "zh-Hant": "{0} 個書籤"
+  },
+  "common.bookmarkDeletion.bookmarksDescription.other": {
+   "de": "{0} Lesezeichen",
+   "en": "{0} bookmarks",
+   "es": "{0} marcadores",
+   "fr": "{0} favoris",
+   "ja": "{0}件のブックマーク",
+   "ko": "북마크 {0}개",
+   "nl": "{0} bladwijzers",
+   "zh-Hans": "{0} 个书签",
+   "zh-Hant": "{0} 個書籤"
+  },
+  "common.bookmarkDeletion.bookmarksMessage": {
+   "de": "Folgendes wird gelöscht: {0}",
+   "en": "{0} will be deleted.",
+   "es": "Esto eliminará {0}.",
+   "fr": "Cela supprimera {0}.",
+   "ja": "{0}が削除されます。",
+   "ko": "{0}이(가) 삭제돼요.",
+   "nl": "{0} wordt verwijderd.",
+   "zh-Hans": "{0} 将被删除。",
+   "zh-Hant": "將刪除 {0}。"
+  },
+  "common.bookmarkDeletion.bookmarksTitle.one": {
+   "de": "{0} Lesezeichen löschen?",
+   "en": "Delete {0} Bookmark?",
+   "es": "¿Eliminar {0} marcador?",
+   "fr": "Supprimer {0} favori ?",
+   "ja": "{0}件のブックマークを削除しますか？",
+   "ko": "북마크 {0}개를 삭제할까요?",
+   "nl": "{0} bladwijzer verwijderen?",
+   "zh-Hans": "要删除 {0} 个书签吗？",
+   "zh-Hant": "要刪除 {0} 個書籤嗎？"
+  },
+  "common.bookmarkDeletion.bookmarksTitle.other": {
+   "de": "{0} Lesezeichen löschen?",
+   "en": "Delete {0} Bookmarks?",
+   "es": "¿Eliminar {0} marcadores?",
+   "fr": "Supprimer {0} favoris ?",
+   "ja": "{0}件のブックマークを削除しますか？",
+   "ko": "북마크 {0}개를 삭제할까요?",
+   "nl": "{0} bladwijzers verwijderen?",
+   "zh-Hans": "要删除 {0} 个书签吗？",
+   "zh-Hant": "要刪除 {0} 個書籤嗎？"
+  },
+  "common.bookmarkDeletion.cancelButton": {
+   "de": "Abbrechen",
+   "en": "Cancel",
+   "es": "Cancelar",
+   "fr": "Annuler",
+   "ja": "キャンセル",
+   "ko": "취소",
+   "nl": "Annuleer",
+   "zh-Hans": "取消",
+   "zh-Hant": "取消"
+  },
+  "common.bookmarkDeletion.deleteButton": {
+   "de": "Löschen",
+   "en": "Delete",
+   "es": "Eliminar",
+   "fr": "Supprimer",
+   "ja": "削除",
+   "ko": "삭제",
+   "nl": "Verwijder",
+   "zh-Hans": "删除",
+   "zh-Hant": "刪除"
+  },
+  "common.bookmarkDeletion.foldersDescription.one": {
+   "de": "{0} Ordner und sein Inhalt",
+   "en": "{0} folder and its contents",
+   "es": "{0} carpeta y su contenido",
+   "fr": "{0} dossier et son contenu",
+   "ja": "{0}個のフォルダとその内容",
+   "ko": "폴더 {0}개와 포함된 항목",
+   "nl": "{0} map en de inhoud ervan",
+   "zh-Hans": "{0} 个文件夹及其内容",
+   "zh-Hant": "{0} 個資料夾及其內容"
+  },
+  "common.bookmarkDeletion.foldersDescription.other": {
+   "de": "{0} Ordner und ihre Inhalte",
+   "en": "{0} folders and their contents",
+   "es": "{0} carpetas y su contenido",
+   "fr": "{0} dossiers et leur contenu",
+   "ja": "{0}個のフォルダとその内容",
+   "ko": "폴더 {0}개와 포함된 항목",
+   "nl": "{0} mappen en hun inhoud",
+   "zh-Hans": "{0} 个文件夹及其内容",
+   "zh-Hant": "{0} 個資料夾及其內容"
+  },
+  "common.bookmarkDeletion.foldersMessage": {
+   "de": "Folgendes wird gelöscht: {0}",
+   "en": "{0} will be deleted.",
+   "es": "Esto eliminará {0}.",
+   "fr": "Cela supprimera {0}.",
+   "ja": "{0}が削除されます。",
+   "ko": "{0}이(가) 삭제돼요.",
+   "nl": "{0} wordt verwijderd.",
+   "zh-Hans": "{0} 将被删除。",
+   "zh-Hant": "將刪除 {0}。"
+  },
+  "common.bookmarkDeletion.foldersTitle.one": {
+   "de": "{0} Ordner löschen?",
+   "en": "Delete {0} Folder?",
+   "es": "¿Eliminar {0} carpeta?",
+   "fr": "Supprimer {0} dossier ?",
+   "ja": "{0}個のフォルダを削除しますか？",
+   "ko": "폴더 {0}개를 삭제할까요?",
+   "nl": "{0} map verwijderen?",
+   "zh-Hans": "要删除 {0} 个文件夹吗？",
+   "zh-Hant": "要刪除 {0} 個資料夾嗎？"
+  },
+  "common.bookmarkDeletion.foldersTitle.other": {
+   "de": "{0} Ordner löschen?",
+   "en": "Delete {0} Folders?",
+   "es": "¿Eliminar {0} carpetas?",
+   "fr": "Supprimer {0} dossiers ?",
+   "ja": "{0}個のフォルダを削除しますか？",
+   "ko": "폴더 {0}개를 삭제할까요?",
+   "nl": "{0} mappen verwijderen?",
+   "zh-Hans": "要删除 {0} 个文件夹吗？",
+   "zh-Hant": "要刪除 {0} 個資料夾嗎？"
+  },
+  "common.bookmarkDeletion.irreversibleWarning": {
+   "de": "Diese Aktion kann nicht rückgängig gemacht werden.",
+   "en": "This action cannot be undone.",
+   "es": "Esta acción no se puede deshacer.",
+   "fr": "Cette action est irréversible.",
+   "ja": "この操作は取り消せません。",
+   "ko": "이 작업은 되돌릴 수 없어요.",
+   "nl": "Dit kan niet ongedaan worden gemaakt.",
+   "zh-Hans": "此操作无法撤销。",
+   "zh-Hant": "此操作無法復原。"
+  },
+  "common.bookmarkDeletion.itemsTitle.one": {
+   "de": "{0} Elemente löschen?",
+   "en": "Delete {0} Items?",
+   "es": "¿Eliminar {0} elementos?",
+   "fr": "Supprimer {0} éléments ?",
+   "ja": "{0}個の項目を削除しますか？",
+   "ko": "항목 {0}개를 삭제할까요?",
+   "nl": "{0} items verwijderen?",
+   "zh-Hans": "要删除 {0} 个项目吗？",
+   "zh-Hant": "要刪除 {0} 個項目嗎？"
+  },
+  "common.bookmarkDeletion.itemsTitle.other": {
+   "de": "{0} Elemente löschen?",
+   "en": "Delete {0} Items?",
+   "es": "¿Eliminar {0} elementos?",
+   "fr": "Supprimer {0} éléments ?",
+   "ja": "{0}個の項目を削除しますか？",
+   "ko": "항목 {0}개를 삭제할까요?",
+   "nl": "{0} items verwijderen?",
+   "zh-Hans": "要删除 {0} 个项目吗？",
+   "zh-Hant": "要刪除 {0} 個項目嗎？"
+  },
+  "common.bookmarkDeletion.mixedItemsMessage": {
+   "de": "{0} und {1} werden gelöscht.",
+   "en": "{0} and {1} will be deleted.",
+   "es": "Se eliminarán {0} y {1}.",
+   "fr": "{0} et {1} seront supprimés.",
+   "ja": "{0}と{1}が削除されます。",
+   "ko": "{0} 및 {1}가 삭제돼요.",
+   "nl": "{0} en {1} worden verwijderd.",
+   "zh-Hans": "{0} 和 {1} 将被删除。",
+   "zh-Hant": "將刪除 {0} 和 {1}。"
+  },
   "common.bookmarkEditor.editMultiPaneSplitSubtitle": {
    "de": "Bearbeite den Namen und die Adresse für jeden Bereich dieses Split-Lesezeichens.",
    "en": "Edit the name and address for each pane of this split-view bookmark.",
@@ -4467,6 +4654,72 @@
    "nl": "Kopieer links",
    "zh-Hans": "拷贝链接",
    "zh-Hant": "拷貝所有連結"
+  },
+  "common.tabMultiSelectionContextMenu.deleteBookmarks.one": {
+   "de": "{0} Lesezeichen löschen",
+   "en": "Delete {0} Bookmark",
+   "es": "Eliminar {0} marcador",
+   "fr": "Supprimer {0} favori",
+   "ja": "{0}件のブックマークを削除",
+   "ko": "북마크 {0}개 삭제",
+   "nl": "Verwijder {0} bladwijzer",
+   "zh-Hans": "删除 {0} 个书签",
+   "zh-Hant": "刪除 {0} 個書籤"
+  },
+  "common.tabMultiSelectionContextMenu.deleteBookmarks.other": {
+   "de": "{0} Lesezeichen löschen",
+   "en": "Delete {0} Bookmarks",
+   "es": "Eliminar {0} marcadores",
+   "fr": "Supprimer {0} favoris",
+   "ja": "{0}件のブックマークを削除",
+   "ko": "북마크 {0}개 삭제",
+   "nl": "Verwijder {0} bladwijzers",
+   "zh-Hans": "删除 {0} 个书签",
+   "zh-Hant": "刪除 {0} 個書籤"
+  },
+  "common.tabMultiSelectionContextMenu.deleteFolders.one": {
+   "de": "{0} Ordner löschen",
+   "en": "Delete {0} Folder",
+   "es": "Eliminar {0} carpeta",
+   "fr": "Supprimer {0} dossier",
+   "ja": "{0}個のフォルダを削除",
+   "ko": "폴더 {0}개 삭제",
+   "nl": "Verwijder {0} map",
+   "zh-Hans": "删除 {0} 个文件夹",
+   "zh-Hant": "刪除 {0} 個資料夾"
+  },
+  "common.tabMultiSelectionContextMenu.deleteFolders.other": {
+   "de": "{0} Ordner löschen",
+   "en": "Delete {0} Folders",
+   "es": "Eliminar {0} carpetas",
+   "fr": "Supprimer {0} dossiers",
+   "ja": "{0}個のフォルダを削除",
+   "ko": "폴더 {0}개 삭제",
+   "nl": "Verwijder {0} mappen",
+   "zh-Hans": "删除 {0} 个文件夹",
+   "zh-Hant": "刪除 {0} 個資料夾"
+  },
+  "common.tabMultiSelectionContextMenu.deleteItems.one": {
+   "de": "{0} Element löschen",
+   "en": "Delete {0} Item",
+   "es": "Eliminar {0} elemento",
+   "fr": "Supprimer {0} élément",
+   "ja": "{0}個の項目を削除",
+   "ko": "항목 {0}개 삭제",
+   "nl": "Verwijder {0} item",
+   "zh-Hans": "删除 {0} 个项目",
+   "zh-Hant": "刪除 {0} 個項目"
+  },
+  "common.tabMultiSelectionContextMenu.deleteItems.other": {
+   "de": "{0} Elemente löschen",
+   "en": "Delete {0} Items",
+   "es": "Eliminar {0} elementos",
+   "fr": "Supprimer {0} éléments",
+   "ja": "{0}個の項目を削除",
+   "ko": "항목 {0}개 삭제",
+   "nl": "Verwijder {0} items",
+   "zh-Hans": "删除 {0} 个项目",
+   "zh-Hant": "刪除 {0} 個項目"
   },
   "common.tabMultiSelectionContextMenu.duplicateTabsAction": {
    "de": "Tabs duplizieren",

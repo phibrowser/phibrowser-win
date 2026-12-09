@@ -1244,12 +1244,21 @@ class PhiCoordinator : public SidebarHost,
   bool CanRedoClearTabs(BrowserId browser) const override;
   void UndoClearTabs(BrowserId browser) override;
   void RedoClearTabs(BrowserId browser) override;
+  void CloseTabsUndoable(BrowserId browser,
+                         const std::vector<TabId>& tabs) override;
+  // Records `tabs` as one selection-close step (registered at once for a
+  // Redo) and closes them in one batch.
+  void StartCloseTabs(BrowserId browser,
+                      const std::vector<TabId>& tabs,
+                      bool redo);
   std::pair<int, int> ClearTabsHistoryDepth(BrowserId browser) const override;
   // A cleanup of `browser`'s background tabs; `redo` registers it at once.
   void StartClearTabs(BrowserId browser, bool redo);
   bool ClearTabsRestoring(BrowserId browser) const;
   bool ClearTabsAgentHeld(BrowserId browser) const;
-  void RestoreClearedTabs(BrowserId browser, const PhiClearedTabsBatch& batch);
+  // Returns the restored tabs' new ids.
+  std::vector<int> RestoreClearedTabs(BrowserId browser,
+                                      const PhiClearedTabsBatch& batch);
   void NoteClearedTabs(const phi_framework::WindowSnapshot& snapshot);
   void FolioShowToast(int64_t window_id,
                       const std::wstring& title,
@@ -1412,6 +1421,20 @@ class PhiCoordinator : public SidebarHost,
                          TabId tab,
                          const std::string& space_id,
                          bool move);
+  // A multi-selection's tabs, in list order, to `space_id` (the Mac's
+  // SpaceManager.moveTabs / cloneTabs): the source browser is read once, so
+  // the window switching Spaces after the first tab does not redirect the
+  // rest, and the tabs arrive in the order they had.
+  void RequestTabsToSpace(SlotId slot,
+                          const std::vector<TabId>& tabs,
+                          const std::string& space_id,
+                          bool move);
+  // RequestTabToSpace's transfer, from an explicit source browser.
+  void TransferTabToSpace(PhiShellWindow* source,
+                          BrowserId source_browser,
+                          TabId tab,
+                          const std::string& space_id,
+                          bool move);
 
   // Lazy Space restore (docs/architecture-review.md §3.4): the ghosts, the
   // cold-start plan, the receipts and the last-active Space, over

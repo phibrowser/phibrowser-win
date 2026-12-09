@@ -115,6 +115,16 @@ struct SidebarMoveToSpace {
   bool clone = false;
 };
 
+// A tab multi-selection's rows to another Space, moved or cloned as one
+// batch (the Mac's moveMultiSelection / cloneMultiSelection). Every row's
+// tab is resolved before the first one leaves, so the window switching to
+// the target Space halfway through cannot lose the rest.
+struct SidebarMoveRowsToSpace {
+  std::vector<SidebarKey> keys;  // Tab rows in list order.
+  std::string space_id;
+  bool clone = false;
+};
+
 using SidebarCommand = std::variant<SidebarMove,
                                     SidebarActivate,
                                     SidebarClose,
@@ -130,7 +140,8 @@ using SidebarCommand = std::variant<SidebarMove,
                                     SidebarSetGroupCollapsed,
                                     SidebarBookmarkCopy,
                                     SidebarCloseSurface,
-                                    SidebarMoveToSpace>;
+                                    SidebarMoveToSpace,
+                                    SidebarMoveRowsToSpace>;
 
 // ---- Place helpers (pure) --------------------------------------------------
 

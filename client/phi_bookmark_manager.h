@@ -183,6 +183,32 @@ class PhiBookmarkManager : public PhiPanel {
   std::set<std::string> expanded_;
   std::set<std::string> selected_;
   std::string anchor_guid_;  // Shift-range origin.
+
+  // Drag to move (the Mac's outline drag in the bookmark manager): a press
+  // on a row arms it; past the system threshold the selection travels and
+  // the drop lands before a row, after it, or into a folder.
+  struct DropTarget {
+    bool valid = false;
+    std::string parent_guid;  // "" = the root.
+    std::string before_guid;  // "" = the end of the parent.
+    int folder_row = -1;      // A drop INTO this folder row (highlighted).
+    int line_y = 0;           // Otherwise the insertion line.
+    int line_left = 0;
+  };
+  void ArmDrag(POINT pt, const std::string& pending_click);
+  void UpdateDrag(POINT pt);
+  void EndDrag(bool commit);
+  DropTarget DropAt(POINT pt) const;
+  // The selected rows a move takes, outline order, without those under a
+  // selected folder.
+  std::vector<std::string> SelectedRoots() const;
+  bool drag_armed_ = false;
+  bool drag_active_ = false;
+  POINT drag_start_{};
+  // A plain press inside a multi-selection keeps it until the release
+  // shows it was a click, not a drag.
+  std::string drag_pending_click_;
+  DropTarget drop_;
   std::wstring query_;
   int scroll_ = 0;
   RECT new_folder_button_{};

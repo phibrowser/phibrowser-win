@@ -8,7 +8,9 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cwctype>
+#include <map>
 
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
@@ -842,6 +844,21 @@ void PhiBookmarkManager::Paint(HDC dc, const RECT&) {
     }
     PaintRow(dc, row, palette);
   }
+  if (drag_active_ && drop_.valid) {
+    // Where the drop lands: the folder taking it, or the 2px accent line.
+    if (drop_.folder_row >= 0 &&
+        drop_.folder_row < static_cast<int>(rows_.size())) {
+      PhiStrokeRoundRectAA(
+          dc, rows_[static_cast<size_t>(drop_.folder_row)].bounds, Scaled(6),
+          palette.accent, Scaled(2));
+    } else {
+      RECT line = {drop_.line_left, drop_.line_y - Scaled(1),
+                   rc.right - Scaled(kPagePad), drop_.line_y + Scaled(1)};
+      HBRUSH accent = ::CreateSolidBrush(palette.accent);
+      ::FillRect(dc, &line, accent);
+      ::DeleteObject(accent);
+    }
+  }
   ::SelectClipRgn(dc, nullptr);
   ::DeleteObject(clip);
 }
@@ -897,12 +914,198 @@ void PhiBookmarkManager::ClickAt(POINT pt, bool ctrl, bool shift) {
         selected_.insert(rows_[static_cast<size_t>(i)].guid);
       }
     }
+  } else if (selected_.count(row.guid) > 0 && selected_.size() > 1 &&
+             Trim(query_).empty()) {
+    // Inside the selection: it may be dragged as a whole; a plain release
+    // narrows it to this row then.
+    ArmDrag(pt, row.guid);
+    return;
   } else {
     selected_.clear();
     selected_.insert(row.guid);
     anchor_guid_ = row.guid;
+    if (Trim(query_).empty()) {
+      ArmDrag(pt, std::string());
+    }
   }
   RebuildHits();  // hits_ carries the selection for assistive tech.
+  Invalidate();
+}
+
+void PhiBookmarkManager::ArmDrag(POINT pt, const std::string& pending_click) {
+  drag_armed_ = true;
+  drag_active_ = false;
+  drag_start_ = pt;
+  drag_pending_click_ = pending_click;
+  drop_ = DropTarget();
+  ::SetCapture(hwnd());
+}
+
+std::vector<std::string> PhiBookmarkManager::SelectedRoots() const {
+  std::vector<std::string> out;
+  std::set<std::string> taken;
+  for (const Row& row : rows_) {
+    if (taken.count(row.parent_guid)) {
+      if (row.folder) {
+        taken.insert(row.guid);
+      }
+      continue;
+    }
+    if (selected_.count(row.guid)) {
+      out.push_back(row.guid);
+      if (row.folder) {
+        taken.insert(row.guid);
+      }
+    }
+  }
+  return out;
+}
+
+PhiBookmarkManager::DropTarget PhiBookmarkManager::DropAt(POINT pt) const {
+  DropTarget target;
+  if (rows_.empty()) {
+    return target;
+  }
+  const std::vector<std::string> moving = SelectedRoots();
+  const std::set<std::string> moving_set(moving.begin(), moving.end());
+  std::map<std::string, std::string> parent_of;
+  for (const Row& row : rows_) {
+    parent_of[row.guid] = row.parent_guid;
+  }
+  const int index = RowAt(pt);
+  if (index < 0) {
+    const Row& last = rows_.back();
+    if (pt.y < last.bounds.bottom) {
+      return target;
+    }
+    target.parent_guid.clear();  // Past the end: the root's end.
+    target.line_y = last.bounds.bottom;
+    target.line_left = rows_.front().bounds.left;
+  } else {
+    const Row& row = rows_[static_cast<size_t>(index)];
+    const int height = row.bounds.bottom - row.bounds.top;
+    const int y = pt.y - row.bounds.top;
+    target.line_left = row.bounds.left;
+    if (row.folder && y >= height / 4 && y < height - height / 4) {
+      target.parent_guid = row.guid;  // Into the folder, at its end.
+      target.folder_row = index;
+    } else if (y < height / 2) {
+      target.parent_guid = row.parent_guid;
+      target.before_guid = row.guid;
+      target.line_y = row.bounds.top;
+    } else {
+      // After the row (and its shown subtree): before its next sibling.
+      target.parent_guid = row.parent_guid;
+      target.line_y = row.bounds.bottom;
+      for (size_t i = static_cast<size_t>(index) + 1; i < rows_.size(); ++i) {
+        if (rows_[i].depth < row.depth) {
+          break;
+        }
+        if (rows_[i].depth == row.depth) {
+          target.before_guid = rows_[i].guid;
+          break;
+        }
+      }
+    }
+  }
+  // Never into itself or under itself (canMoveSelectedBookmarks).
+  for (std::string at = target.parent_guid; !at.empty();) {
+    if (moving_set.count(at)) {
+      return DropTarget();
+    }
+    const auto up = parent_of.find(at);
+    at = up == parent_of.end() ? std::string() : up->second;
+  }
+  // An anchor that is itself moving: the next sibling that stays.
+  while (!target.before_guid.empty() && moving_set.count(target.before_guid)) {
+    std::string next;
+    bool past = false;
+    for (const Row& row : rows_) {
+      if (row.guid == target.before_guid) {
+        past = true;
+        continue;
+      }
+      if (past && row.parent_guid == target.parent_guid) {
+        next = row.guid;
+        break;
+      }
+    }
+    target.before_guid = next;
+  }
+  target.valid = !moving.empty();
+  return target;
+}
+
+void PhiBookmarkManager::UpdateDrag(POINT pt) {
+  if (!drag_armed_) {
+    return;
+  }
+  if (!drag_active_) {
+    if (std::abs(pt.x - drag_start_.x) < ::GetSystemMetrics(SM_CXDRAG) &&
+        std::abs(pt.y - drag_start_.y) < ::GetSystemMetrics(SM_CYDRAG)) {
+      return;
+    }
+    drag_active_ = true;
+  }
+  drop_ = DropAt(pt);
+  Invalidate();
+}
+
+void PhiBookmarkManager::EndDrag(bool commit) {
+  if (!drag_armed_) {
+    return;
+  }
+  const bool active = drag_active_;
+  const DropTarget drop = drop_;
+  const std::string pending = drag_pending_click_;
+  drag_armed_ = false;
+  drag_active_ = false;
+  drag_pending_click_.clear();
+  drop_ = DropTarget();
+  if (::GetCapture() == hwnd()) {
+    ::ReleaseCapture();
+  }
+  if (!active) {
+    if (commit && !pending.empty()) {
+      selected_.clear();
+      selected_.insert(pending);
+      anchor_guid_ = pending;
+      RebuildHits();
+    }
+    Invalidate();
+    return;
+  }
+  if (commit && drop.valid && controller_) {
+    std::map<std::string, bool> folder_of;
+    for (const Row& row : rows_) {
+      folder_of[row.guid] = row.folder;
+    }
+    const auto key_of = [&](const std::string& guid) {
+      return folder_of[guid] ? SidebarKey::Folder(guid)
+                             : SidebarKey::Cell(guid);
+    };
+    SidebarPlace place;
+    place.section = SidebarPlace::Section::kBookmarks;
+    place.parent_guid = drop.parent_guid;
+    if (!drop.before_guid.empty()) {
+      place.before = key_of(drop.before_guid);
+    }
+    // Each root before the same anchor, in outline order: the block keeps
+    // its order (moveSelectedBookmarks).
+    bool moved = false;
+    for (const std::string& guid : SelectedRoots()) {
+      moved = controller_->ApplySidebarCommand(SidebarMove{key_of(guid), place}) ||
+              moved;
+    }
+    if (moved) {
+      if (!drop.parent_guid.empty()) {
+        expanded_.insert(drop.parent_guid);  // Show where they landed.
+      }
+      MarkEdited();
+      Refresh();
+      return;
+    }
+  }
   Invalidate();
 }
 
@@ -994,23 +1197,47 @@ void PhiBookmarkManager::DeleteSelection() {
   // A selection scrolled out of sight confirms too: Delete never removes
   // something the user cannot see without asking.
   bool needs_confirm = guids.size() > 1;
-  bool folder = false;
   for (const Row& row : rows_) {
     if (selected_.count(row.guid) > 0) {
-      folder = folder || row.folder;
       needs_confirm = needs_confirm || row.folder || !RowVisible(row);
     }
   }
   if (needs_confirm) {
-    const std::wstring message =
-        guids.size() > 1
-            ? L"Delete the " +
-                  base::UTF8ToWide(base::NumberToString(guids.size())) +
-                  L" selected items?"
-        : folder ? L"Delete this folder and everything inside it?"
-                 : PhiStr("bookmarkManager.deleteThisBookmark");
-    if (!PhiConfirm(controller_->shell_hwnd(), L"Delete Bookmarks",
-                    message.c_str(), L"Delete")) {
+    // The Mac's confirmBookmarkDeletion, in the catalog's words: "Delete
+    // N Bookmarks / Folders / Items?" and what goes with them.
+    int folders = 0;
+    int bookmarks = 0;
+    for (const Row& row : rows_) {
+      if (selected_.count(row.guid) > 0) {
+        ++(row.folder ? folders : bookmarks);
+      }
+    }
+    std::wstring title;
+    std::wstring message;
+    if (guids.size() == 1 && bookmarks == 1) {
+      title = PhiStrN("common.bookmarkDeletion.bookmarksTitle", 1);
+      message = PhiStr("bookmarkManager.deleteThisBookmark");
+    } else if (bookmarks == 0) {
+      title = PhiStrN("common.bookmarkDeletion.foldersTitle", folders);
+      message = PhiStrF(
+          "common.bookmarkDeletion.foldersMessage",
+          {PhiStrN("common.bookmarkDeletion.foldersDescription", folders)});
+    } else if (folders == 0) {
+      title = PhiStrN("common.bookmarkDeletion.bookmarksTitle", bookmarks);
+      message = PhiStrF(
+          "common.bookmarkDeletion.bookmarksMessage",
+          {PhiStrN("common.bookmarkDeletion.bookmarksDescription", bookmarks)});
+    } else {
+      title = PhiStrN("common.bookmarkDeletion.itemsTitle", folders + bookmarks);
+      message = PhiStrF(
+          "common.bookmarkDeletion.mixedItemsMessage",
+          {PhiStrN("common.bookmarkDeletion.foldersDescription", folders),
+           PhiStrN("common.bookmarkDeletion.bookmarksDescription", bookmarks)});
+    }
+    message += L" ";
+    message += PhiStr("common.bookmarkDeletion.irreversibleWarning");
+    if (!PhiConfirm(controller_->shell_hwnd(), title.c_str(), message.c_str(),
+                    PhiStr("common.bookmarkDeletion.deleteButton"))) {
       return;
     }
   }
@@ -1041,10 +1268,58 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
   const bool split = !row.url_b.empty();
 
   enum : UINT { kOpen = 1, kCopy, kCopyLeft, kCopyRight, kEdit, kNewNested,
-                kDelete };
+                kDelete, kDuplicate, kCopyLinks };
+  // Move / Clone to Space rows: the choice's index past these bases.
+  constexpr UINT kMoveSpaceBase = 1000;
+  constexpr UINT kCloneSpaceBase = 2000;
   HMENU menu = ::CreatePopupMenu();
   if (!menu) {
     return;
+  }
+  int batch_folders = 0;
+  int batch_bookmarks = 0;
+  for (const Row& r : rows_) {
+    if (selected_.count(r.guid) > 0) {
+      ++(r.folder ? batch_folders : batch_bookmarks);
+    }
+  }
+  std::vector<PhiMenuChoice> spaces;
+  if (batch) {
+    // The Mac's appendMultiSelectionActions: Duplicate and Copy Links when
+    // anything opens, the Space transfer without folders (they do not
+    // travel on Windows), then "Delete N …". The group items are not
+    // ported: they need the opened tabs' ids.
+    if (batch_bookmarks > 0) {
+      ::AppendMenuW(
+          menu, MF_STRING, kDuplicate,
+          PhiStr("common.tabMultiSelectionContextMenu.duplicateTabsAction"));
+      ::AppendMenuW(
+          menu, MF_STRING, kCopyLinks,
+          PhiStr("common.tabMultiSelectionContextMenu.copyLinksAction"));
+    }
+    if (batch_folders == 0 && controller_) {
+      spaces = controller_->BookmarkSpaceChoices();
+    }
+    if (!spaces.empty()) {
+      HMENU move = ::CreatePopupMenu();
+      HMENU clone = ::CreatePopupMenu();
+      for (size_t i = 0; i < spaces.size(); ++i) {
+        ::AppendMenuW(move, MF_STRING, kMoveSpaceBase + i,
+                      spaces[i].label.c_str());
+        ::AppendMenuW(clone, MF_STRING, kCloneSpaceBase + i,
+                      spaces[i].label.c_str());
+      }
+      ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+      ::AppendMenuW(
+          menu, MF_POPUP, reinterpret_cast<UINT_PTR>(move),
+          PhiStr("common.tabMultiSelectionContextMenu.moveToSpaceSubmenu"));
+      ::AppendMenuW(
+          menu, MF_POPUP, reinterpret_cast<UINT_PTR>(clone),
+          PhiStr("common.tabMultiSelectionContextMenu.cloneToSpaceSubmenu"));
+    }
+    if (batch_bookmarks > 0 || !spaces.empty()) {
+      ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    }
   }
   if (!batch) {
     if (!row.folder) {
@@ -1062,7 +1337,20 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
     }
     ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   }
-  ::AppendMenuW(menu, MF_STRING, kDelete, L"Delete");
+  if (batch) {
+    const char* family =
+        batch_bookmarks == 0
+            ? "common.tabMultiSelectionContextMenu.deleteFolders"
+        : batch_folders == 0
+            ? "common.tabMultiSelectionContextMenu.deleteBookmarks"
+            : "common.tabMultiSelectionContextMenu.deleteItems";
+    const int count = batch_bookmarks == 0  ? batch_folders
+                      : batch_folders == 0 ? batch_bookmarks
+                                           : batch_bookmarks + batch_folders;
+    ::AppendMenuW(menu, MF_STRING, kDelete, PhiStrN(family, count).c_str());
+  } else {
+    ::AppendMenuW(menu, MF_STRING, kDelete, L"Delete");
+  }
 
   POINT screen = pt;
   ::ClientToScreen(hwnd(), &screen);
@@ -1071,7 +1359,59 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
       screen.x, screen.y, 0, hwnd(), nullptr));
   ::DestroyMenu(menu);
 
+  if (chosen >= kMoveSpaceBase && chosen < kCloneSpaceBase + spaces.size() &&
+      controller_) {
+    const bool clone = chosen >= kCloneSpaceBase;
+    const size_t at = chosen - (clone ? kCloneSpaceBase : kMoveSpaceBase);
+    if (at < spaces.size()) {
+      SidebarMoveRowsToSpace cmd;
+      cmd.space_id = spaces[at].id;
+      cmd.clone = clone;
+      for (const Row& r : rows_) {
+        if (selected_.count(r.guid) > 0 && !r.folder) {
+          cmd.keys.push_back(SidebarKey::Cell(r.guid));
+        }
+      }
+      controller_->ApplySidebarCommand(cmd);
+      MarkEdited();
+      selected_.clear();
+      Refresh();
+    }
+    return;
+  }
   switch (chosen) {
+    case kDuplicate:
+      // Fresh, unbound tabs (duplicateBookmarks).
+      for (const Row& r : rows_) {
+        if (selected_.count(r.guid) > 0 && !r.folder && !r.url.empty() &&
+            controller_ && controller_->sidebar_host()) {
+          controller_->sidebar_host()->RequestOpen(controller_->slot().value,
+                                                   r.url);
+        }
+      }
+      break;
+    case kCopyLinks: {
+      // copyBookmarkLinks: one address per line, panes in order.
+      std::wstring text;
+      for (const Row& r : rows_) {
+        if (selected_.count(r.guid) == 0 || r.folder) {
+          continue;
+        }
+        std::vector<std::string> urls = {r.url, r.url_b};
+        for (const Row::Pane& pane : r.more) {
+          urls.push_back(pane.url);
+        }
+        for (const std::string& url : urls) {
+          if (!url.empty()) {
+            text += (text.empty() ? L"" : L"\n") + base::UTF8ToWide(url);
+          }
+        }
+      }
+      if (!text.empty()) {
+        CopyToClipboard(hwnd(), text);
+      }
+      break;
+    }
     case kOpen:
       OpenRow(row);
       break;
@@ -1099,6 +1439,29 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
 bool PhiBookmarkManager::OnKey(WPARAM key) {
   if (key == VK_DELETE) {
     DeleteSelection();
+    return true;
+  }
+  if (key == 'A' && (::GetKeyState(VK_CONTROL) & 0x8000)) {
+    // Select All (the outline's selectAll:): every row the list shows.
+    selected_.clear();
+    for (const Row& row : rows_) {
+      selected_.insert(row.guid);
+    }
+    if (!rows_.empty()) {
+      anchor_guid_ = rows_.front().guid;
+    }
+    RebuildHits();
+    Invalidate();
+    return true;
+  }
+  if (key == VK_ESCAPE && drag_armed_) {
+    EndDrag(/*commit=*/false);
+    return true;
+  }
+  if (key == VK_ESCAPE && !selected_.empty()) {
+    selected_.clear();  // The outline's deselect; a second Esc goes on.
+    RebuildHits();
+    Invalidate();
     return true;
   }
   return PhiPanel::OnKey(key);
@@ -1136,6 +1499,25 @@ LRESULT PhiBookmarkManager::OnMessage(UINT message,
       *handled = true;
       OnContextMenu({GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
       return 0;
+    case WM_MOUSEMOVE:
+      if (drag_armed_) {
+        *handled = true;
+        UpdateDrag({GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
+        return 0;
+      }
+      break;
+    case WM_LBUTTONUP:
+      if (drag_armed_) {
+        *handled = true;
+        EndDrag(/*commit=*/true);
+        return 0;
+      }
+      break;
+    case WM_CAPTURECHANGED:
+      if (drag_armed_ && reinterpret_cast<HWND>(lparam) != hwnd()) {
+        EndDrag(/*commit=*/false);
+      }
+      break;
     case WM_COMMAND:
       if (HIWORD(wparam) == EN_CHANGE &&
           LOWORD(wparam) == static_cast<WORD>(kSearchId)) {

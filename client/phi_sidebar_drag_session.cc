@@ -1133,7 +1133,53 @@ bool PhiSidebarDragSession::CommitDragImpl() {
   // performLayout(.dataChanged) animating it home).
   const bool strip_drop = active && OnStrip() && band == PhiDropBand::kTabs;
   const int drop_left = strip_drop ? StripProxyRect(release).left : 0;
+  const bool many = kind == PhiDragKind::kTab && carries_selection();
   CancelDrag();
+  if (many) {
+    // A drag of a whole multi-selection (the Mac's b798f639 and after):
+    // a plain click on one of its rows ends the selection and activates
+    // the row; a drop moves every row as one block and ends it too.
+    if (!active) {
+      view_->ClearMultiSelection();
+      if (click_tab.valid()) {
+        view_->Apply(SidebarActivate{SidebarKey::Tab(click_tab.value), 0});
+      }
+      return false;
+    }
+    bool acted = false;
+    if (!pip_target.empty()) {
+      // Onto a Space pip: the whole selection moves there.
+      acted = view_->Apply(
+          SidebarMoveRowsToSpace{selection_, pip_target, /*clone=*/false});
+    } else if (band == PhiDropBand::kOutside ||
+               (band == PhiDropBand::kContent &&
+                split_zone == PhiSplitDropZone::kNewWindow)) {
+      // Out of the window: the selection tears off into ONE new window.
+      // Into another browser window it is refused, as on the Mac (a batch
+      // drop there has no target-side plan).
+      PhiDragImage::Hide();
+      POINT screen = release;
+      ::ClientToScreen(shell_hwnd(), &screen);
+      const int64_t target =
+          window_host_ ? window_host_->SlotAtScreenPoint(screen, slot_.value)
+                       : 0;
+      const BrowserId browser = shell_->SidebarActiveBrowser();
+      const std::vector<TabId> tabs = SelectionTabs();
+      if (!target && framework_ && browser.valid() && !tabs.empty()) {
+        if (window_host_) {
+          window_host_->NoteTearOffDrop(screen);
+        }
+        acted = framework_->MoveTabsToNewWindowByIds(
+            browser, tabs.data(), static_cast<int>(tabs.size()));
+      }
+    } else if (band == PhiDropBand::kContent) {
+      acted = false;  // A split cannot take a batch (SplitTabDropContainer).
+    } else if (band != PhiDropBand::kNone && place_valid) {
+      acted = MoveSelection(place);
+    }
+    view_->ClearMultiSelection();
+    return acted;
+  }
   if (active && !pip_target.empty() && kind == PhiDragKind::kTab) {
     // §4.8 (2): dropped on a Space pip — the tab moves to that Space.
     view_->Apply(SidebarMoveToSpace{key, pip_target, /*clone=*/false});
@@ -1207,6 +1253,50 @@ bool PhiSidebarDragSession::CommitDragImpl() {
     view_->CancelStripLanding();
   }
   return acted;
+}
+
+bool PhiSidebarDragSession::MoveSelection(const SidebarPlace& place) {
+  SidebarPlace target = place;
+  if (place.section == SidebarPlace::Section::kTabs &&
+      std::find(selection_.begin(), selection_.end(), place.before) !=
+          selection_.end()) {
+    // The gap's anchor is itself a selected row: the block goes before the
+    // first row after it that stays (or to the end).
+    target.before = {};
+    bool past = false;
+    for (const TabRow& row : view_->tabs()) {
+      if (row.key == place.before) {
+        past = true;
+        continue;
+      }
+      if (past && std::find(selection_.begin(), selection_.end(), row.key) ==
+                      selection_.end()) {
+        target.before = row.key;
+        break;
+      }
+    }
+  }
+  // Each row goes before the same anchor in list order, so the block keeps
+  // its order. Into the pinned grid or the bookmarks every row becomes its
+  // own cell, as one dragged row does.
+  bool acted = false;
+  for (const SidebarKey& key : selection_) {
+    acted = view_->Apply(SidebarMove{key, target}) || acted;
+  }
+  return acted;
+}
+
+std::vector<TabId> PhiSidebarDragSession::SelectionTabs() const {
+  std::vector<TabId> tabs;
+  for (const SidebarKey& key : selection_) {
+    for (int pane = 0; pane < kSidebarMaxPanes; ++pane) {
+      const TabId tab(TabOfKey(view_->tree(), key, pane));
+      if (tab.valid()) {
+        tabs.push_back(tab);
+      }
+    }
+  }
+  return tabs;
 }
 
 void PhiSidebarDragSession::SyncHoverExpand(POINT pt) {
@@ -1470,6 +1560,82 @@ RECT PhiSidebarDragSession::StripProxyRect(POINT pt) const {
   return r;
 }
 
+namespace {
+
+// A multi-selection drag's count, stamped at the lifted row's right end
+// (the Mac's MultiSelectionDragPreview count badge): an accent disc with
+// the number in on-accent ink.
+void StampSelectionCount(PhiDragBitmap* image,
+                         int count,
+                         int diameter,
+                         int margin,
+                         COLORREF fill,
+                         COLORREF ink,
+                         HFONT font) {
+  if (!image || image->empty() || count < 2 ||
+      image->height < diameter || image->width < diameter + margin) {
+    return;
+  }
+  BITMAPINFO info = {};
+  info.bmiHeader.biSize = sizeof(info.bmiHeader);
+  info.bmiHeader.biWidth = image->width;
+  info.bmiHeader.biHeight = -image->height;  // Top-down.
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  info.bmiHeader.biCompression = BI_RGB;
+  void* bits = nullptr;
+  HDC screen = ::GetDC(nullptr);
+  HDC mem = ::CreateCompatibleDC(screen);
+  HBITMAP dib =
+      ::CreateDIBSection(mem, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+  ::ReleaseDC(nullptr, screen);
+  if (!dib || !bits) {
+    if (dib) {
+      ::DeleteObject(dib);
+    }
+    ::DeleteDC(mem);
+    return;
+  }
+  const size_t bytes = image->bgra.size();
+  // SAFETY: the DIB was created at the image's own size, 4 bytes a pixel.
+  auto pixels = UNSAFE_BUFFERS(
+      base::span<unsigned char>(static_cast<unsigned char*>(bits), bytes));
+  std::copy(image->bgra.begin(), image->bgra.end(), pixels.begin());
+  HGDIOBJ old = ::SelectObject(mem, dib);
+  const int top = (image->height - diameter) / 2;
+  const RECT disc = {image->width - margin - diameter, top,
+                     image->width - margin, top + diameter};
+  PhiFillEllipseAA(mem, disc, fill);
+  HGDIOBJ old_font = font ? ::SelectObject(mem, font) : nullptr;
+  ::SetBkMode(mem, TRANSPARENT);
+  ::SetTextColor(mem, ink);
+  const std::wstring label =
+      count > 99 ? std::wstring(L"99+") : std::to_wstring(count);
+  RECT text = disc;
+  ::DrawTextW(mem, label.c_str(), static_cast<int>(label.size()), &text,
+              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  if (old_font) {
+    ::SelectObject(mem, old_font);
+  }
+  ::GdiFlush();
+  // GDI leaves alpha alone: the disc's pixels are made opaque.
+  for (int y = disc.top; y < disc.bottom; ++y) {
+    for (int x = disc.left; x < disc.right; ++x) {
+      const size_t at = (static_cast<size_t>(y) * image->width + x) * 4;
+      if (pixels[at] != image->bgra[at] || pixels[at + 1] != image->bgra[at + 1] ||
+          pixels[at + 2] != image->bgra[at + 2]) {
+        pixels[at + 3] = 0xFF;
+      }
+    }
+  }
+  std::copy(pixels.begin(), pixels.end(), image->bgra.begin());
+  ::SelectObject(mem, old);
+  ::DeleteObject(dib);
+  ::DeleteDC(mem);
+}
+
+}  // namespace
+
 void PhiSidebarDragSession::BeginDragImage(POINT pt) {
   if (kind_ == PhiDragKind::kChip || kind_ == PhiDragKind::kNone ||
       !shell_hwnd()) {
@@ -1482,10 +1648,16 @@ void PhiSidebarDragSession::BeginDragImage(POINT pt) {
   // Lift the element's pixels straight out of the frame, painted at home in
   // its lifted style — the Mac's createDraggingSnapshot of the cell.
   capture_ = true;
-  const PhiDragBitmap row = shell_->SidebarCaptureChrome(source);
+  PhiDragBitmap row = shell_->SidebarCaptureChrome(source);
   capture_ = false;
   if (row.empty()) {
     return;
+  }
+  if (kind_ == PhiDragKind::kTab && carries_selection()) {
+    const PhiPalette palette = shell_->SidebarPalette();
+    StampSelectionCount(&row, selection_size(), Scaled(18), Scaled(8),
+                        palette.accent, palette.on_accent,
+                        shell_->SidebarTextFont());
   }
   POINT corners[2] = {{source.left, source.top}, {source.right, source.bottom}};
   ::MapWindowPoints(shell_hwnd(), nullptr, corners, 2);
