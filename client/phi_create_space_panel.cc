@@ -61,7 +61,7 @@ void PrepareSurface(PhiLayerSurface& surface,
   const uint32_t flat_tint =
       PhiBackdropPixel(rgb, palette.dark ? 0 : 0xFFFFFF);
   std::vector<uint32_t> grounds;
-  if (palette.ground_stop_count > 1) {
+  if (PhiPaletteRegrades(palette)) {
     const HWND shell = ::GetAncestor(window, GA_ROOT);
     RECT shell_rc = {};
     ::GetClientRect(shell, &shell_rc);
@@ -75,8 +75,11 @@ void PrepareSurface(PhiLayerSurface& surface,
     const uint32_t tint =
         grounds.empty() ? flat_tint : grounds[i / static_cast<size_t>(width)];
     uint32_t& pixel = pixels[i];
+    const uint32_t ground = PhiPaletteGrain(
+        palette, tint, static_cast<int>(i % static_cast<size_t>(width)),
+        static_cast<int>(i / static_cast<size_t>(width)));
     pixel = (pixel & 0xFFFFFF) == rgb
-                ? tint : PhiBackdropPixelOver(pixel, rgb, tint);
+                ? ground : PhiBackdropPixelOver(pixel, rgb, ground);
   }
 }
 

@@ -6,6 +6,7 @@
 #include "client/phi_account_storage.h"
 #include "client/phi_agent_spaces.h"
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 #include <utility>
@@ -28,10 +29,14 @@ namespace phi_client {
 
 namespace {
 
-// The Mac's ThemePalette coding (version, hue, saturation, brightness,
-// colorCount, harmony), decoded with its rules: a record before version 2
-// takes brightness 1 (the removed slider's right endpoint); no harmony
-// means the one its colour count implied.
+// The Mac's ThemePalette coding (version 7: hue, saturation, brightness,
+// opacity, colorSaturation, colorCount, harmony, then presetLightness,
+// preservesPresetLightness and noise when set), decoded with its rules: a
+// record before version 2 takes brightness 1 (the removed slider's right
+// endpoint); a record through version 3 stored an HSB radius and is rebuilt
+// (PhiThemePalette::FromLegacyHsb, Mac bf1d678b); no harmony means the one
+// its colour count implied; a missing opacity reads a v4 `intensity`, else
+// 0.5.
 std::optional<PhiThemePalette> PaletteFromDict(const base::DictValue& record) {
   const std::optional<double> hue = record.FindDouble("hue");
   const std::optional<double> saturation = record.FindDouble("saturation");
@@ -39,7 +44,8 @@ std::optional<PhiThemePalette> PaletteFromDict(const base::DictValue& record) {
     return std::nullopt;
   }
   const int version = record.FindInt("version").value_or(1);
-  const std::optional<double> brightness = record.FindDouble("brightness");
+  const double brightness =
+      version < 2 ? 1.0 : record.FindDouble("brightness").value_or(1.0);
   const int color_count = record.FindInt("colorCount").value_or(1);
   PhiThemePalette::Harmony harmony =
       PhiThemePalette::HarmonyForCount(color_count);
@@ -49,9 +55,30 @@ std::optional<PhiThemePalette> PaletteFromDict(const base::DictValue& record) {
       harmony = named;
     }
   }
-  return PhiThemePalette::Make(
-      *hue, *saturation, version < 2 ? 1.0 : brightness.value_or(1.0),
-      harmony);
+  if (version <= PhiThemePalette::kLastHsbVersion) {
+    return PhiThemePalette::FromLegacyHsb(*hue, *saturation, brightness,
+                                          harmony);
+  }
+  const auto unit = [](double value) {
+    return std::isfinite(value) ? std::clamp(value, 0.0, 1.0) : 0.0;
+  };
+  double opacity = 0.5;
+  if (std::optional<double> stored = record.FindDouble("opacity")) {
+    opacity = *stored;
+  } else if (std::optional<double> intensity =
+                 record.FindDouble("intensity")) {
+    opacity = 0.35 + 0.65 * unit(*intensity) * unit(*intensity);
+  }
+  PhiThemePalette palette = PhiThemePalette::Make(
+      *hue, *saturation, brightness, harmony, opacity,
+      record.FindDouble("colorSaturation").value_or(1.0));
+  if (std::optional<double> lightness = record.FindDouble("presetLightness")) {
+    palette.preset_lightness = unit(*lightness);
+  }
+  palette.preserves_preset_lightness =
+      record.FindBool("preservesPresetLightness").value_or(false);
+  palette.noise = unit(record.FindDouble("noise").value_or(0.0));
+  return palette;
 }
 
 base::DictValue PaletteToDict(const PhiThemePalette& palette) {
@@ -60,8 +87,19 @@ base::DictValue PaletteToDict(const PhiThemePalette& palette) {
   record.Set("hue", palette.hue);
   record.Set("saturation", palette.saturation);
   record.Set("brightness", palette.brightness);
+  record.Set("opacity", palette.opacity);
+  record.Set("colorSaturation", palette.color_saturation);
   record.Set("colorCount", palette.color_count());
   record.Set("harmony", PhiThemePalette::HarmonyName(palette.harmony));
+  if (palette.preset_lightness) {
+    record.Set("presetLightness", *palette.preset_lightness);
+  }
+  if (palette.preserves_preset_lightness) {
+    record.Set("preservesPresetLightness", true);
+  }
+  if (palette.noise > 0) {
+    record.Set("noise", palette.noise);
+  }
   return record;
 }
 
@@ -581,7 +619,7 @@ void PhiSpaceManager::SetSpaceSaturation(const std::string& space_id,
     if (space.palette) {
       // The Mac's setOverlaySaturation under a palette: the slider moves
       // the palette's radius; the legacy per-Space value stays untouched.
-      space.palette = space.palette->SettingSaturation(
+      space.palette = space.palette->SettingRadialPosition(
           std::max(0, std::min(100, value)) / 100.0);
     } else {
       // -1 follows the app-wide slider; anything else clamps to its range.

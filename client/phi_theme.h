@@ -134,13 +134,25 @@ struct PhiPalette {
   // last, so a ramp can lerp them element-wise.
   std::array<PhiColor, 3> ground_stops = {};
   int ground_stop_count = 1;
+  // The Space palette's grain (ThemePalette.noise, 0-1): a stationary
+  // texture over the sidebar ground at 0.28 × this (PhiGrainAt). Applied
+  // where the ground is regraded, so it needs PhiPaletteRegrades.
+  double ground_noise = 0;
 
   bool dark = false;
 };
 
 // The sidebar ground `position` (0 top ... 1 bottom) of the way down:
-// ground_top for a flat palette, the Mac's Oklab palette gradient otherwise.
+// ground_top for a flat palette, else the Mac's layered navigation fill
+// (the primary with its accents fading in from the top and the bottom,
+// PhiNavigationPaletteAt).
 PhiColor PhiPaletteGroundAt(const PhiPalette& palette, double position);
+
+// Whether the sidebar's ground must be regraded per pixel after painting:
+// a multi-colour palette or one with grain.
+inline bool PhiPaletteRegrades(const PhiPalette& palette) {
+  return palette.ground_stop_count > 1 || palette.ground_noise > 0;
+}
 
 // Utility flyouts use the neutral menu surface, retaining the Space accent.
 // Rebase the precomposited ink and interaction washes onto that surface too.

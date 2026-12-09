@@ -6,24 +6,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 
 namespace phi_client {
 
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
-
-// The dark map's radial curve (ThemePalette.darkSaturation).
-constexpr double kDarkInnerRadius = 0.4;
-constexpr double kDarkInnerSaturation = 0.9;
-constexpr double kDarkOuterSaturation = 0.45;
-
-// The supplied Figma field has nonuniform angular colour stops. Hue maps
-// through those same stops so the handles track the displayed spectrum.
-constexpr std::array<double, 8> kSpectrumHues = {
-    0, 1.0 / 12, 1.0 / 6, 1.0 / 3, 0.5, 2.0 / 3, 5.0 / 6, 1};
-constexpr std::array<double, 8> kSpectrumAngles = {
-    0, 0.149, 0.332, 0.486, 0.620, 0.784, 0.880, 1};
 
 double WrappedHue(double value) {
   if (!std::isfinite(value)) {
@@ -36,30 +25,16 @@ double Unit(double value) {
   return std::isfinite(value) ? std::min(std::max(value, 0.0), 1.0) : 0;
 }
 
-// Piecewise-linear map of `value` from the `source` stops onto `target`.
-double Interpolate(double value,
-                   const std::array<double, 8>& source,
-                   const std::array<double, 8>& target) {
-  size_t index = source.size() - 1;
-  for (size_t i = 1; i < source.size(); ++i) {
-    if (value <= source[i]) {
-      index = i;
-      break;
-    }
-  }
-  const double fraction =
-      (value - source[index - 1]) / (source[index] - source[index - 1]);
-  return target[index - 1] + fraction * (target[index] - target[index - 1]);
-}
-
 double HueOffset(PhiThemePalette::Harmony harmony, int index) {
   switch (harmony) {
     case PhiThemePalette::Harmony::kSingle:
       return 0;
     case PhiThemePalette::Harmony::kAnalogous:
-      return index * 45.0 / 360.0;
+      return index * 40.0 / 360.0;
     case PhiThemePalette::Harmony::kComplementary:
       return index / 2.0;
+    case PhiThemePalette::Harmony::kAnalogousThree:
+      return index == 0 ? 0 : (index == 1 ? 40.0 : -40.0) / 360.0;
     case PhiThemePalette::Harmony::kSplitComplementary:
       switch (index) {
         case 1:
@@ -71,6 +46,84 @@ double HueOffset(PhiThemePalette::Harmony harmony, int index) {
       }
   }
   return 0;
+}
+
+struct Range {
+  double lower = 0;
+  double upper = 1;
+  bool Contains(double value) const { return value >= lower && value <= upper; }
+};
+
+// Arc 1.173.1's explicit appearance ranges, recovered from SpaceStyleEditor.
+Range LightnessRange(bool dark) {
+  return dark ? Range{0.02, 0.425} : Range{0.575, 0.97};
+}
+
+Range PresetRange(double lightness) {
+  return {std::max(0.01, lightness - 0.25), std::min(0.97, lightness + 0.25)};
+}
+
+struct Hsl {
+  double hue = 0;
+  double saturation = 0;
+  double lightness = 0;
+};
+
+// hslComponents(of:): the hue is NSColor's (the HSB hue), achromatic 0.
+Hsl HslOf(double r, double g, double b) {
+  const double upper = std::max({r, g, b});
+  const double lower = std::min({r, g, b});
+  Hsl out;
+  out.lightness = (upper + lower) / 2;
+  const double chroma = upper - lower;
+  out.saturation =
+      chroma == 0 ? 0 : chroma / (1 - std::fabs(2 * out.lightness - 1));
+  if (chroma > 0) {
+    double hue = 0;
+    if (upper == r) {
+      hue = (g - b) / chroma;
+    } else if (upper == g) {
+      hue = 2 + (b - r) / chroma;
+    } else {
+      hue = 4 + (r - g) / chroma;
+    }
+    out.hue = WrappedHue(hue / 6);
+  }
+  return out;
+}
+
+// hslColor(hue:saturation:lightness:), unit sRGB.
+PhiRgba HslColor(double hue, double saturation, double lightness) {
+  const double upper = lightness <= 0.5
+                           ? lightness * (1 + saturation)
+                           : lightness + saturation - lightness * saturation;
+  const double lower = 2 * lightness - upper;
+  const auto channel = [&](double offset) {
+    const double h = WrappedHue(hue + offset);
+    if (h < 1.0 / 6) {
+      return lower + (upper - lower) * 6 * h;
+    }
+    if (h < 0.5) {
+      return upper;
+    }
+    if (h < 2.0 / 3) {
+      return lower + (upper - lower) * (2.0 / 3 - h) * 6;
+    }
+    return lower;
+  };
+  return {channel(1.0 / 3), channel(0), channel(-1.0 / 3), 1};
+}
+
+PhiColor ColorOf(const PhiRgba& rgba) {
+  const auto channel = [](double value) {
+    return static_cast<int>(std::lround(Unit(value) * 255));
+  };
+  return PhiRgb(channel(rgba.r), channel(rgba.g), channel(rgba.b));
+}
+
+PhiRgba RgbaOf(PhiColor color) {
+  return {PhiRed(color) / 255.0, PhiGreen(color) / 255.0,
+          PhiBlue(color) / 255.0, 1};
 }
 
 }  // namespace
@@ -99,7 +152,9 @@ PhiHsb PhiHsbOf(PhiColor color) {
   return out;
 }
 
-PhiColor PhiColorFromHsb(const PhiHsb& hsb) {
+namespace {
+
+PhiRgba RgbaFromHsb(const PhiHsb& hsb) {
   const double h = WrappedHue(hsb.hue) * 6;
   const double s = Unit(hsb.saturation);
   const double v = Unit(hsb.brightness);
@@ -126,53 +181,90 @@ PhiColor PhiColorFromHsb(const PhiHsb& hsb) {
     r = c;
     b = x;
   }
-  const auto channel = [m](double value) {
-    return static_cast<int>(std::lround(Unit(value + m) * 255));
-  };
-  return PhiRgb(channel(r), channel(g), channel(b));
+  return {r + m, g + m, b + m, 1};
+}
+
+}  // namespace
+
+PhiColor PhiColorFromHsb(const PhiHsb& hsb) {
+  return ColorOf(RgbaFromHsb(hsb));
 }
 
 PhiThemePalette PhiThemePalette::Make(double hue,
                                       double saturation,
                                       double brightness,
-                                      Harmony harmony) {
+                                      Harmony harmony,
+                                      double opacity,
+                                      double color_saturation) {
   PhiThemePalette palette;
   palette.hue = WrappedHue(hue);
   palette.saturation = Unit(saturation);
   palette.brightness = Unit(brightness);
+  palette.opacity = Unit(opacity);
+  palette.color_saturation = Unit(color_saturation);
   palette.harmony = harmony;
   return palette;
 }
 
+PhiThemePalette PhiThemePalette::FromPresetColor(PhiColor color) {
+  const PhiRgba rgba = RgbaOf(color);
+  const Hsl hsl = HslOf(rgba.r, rgba.g, rgba.b);
+  const Range range = PresetRange(hsl.lightness);
+  PhiThemePalette palette =
+      Make(hsl.hue, (hsl.lightness - range.lower) / (range.upper - range.lower),
+           1, Harmony::kSingle, 0.5, hsl.saturation);
+  palette.preset_lightness = hsl.lightness;
+  palette.preserves_preset_lightness = !range.Contains(hsl.lightness);
+  return palette;
+}
+
+PhiThemePalette PhiThemePalette::FromColor(const PhiRgba& color, bool dark) {
+  const Hsl hsl = HslOf(Unit(color.r), Unit(color.g), Unit(color.b));
+  const Range range = LightnessRange(dark);
+  return Make(hsl.hue,
+              (hsl.lightness - range.lower) / (range.upper - range.lower), 1,
+              Harmony::kSingle, 0.5, hsl.saturation);
+}
+
 PhiThemePalette PhiThemePalette::FromColor(PhiColor color, bool dark) {
-  const PhiHsb hsb = PhiHsbOf(color);
-  const double lower = dark ? 0.12 : 0.65;
-  double saturation = 0;
-  if (dark) {
-    const double color_saturation =
-        std::min(hsb.saturation, kDarkInnerSaturation);
-    // Invert the squared smoothstep used by the inner field.
-    const double inner_mix = std::sqrt(color_saturation / kDarkInnerSaturation);
-    const double inner_radius =
-        kDarkInnerRadius * (0.5 - std::sin(std::asin(1 - 2 * inner_mix) / 3));
-    const double outer_radius = Unit(
-        kDarkInnerRadius +
-        (1 - kDarkInnerRadius) *
-            std::sqrt((kDarkInnerSaturation - color_saturation) /
-                      (kDarkInnerSaturation - kDarkOuterSaturation)));
-    // Two radii can share a saturation. Prefer the outer one when it can
-    // represent the input brightness; otherwise use the neutral-centre
-    // branch.
-    saturation = color_saturation >= kDarkOuterSaturation - 0.000001 &&
-                         hsb.brightness <= 0.36 + 0.54 * outer_radius + 0.000001
-                     ? outer_radius
-                     : inner_radius;
-  } else {
-    saturation = Unit(hsb.saturation / 0.52);
+  return FromColor(RgbaOf(color), dark);
+}
+
+PhiThemePalette PhiThemePalette::FromLegacyHsb(double hue,
+                                               double radius,
+                                               double brightness,
+                                               Harmony harmony) {
+  radius = Unit(radius);
+  brightness = Unit(brightness);
+  const PhiRgba backdrop =
+      RgbaFromHsb({WrappedHue(hue), radius * 0.52, 0.65 + brightness * 0.35});
+  // Light resolves to alpha + 0.5 × (1 − alpha) once alpha ≥ 0.5, so this
+  // lands on the legacy 0.8 overlay alpha.
+  constexpr double kLegacyAlpha = 0.8;
+  constexpr double kAlpha = 2 * kLegacyAlpha - 1;
+  // The resolver blends the selection over a white underlay; invert that.
+  const auto selection = [](double channel) {
+    return Unit((kLegacyAlpha * channel - (kLegacyAlpha - kAlpha)) / kAlpha);
+  };
+  PhiThemePalette palette =
+      FromColor(PhiRgba{selection(backdrop.r), selection(backdrop.g),
+                        selection(backdrop.b), 1},
+                /*dark=*/false);
+  palette.hue = WrappedHue(hue);
+  palette.brightness = brightness;
+  palette.harmony = harmony;
+  palette.opacity = Unit((kAlpha - 0.2) / 0.55);
+  // 2.19 derived the accent from the hue for any off-centre handle. Keep
+  // migrated handles clear of the centre snap and the accent's saturation
+  // floor so they still do.
+  if (radius > 0) {
+    palette.saturation = std::max(palette.saturation,
+                                  kCenterSnapRadius * 1.1 / kFieldRadius);
+    palette.color_saturation =
+        std::max(palette.color_saturation,
+                 std::nextafter(kAccentSaturationFloor, 1.0));
   }
-  const double span = dark ? 0.24 + 0.54 * saturation : 0.35;
-  return Make(hsb.hue, saturation, (hsb.brightness - lower) / span,
-              Harmony::kSingle);
+  return palette;
 }
 
 int PhiThemePalette::ColorCountOf(Harmony harmony) {
@@ -183,6 +275,7 @@ int PhiThemePalette::ColorCountOf(Harmony harmony) {
     case Harmony::kComplementary:
       return 2;
     case Harmony::kSplitComplementary:
+    case Harmony::kAnalogousThree:
       return 3;
   }
   return 1;
@@ -213,14 +306,16 @@ const char* PhiThemePalette::HarmonyName(Harmony harmony) {
       return "complementary";
     case Harmony::kSplitComplementary:
       return "splitComplementary";
+    case Harmony::kAnalogousThree:
+      return "analogousThree";
   }
   return "single";
 }
 
 bool PhiThemePalette::HarmonyFromName(const std::string& name, Harmony* out) {
-  for (Harmony harmony : {Harmony::kSingle, Harmony::kAnalogous,
-                          Harmony::kComplementary,
-                          Harmony::kSplitComplementary}) {
+  for (Harmony harmony :
+       {Harmony::kSingle, Harmony::kAnalogous, Harmony::kComplementary,
+        Harmony::kSplitComplementary, Harmony::kAnalogousThree}) {
     if (name == HarmonyName(harmony)) {
       *out = harmony;
       return true;
@@ -233,50 +328,58 @@ double PhiThemePalette::HueAt(int index) const {
   return WrappedHue(hue + HueOffset(harmony, index));
 }
 
-PhiHsb PhiThemePalette::ResolvedHsb(int index, bool dark) const {
-  PhiHsb out;
-  out.hue = HueAt(index);
-  if (dark) {
-    double dark_saturation = 0;
-    if (saturation <= kDarkInnerRadius) {
-      const double progress = saturation / kDarkInnerRadius;
-      const double smooth = progress * progress * (3 - 2 * progress);
-      dark_saturation = kDarkInnerSaturation * smooth * smooth;
-    } else {
-      const double progress =
-          (saturation - kDarkInnerRadius) / (1 - kDarkInnerRadius);
-      dark_saturation = kDarkInnerSaturation -
-                        (kDarkInnerSaturation - kDarkOuterSaturation) *
-                            progress * progress;
-    }
-    out.saturation = dark_saturation;
-    out.brightness = 0.12 + brightness * (0.24 + saturation * 0.54);
-  } else {
-    out.saturation = saturation * 0.52;
-    out.brightness = 0.65 + brightness * 0.35;
+double PhiThemePalette::SelectedLightness(bool dark) const {
+  // White, black and very pale swatches start at their catalog colour. The
+  // first radial edit brings them into the draggable range.
+  if (preserves_preset_lightness && preset_lightness) {
+    return *preset_lightness;
   }
-  return out;
+  const Range range =
+      preset_lightness ? PresetRange(*preset_lightness) : LightnessRange(dark);
+  return range.lower + saturation * (range.upper - range.lower);
+}
+
+PhiColor PhiThemePalette::SelectionColor(int index, bool dark) const {
+  return ColorOf(
+      HslColor(HueAt(index), color_saturation, SelectedLightness(dark)));
+}
+
+double PhiThemePalette::ResolvedOpacity(bool dark) const {
+  const double alpha = 0.2 + 0.55 * opacity;
+  const double underlay = std::min(alpha, 0.5) * (dark ? 0.35 : 1);
+  return alpha + underlay * (1 - alpha);
+}
+
+int PhiThemePalette::ResolvedAlpha(bool dark) const {
+  return static_cast<int>(std::lround(ResolvedOpacity(dark) * 255));
+}
+
+PhiRgba PhiThemePalette::ResolvedRgba(int index, bool dark) const {
+  const PhiRgba rgb =
+      HslColor(HueAt(index), color_saturation, SelectedLightness(dark));
+  const double alpha = 0.2 + 0.55 * opacity;
+  const double combined = ResolvedOpacity(dark);
+  const double underlay = dark ? 0.0 : 1.0;
+  const auto channel = [&](double value) {
+    return (value * alpha + underlay * (combined - alpha)) / combined;
+  };
+  return {channel(rgb.r), channel(rgb.g), channel(rgb.b), combined};
+}
+
+PhiColor PhiThemePalette::ResolvedColor(int index, bool dark) const {
+  return ColorOf(ResolvedRgba(index, dark));
 }
 
 PhiColor PhiThemePalette::Accent(bool dark) const {
-  // The neutral centre shows no hue, so it takes the default accent rather
-  // than one from the hue kept before the snap (Mac ca764c6e).
-  if (!(saturation > 0)) {
+  // Achromatic selections and centred handles use the default accent.
+  if (!(color_saturation > kAccentSaturationFloor) || !(saturation > 0)) {
     return dark ? PhiRgb(0x1E, 0x70, 0x99) : PhiRgb(0x3A, 0xA4, 0xD5);
   }
   return PhiColorFromHsb({hue, dark ? 0.50 : 0.65, dark ? 0.85 : 0.60});
 }
 
-PhiHsb PhiThemePalette::ColorAt(Point point, bool dark) const {
-  const PhiThemePalette sample =
-      MovingHandle(0, point, /*snap_to_center=*/false);
-  return sample.ResolvedHsb(0, dark);
-}
-
 PhiThemePalette::Point PhiThemePalette::HandlePosition(int index) const {
-  const double angle =
-      Interpolate(HueAt(index), kSpectrumHues, kSpectrumAngles) * 2 * kPi -
-      kPi / 4;
+  const double angle = HueAt(index) * 2 * kPi;
   const double radius = saturation * kFieldRadius;
   return {0.5 + std::cos(angle) * radius, 0.5 + std::sin(angle) * radius};
 }
@@ -287,34 +390,53 @@ PhiThemePalette PhiThemePalette::MovingHandle(int index,
   const double x = point.x - 0.5;
   const double y = point.y - 0.5;
   const double radius = std::hypot(x, y);
-  // Interaction snaps within about 6 points in the 244-point field. Colour
-  // sampling keeps the continuous mapping by leaving this disabled.
+  // Colour sampling keeps the continuous mapping by leaving the snap off.
   if (snap_to_center && radius <= kCenterSnapRadius) {
-    return Make(hue, 0, brightness, harmony);
+    return SettingRadialPosition(0);
   }
-  // Retain the hue at the white centre, where the angle is undefined.
-  const double angle = WrappedHue((std::atan2(y, x) + kPi / 4) / (2 * kPi));
-  const double moved_hue =
-      radius < 0.0001 ? HueAt(index)
-                      : Interpolate(angle, kSpectrumAngles, kSpectrumHues);
-  return Make(moved_hue - HueOffset(harmony, index), radius / kFieldRadius,
-              brightness, harmony);
+  // Retain the hue at the neutral centre, where the angle is undefined.
+  const double angle = WrappedHue(std::atan2(y, x) / (2 * kPi));
+  const double moved_hue = radius < 0.0001 ? HueAt(index) : angle;
+  PhiThemePalette palette = SettingRadialPosition(radius / kFieldRadius);
+  palette.hue = WrappedHue(moved_hue - HueOffset(harmony, index));
+  return palette;
 }
 
 PhiThemePalette PhiThemePalette::SettingHarmony(Harmony value) const {
-  return Make(hue, saturation, brightness, value);
+  PhiThemePalette palette = *this;
+  palette.harmony = value;
+  return palette;
 }
 
 PhiThemePalette PhiThemePalette::SettingBrightness(double value) const {
-  return Make(hue, saturation, value, harmony);
+  PhiThemePalette palette = *this;
+  palette.brightness = Unit(value);
+  return palette;
 }
 
-PhiThemePalette PhiThemePalette::SettingSaturation(double value) const {
-  return Make(hue, value, brightness, harmony);
+PhiThemePalette PhiThemePalette::SettingOpacity(double value) const {
+  PhiThemePalette palette = *this;
+  palette.opacity = Unit(value);
+  return palette;
+}
+
+PhiThemePalette PhiThemePalette::SettingNoise(double value) const {
+  PhiThemePalette palette = *this;
+  palette.noise = Unit(value);
+  return palette;
+}
+
+PhiThemePalette PhiThemePalette::SettingRadialPosition(double value) const {
+  PhiThemePalette palette = *this;
+  palette.saturation = Unit(value);
+  palette.preserves_preset_lightness = false;
+  return palette;
 }
 
 PhiThemePalette PhiThemePalette::RotatingHue(double delta) const {
-  return Make(hue + delta, saturation, brightness, harmony);
+  PhiThemePalette palette = *this;
+  palette.hue = WrappedHue(hue + delta);
+  return palette;
 }
 
 namespace {
@@ -397,6 +519,47 @@ PhiColor PhiOklabGradient(const std::array<PhiColor, 3>& colors,
              first.b + (second.b - first.b) * position};
   }
   return ColorOfOklab(value);
+}
+
+PhiColor PhiNavigationPaletteAt(const std::array<PhiColor, 3>& stops,
+                                int count,
+                                double position) {
+  position = Unit(position);
+  const auto mix = [](PhiColor a, PhiColor b, double weight) {
+    const auto channel = [weight](int from, int to) {
+      return static_cast<int>(std::lround(from + (to - from) * weight));
+    };
+    return PhiRgb(channel(PhiRed(a), PhiRed(b)),
+                  channel(PhiGreen(a), PhiGreen(b)),
+                  channel(PhiBlue(a), PhiBlue(b)));
+  };
+  PhiColor out = stops[0];
+  if (count > 1) {
+    // upperAccent: transparent at 0.48 from the bottom, full at the top.
+    out = mix(out, stops[1], 0.72 * Unit((0.52 - position) / 0.52));
+  }
+  if (count > 2) {
+    // lowerAccent: transparent at 0.62 from the bottom, full at the bottom.
+    out = mix(out, stops[2], 0.56 * Unit((position - 0.38) / 0.62));
+  }
+  return out;
+}
+
+PhiGrain PhiGrainAt(int x, int y) {
+  // The Mac's tile: a 128 × 128 LCG run, grey + alpha premultiplied, so a
+  // pixel is white at its alpha when bit 23 is set and black otherwise.
+  static const std::array<uint32_t, 128 * 128> tile = [] {
+    std::array<uint32_t, 128 * 128> seeds = {};
+    uint32_t seed = 1;
+    for (uint32_t& value : seeds) {
+      seed = seed * 1664525u + 1013904223u;
+      value = seed;
+    }
+    return seeds;
+  }();
+  const uint32_t seed =
+      tile[static_cast<size_t>(((y & 127) << 7) | (x & 127))];
+  return {static_cast<int>(seed >> 24), (seed & 0x00800000u) != 0};
 }
 
 }  // namespace phi_client

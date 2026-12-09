@@ -10500,31 +10500,33 @@
    "comment": "Mac key (translations by key); spaces — Space theme editor toolbar, select two linked neighboring colors 45 degrees apart (used at phi_space_theme_panel.cc)",
    "en": "Analogous colors"
   },
+  "theme.editor.collapse": {
+   "comment": "Mac key (translations by key); theme editor (phi_space_theme_panel.cc): the disclosure that goes back to the preset colour grid",
+   "en": "Show color presets"
+  },
   "theme.editor.colorHandle": {
    "comment": "Mac key (translations by key); spaces — Space theme editor, accessible name of a color handle; {0} is the color number, one to three (used at phi_space_theme_panel.cc)",
    "en": "Color {0}"
   },
-  "theme.editor.brightness": {
-   "comment": "Windows only; theme editor — name of the slider that makes the Space colour darker or brighter (used at phi_space_theme_panel.cc)",
-   "en": "Brightness",
-   "translations": {
-    "de": "Helligkeit",
-    "es": "Brillo",
-    "fr": "Luminosité",
-    "ja": "明るさ",
-    "ko": "밝기",
-    "nl": "Helderheid",
-    "zh-Hans": "亮度",
-    "zh-Hant": "亮度"
-   }
+  "theme.editor.customize": {
+   "comment": "Mac key (translations by key); theme editor (phi_space_theme_panel.cc): the disclosure that opens the colour, intensity and noise controls",
+   "en": "Customize colors"
   },
   "theme.editor.deleteColor": {
    "comment": "Mac key (translations by key); theme editor — remove a saved swatch",
    "en": "Delete saved color"
   },
+  "theme.editor.intensity": {
+   "comment": "Mac key (translations by key); theme editor (phi_space_theme_panel.cc): name of the slider setting the strength of the Space colour over the translucent window background",
+   "en": "Intensity"
+  },
   "theme.editor.nextColors": {
    "comment": "Mac key (translations by key); theme editor — show the next group of seven swatches",
    "en": "Next colors"
+  },
+  "theme.editor.noise": {
+   "comment": "Mac key (translations by key); theme editor (phi_space_theme_panel.cc): name of the slider setting the amount of grain in the Space background",
+   "en": "Noise"
   },
   "theme.editor.presetColor": {
    "comment": "Mac key (translations by key); theme editor — swatch name; {0} is its position from 1",

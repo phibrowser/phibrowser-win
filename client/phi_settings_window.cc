@@ -389,9 +389,10 @@ void Ellipse(HDC dc, const RECT& r, COLORREF fill, COLORREF border,
   }
 }
 
-// A dot filled with `colors` top to bottom — a Space palette's Oklab run
-// (PhiOklabGradient, as the Mac's ThemeColorSettingsRow indicator), flat
-// for one colour — with an antialiased edge.
+// A dot filled with `colors` as the sidebar lays them — the primary with
+// its accents fading in from the top and the bottom (the Mac's
+// NavigationPaletteSwatch in ThemeColorSettingsRow, d8af0a95), flat for one
+// colour — with an antialiased edge.
 void FillGradientDot(HDC dc,
                      const RECT& r,
                      const std::vector<COLORREF>& colors) {
@@ -414,7 +415,7 @@ void FillGradientDot(HDC dc,
   const double cy = height / 2.0;
   const double radius = std::min(width, height) / 2.0;
   for (int y = 0; y < height; ++y) {
-    const PhiColor color = PhiOklabGradient(
+    const PhiColor color = PhiNavigationPaletteAt(
         stops, count, height > 1 ? y / (height - 1.0) : 0.0);
     for (int x = 0; x < width; ++x) {
       const double coverage = std::clamp(

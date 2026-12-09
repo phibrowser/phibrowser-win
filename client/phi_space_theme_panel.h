@@ -17,18 +17,20 @@ namespace phi_client {
 class PhiPopover;
 class PhiShellWindow;
 
-// The Mac's SpaceThemeEditorView (SpaceThemeEditorView.swift, 3d045cf6 /
-// 4c9d919e / 23c728d9), shown from a Space menu's "Set Theme" item: a
-// 260-wide popover holding a 244-pt colour field — hue is the angle through
-// the Figma spectrum stops, saturation the radius, with the linked
-// handles (38 / 28 / 14 pt) showing the palette's exact resolved colours —
-// over a toolbar of Light / Dark buttons (the app-wide appearance) and
-// the four harmony buttons (single, analogous, complementary, split
-// complementary). Windows adds a brightness slider under the field (the
-// Mac's record keeps the value but its editor has no control for it), so
-// a dark sidebar can go darker than the field's range. No confirm button: a drag
-// PREVIEWS the Space's windows per pointer move and persists ONCE on
-// release; a click, a harmony button and the arrow keys persist at once.
+// The Mac's SpaceThemeEditorView (SpaceThemeEditorView.swift, as of Mac
+// d8af0a95), shown from a Space menu's "Set Theme" item. It opens COMPACT,
+// 298 × 240: the preset grid (saved colours newest first, a hairline, then
+// the 45 built-in palettes, seven a row, scrolling) over a "Customize
+// colors" disclosure. Expanded, 300 × 393: the preset strip (seven a page
+// between paging buttons), the disclosure (now "Show color presets"), the
+// 284-pt field — a transparent dot grid where the angle is the hue and the
+// radius the lightness, with the linked handles (38 / 28 / 14 pt) in their
+// selected colours — with Light / Dark at its top, the four harmony
+// buttons (single, analogous, two colours, three colours) at its foot and
+// Reset / Save at its top trailing corner, then the Intensity and Noise
+// sliders. No confirm button: a drag PREVIEWS the Space's windows per
+// pointer move and persists ONCE on release; a click, a swatch, a harmony
+// button and the arrow keys persist at once.
 //
 // The panel is a PhiPopover (docs/architecture-review.md §3.6): it does
 // NOT run a message loop. `on_closed` runs once, after the window is gone

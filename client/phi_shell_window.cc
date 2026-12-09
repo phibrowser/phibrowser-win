@@ -7005,9 +7005,9 @@ void PhiShellWindow::UpdateSidebarBackdrop() {
 }
 
 void PhiShellWindow::PrepareBackdropPixels(const PhiPalette& palette) {
-  // A multi-colour Space palette regrades the sidebar onto its gradient
-  // even on an opaque frame.
-  const bool gradient = palette.ground_stop_count > 1;
+  // A multi-colour or grained Space palette regrades the sidebar onto its
+  // layered fill even on an opaque frame.
+  const bool gradient = PhiPaletteRegrades(palette);
   if ((!sidebar_backdrop_ && !gradient) || !back_buffer_bits_) {
     return;
   }
@@ -7071,8 +7071,9 @@ void PhiShellWindow::PrepareBackdropPixels(const PhiPalette& palette) {
     for (int y = span.top; y < span.bottom; ++y) {
       auto row = pixels.subspan(static_cast<size_t>(y) * width,
                                 static_cast<size_t>(sidebar));
-      const uint32_t ground = grounds[static_cast<size_t>(y)];
+      const uint32_t row_ground = grounds[static_cast<size_t>(y)];
       for (int x = span.left; x < std::min<int>(sidebar, span.right); ++x) {
+        const uint32_t ground = PhiPaletteGrain(palette, row_ground, x, y);
         row[x] = (row[x] & 0xFFFFFF) == rgb
                      ? ground
                      : PhiBackdropPixelOver(row[x], rgb, ground,
@@ -7101,7 +7102,7 @@ void PhiShellWindow::PrepareCardBackdrop(const PhiPalette& palette,
   const int sidebar =
       layout.horizontal_tabs ? 0
                              : std::clamp<int>(layout.content.left, 0, width);
-  const bool gradient = palette.ground_stop_count > 1;
+  const bool gradient = PhiPaletteRegrades(palette);
   const uint32_t rgb = PhiPackedRgb(palette.ground_top);
   // SAFETY: AcquireBackBuffer allocated width * height 32-bit pixels in a
   // top-down DIB; 32bpp rows require no additional stride padding.
@@ -7126,9 +7127,10 @@ void PhiShellWindow::PrepareCardBackdrop(const PhiPalette& palette,
   for (int y = span.top; y < span.bottom; ++y) {
     auto row = pixels.subspan(static_cast<size_t>(y) * width,
                               static_cast<size_t>(width));
-    const uint32_t tint =
+    const uint32_t row_tint =
         gradient ? grounds[static_cast<size_t>(y)] : flat_tint;
     for (int x = span.left; x < std::min<int>(sidebar, span.right); ++x) {
+      const uint32_t tint = PhiPaletteGrain(palette, row_tint, x, y);
       row[x] = (row[x] & 0xFFFFFF) == rgb
                    ? tint
                    : PhiBackdropPixelOver(row[x], rgb, tint,
@@ -7148,6 +7150,7 @@ void PhiShellWindow::PrepareCardBackdrop(const PhiPalette& palette,
       }
       const int corner =
           BandCornerCoverage(band, radius, round_left, margin, x, y);
+      const uint32_t tint = PhiPaletteGrain(palette, row_tint, x, y);
       if (corner >= 0) {
         row[x] = PhiBackdropPixelOver(row[x], rgb, tint, corner);
       } else if (margin && !in(layout.pane, x, y) &&
@@ -7176,7 +7179,7 @@ void PhiShellWindow::PrepareFrameGlass(const PhiPalette& palette,
   const int height = back_buffer_size_.cy;
   const Layout layout = ComputeWindowLayout();
   const int sidebar = std::clamp<int>(layout.content.left, 0, width);
-  const bool gradient = palette.ground_stop_count > 1;
+  const bool gradient = PhiPaletteRegrades(palette);
   const uint32_t neutral = palette.dark ? 0 : 0xFFFFFF;
   const uint32_t rgb = PhiPackedRgb(palette.ground_top);
   const std::vector<uint32_t> grounds =
@@ -7240,14 +7243,16 @@ void PhiShellWindow::PrepareFrameGlass(const PhiPalette& palette,
   for (int y = span.top; y < span.bottom; ++y) {
     auto row = pixels.subspan(static_cast<size_t>(y) * width,
                               static_cast<size_t>(width));
-    const uint32_t tint =
+    const uint32_t row_tint =
         gradient ? grounds[static_cast<size_t>(y)] : flat_tint;
     for (int x = span.left; x < std::min<int>(sidebar, span.right); ++x) {
+      const uint32_t tint = PhiPaletteGrain(palette, row_tint, x, y);
       row[x] = over(row[x], rgb, tint,
                     std::max(DiscCoverage(avatar_disc_, x, y), field_coverage(x, y)));
     }
     for (int x = std::max<int>(sidebar, span.left); x < span.right; ++x) {
       uint32_t& pixel = row[x];
+      const uint32_t tint = PhiPaletteGrain(palette, row_tint, x, y);
       if (in(layout.content, x, y)) {
         // Chromium paints the page (opaque) and its corners' ground.
         pixel = content_opaque ? (pixel | 0xFF000000u) : 0;
@@ -12250,7 +12255,7 @@ void PhiShellWindow::RenderFloatingSidebar(HDC dc, const RECT& panel_rc) {
   // is painted by hand where the layout has a field.
   PaintChrome(mem, layout, palette, /*include_child_controls=*/true);
   sidebar_->DrawDragIndicator(mem);  // As the shell's paint: after the rows.
-  if (bits && (palette.ground_stop_count > 1 || sidebar_backdrop_)) {
+  if (bits && (PhiPaletteRegrades(palette) || sidebar_backdrop_)) {
     // The docked sidebar's regrade (PrepareBackdropPixels), opaque: the
     // panel is a plain window over the page.
     ::GdiFlush();
@@ -12283,10 +12288,11 @@ void PhiShellWindow::RenderFloatingSidebar(HDC dc, const RECT& panel_rc) {
     auto pixels = UNSAFE_BUFFERS(base::span<uint32_t>(
         static_cast<uint32_t*>(bits), static_cast<size_t>(width) * height));
     for (int y = 0; y < height; ++y) {
-      const uint32_t ground = grounds[static_cast<size_t>(y)];
+      const uint32_t row_ground = grounds[static_cast<size_t>(y)];
       auto row = pixels.subspan(static_cast<size_t>(y) * width,
                                 static_cast<size_t>(column));
       for (int x = 0; x < column; ++x) {
+        const uint32_t ground = PhiPaletteGrain(palette, row_ground, x, y);
         row[x] = (row[x] & 0xFFFFFF) == rgb
                      ? ground
                      : PhiBackdropPixelOver(row[x], rgb, ground,

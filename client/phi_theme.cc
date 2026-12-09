@@ -39,11 +39,6 @@ constexpr int kTintMinAlpha = 20;
 constexpr int kTintMaxAlpha = 80;
 // The gradient's foot is a little stronger than its head.
 constexpr int kTintGradientSpread = 36;
-// A linked palette's anchor colour reaches the window at the Mac's fixed
-// overlay alpha (ThemeColorAdjustment.defaultOverlayAlpha, 0.8): the
-// palette's own saturation is the user's radius on the field, so no slider
-// scales it further.
-constexpr int kPaletteOverlayAlpha = 204;
 
 bool ResolveDark(PhiAppearance appearance) {
   return appearance == PhiAppearance::kDark ||
@@ -207,6 +202,7 @@ PhiPalette PhiFlyoutPalette(const PhiPalette& source) {
   p.ground_top = p.ground_bottom = p.window_bg = p.flyout;
   p.ground_stops.fill(p.flyout);
   p.ground_stop_count = 1;
+  p.ground_noise = 0;
   p.label = PhiBlend(p.ink, p.flyout, p.dark ? 230 : 222);
   p.label_dim = PhiBlend(p.ink, p.flyout, 158);
   p.label_tertiary = PhiBlend(p.ink, p.flyout, 107);
@@ -368,22 +364,27 @@ PhiPalette PhiResolvePalette(const PhiTheme& base,
   }
   const bool dark = ResolveDark(appearance);
   // ThemePalette.applying(to:): the base keeps its window background; the
-  // overlay and the accent are the palette's. The linked colours become the
-  // sidebar's gradient stops, each at the same overlay alpha.
+  // overlay and the accent are the palette's. The overlay owns its alpha
+  // (the Intensity slider's combined opacity, Mac d8af0a95) in place of the
+  // legacy fixed 0.8. The linked colours become the sidebar's accents, each
+  // at that same alpha over the same background.
   PhiThemeColors colors = dark ? base.dark : base.light;
   colors.overlay = palette.ResolvedColor(0, dark);
   colors.accent = palette.Accent(dark);
-  PhiPalette resolved = ResolveFromColors(colors, dark, kPaletteOverlayAlpha,
-                                          kPaletteOverlayAlpha);
+  const int alpha = palette.ResolvedAlpha(dark);
+  PhiPalette resolved = ResolveFromColors(colors, dark, alpha, alpha);
   const int count = std::clamp(palette.color_count(), 1, 3);
+  // Unused stops repeat the primary: an accent missing on one side of a
+  // Space-switch ramp grows out of (or fades into) the primary.
   for (size_t i = 1; i < resolved.ground_stops.size(); ++i) {
     resolved.ground_stops[i] =
         static_cast<int>(i) < count
             ? PhiBlend(palette.ResolvedColor(static_cast<int>(i), dark),
-                       colors.background, kPaletteOverlayAlpha)
-            : resolved.ground_stops[i - 1];
+                       colors.background, alpha)
+            : resolved.ground_top;
   }
   resolved.ground_stop_count = count;
+  resolved.ground_noise = palette.noise;
   return resolved;
 }
 
@@ -391,8 +392,8 @@ PhiColor PhiPaletteGroundAt(const PhiPalette& palette, double position) {
   if (palette.ground_stop_count <= 1) {
     return palette.ground_top;
   }
-  return PhiOklabGradient(palette.ground_stops, palette.ground_stop_count,
-                          position);
+  return PhiNavigationPaletteAt(palette.ground_stops,
+                                palette.ground_stop_count, position);
 }
 
 namespace {
@@ -431,6 +432,7 @@ PhiPalette PhiPageBarPalette(const PhiPalette& base, PhiColor page) {
   palette.ground_bottom = page;
   palette.ground_stops.fill(page);
   palette.ground_stop_count = 1;
+  palette.ground_noise = 0;
   palette.window_bg = page;
   palette.card = page;
   // PhiResolvePalette's ladder, over the page instead of the tint.

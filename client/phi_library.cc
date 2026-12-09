@@ -558,7 +558,8 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
     const COLORREF overlay =
         draft ? draft->ResolvedColor(0, dark)
               : (dark ? theme.dark.overlay : theme.light.overlay);
-    const COLORREF ground = PhiBlend(overlay, CardGround(), 204);
+    const COLORREF ground = PhiBlend(
+        overlay, CardGround(), draft ? draft->ResolvedAlpha(dark) : 204);
     if (ground == creation_ground_) {
       return;
     }
@@ -755,10 +756,15 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
           const int count = std::clamp(linked->color_count(), 1, 3);
           card.gradient.ground_top = card.ground;
           card.gradient.ground_stop_count = count;
+          card.gradient.ground_stops.fill(card.ground);
           for (int i = 0; i < count; ++i) {
             card.gradient.ground_stops[static_cast<size_t>(i)] =
-                PhiBlend(linked->ResolvedColor(i, dark), CardGround(), 204);
+                PhiBlend(linked->ResolvedColor(i, dark), CardGround(),
+                         linked->ResolvedAlpha(dark));
           }
+          // Library Space cards carry the palette's grain too
+          // (LibrarySpaceBackdrop, setStaticFill(noise:)).
+          card.gradient.ground_noise = linked->noise;
         }
         card.icon_text = base::UTF8ToWide(space.icon_text);
         if (sidebar) {
@@ -791,7 +797,18 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
   COLORREF GroundFor(const SpacesHost& spaces,
                      const std::string& space_id,
                      bool dark) const {
-    return PhiBlend(OverlayFor(spaces, space_id, dark), CardGround(), 204);
+    return PhiBlend(OverlayFor(spaces, space_id, dark), CardGround(),
+                    OverlayAlphaFor(spaces, space_id, dark));
+  }
+
+  // The overlay's alpha: a linked palette owns its own (the Intensity
+  // slider, Mac d8af0a95); a theme keeps the fixed 0.8.
+  int OverlayAlphaFor(const SpacesHost& spaces,
+                      const std::string& space_id,
+                      bool dark) const {
+    const std::optional<PhiThemePalette> linked =
+        spaces.SpacePalette(space_id);
+    return linked ? linked->ResolvedAlpha(dark) : 204;
   }
 
   // A Space's resolved overlay colour: the linked palette's anchor when the
@@ -1049,7 +1066,7 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
   // keeping its coverage (the sidebar's regrade, phi_backdrop.h). Pixels
   // outside the rounded card are left alone.
   void RegradeCard(HDC dc, const SpaceCard& card) {
-    if (card.gradient.ground_stop_count <= 1) {
+    if (!PhiPaletteRegrades(card.gradient)) {
       return;
     }
     DIBSECTION dib = {};
@@ -1088,8 +1105,11 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
       for (int x = std::max<int>(b.left + inset, 0);
            x < std::min<int>(b.right - inset, width); ++x) {
         uint32_t& pixel = pixels[static_cast<size_t>(y) * width + x];
-        pixel = 0xFF000000u | (PhiBackdropPixelOver(pixel, flat, target) &
-                               0x00FFFFFFu);
+        pixel = 0xFF000000u |
+                (PhiBackdropPixelOver(
+                     pixel, flat,
+                     PhiPaletteGrain(card.gradient, target, x, y)) &
+                 0x00FFFFFFu);
       }
     }
   }

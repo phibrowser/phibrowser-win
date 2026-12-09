@@ -9,6 +9,8 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,29 +29,54 @@ namespace phi_client {
 
 namespace {
 
-// SpaceThemeEditorView's metrics, in DIP: contentSize 260x296, the field
-// 244 square under 8 of padding, a 10 gap, the 24 toolbar, 10 below.
-constexpr int kPanelWidth = 260;
-// 296 + the preset strip and its gap + the brightness slider and its gap.
-constexpr int kPanelHeight = 352;
+// SpaceThemeEditorView's metrics after Mac d8af0a95, in DIP. The editor
+// opens COMPACT (contentSize 298 × 240): the preset grid, with a
+// "Customize colors" disclosure at its foot. Expanded (advancedContentSize
+// 300 × 393) it is the preset strip, the disclosure, the 284 colour field
+// with the appearance, harmony and Reset / Save controls over it, and the
+// Intensity and Noise sliders.
+constexpr int kCompactWidth = 298;
+constexpr int kCompactHeight = 240;
+constexpr int kAdvancedWidth = 300;
+constexpr int kAdvancedHeight = 393;
+// Compact: .padding(.top, 13), the grid's .padding(.horizontal, 13).
+constexpr int kCompactPad = 13;
+constexpr int kCompactDisclosure = 22;
+constexpr int kAdvancedDisclosure = 21;
+constexpr int kDisclosureArrow = 36;
+constexpr int kCompactSeparatorInset = 16;
+constexpr int kGridRowGap = 4;  // LazyVStack(spacing: 4).
+// The separator between saved and built-in rows: 1 high, 4 above and below,
+// 3 in from each side.
+constexpr int kGridSeparatorPadV = 4;
+constexpr int kGridSeparatorPadH = 3;
+constexpr int kGridWheelStep = 28;
+// Expanded: .padding(.horizontal, 8), top 8, bottom 10.
 constexpr int kPadding = 8;
-constexpr int kField = 244;
-constexpr int kFieldRadius = 12;  // LiquidGlassCompatible.cornerRadius.
-constexpr int kToolbarGap = 10;
-constexpr int kToolbarHeight = 24;
-constexpr int kToolButton = 22;  // In a 1-pt padded capsule group.
+constexpr int kField = 284;  // colorFieldSize.
+constexpr int kFieldRadius = 12;
+constexpr int kFieldTopPadding = 8;
+constexpr int kFieldBottomPadding = 12;
+constexpr int kEffectsGap = 10;
+constexpr int kEffectsHeight = 36;
+constexpr int kIntensityWidth = 172;
+constexpr int kEffectsSpacing = 6;
+constexpr int kEffectThumb = 28;
+constexpr int kIntensityTicks = 20;
+constexpr int kNoiseTicks = 9;
+constexpr double kEffectKeyStep = 0.05;
+constexpr int kToolButton = 22;  // In a 1-pt padded group.
 constexpr int kToolPad = 1;
 // The handles: primary, second, third; their white rim; the grab radius.
 constexpr std::array<int, 3> kHandleDiameter = {38, 28, 14};
 constexpr int kHandleRim = 2;
-constexpr int kHandleGrab = 20;
+constexpr int kHandleHitRadius = 20;
 // A press that travels less than this is a click (moves the primary).
 constexpr int kClickSlop = 3;
-// The field bitmap's presentation softening (ThemeEditorPaletteRenderer):
-// a Gaussian of 7 % of the side, then saturation 0.84 and contrast 0.96.
-constexpr double kBlurFraction = 0.07;
-constexpr double kFieldSaturation = 0.84;
-constexpr double kFieldContrast = 0.96;
+// The transparent dot grid (ThemeEditorPaletteRenderer): six-point pitch,
+// one-point dots, black 10 % in light, white 5 % in dark.
+constexpr double kGridPitch = 6;
+constexpr double kGridDot = 1;
 // A click's eased handle transition (timingCurve 0.22, 1, 0.36, 1; 0.3 s).
 constexpr int kClickAnimationMs = 300;
 constexpr int kAnimationTickMs = 16;
@@ -63,69 +90,81 @@ constexpr int kPreviousKey = 20;
 constexpr int kNextKey = 21;
 constexpr int kResetKey = 22;
 constexpr int kSaveKey = 23;
-constexpr int kBrightnessKey = 24;
-constexpr int kPresetKey = 30;  // + the slot on the page, 0 to 6.
-constexpr int kDeleteKey = 40;  // + the slot.
+constexpr int kIntensityKey = 24;
+constexpr int kNoiseKey = 25;
+constexpr int kDisclosureKey = 26;
+constexpr int kGridKey = 27;      // The compact grid's viewport, for wheels.
+constexpr int kPresetKey = 1000;  // + the preset's index.
+constexpr int kDeleteKey = 5000;  // + the preset's index.
 
-// The preset strip under the field (the Mac's `26eeac82`): seven swatches a
-// page between two paging buttons.
-constexpr int kStripGap = 8;
-// The brightness slider between the field and the strip (GitHub issue 7:
-// a dark sidebar could not be made darker than the field's own range). The
-// record's `brightness` is the Mac's, which its resolver already honours.
-constexpr int kSliderGap = 8;
-constexpr int kSliderHeight = 16;
-constexpr int kSliderTrack = 6;
-constexpr int kSliderThumb = 14;
-constexpr double kSliderStep = 0.02;  // One field render per step at most.
-constexpr double kSliderKeyStep = 0.05;
+// The preset strip and grid: seven 24 slots a row.
 constexpr int kStripHeight = 24;
 constexpr int kStripButton = 24;
+constexpr int kStripRowPad = 10;
 constexpr int kSwatchesPerPage = 7;
-constexpr int kSwatch = 18;       // The colour disc, in its 24 slot.
+constexpr int kSwatchSlot = 24;
+constexpr int kSwatch = 18;  // The colour disc, in its 24 slot.
+// A saved swatch's hover frame runs 7 further right, where its delete
+// badge sits.
+constexpr int kSavedHoverExtra = 7;
 constexpr int kDeleteBadge = 10;
 // A saved swatch's delete badge takes a click only after this long under
 // the pointer, so a quick click on the swatch never deletes it.
 constexpr ULONGLONG kDeleteArmMs = 400;
 
-// Dusty solids, tonal pairs and balanced accents: the Mac's
-// recommendedPalettes, three pages of seven.
-struct Recommended {
-  double hue;
-  double saturation;
-  double brightness;
+// The Mac's recommendedPalettes (d8af0a95): brand, pastel, muted and
+// grayscale solids, four rows of nine, then nine gradients. Each preset
+// keeps its catalog colour (ThemePalette(presetColor:)).
+constexpr uint32_t kSolidPresets[] = {
+    0xF2EAE4, 0xF29BBB, 0xA6729D, 0xF25E6B, 0xFF3C19, 0xF8D558, 0x34E895,
+    0x6CBAD9, 0x666789, 0xFEFBFA, 0xFFE9F3, 0xF1D1EC, 0xFFCBD1, 0xFFE0D3,
+    0xFFF9E5, 0xDEFDEB, 0xDCF3FC, 0xC5C6E5, 0x4E3A5A, 0x693558, 0x8F4042,
+    0xB16D40, 0xD7B35D, 0xCDCCA4, 0x7AA982, 0x226149, 0x26456B, 0xFFFFFF,
+    0xE6E6E6, 0xCCCCCC, 0xB2B2B2, 0x808080, 0x666666, 0x333333, 0x1A1A1A,
+    0x000000};
+struct GradientPreset {
+  uint32_t hex;
   PhiThemePalette::Harmony harmony;
 };
-constexpr Recommended kRecommended[] = {
-    {0.595, 0.25, 0.86, PhiThemePalette::Harmony::kSingle},  // Mist blue
-    {0.375, 0.23, 0.80, PhiThemePalette::Harmony::kSingle},  // Sage
-    {0.105, 0.22, 0.90, PhiThemePalette::Harmony::kSingle},  // Champagne
-    {0.735, 0.24, 0.86, PhiThemePalette::Harmony::kSingle},  // Heather
-    {0.960, 0.23, 0.82, PhiThemePalette::Harmony::kSingle},  // Dusty rose
-    {0.055, 0.25, 0.88, PhiThemePalette::Harmony::kSingle},  // Apricot
-    {0.490, 0.20, 0.92, PhiThemePalette::Harmony::kSingle},  // Sea glass
-    {0.540, 0.27, 0.86, PhiThemePalette::Harmony::kAnalogous},  // Coast
-    {0.085, 0.24, 0.86, PhiThemePalette::Harmony::kAnalogous},  // Meadow
-    {0.815, 0.26, 0.82, PhiThemePalette::Harmony::kAnalogous},  // Orchid
-    {0.360, 0.25, 0.80, PhiThemePalette::Harmony::kAnalogous},  // Eucalyptus
-    {0.660, 0.28, 0.82, PhiThemePalette::Harmony::kAnalogous},  // Twilight
-    {0.965, 0.25, 0.88, PhiThemePalette::Harmony::kAnalogous},  // Peach blossom
-    {0.215, 0.22, 0.84, PhiThemePalette::Harmony::kAnalogous},  // Olive grove
-    {0.600, 0.28, 0.80, PhiThemePalette::Harmony::kComplementary},  // Blue and clay
-    {0.920, 0.25, 0.84, PhiThemePalette::Harmony::kComplementary},  // Rose and mint
-    {0.290, 0.23, 0.82, PhiThemePalette::Harmony::kComplementary},  // Fern and mauve
-    {0.075, 0.27, 0.86, PhiThemePalette::Harmony::kSplitComplementary},  // Dawn
-    {0.720, 0.26, 0.80, PhiThemePalette::Harmony::kSplitComplementary},  // Iris garden
-    {0.460, 0.24, 0.84, PhiThemePalette::Harmony::kSplitComplementary},  // Tidal pool
-    {0.000, 0.22, 0.88, PhiThemePalette::Harmony::kSplitComplementary},  // Porcelain
+constexpr GradientPreset kGradientPresets[] = {
+    {0xD58B78, PhiThemePalette::Harmony::kAnalogous},
+    {0x65A9AF, PhiThemePalette::Harmony::kAnalogous},
+    {0x8795C9, PhiThemePalette::Harmony::kAnalogous},
+    {0x86AE79, PhiThemePalette::Harmony::kAnalogous},
+    {0xC98FA4, PhiThemePalette::Harmony::kAnalogous},
+    {0x8993A9, PhiThemePalette::Harmony::kAnalogous},
+    {0xC59762, PhiThemePalette::Harmony::kAnalogousThree},
+    {0x6AA38E, PhiThemePalette::Harmony::kAnalogousThree},
+    {0x7779A9, PhiThemePalette::Harmony::kAnalogousThree},
 };
 constexpr int kRecommendedCount =
-    static_cast<int>(sizeof(kRecommended) / sizeof(kRecommended[0]));
+    static_cast<int>(std::size(kSolidPresets) + std::size(kGradientPresets));
 
+const std::vector<PhiThemePalette>& RecommendedPalettes() {
+  static const base::NoDestructor<std::vector<PhiThemePalette>> presets([] {
+    std::vector<PhiThemePalette> out;
+    const auto make = [](uint32_t hex, PhiThemePalette::Harmony harmony) {
+      return PhiThemePalette::FromPresetColor(
+                 PhiRgb((hex >> 16) & 0xFF, (hex >> 8) & 0xFF, hex & 0xFF))
+          .SettingHarmony(harmony);
+    };
+    for (uint32_t hex : kSolidPresets) {
+      out.push_back(make(hex, PhiThemePalette::Harmony::kSingle));
+    }
+    for (const GradientPreset& preset : kGradientPresets) {
+      out.push_back(make(preset.hex, preset.harmony));
+    }
+    return out;
+  }());
+  return *presets;
+}
+
+// The harmony controls: split complementary is no longer offered (a saved
+// one shows the three-colour button selected until it is pressed).
 constexpr std::array<PhiThemePalette::Harmony, 4> kHarmonies = {
     PhiThemePalette::Harmony::kSingle, PhiThemePalette::Harmony::kAnalogous,
     PhiThemePalette::Harmony::kComplementary,
-    PhiThemePalette::Harmony::kSplitComplementary};
+    PhiThemePalette::Harmony::kAnalogousThree};
 
 const char* HarmonyLabelKey(PhiThemePalette::Harmony harmony) {
   switch (harmony) {
@@ -136,110 +175,41 @@ const char* HarmonyLabelKey(PhiThemePalette::Harmony harmony) {
     case PhiThemePalette::Harmony::kComplementary:
       return "theme.editor.twoColors";
     case PhiThemePalette::Harmony::kSplitComplementary:
+    case PhiThemePalette::Harmony::kAnalogousThree:
       return "theme.editor.threeColors";
   }
   return "theme.editor.singleColor";
 }
 
-double SrgbToLinear(double c) {
-  return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+bool HarmonySelected(PhiThemePalette::Harmony shown,
+                     PhiThemePalette::Harmony button) {
+  return shown == button ||
+         (button == PhiThemePalette::Harmony::kAnalogousThree &&
+          shown == PhiThemePalette::Harmony::kSplitComplementary);
 }
 
-double LinearToSrgb(double c) {
-  c = std::min(std::max(c, 0.0), 1.0);
-  return c <= 0.0031308 ? c * 12.92 : 1.055 * std::pow(c, 1 / 2.4) - 0.055;
-}
-
-// One box pass of `radius` along the rows of a `size`-square float plane
-// (3 channels interleaved), edges clamped — the Mac clamps the field to
-// its extent before blurring so the corners stay opaque.
-void BoxBlurRows(std::vector<float>& plane, int size, int radius) {
-  if (radius <= 0) {
-    return;
-  }
-  std::vector<float> row(static_cast<size_t>(size) * 3);
-  const float inv = 1.0f / static_cast<float>(2 * radius + 1);
-  for (int y = 0; y < size; ++y) {
-    const size_t base = static_cast<size_t>(y) * size * 3;
-    const auto at = [&](int x, int c) {
-      return plane[base + static_cast<size_t>(std::clamp(x, 0, size - 1)) * 3 +
-                   static_cast<size_t>(c)];
-    };
-    for (int c = 0; c < 3; ++c) {
-      float sum = 0;
-      for (int k = -radius; k <= radius; ++k) {
-        sum += at(k, c);
-      }
-      for (int x = 0; x < size; ++x) {
-        row[static_cast<size_t>(x) * 3 + static_cast<size_t>(c)] = sum * inv;
-        sum += at(x + radius + 1, c) - at(x - radius, c);
-      }
-    }
-    std::copy(row.begin(), row.end(), plane.begin() + static_cast<ptrdiff_t>(base));
-  }
-}
-
-void Transpose(std::vector<float>& plane, int size) {
-  std::vector<float> out(plane.size());
-  for (int y = 0; y < size; ++y) {
-    for (int x = 0; x < size; ++x) {
-      for (int c = 0; c < 3; ++c) {
-        out[(static_cast<size_t>(x) * size + y) * 3 + c] =
-            plane[(static_cast<size_t>(y) * size + x) * 3 + c];
-      }
-    }
-  }
-  plane.swap(out);
-}
-
-// The field bitmap, `size` device pixels square, BGRA (alpha 255):
-// every pixel sampled through the palette's own coordinate mapping and
-// colour maps, then softened in linear light for presentation. The
-// handles keep the exact colours; the field is a visual guide.
-std::vector<uint8_t> RenderField(double brightness, bool dark, int size) {
-  const PhiThemePalette sampler =
-      PhiThemePalette::Make(0, 0, brightness, PhiThemePalette::Harmony::kSingle);
-  std::array<float, 256> linear_lut;
-  for (int i = 0; i < 256; ++i) {
-    linear_lut[static_cast<size_t>(i)] =
-        static_cast<float>(SrgbToLinear(i / 255.0));
-  }
-  std::vector<float> plane(static_cast<size_t>(size) * size * 3);
-  for (int y = 0; y < size; ++y) {
-    for (int x = 0; x < size; ++x) {
-      const PhiThemePalette::Point point = {(x + 0.5) / size,
-                                            (y + 0.5) / size};
-      const PhiColor rgb = PhiColorFromHsb(sampler.ColorAt(point, dark));
-      const size_t px = (static_cast<size_t>(y) * size + x) * 3;
-      plane[px] = linear_lut[static_cast<size_t>(PhiRed(rgb))];
-      plane[px + 1] = linear_lut[static_cast<size_t>(PhiGreen(rgb))];
-      plane[px + 2] = linear_lut[static_cast<size_t>(PhiBlue(rgb))];
-    }
-  }
-  // Three box passes each way approximate the Gaussian (box radius ≈ σ).
-  const int radius = static_cast<int>(std::lround(kBlurFraction * size));
-  for (int pass = 0; pass < 3; ++pass) {
-    BoxBlurRows(plane, size, radius);
-  }
-  Transpose(plane, size);
-  for (int pass = 0; pass < 3; ++pass) {
-    BoxBlurRows(plane, size, radius);
-  }
-  Transpose(plane, size);
+// The dot grid, `size` device pixels square, BGRA over `ground`.
+std::vector<uint8_t> RenderGrid(bool dark, COLORREF ground, int size,
+                                double scale) {
   std::vector<uint8_t> bgra(static_cast<size_t>(size) * size * 4);
-  for (size_t i = 0; i < static_cast<size_t>(size) * size; ++i) {
-    const size_t px = i * 3;
-    const double luma = 0.2126 * plane[px] + 0.7152 * plane[px + 1] +
-                        0.0722 * plane[px + 2];
-    const size_t out = i * 4;
-    for (size_t c = 0; c < 3; ++c) {
-      double value = luma + (plane[px + c] - luma) * kFieldSaturation;
-      value = (value - 0.5) * kFieldContrast + 0.5;
-      // BGRA: channel c of RGB lands at 2 - c.
-      bgra[out + 2 - c] =
-          static_cast<uint8_t>(std::lround(LinearToSrgb(value) * 255));
+  const double pitch = kGridPitch * scale;
+  const double radius = kGridDot * scale;
+  const COLORREF ink = dark ? RGB(0xFF, 0xFF, 0xFF) : RGB(0, 0, 0);
+  const double strength = dark ? 0.05 : 0.10;
+  for (int y = 0; y < size; ++y) {
+    const double dy = std::fmod(y + 0.5, pitch) - pitch / 2;
+    for (int x = 0; x < size; ++x) {
+      const double dx = std::fmod(x + 0.5, pitch) - pitch / 2;
+      const double coverage =
+          std::clamp(radius + 0.5 - std::hypot(dx, dy), 0.0, 1.0);
+      const COLORREF color = PhiBlend(
+          ink, ground, static_cast<int>(std::lround(coverage * strength * 255)));
+      const size_t at = (static_cast<size_t>(y) * size + x) * 4;
+      bgra[at] = GetBValue(color);
+      bgra[at + 1] = GetGValue(color);
+      bgra[at + 2] = GetRValue(color);
+      bgra[at + 3] = 255;
     }
-    bgra[out + 3] = 255;
   }
   return bgra;
 }
@@ -249,8 +219,7 @@ std::vector<uint8_t> RenderField(double brightness, bool dark, int size) {
 double EaseOut(double t) {
   t = std::min(std::max(t, 0.0), 1.0);
   const double u = 1 - t;
-  // Bezier y with control points 1 and 1.
-  return 3 * u * u * t * 1 + 3 * u * t * t * 1 + t * t * t;
+  return 3 * u * u * t + 3 * u * t * t + t * t * t;
 }
 
 double LerpHue(double from, double to, double t) {
@@ -268,6 +237,84 @@ RECT CircleRect(double cx, double cy, double radius) {
           static_cast<int>(std::lround(cy - radius)),
           static_cast<int>(std::lround(cx + radius)),
           static_cast<int>(std::lround(cy + radius))};
+}
+
+struct PointF {
+  double x = 0;
+  double y = 0;
+};
+
+// Flattens a cubic Bezier into `out` (the start point already in it).
+void AppendCubic(std::vector<PointF>& out, PointF p1, PointF p2, PointF p3) {
+  const PointF p0 = out.back();
+  constexpr int kSteps = 12;
+  for (int i = 1; i <= kSteps; ++i) {
+    const double t = static_cast<double>(i) / kSteps;
+    const double u = 1 - t;
+    out.push_back({u * u * u * p0.x + 3 * u * u * t * p1.x +
+                       3 * u * t * t * p2.x + t * t * t * p3.x,
+                   u * u * u * p0.y + 3 * u * u * t * p1.y +
+                       3 * u * t * t * p2.y + t * t * t * p3.y});
+  }
+}
+
+// An antialiased stroke of the polyline `points` (device pixels), `width`
+// wide with round joins and caps, blended over whatever is in `bounds`.
+void StrokePolyline(HDC dc,
+                    const std::vector<PointF>& points,
+                    double width,
+                    COLORREF ink) {
+  if (points.size() < 2) {
+    return;
+  }
+  double left = points[0].x, right = points[0].x;
+  double top = points[0].y, bottom = points[0].y;
+  for (const PointF& p : points) {
+    left = std::min(left, p.x);
+    right = std::max(right, p.x);
+    top = std::min(top, p.y);
+    bottom = std::max(bottom, p.y);
+  }
+  const double reach = width / 2 + 1;
+  const RECT box = {static_cast<int>(std::floor(left - reach)),
+                    static_cast<int>(std::floor(top - reach)),
+                    static_cast<int>(std::ceil(right + reach)),
+                    static_cast<int>(std::ceil(bottom + reach))};
+  const int w = box.right - box.left;
+  const int h = box.bottom - box.top;
+  if (w <= 0 || h <= 0) {
+    return;
+  }
+  std::vector<unsigned char> bgra(static_cast<size_t>(w) * h * 4);
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      const double px = box.left + x + 0.5;
+      const double py = box.top + y + 0.5;
+      double nearest = 1e9;
+      for (size_t i = 1; i < points.size(); ++i) {
+        const PointF a = points[i - 1];
+        const PointF b = points[i];
+        const double vx = b.x - a.x, vy = b.y - a.y;
+        const double length = vx * vx + vy * vy;
+        const double t =
+            length > 0
+                ? std::clamp(((px - a.x) * vx + (py - a.y) * vy) / length,
+                             0.0, 1.0)
+                : 0.0;
+        nearest = std::min(
+            nearest, std::hypot(px - (a.x + t * vx), py - (a.y + t * vy)));
+      }
+      const double coverage =
+          std::clamp(width / 2 + 0.5 - nearest, 0.0, 1.0);
+      const int alpha = static_cast<int>(coverage * 255 + 0.5);
+      const size_t at = (static_cast<size_t>(y) * w + x) * 4;
+      bgra[at] = static_cast<unsigned char>(GetBValue(ink) * alpha / 255);
+      bgra[at + 1] = static_cast<unsigned char>(GetGValue(ink) * alpha / 255);
+      bgra[at + 2] = static_cast<unsigned char>(GetRValue(ink) * alpha / 255);
+      bgra[at + 3] = static_cast<unsigned char>(alpha);
+    }
+  }
+  PhiBlendBgra(dc, box, bgra.data(), w, h);
 }
 
 // The editor. Its model is the Space's record (or the form's draft), read
@@ -301,28 +348,26 @@ class Panel : public PhiPopover {
     ClassSpec spec;
     spec.name = L"PhiSpaceThemePanel";
     Options options;
-    Placement placement;
-    placement.anchor = anchor_screen;
+    placement_.anchor = anchor_screen;
     if (beside) {
       // The create form's popover: to the row's right (arrowEdge .trailing).
-      placement.side = PhiPopoverSide::kRightTop;
-      placement.gap_dip = 8;
+      placement_.side = PhiPopoverSide::kRightTop;
+      placement_.gap_dip = 8;
     } else {
-      placement.side = PhiPopoverSide::kBelow;
+      placement_.side = PhiPopoverSide::kBelow;
       // A point anchor (a menu click) hangs the panel off its left edge; an
       // anchor WIDER than the panel — a window's caption band — centres it
       // there instead, which is the Mac's nearTrigger / windowTop pair.
-      placement.align = PhiPopoverAlign::kCenterIfWider;
-      placement.gap_dip = 4;
+      placement_.align = PhiPopoverAlign::kCenterIfWider;
+      placement_.gap_dip = 4;
     }
     SIZE probe = {1, 1};
-    if (!CreatePopover(spec, owner, probe, placement, options)) {
+    if (!CreatePopover(spec, owner, probe, placement_, options)) {
       return false;
     }
     FocusSelectedPreset();
     BuildLayout();
-    SIZE size = {Scaled(kPanelWidth), Scaled(kPanelHeight)};
-    Reposition(placement, size);
+    Reposition(placement_, PanelSize());
     Show();
     return true;
   }
@@ -336,28 +381,42 @@ class Panel : public PhiPopover {
 
   void OnDpiChanged(UINT) override {
     BuildLayout();
-    ::SetWindowPos(hwnd(), nullptr, 0, 0, Scaled(kPanelWidth),
-                   Scaled(kPanelHeight),
+    const SIZE size = PanelSize();
+    ::SetWindowPos(hwnd(), nullptr, 0, 0, size.cx, size.cy,
                    SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
   }
 
   void OnHover(int now, int) override {
-    // Which swatch slot the pointer is over (the swatch or its badge), and
+    // Which swatch the pointer is over (the swatch or its badge), and
     // since when: the badge shows at once and arms after a moment.
-    int slot = -1;
+    int preset = -1;
     if (now >= 0 && now < static_cast<int>(hits().size())) {
       const int key = hits()[static_cast<size_t>(now)].key;
-      if (key >= kPresetKey && key < kPresetKey + kSwatchesPerPage) {
-        slot = key - kPresetKey;
-      } else if (key >= kDeleteKey && key < kDeleteKey + kSwatchesPerPage) {
-        slot = key - kDeleteKey;
+      if (key >= kDeleteKey) {
+        preset = key - kDeleteKey;
+      } else if (key >= kPresetKey) {
+        preset = key - kPresetKey;
       }
     }
-    if (slot != hovered_slot_) {
-      hovered_slot_ = slot;
+    if (preset != hovered_preset_) {
+      hovered_preset_ = preset;
       hovered_since_ = ::GetTickCount64();
     }
     Invalidate();
+  }
+
+  void OnWheel(int delta, POINT) override {
+    if (advanced_) {
+      return;
+    }
+    // The compact grid scrolls (ScrollView, indicators hidden).
+    const int before = grid_scroll_;
+    grid_scroll_ -= delta * Scaled(kGridWheelStep) / WHEEL_DELTA;
+    ClampGridScroll();
+    if (grid_scroll_ != before) {
+      RebuildHits();
+      Invalidate();
+    }
   }
 
   LRESULT OnMessage(UINT message,
@@ -384,11 +443,16 @@ class Panel : public PhiPopover {
     }
     const int key = hits()[static_cast<size_t>(hit)].key;
     if (key == kFieldKey) {
-      BeginDrag(client_pt);
+      BeginDrag(client_pt, DragKind::kField);
       return;
     }
-    if (key == kBrightnessKey) {
-      BeginSliderDrag(client_pt);
+    if (key == kIntensityKey || key == kNoiseKey) {
+      BeginDrag(client_pt, key == kIntensityKey ? DragKind::kIntensity
+                                                : DragKind::kNoise);
+      return;
+    }
+    if (key == kDisclosureKey) {
+      SetAdvanced(!advanced_);
       return;
     }
     if (key == kLightKey || key == kDarkKey) {
@@ -404,14 +468,18 @@ class Panel : public PhiPopover {
     }
     if (key >= kHarmonyKey && key < kHarmonyKey + 4) {
       const PhiThemePalette before = Current();
-      Edit(before, before.SettingHarmony(
-                       kHarmonies[static_cast<size_t>(key - kHarmonyKey)]));
+      const PhiThemePalette::Harmony harmony =
+          kHarmonies[static_cast<size_t>(key - kHarmonyKey)];
+      if (before.harmony != harmony) {
+        Edit(before, before.SettingHarmony(harmony));
+      }
       return;
     }
     if (key == kPreviousKey || key == kNextKey) {
       // No wrap: the strip stops at its first and last page.
       preset_page_ = std::clamp(preset_page_ + (key == kNextKey ? 1 : -1), 0,
                                 PageCount() - 1);
+      hovered_preset_ = -1;
       RebuildHits();
       Invalidate();
       return;
@@ -426,41 +494,37 @@ class Panel : public PhiPopover {
       SavePalette();
       return;
     }
-    if (key >= kPresetKey && key < kPresetKey + kSwatchesPerPage) {
-      const std::vector<PhiThemePalette> presets = Presets();
-      const size_t index = static_cast<size_t>(
-          preset_page_ * kSwatchesPerPage + (key - kPresetKey));
-      if (index < presets.size()) {
-        unedited_.reset();
-        Select(presets[index]);
+    if (key >= kDeleteKey) {
+      const int index = key - kDeleteKey;
+      if (index == hovered_preset_ &&
+          ::GetTickCount64() - hovered_since_ >= kDeleteArmMs) {
+        RemoveSavedPalette(index);
+      } else {
+        // An unarmed badge is still the swatch under it.
+        SelectPreset(index);
       }
       return;
     }
-    if (key >= kDeleteKey && key < kDeleteKey + kSwatchesPerPage) {
-      const int slot = key - kDeleteKey;
-      if (slot == hovered_slot_ &&
-          ::GetTickCount64() - hovered_since_ >= kDeleteArmMs) {
-        RemoveSavedPalette(preset_page_ * kSwatchesPerPage + slot);
-      }
+    if (key >= kPresetKey) {
+      SelectPreset(key - kPresetKey);
     }
   }
 
   bool OnKey(WPARAM virtual_key) override {
     // The focused handle's arrow keys: one degree of hue either way.
-    if (virtual_key == VK_LEFT || virtual_key == VK_RIGHT) {
+    if (advanced_ && (virtual_key == VK_LEFT || virtual_key == VK_RIGHT)) {
       const PhiThemePalette before = Current();
       Edit(before, before.RotatingHue(virtual_key == VK_LEFT ? -1.0 / 360
                                                              : 1.0 / 360));
       return true;
     }
-    // Up and Down: the brightness slider.
-    if (virtual_key == VK_UP || virtual_key == VK_DOWN) {
+    // Up and Down: the Intensity slider (the Mac's slider takes ± 0.05).
+    if (advanced_ && (virtual_key == VK_UP || virtual_key == VK_DOWN)) {
       const PhiThemePalette before = Current();
-      Edit(before,
-           before.SettingBrightness(std::clamp(
-               before.brightness +
-                   (virtual_key == VK_UP ? kSliderKeyStep : -kSliderKeyStep),
-               0.0, 1.0)));
+      Edit(before, before.SettingOpacity(
+                       before.opacity + (virtual_key == VK_UP
+                                             ? kEffectKeyStep
+                                             : -kEffectKeyStep)));
       return true;
     }
     return PhiPopover::OnKey(virtual_key);
@@ -473,7 +537,7 @@ class Panel : public PhiPopover {
     if (!dragging_) {
       return;
     }
-    const bool moved = moved_;
+    const bool moved = drag_index_ >= 0 || drag_kind_ != DragKind::kField;
     const PhiThemePalette palette = drag_palette_;
     dragging_ = false;
     capture_.Release();  // A no-op once the system took it; re-entry is guarded.
@@ -524,20 +588,66 @@ class Panel : public PhiPopover {
     // The Mac's popover material: the flyout ground, which does not move
     // with the Space tint the editor is changing.
     const PhiPalette chrome = QueryPalette();
-    const bool dark = chrome.dark;
     const COLORREF ground = chrome.flyout;
     HBRUSH brush = ::CreateSolidBrush(ground);
     ::FillRect(dc, &rc, brush);
     ::DeleteObject(brush);
 
     const PhiThemePalette shown = Displayed();
-    PaintField(dc, shown, dark, ground);
-    PaintSlider(dc, shown, dark, ground);
-    PaintStrip(dc, chrome);
-    PaintToolbar(dc, shown, chrome);
+    if (advanced_) {
+      PaintStrip(dc, chrome);
+      PaintDisclosure(dc, chrome);
+      PaintField(dc, shown, chrome);
+      PaintFieldControls(dc, shown, chrome);
+      PaintEffectSlider(dc, chrome, /*noise=*/false, shown.opacity);
+      PaintEffectSlider(dc, chrome, /*noise=*/true, shown.noise);
+    } else {
+      PaintGrid(dc, chrome);
+      PaintDisclosure(dc, chrome);
+    }
   }
 
  private:
+  enum class DragKind { kField, kIntensity, kNoise };
+
+  SIZE PanelSize() const {
+    return advanced_ ? SIZE{Scaled(kAdvancedWidth), Scaled(kAdvancedHeight)}
+                     : SIZE{Scaled(kCompactWidth), Scaled(kCompactHeight)};
+  }
+
+  // The Mac resizes the panel about its top centre (onResize).
+  void SetAdvanced(bool advanced) {
+    if (dragging_) {
+      dragging_ = false;
+      capture_.Release();
+      Edit(press_palette_, drag_palette_);
+    }
+    hovered_preset_ = -1;
+    if (advanced) {
+      FocusSelectedPreset();
+    }
+    RECT before = {};
+    ::GetWindowRect(hwnd(), &before);
+    advanced_ = advanced;
+    const SIZE size = PanelSize();
+    const int left = (before.left + before.right) / 2 - size.cx / 2;
+    RECT target = {left, before.top, left + size.cx, before.top + size.cy};
+    // Stay on the monitor's work area.
+    MONITORINFO monitor = {sizeof(monitor)};
+    if (::GetMonitorInfoW(
+            ::MonitorFromWindow(hwnd(), MONITOR_DEFAULTTONEAREST), &monitor)) {
+      const RECT& work = monitor.rcWork;
+      const int dx = std::max<int>(work.left - target.left,
+                                   std::min<int>(0, work.right - target.right));
+      const int dy = std::max<int>(work.top - target.top,
+                                   std::min<int>(0, work.bottom - target.bottom));
+      ::OffsetRect(&target, dx, dy);
+    }
+    MoveTo(target);
+    RebuildHits();
+    Invalidate();
+  }
+
   // --- The model --------------------------------------------------------------
 
   // The record being edited: the drag's palette while one runs, else the
@@ -592,11 +702,12 @@ class Panel : public PhiPopover {
     const double t = EaseOut(
         static_cast<double>(::GetTickCount64() - animation_start_) /
         kClickAnimationMs);
-    return PhiThemePalette::Make(
-        LerpHue(animation_from_.hue, target.hue, t),
-        animation_from_.saturation +
-            (target.saturation - animation_from_.saturation) * t,
-        target.brightness, target.harmony);
+    PhiThemePalette shown = target;
+    shown.hue = LerpHue(animation_from_.hue, target.hue, t);
+    shown.hue -= std::floor(shown.hue);
+    shown.saturation = animation_from_.saturation +
+                       (target.saturation - animation_from_.saturation) * t;
+    return shown;
   }
 
   // A persisted edit: the host's record (one write, fanned out to every
@@ -629,9 +740,9 @@ class Panel : public PhiPopover {
     Invalidate();
   }
 
-  // A manual edit (a handle, a harmony, an arrow key): the first one
-  // remembers the palette it started from, for Reset and Save; coming back
-  // to that palette forgets it again.
+  // A manual edit (a handle, a harmony, a slider, an arrow key): the first
+  // one remembers the palette it started from, for Reset and Save; coming
+  // back to that palette forgets it again.
   void Edit(const PhiThemePalette& before, const PhiThemePalette& after) {
     if (after != before && !unedited_) {
       unedited_ = before;
@@ -647,14 +758,40 @@ class Panel : public PhiPopover {
     const PhiThemePalette from = Current();
     Commit(palette);
     if (palette != from) {
-      animation_from_ = from;
-      animation_start_ = ::GetTickCount64();
-      animating_ = true;
-      if (!animation_.valid()) {
-        animation_ = NewTimer();
-      }
-      animation_.Start(kAnimationTickMs, /*coalescable=*/true);
+      StartAnimation(from);
     }
+  }
+
+  void StartAnimation(const PhiThemePalette& from) {
+    animation_from_ = from;
+    animation_start_ = ::GetTickCount64();
+    animating_ = true;
+    if (!animation_.valid()) {
+      animation_ = NewTimer();
+    }
+    animation_.Start(kAnimationTickMs, /*coalescable=*/true);
+  }
+
+  // A built-in swatch keeps the current Intensity and Noise
+  // (applyingCurrentEffects); a saved one is applied as it was saved.
+  PhiThemePalette Applied(int index, const PhiThemePalette& current) const {
+    const std::vector<PhiThemePalette> presets = Presets();
+    if (index < 0 || index >= static_cast<int>(presets.size())) {
+      return current;
+    }
+    const PhiThemePalette& preset = presets[static_cast<size_t>(index)];
+    return index < kRecommendedCount
+               ? preset.SettingOpacity(current.opacity)
+                     .SettingNoise(current.noise)
+               : preset;
+  }
+
+  void SelectPreset(int index) {
+    if (index < 0 || index >= static_cast<int>(Presets().size())) {
+      return;
+    }
+    unedited_.reset();
+    Select(Applied(index, Current()));
   }
 
   std::vector<PhiThemePalette> SavedPalettes() const {
@@ -663,13 +800,9 @@ class Panel : public PhiPopover {
                   : std::vector<PhiThemePalette>();
   }
 
-  // The recommendations, then the saved colours after their three pages.
+  // The recommendations, then the saved colours.
   std::vector<PhiThemePalette> Presets() const {
-    std::vector<PhiThemePalette> presets;
-    for (const Recommended& r : kRecommended) {
-      presets.push_back(
-          PhiThemePalette::Make(r.hue, r.saturation, r.brightness, r.harmony));
-    }
+    std::vector<PhiThemePalette> presets = RecommendedPalettes();
     const std::vector<PhiThemePalette> saved = SavedPalettes();
     presets.insert(presets.end(), saved.begin(), saved.end());
     return presets;
@@ -678,15 +811,15 @@ class Panel : public PhiPopover {
   int PageCount() const {
     const int count =
         kRecommendedCount + static_cast<int>(SavedPalettes().size());
-    return (count + kSwatchesPerPage - 1) / kSwatchesPerPage;
+    return std::max(1, (count + kSwatchesPerPage - 1) / kSwatchesPerPage);
   }
 
-  // The page showing the current palette, when a swatch holds it.
+  // The strip's page showing the current palette, when a swatch holds it.
   void FocusSelectedPreset() {
     const std::vector<PhiThemePalette> presets = Presets();
     const PhiThemePalette current = Current();
     for (size_t i = 0; i < presets.size(); ++i) {
-      if (presets[i] == current) {
+      if (Applied(static_cast<int>(i), current) == current) {
         preset_page_ = static_cast<int>(i) / kSwatchesPerPage;
         return;
       }
@@ -704,7 +837,7 @@ class Panel : public PhiPopover {
     unedited_.reset();
     preset_page_ = (kRecommendedCount + static_cast<int>(saved.size()) - 1) /
                    kSwatchesPerPage;
-    hovered_slot_ = -1;
+    hovered_preset_ = -1;
     RebuildHits();
     Invalidate();
   }
@@ -722,56 +855,107 @@ class Panel : public PhiPopover {
     saved.erase(saved.begin() + saved_index);
     spaces->SetSavedThemePalettes(saved);
     preset_page_ = std::min(preset_page_, PageCount() - 1);
-    hovered_slot_ = -1;
+    hovered_preset_ = -1;
+    ClampGridScroll();
     RebuildHits();
     Invalidate();
   }
 
-  // --- Geometry -----------------------------------------------------------------
+  // --- Geometry: compact ----------------------------------------------------------
 
-  RECT FieldRect() const {
-    const int pad = Scaled(kPadding);
-    const int side = Scaled(kField);
-    return {pad, pad, pad + side, pad + side};
+  // One row of the compact grid: up to seven preset indices, or the
+  // separator between the saved and the built-in swatches.
+  struct GridRow {
+    std::vector<int> indices;
+    bool separator = false;
+    int top = 0;  // Content y, before the scroll.
+    int height = 0;
+  };
+
+  // The saved colours newest first, the separator, then the built-ins.
+  std::vector<GridRow> GridRows() const {
+    std::vector<GridRow> rows;
+    const int saved = static_cast<int>(SavedPalettes().size());
+    const auto chunk = [&](const std::vector<int>& indices) {
+      for (size_t i = 0; i < indices.size(); i += kSwatchesPerPage) {
+        GridRow row;
+        row.indices.assign(
+            indices.begin() + static_cast<ptrdiff_t>(i),
+            indices.begin() + static_cast<ptrdiff_t>(std::min(
+                                  indices.size(), i + kSwatchesPerPage)));
+        row.height = Scaled(kSwatchSlot);
+        rows.push_back(std::move(row));
+      }
+    };
+    if (saved > 0) {
+      std::vector<int> indices;
+      for (int i = kRecommendedCount + saved - 1; i >= kRecommendedCount; --i) {
+        indices.push_back(i);
+      }
+      chunk(indices);
+      GridRow separator;
+      separator.separator = true;
+      separator.height = Scaled(1) + 2 * Scaled(kGridSeparatorPadV);
+      rows.push_back(separator);
+    }
+    std::vector<int> built_in;
+    for (int i = 0; i < kRecommendedCount; ++i) {
+      built_in.push_back(i);
+    }
+    chunk(built_in);
+    int y = 0;
+    for (GridRow& row : rows) {
+      row.top = y;
+      y += row.height + Scaled(kGridRowGap);
+    }
+    return rows;
   }
 
-  POINT HandleCenter(const PhiThemePalette& palette, int index) const {
-    const RECT field = FieldRect();
-    const PhiThemePalette::Point p = palette.HandlePosition(index);
-    return {field.left + static_cast<int>(std::lround(p.x * (field.right - field.left))),
-            field.top + static_cast<int>(std::lround(p.y * (field.bottom - field.top)))};
+  RECT GridViewport() const {
+    return {Scaled(kCompactPad), Scaled(kCompactPad),
+            Scaled(kCompactWidth) - Scaled(kCompactPad),
+            Scaled(kCompactHeight) - Scaled(kCompactDisclosure)};
   }
 
-  PhiThemePalette::Point UnitPoint(POINT pt) const {
-    const RECT field = FieldRect();
-    return {static_cast<double>(pt.x - field.left) / (field.right - field.left),
-            static_cast<double>(pt.y - field.top) / (field.bottom - field.top)};
+  int GridContentHeight() const {
+    const std::vector<GridRow> rows = GridRows();
+    return rows.empty() ? 0 : rows.back().top + rows.back().height;
   }
 
-  // The toolbar's two capsule groups: appearance at the left, harmony at
-  // the right; each button a 22 circle inside the group's 1 padding.
-  // The preset strip: a paging button at each end, seven 24 slots spread
-  // evenly between them.
-  RECT SliderRect() const {
-    const int top = Scaled(kPadding) + Scaled(kField) + Scaled(kSliderGap);
-    return {Scaled(kPadding), top, Scaled(kPanelWidth) - Scaled(kPadding),
-            top + Scaled(kSliderHeight)};
+  void ClampGridScroll() {
+    const RECT viewport = GridViewport();
+    grid_scroll_ = std::clamp(
+        grid_scroll_, 0,
+        std::max(0, GridContentHeight() -
+                        static_cast<int>(viewport.bottom - viewport.top)));
   }
 
-  // The thumb's centre travels the slider inset by its own radius.
-  double SliderValue(POINT pt) const {
-    const RECT slider = SliderRect();
-    const double radius = Scaled(kSliderThumb) / 2.0;
-    const double span = (slider.right - slider.left) - 2 * radius;
-    const double value =
-        std::clamp((pt.x - slider.left - radius) / span, 0.0, 1.0);
-    return std::round(value / kSliderStep) * kSliderStep;
+  // Slot `slot` of a row spanning [left, right): seven 24 slots with equal
+  // spacers between them.
+  RECT RowSlot(int left, int right, int top, int slot) const {
+    const int side = Scaled(kSwatchSlot);
+    const int gap = (right - left - kSwatchesPerPage * side) /
+                    (kSwatchesPerPage - 1);
+    const int x = left + slot * (side + gap);
+    return {x, top, x + side, top + side};
   }
+
+  RECT DisclosureRect() const {
+    if (advanced_) {
+      const int top = Scaled(kPadding) + Scaled(kStripHeight);
+      return {Scaled(kPadding), top, Scaled(kAdvancedWidth) - Scaled(kPadding),
+              top + Scaled(kAdvancedDisclosure)};
+    }
+    return {0, Scaled(kCompactHeight) - Scaled(kCompactDisclosure),
+            Scaled(kCompactWidth), Scaled(kCompactHeight)};
+  }
+
+  // --- Geometry: expanded -----------------------------------------------------------
 
   RECT StripRect() const {
-    const int top = SliderRect().bottom + Scaled(kStripGap);
-    return {Scaled(kPadding), top, Scaled(kPanelWidth) - Scaled(kPadding),
-            top + Scaled(kStripHeight)};
+    return {Scaled(kPadding), Scaled(kPadding),
+            Scaled(kAdvancedWidth) - Scaled(kPadding),
+            Scaled(kPadding) + Scaled(kStripHeight)};
   }
 
   RECT StripButton(bool next) const {
@@ -781,51 +965,72 @@ class Panel : public PhiPopover {
                 : RECT{strip.left, strip.top, strip.left + side, strip.bottom};
   }
 
-  RECT SwatchSlot(int slot) const {
+  RECT StripSlot(int slot) const {
     const RECT strip = StripRect();
     const int side = Scaled(kStripButton);
-    const int left = strip.left + side;
-    const int room = strip.right - side - left;
-    const int centre = left + room * (2 * slot + 1) / (2 * kSwatchesPerPage);
-    return {centre - side / 2, strip.top, centre - side / 2 + side,
-            strip.bottom};
+    return RowSlot(strip.left + side + Scaled(kStripRowPad),
+                   strip.right - side - Scaled(kStripRowPad), strip.top, slot);
   }
 
-  // The delete badge at a saved swatch's lower trailing corner.
-  RECT DeleteBadge(int slot) const {
-    const RECT cell = SwatchSlot(slot);
-    const int badge = Scaled(kDeleteBadge);
-    return {cell.right - badge, cell.bottom - badge, cell.right, cell.bottom};
+  RECT FieldRect() const {
+    const int top = DisclosureRect().bottom;
+    return {Scaled(kPadding), top, Scaled(kPadding) + Scaled(kField),
+            top + Scaled(kField)};
   }
 
-  RECT ToolbarRect() const {
-    const int top = StripRect().bottom + Scaled(kToolbarGap);
-    return {Scaled(kPadding), top, Scaled(kPanelWidth) - Scaled(kPadding),
-            top + Scaled(kToolbarHeight)};
+  // The handles' travel: the field inset by the grab radius across and by
+  // the control rows plus that radius top and bottom (the larger margin on
+  // both ends keeps the centre fixed).
+  RECT TravelRect() const {
+    const RECT field = FieldRect();
+    const int dx = Scaled(kHandleHitRadius);
+    const int dy = Scaled(kFieldBottomPadding) + Scaled(24) +
+                   Scaled(kHandleHitRadius) + Scaled(4);
+    return {field.left + dx, field.top + dy, field.right - dx,
+            field.bottom - dy};
+  }
+
+  PointF HandleCenter(const PhiThemePalette& palette, int index) const {
+    const RECT travel = TravelRect();
+    const PhiThemePalette::Point p = palette.HandlePosition(index);
+    return {travel.left + p.x * (travel.right - travel.left),
+            travel.top + p.y * (travel.bottom - travel.top)};
+  }
+
+  PhiThemePalette::Point UnitPoint(POINT pt) const {
+    const RECT travel = TravelRect();
+    return {static_cast<double>(pt.x - travel.left) /
+                std::max<LONG>(1, travel.right - travel.left),
+            static_cast<double>(pt.y - travel.top) /
+                std::max<LONG>(1, travel.bottom - travel.top)};
   }
 
   RECT AppearanceGroup() const {
-    const RECT bar = ToolbarRect();
-    return {bar.left, bar.top,
-            bar.left + 2 * Scaled(kToolButton) + 2 * Scaled(kToolPad),
-            bar.bottom};
+    const RECT field = FieldRect();
+    const int width = 2 * Scaled(kToolButton) + 2 * Scaled(kToolPad);
+    const int left = (field.left + field.right) / 2 - width / 2;
+    const int top = field.top + Scaled(kFieldTopPadding);
+    return {left, top, left + width,
+            top + Scaled(kToolButton) + 2 * Scaled(kToolPad)};
   }
 
-  // After the appearance group and a fixed gap, which leaves the trailing
-  // end free for Reset and Save.
   RECT HarmonyGroup() const {
-    const RECT bar = ToolbarRect();
-    const int left = AppearanceGroup().right + Scaled(29);
-    return {left, bar.top,
-            left + 4 * Scaled(kToolButton) + 2 * Scaled(kToolPad), bar.bottom};
+    const RECT field = FieldRect();
+    const int width = 4 * Scaled(kToolButton) + 2 * Scaled(kToolPad);
+    const int left = (field.left + field.right) / 2 - width / 2;
+    const int bottom = field.bottom - Scaled(kFieldBottomPadding);
+    return {left, bottom - Scaled(kToolButton) - 2 * Scaled(kToolPad),
+            left + width, bottom};
   }
 
-  // Reset then Save at the toolbar's trailing end, 2 apart.
+  // Reset then Save at the field's top trailing corner, 2 apart.
   RECT EditButton(bool save) const {
-    const RECT bar = ToolbarRect();
+    const RECT field = FieldRect();
     const int side = Scaled(kStripButton);
-    const int right = save ? bar.right : bar.right - side - Scaled(2);
-    return {right - side, bar.top, right, bar.bottom};
+    const int right = field.right - Scaled(kFieldTopPadding) -
+                      (save ? 0 : side + Scaled(2));
+    const int top = field.top + Scaled(kFieldTopPadding);
+    return {right - side, top, right, top + side};
   }
 
   RECT ToolButton(const RECT& group, int index) const {
@@ -835,20 +1040,100 @@ class Panel : public PhiPopover {
     return {left, top, left + button, top + button};
   }
 
-  // THE layout pass: the field, then the hits over it.
+  RECT EffectRect(bool noise) const {
+    const int top = FieldRect().bottom + Scaled(kEffectsGap);
+    const int left = Scaled(kPadding);
+    const int split = left + Scaled(kIntensityWidth);
+    return noise ? RECT{split + Scaled(kEffectsSpacing), top,
+                        Scaled(kAdvancedWidth) - Scaled(kPadding),
+                        top + Scaled(kEffectsHeight)}
+                 : RECT{left, top, split, top + Scaled(kEffectsHeight)};
+  }
+
+  // The thumb's centre travels the slider inset by half its height.
+  double EffectValue(bool noise, POINT pt) const {
+    const RECT rect = EffectRect(noise);
+    const double inset = (rect.bottom - rect.top) / 2.0;
+    const double travel = (rect.right - rect.left) - 2 * inset;
+    return std::clamp((pt.x - rect.left - inset) / std::max(1.0, travel), 0.0,
+                      1.0);
+  }
+
+  double EffectThumbX(bool noise, double value) const {
+    const RECT rect = EffectRect(noise);
+    const double inset = (rect.bottom - rect.top) / 2.0;
+    return rect.left + inset + value * ((rect.right - rect.left) - 2 * inset);
+  }
+
+  // THE layout pass: the hits for the current mode.
   void BuildLayout() { RebuildHits(); }
+
+  // `badge_slot`: the whole slot, when the badge may be offered (null for
+  // a swatch the grid's edge cuts).
+  void AddPresetHit(const RECT& slot,
+                    int index,
+                    const PhiThemePalette& current,
+                    const RECT* badge_slot) {
+    AddHit(slot, kPresetKey + index,
+           PhiStrF("theme.editor.presetColor", {std::to_wstring(index + 1)}),
+           PhiHitRole::kToggle, Applied(index, current) == current);
+    // The badge after its swatch: the later hit is the one on top, and the
+    // badge sits past the swatch's trailing edge, in its hover frame.
+    if (index >= kRecommendedCount && badge_slot) {
+      AddHit(DeleteBadge(*badge_slot), kDeleteKey + index,
+             std::wstring(PhiStr("theme.editor.deleteColor")),
+             PhiHitRole::kButton);
+    }
+  }
+
+  RECT DeleteBadge(const RECT& slot) const {
+    const int badge = Scaled(kDeleteBadge);
+    const int right = slot.right + Scaled(kSavedHoverExtra);
+    return {right - badge, slot.bottom - badge, right, slot.bottom};
+  }
 
   void RebuildHits() {
     ClearHits();
+    const PhiThemePalette palette = Current();
+    AddHit(DisclosureRect(), kDisclosureKey,
+           std::wstring(PhiStr(advanced_ ? "theme.editor.collapse"
+                                         : "theme.editor.customize")),
+           PhiHitRole::kButton);
+    if (!advanced_) {
+      const RECT viewport = GridViewport();
+      AddHit(viewport, kGridKey, std::wstring(), PhiHitRole::kGroup);
+      for (const GridRow& row : GridRows()) {
+        if (row.separator) {
+          continue;
+        }
+        const int top = viewport.top + row.top - grid_scroll_;
+        if (top + row.height <= viewport.top || top >= viewport.bottom) {
+          continue;
+        }
+        for (size_t slot = 0; slot < row.indices.size(); ++slot) {
+          RECT cell = RowSlot(viewport.left, viewport.right, top,
+                              static_cast<int>(slot));
+          // A row cut by the viewport's edge takes clicks only where it
+          // shows, so it never covers the disclosure below.
+          RECT visible = {};
+          if (::IntersectRect(&visible, &cell, &viewport)) {
+            AddPresetHit(visible, row.indices[slot], palette,
+                         ::EqualRect(&visible, &cell) ? &cell : nullptr);
+          }
+        }
+      }
+      return;
+    }
     // The field is ONE hit: the handles are found from the press point
     // (BeginDrag), as on the Mac. Per-handle hits would name them for a
     // screen reader but also raise the base's tooltip ("Color 1") under
     // the pointer on every click, which the Mac's handles never do.
     AddHit(FieldRect(), kFieldKey, std::wstring(), PhiHitRole::kGroup);
-    AddHit(SliderRect(), kBrightnessKey,
-           std::wstring(PhiStr("theme.editor.brightness")),
+    AddHit(EffectRect(false), kIntensityKey,
+           std::wstring(PhiStr("theme.editor.intensity")),
            PhiHitRole::kSlider);
-    const PhiThemePalette palette = Current();
+    AddHit(EffectRect(true), kNoiseKey,
+           std::wstring(PhiStr("theme.editor.noise")), PhiHitRole::kSlider);
     const bool dark = QueryPalette().dark;
     const RECT appearance = AppearanceGroup();
     AddHit(ToolButton(appearance, 0), kLightKey,
@@ -862,7 +1147,8 @@ class Panel : public PhiPopover {
       AddHit(ToolButton(harmony, static_cast<int>(i)),
              kHarmonyKey + static_cast<int>(i),
              std::wstring(PhiStr(HarmonyLabelKey(kHarmonies[i]))),
-             PhiHitRole::kToggle, palette.harmony == kHarmonies[i]);
+             PhiHitRole::kToggle,
+             HarmonySelected(palette.harmony, kHarmonies[i]));
     }
     if (unedited_) {
       AddHit(EditButton(false), kResetKey,
@@ -882,83 +1168,83 @@ class Panel : public PhiPopover {
              std::wstring(PhiStr("theme.editor.nextColors")),
              PhiHitRole::kButton);
     }
-    const std::vector<PhiThemePalette> presets = Presets();
+    const int count = static_cast<int>(Presets().size());
     for (int slot = 0; slot < kSwatchesPerPage; ++slot) {
       const int index = preset_page_ * kSwatchesPerPage + slot;
-      if (index >= static_cast<int>(presets.size())) {
+      if (index >= count) {
         break;
       }
-      AddHit(SwatchSlot(slot), kPresetKey + slot,
-             PhiStrF("theme.editor.presetColor", {std::to_wstring(index + 1)}),
-             PhiHitRole::kToggle,
-             presets[static_cast<size_t>(index)] == palette);
-      // The badge after its swatch: the later hit is the one on top, and
-      // the badge sits over the swatch's corner.
-      if (index >= kRecommendedCount) {
-        AddHit(DeleteBadge(slot), kDeleteKey + slot,
-               std::wstring(PhiStr("theme.editor.deleteColor")),
-               PhiHitRole::kButton);
-      }
+      const RECT cell = StripSlot(slot);
+      AddPresetHit(cell, index, palette, &cell);
     }
   }
 
-  // --- The drag -----------------------------------------------------------------
+  // --- The drags --------------------------------------------------------------------
 
-  void BeginDrag(POINT pt) {
-    animating_ = false;
-    animation_.Stop();
-    press_palette_ = Current();
-    // The handle under the press (nearest within the grab radius), else
-    // the primary — which a click moves to the point.
-    int index = 0;
-    double best = Scaled(kHandleGrab) + 0.5;
-    for (int i = 0; i < press_palette_.color_count(); ++i) {
-      const POINT c = HandleCenter(press_palette_, i);
-      const double distance = std::hypot(c.x - pt.x, c.y - pt.y);
-      if (distance <= best) {
-        best = distance;
-        index = i;
-      }
-    }
-    drag_index_ = index;
-    drag_palette_ = press_palette_;
-    press_pt_ = pt;
-    moved_ = false;
-    drag_slider_ = false;
-    dragging_ = true;
-    capture_ = BeginCapture();
-  }
-
-  // A press on the brightness slider: the thumb jumps to the pointer and
-  // follows it, previewing like a handle drag and persisting on release.
-  void BeginSliderDrag(POINT pt) {
+  void BeginDrag(POINT pt, DragKind kind) {
     animating_ = false;
     animation_.Stop();
     press_palette_ = Current();
     drag_palette_ = press_palette_;
     press_pt_ = pt;
-    moved_ = true;  // Never a click: the press itself sets the value.
-    drag_slider_ = true;
+    drag_kind_ = kind;
+    drag_index_ = -1;
+    gesture_moved_ = false;
+    previewed_ = false;
     dragging_ = true;
     capture_ = BeginCapture();
-    Drag(pt);
+    if (kind != DragKind::kField) {
+      // The slider's value follows the press at once (minimumDistance 0).
+      Drag(pt);
+    }
   }
 
   void Drag(POINT pt) {
-    if (!moved_ &&
-        std::hypot(pt.x - press_pt_.x, pt.y - press_pt_.y) < Scaled(kClickSlop)) {
-      return;
+    PhiThemePalette next = drag_palette_;
+    if (drag_kind_ == DragKind::kIntensity) {
+      next = press_palette_.SettingOpacity(EffectValue(false, pt));
+    } else if (drag_kind_ == DragKind::kNoise) {
+      next = press_palette_.SettingNoise(EffectValue(true, pt));
+    } else {
+      if (std::hypot(pt.x - press_pt_.x, pt.y - press_pt_.y) >=
+          Scaled(kClickSlop)) {
+        gesture_moved_ = true;
+      }
+      if (drag_index_ < 0) {
+        if (!gesture_moved_) {
+          return;
+        }
+        // The handle nearest the PRESS within the grab radius; a drag that
+        // starts on none moves nothing.
+        double best = Scaled(kHandleHitRadius) + 0.5;
+        for (int i = 0; i < press_palette_.color_count(); ++i) {
+          const PointF c = HandleCenter(press_palette_, i);
+          const double distance = std::hypot(c.x - press_pt_.x,
+                                             c.y - press_pt_.y);
+          if (distance <= best) {
+            best = distance;
+            drag_index_ = i;
+          }
+        }
+        if (drag_index_ < 0) {
+          return;
+        }
+        drag_origin_ = press_palette_.HandlePosition(drag_index_);
+      }
+      const RECT travel = TravelRect();
+      const PhiThemePalette::Point point = {
+          drag_origin_.x + static_cast<double>(pt.x - press_pt_.x) /
+                               std::max<LONG>(1, travel.right - travel.left),
+          drag_origin_.y + static_cast<double>(pt.y - press_pt_.y) /
+                               std::max<LONG>(1, travel.bottom - travel.top)};
+      next = press_palette_.MovingHandle(drag_index_, point,
+                                         /*snap_to_center=*/true);
     }
-    moved_ = true;
-    const PhiThemePalette next =
-        drag_slider_
-            ? press_palette_.SettingBrightness(SliderValue(pt))
-            : press_palette_.MovingHandle(drag_index_, UnitPoint(pt),
-                                          /*snap_to_center=*/true);
     if (next == drag_palette_) {
       return;
     }
     drag_palette_ = next;
+    previewed_ = true;
     Preview(next);
   }
 
@@ -966,25 +1252,29 @@ class Panel : public PhiPopover {
     if (!dragging_) {
       return;
     }
-    const bool click = !moved_;
     const PhiThemePalette from = press_palette_;
     PhiThemePalette result = drag_palette_;
-    if (click) {
-      // A click always moves the PRIMARY handle, with an eased transition.
-      result = press_palette_.MovingHandle(0, UnitPoint(pt),
-                                           /*snap_to_center=*/true);
+    bool click = false;
+    if (drag_kind_ == DragKind::kField) {
+      Drag(pt);
+      result = drag_palette_;
+      if (drag_index_ < 0 && !gesture_moved_) {
+        // A click places the PRIMARY handle, with an eased transition.
+        click = true;
+        result = press_palette_.MovingHandle(0, UnitPoint(pt),
+                                             /*snap_to_center=*/true);
+      }
     }
     dragging_ = false;
     capture_.Release();
-    Edit(from, result);
+    if (result != from) {
+      Edit(from, result);
+    } else if (previewed_) {
+      // Previews ran and came back to the start: land the record again.
+      Commit(from);
+    }
     if (click && result != from) {
-      animation_from_ = from;
-      animation_start_ = ::GetTickCount64();
-      animating_ = true;
-      if (!animation_.valid()) {
-        animation_ = NewTimer();
-      }
-      animation_.Start(kAnimationTickMs, /*coalescable=*/true);
+      StartAnimation(from);
     }
     if (dismiss_pending_ || ::GetActiveWindow() != hwnd()) {
       dismiss_pending_ = false;
@@ -992,85 +1282,19 @@ class Panel : public PhiPopover {
     }
   }
 
-  // --- Paint --------------------------------------------------------------------
+  // --- Paint --------------------------------------------------------------------------
 
-  const std::vector<uint8_t>& FieldBitmap(double brightness, bool dark,
-                                          int size) {
-    // For the process, not the panel: a field costs a visible beat at a high
-    // scale (31 ms at 366 px on a 2018 laptop, the Mac's a6e3a27a), and the
-    // editor reopens at the same size.
-    static base::NoDestructor<std::vector<Field>> cache;
-    std::vector<Field>& fields_ = *cache;
-    for (const Field& field : fields_) {
-      if (field.dark == dark && field.size == size &&
-          std::fabs(field.brightness - brightness) < 0.0005) {
-        return field.bgra;
-      }
-    }
-    if (fields_.size() >= 4) {
-      fields_.erase(fields_.begin());
-    }
-    fields_.push_back({dark, brightness, size, RenderField(brightness, dark, size)});
-    return fields_.back().bgra;
-  }
-
-  void PaintField(HDC dc, const PhiThemePalette& palette, bool dark,
-                  COLORREF ground) {
-    const RECT field = FieldRect();
-    const int size = field.right - field.left;
-    const std::vector<uint8_t>& bgra =
-        FieldBitmap(palette.brightness, dark, size);
-    PhiDrawBgra(dc, field, bgra.data(), size, size);
-    // The field's continuous corner mask: bite the corners back to the
-    // ground rather than clipping the bitmap to a stair-stepped region.
-    PhiKnockOutRoundRectAA(dc, field, Scaled(kFieldRadius), ground);
-    // The handles, the primary first so the smaller linked ones sit on top,
-    // each the exact resolved colour under a 2-pt white rim.
-    for (int i = 0; i < palette.color_count(); ++i) {
-      const POINT c = HandleCenter(palette, i);
-      const double radius = Scaled(kHandleDiameter[static_cast<size_t>(i)]) / 2.0;
-      const RECT dot = CircleRect(c.x, c.y, radius);
-      PhiFillEllipseAA(dc, dot, palette.ResolvedColor(i, dark));
-      PhiStrokeEllipseAA(dc, dot, RGB(0xFF, 0xFF, 0xFF), Scaled(kHandleRim));
-    }
+  COLORREF Wash(const PhiPalette& chrome, int alpha) const {
+    return PhiBlend(chrome.ink, chrome.flyout, alpha);
   }
 
   // A button's wash: selected ink 6 % (dark: white 20 %), hovered 4 %.
-  // The brightness slider: a track running from the primary colour at
-  // brightness 0 to the same colour at 1, in the appearance being edited,
-  // under a thumb of the exact resolved colour.
-  void PaintSlider(HDC dc, const PhiThemePalette& palette, bool dark,
-                   COLORREF ground) {
-    const RECT slider = SliderRect();
-    const int mid = (slider.top + slider.bottom) / 2;
-    const int track_h = Scaled(kSliderTrack);
-    const RECT track = {slider.left, mid - track_h / 2, slider.right,
-                        mid - track_h / 2 + track_h};
-    const COLORREF low = palette.SettingBrightness(0).ResolvedColor(0, dark);
-    const COLORREF high = palette.SettingBrightness(1).ResolvedColor(0, dark);
-    const int width = track.right - track.left;
-    for (int x = 0; x < width; ++x) {
-      const RECT column = {track.left + x, track.top, track.left + x + 1,
-                           track.bottom};
-      HBRUSH brush =
-          ::CreateSolidBrush(PhiBlend(high, low, 255 * x / (width - 1)));
-      ::FillRect(dc, &column, brush);
-      ::DeleteObject(brush);
-    }
-    PhiKnockOutRoundRectAA(dc, track, track_h / 2, ground);
-    const double radius = Scaled(kSliderThumb) / 2.0;
-    const double cx = slider.left + radius +
-                      palette.brightness * (width - 2 * radius);
-    const RECT thumb = CircleRect(cx, mid, radius);
-    PhiFillEllipseAA(dc, thumb, palette.ResolvedColor(0, dark));
-    PhiStrokeEllipseAA(dc, thumb, RGB(0xFF, 0xFF, 0xFF), Scaled(kHandleRim));
-  }
-
-  COLORREF ButtonWash(const PhiPalette& chrome, bool selected, bool hovered) const {
+  COLORREF ButtonWash(const PhiPalette& chrome, bool selected,
+                      bool hovered) const {
     if (selected) {
-      return PhiBlend(chrome.ink, chrome.flyout, chrome.dark ? 51 : 15);
+      return Wash(chrome, chrome.dark ? 51 : 15);
     }
-    return hovered ? PhiBlend(chrome.ink, chrome.flyout, 10) : chrome.flyout;
+    return hovered ? Wash(chrome, 10) : chrome.flyout;
   }
 
   bool Hovered(int key) const {
@@ -1079,84 +1303,166 @@ class Panel : public PhiPopover {
            hits()[static_cast<size_t>(index)].key == key;
   }
 
-  void PaintStrip(HDC dc, const PhiPalette& chrome) {
+  void FillRect(HDC dc, const RECT& r, COLORREF color) const {
+    HBRUSH brush = ::CreateSolidBrush(color);
+    ::FillRect(dc, &r, brush);
+    ::DeleteObject(brush);
+  }
+
+  // One preset swatch in its 24 slot: the palette as the sidebar lays it
+  // (the primary, its accents fading in), an 18 disc with a faint rim; a
+  // ring round the slot when selected; the delete badge on a hovered saved
+  // colour.
+  void PaintSwatch(HDC dc, const PhiPalette& chrome, const RECT& cell,
+                   int index, const PhiThemePalette& current) {
     const bool dark = chrome.dark;
-    const int pages = PageCount();
-    // The paging chevrons, dimmed at the end they cannot pass.
-    const auto chevron = [&](bool next) {
-      const bool live = next ? preset_page_ + 1 < pages : preset_page_ > 0;
-      const RECT button = StripButton(next);
-      const int key = next ? kNextKey : kPreviousKey;
-      if (live && Hovered(key)) {
-        PhiFillEllipseAA(dc, button, ButtonWash(chrome, false, true));
-      }
-      PhiDrawIconGlyph(dc, button,
-                       next ? fluent::kChevronRight : fluent::kChevronLeft,
-                       Scaled(10),
-                       PhiBlend(chrome.ink, chrome.flyout, live ? 255 : 64));
-    };
-    chevron(false);
-    chevron(true);
-    const std::vector<PhiThemePalette> presets = Presets();
-    const PhiThemePalette current = Current();
-    for (int slot = 0; slot < kSwatchesPerPage; ++slot) {
-      const int index = preset_page_ * kSwatchesPerPage + slot;
-      if (index >= static_cast<int>(presets.size())) {
-        break;
-      }
-      const PhiThemePalette& preset = presets[static_cast<size_t>(index)];
-      const RECT cell = SwatchSlot(slot);
-      const int disc = Scaled(kSwatch);
-      const int cx = (cell.left + cell.right) / 2;
-      const int cy = (cell.top + cell.bottom) / 2;
-      const RECT swatch = {cx - disc / 2, cy - disc / 2, cx - disc / 2 + disc,
-                           cy - disc / 2 + disc};
-      // The palette as the sidebar would paint it, top to bottom, cut to a
-      // disc.
-      std::array<PhiColor, 3> colors = {};
-      const int count = std::clamp(preset.color_count(), 1, 3);
-      for (int i = 0; i < 3; ++i) {
-        colors[static_cast<size_t>(i)] =
-            preset.ResolvedColor(std::min(i, count - 1), dark);
-      }
-      for (int y = swatch.top; y < swatch.bottom; ++y) {
-        const double position =
-            disc > 1 ? static_cast<double>(y - swatch.top) / (disc - 1) : 0;
-        const RECT row = {swatch.left, y, swatch.right, y + 1};
-        HBRUSH brush =
-            ::CreateSolidBrush(PhiOklabGradient(colors, count, position));
-        ::FillRect(dc, &row, brush);
-        ::DeleteObject(brush);
-      }
-      PhiKnockOutRoundRectAA(dc, swatch, disc / 2, chrome.flyout);
-      PhiStrokeEllipseAA(dc, swatch,
-                         PhiBlend(chrome.ink, chrome.flyout, dark ? 77 : 26),
-                         1);
-      if (preset == current) {
-        PhiStrokeEllipseAA(dc, cell,
-                           PhiBlend(chrome.ink, chrome.flyout, dark ? 77 : 46),
-                           1);
-      }
-      if (index >= kRecommendedCount && slot == hovered_slot_) {
-        // The Mac's theme-editor-remove: a small disc with a bar.
-        const RECT badge = DeleteBadge(slot);
-        PhiFillEllipseAA(dc, badge, dark ? RGB(0, 0, 0) : RGB(255, 255, 255));
-        PhiStrokeEllipseAA(dc, badge, PhiBlend(chrome.ink, chrome.flyout, 26),
-                           1);
-        const int mid = (badge.top + badge.bottom) / 2;
-        const int inset = (badge.right - badge.left) / 4;
-        const RECT bar = {badge.left + inset, mid, badge.right - inset,
-                          mid + std::max(1, Scaled(1))};
-        HBRUSH brush = ::CreateSolidBrush(dark ? RGB(255, 255, 255)
-                                               : RGB(0, 0, 0));
-        ::FillRect(dc, &bar, brush);
-        ::DeleteObject(brush);
-      }
+    const PhiThemePalette applied = Applied(index, current);
+    const int disc = Scaled(kSwatch);
+    const int cx = (cell.left + cell.right) / 2;
+    const int cy = (cell.top + cell.bottom) / 2;
+    const RECT swatch = {cx - disc / 2, cy - disc / 2, cx - disc / 2 + disc,
+                         cy - disc / 2 + disc};
+    const int count = std::clamp(applied.color_count(), 1, 3);
+    std::array<PhiColor, 3> colors = {};
+    for (int i = 0; i < 3; ++i) {
+      colors[static_cast<size_t>(i)] =
+          count > 1 ? applied.ResolvedColor(std::min(i, count - 1), dark)
+                    : applied.SelectionColor(0, dark);
+    }
+    for (int y = swatch.top; y < swatch.bottom; ++y) {
+      const double position =
+          disc > 1 ? static_cast<double>(y - swatch.top) / (disc - 1) : 0;
+      FillRect(dc, {swatch.left, y, swatch.right, y + 1},
+               PhiNavigationPaletteAt(colors, count, position));
+    }
+    PhiKnockOutRoundRectAA(dc, swatch, disc / 2, chrome.flyout);
+    PhiStrokeEllipseAA(dc, swatch, Wash(chrome, dark ? 77 : 26), 1);
+    if (applied == current) {
+      PhiStrokeEllipseAA(dc, cell, Wash(chrome, dark ? 77 : 46), 1);
+    }
+    if (index >= kRecommendedCount && index == hovered_preset_) {
+      // The Mac's theme-editor-remove: a small disc with a bar.
+      const RECT badge = DeleteBadge(cell);
+      PhiFillEllipseAA(dc, badge, dark ? RGB(0, 0, 0) : RGB(255, 255, 255));
+      PhiStrokeEllipseAA(dc, badge, Wash(chrome, 26), 1);
+      const int mid = (badge.top + badge.bottom) / 2;
+      const int inset = (badge.right - badge.left) / 4;
+      FillRect(dc,
+               {badge.left + inset, mid, badge.right - inset,
+                mid + std::max(1, Scaled(1))},
+               dark ? RGB(255, 255, 255) : RGB(0, 0, 0));
     }
   }
 
-  void PaintToolbar(HDC dc, const PhiThemePalette& palette,
-                    const PhiPalette& chrome) {
+  void PaintGrid(HDC dc, const PhiPalette& chrome) {
+    const RECT viewport = GridViewport();
+    const PhiThemePalette current = Current();
+    const int saved_dc = ::SaveDC(dc);
+    // The last slot's delete badge reaches past the grid's trailing edge.
+    ::IntersectClipRect(dc, viewport.left, viewport.top,
+                        viewport.right + Scaled(kSavedHoverExtra),
+                        viewport.bottom);
+    for (const GridRow& row : GridRows()) {
+      const int top = viewport.top + row.top - grid_scroll_;
+      if (top + row.height <= viewport.top || top >= viewport.bottom) {
+        continue;
+      }
+      if (row.separator) {
+        const int y = top + Scaled(kGridSeparatorPadV);
+        FillRect(dc,
+                 {viewport.left + Scaled(kGridSeparatorPadH), y,
+                  viewport.right - Scaled(kGridSeparatorPadH),
+                  y + std::max(1, Scaled(1))},
+                 Wash(chrome, 26));
+        continue;
+      }
+      for (size_t slot = 0; slot < row.indices.size(); ++slot) {
+        PaintSwatch(dc, chrome,
+                    RowSlot(viewport.left, viewport.right, top,
+                            static_cast<int>(slot)),
+                    row.indices[slot], current);
+      }
+    }
+    ::RestoreDC(dc, saved_dc);
+  }
+
+  // The disclosure: an arrow between two hairlines (ink 10 %), pointing
+  // down to customise, up to go back to the presets; the up arrow shows
+  // only under the pointer.
+  void PaintDisclosure(HDC dc, const PhiPalette& chrome) {
+    const RECT r = DisclosureRect();
+    const bool hovered = Hovered(kDisclosureKey);
+    const bool arrow = !advanced_ || hovered;
+    const int inset = advanced_ ? 0 : Scaled(kCompactSeparatorInset);
+    const int mid_x = (r.left + r.right) / 2;
+    const int mid_y = (r.top + r.bottom) / 2;
+    const int half_gap = arrow ? Scaled(kDisclosureArrow) / 2 : 0;
+    const COLORREF line = Wash(chrome, 26);
+    const int thickness = std::max(1, Scaled(1));
+    FillRect(dc, {r.left + inset, mid_y, mid_x - half_gap, mid_y + thickness},
+             line);
+    FillRect(dc, {mid_x + half_gap, mid_y, r.right - inset, mid_y + thickness},
+             line);
+    if (!arrow) {
+      return;
+    }
+    // theme-editor-expand: a 16-pt chevron "<" turned to point down (−90°)
+    // or up (+90°), stroked 1.2.
+    const double unit = Scaled(100) / 100.0;
+    const auto turned = [&](double x, double y) {
+      const double dx = x - 8, dy = y - 8;
+      // −90° (counter-clockwise on screen) for down; +90° for up.
+      const double rx = advanced_ ? -dy : dy;
+      const double ry = advanced_ ? dx : -dx;
+      return PointF{mid_x + rx * unit, mid_y + ry * unit};
+    };
+    StrokePolyline(dc,
+                   {turned(10.9088, 3), turned(5.81766, 8.09117),
+                    turned(10.9088, 13.1823)},
+                   1.2 * unit, chrome.ink);
+  }
+
+  const std::vector<uint8_t>& GridBitmap(bool dark, COLORREF ground,
+                                         int size) {
+    // For the process: the grid depends on the appearance, the ground and
+    // the size only.
+    static base::NoDestructor<std::vector<Grid>> cache;
+    std::vector<Grid>& grids = *cache;
+    for (const Grid& grid : grids) {
+      if (grid.dark == dark && grid.size == size && grid.ground == ground) {
+        return grid.bgra;
+      }
+    }
+    if (grids.size() >= 4) {
+      grids.erase(grids.begin());
+    }
+    grids.push_back(
+        {dark, ground, size, RenderGrid(dark, ground, size, Scaled(100) / 100.0)});
+    return grids.back().bgra;
+  }
+
+  void PaintField(HDC dc, const PhiThemePalette& palette,
+                  const PhiPalette& chrome) {
+    const bool dark = chrome.dark;
+    const RECT field = FieldRect();
+    const int size = field.right - field.left;
+    const std::vector<uint8_t>& bgra = GridBitmap(dark, chrome.flyout, size);
+    PhiDrawBgra(dc, field, bgra.data(), size, size);
+    PhiKnockOutRoundRectAA(dc, field, Scaled(kFieldRadius), chrome.flyout);
+    // The handles, the primary first so the smaller linked ones sit on top,
+    // each the selected HSL colour (before the backdrop compositing) under
+    // a 2-pt white rim.
+    for (int i = 0; i < palette.color_count(); ++i) {
+      const PointF c = HandleCenter(palette, i);
+      const double radius = Scaled(kHandleDiameter[static_cast<size_t>(i)]) / 2.0;
+      const RECT dot = CircleRect(c.x, c.y, radius);
+      PhiFillEllipseAA(dc, dot, palette.SelectionColor(i, dark));
+      PhiStrokeEllipseAA(dc, dot, RGB(0xFF, 0xFF, 0xFF), Scaled(kHandleRim));
+    }
+  }
+
+  void PaintFieldControls(HDC dc, const PhiThemePalette& palette,
+                          const PhiPalette& chrome) {
     const bool dark = chrome.dark;
     if (unedited_) {
       for (const bool is_save : {false, true}) {
@@ -1168,10 +1474,7 @@ class Panel : public PhiPopover {
                          Scaled(13), chrome.ink);
       }
     }
-    const COLORREF capsule =
-        PhiBlend(chrome.ink, chrome.flyout, dark ? 51 : 15);
     const RECT appearance = AppearanceGroup();
-    PhiStrokeCapsuleAA(dc, appearance, capsule, 1);
     for (int i = 0; i < 2; ++i) {
       const bool selected = (i == 1) == dark;
       const int key = i == 0 ? kLightKey : kDarkKey;
@@ -1189,9 +1492,8 @@ class Panel : public PhiPopover {
       }
     }
     const RECT harmony = HarmonyGroup();
-    PhiStrokeCapsuleAA(dc, harmony, capsule, 1);
     for (size_t i = 0; i < kHarmonies.size(); ++i) {
-      const bool selected = palette.harmony == kHarmonies[i];
+      const bool selected = HarmonySelected(palette.harmony, kHarmonies[i]);
       const int key = kHarmonyKey + static_cast<int>(i);
       const RECT button = ToolButton(harmony, static_cast<int>(i));
       const COLORREF wash = ButtonWash(chrome, selected, Hovered(key));
@@ -1199,6 +1501,107 @@ class Panel : public PhiPopover {
         PhiFillEllipseAA(dc, button, wash);
       }
       PaintHarmonyGlyph(dc, button, kHarmonies[i], chrome.ink, wash, dark);
+    }
+  }
+
+  // ThemeEditorEffectSlider: a capsule outline (ink 6 %), evenly spaced
+  // tick dots (ink 30 %, hidden under the thumb, swelling near it while
+  // dragged) and a 28 thumb: Intensity's drop on a 6 % disc, Noise's
+  // grain disc.
+  void PaintEffectSlider(HDC dc, const PhiPalette& chrome, bool noise,
+                         double value) {
+    const RECT rect = EffectRect(noise);
+    PhiStrokeCapsuleAA(dc, rect, Wash(chrome, 15), 1);
+    const double thumb_x = EffectThumbX(noise, value);
+    const double cy = (rect.top + rect.bottom) / 2.0;
+    const int ticks = noise ? kNoiseTicks : kIntensityTicks;
+    const bool active =
+        dragging_ && drag_kind_ == (noise ? DragKind::kNoise
+                                          : DragKind::kIntensity);
+    const double unit = Scaled(100) / 100.0;
+    for (int tick = 0; tick < ticks; ++tick) {
+      const double x = EffectThumbX(noise, static_cast<double>(tick) /
+                                               (ticks - 1));
+      const double distance = std::fabs(x - thumb_x);
+      const double visible =
+          std::clamp((distance - kEffectThumb * unit / 2) / (4 * unit), 0.0,
+                     1.0);
+      if (visible <= 0) {
+        continue;
+      }
+      double scale = 1;
+      if (active) {
+        const double proximity =
+            std::clamp((44 * unit - distance) / (30 * unit), 0.0, 1.0);
+        scale += 0.55 * proximity * proximity * (3 - 2 * proximity);
+      }
+      PhiFillEllipseAA(
+          dc, CircleRect(x, cy, std::max(1.0, unit * scale)),
+          PhiBlend(chrome.ink, chrome.flyout,
+                   static_cast<int>(std::lround(77 * visible))));
+    }
+    const double radius = kEffectThumb * unit / 2;
+    PhiFillEllipseAA(dc, CircleRect(thumb_x, cy, radius), Wash(chrome, 15));
+    // The 22 (Intensity) and 28 (Noise) icon boxes, centred on the thumb.
+    if (!noise) {
+      const double ox = thumb_x - 11 * unit;
+      const double oy = cy - 11 * unit;
+      const auto at = [&](double x, double y) {
+        return PointF{ox + x * unit, oy + y * unit};
+      };
+      std::vector<PointF> drop = {at(14.7334, 11.9617)};
+      AppendCubic(drop, at(14.7334, 14.567), at(13.1664, 16), at(11.2334, 16));
+      AppendCubic(drop, at(9.3004, 16), at(7.7334, 14.567),
+                  at(7.7334, 11.9617));
+      AppendCubic(drop, at(7.7334, 9.35634), at(11.2334, 5), at(11.2334, 5));
+      AppendCubic(drop, at(11.2334, 5), at(14.7334, 9.35634),
+                  at(14.7334, 11.9617));
+      StrokePolyline(dc, drop, 1.2 * unit, chrome.ink);
+      return;
+    }
+    const double ox = thumb_x - 14 * unit;
+    const double oy = cy - 14 * unit;
+    const RECT ring =
+        CircleRect(ox + 13.6 * unit, oy + 14 * unit, 6 * unit + 0.6 * unit);
+    PhiStrokeEllipseAA(dc, ring, chrome.ink,
+                       std::max(1, static_cast<int>(std::lround(1.2 * unit))));
+    constexpr std::array<std::pair<double, double>, 9> kGrain = {{
+        {12.05, 13.75}, {14.05, 15.75}, {12.05, 17.75},
+        {9.05, 13.75},  {11.05, 15.75}, {15.05, 13.75},
+        {17.05, 15.75}, {15.05, 17.75}, {18.05, 13.75},
+    }};
+    for (const auto& [x, y] : kGrain) {
+      PhiFillEllipseAA(dc,
+                       CircleRect(ox + x * unit, oy + y * unit,
+                                  std::max(0.75 * unit, 0.75)),
+                       chrome.ink);
+    }
+  }
+
+  void PaintStrip(HDC dc, const PhiPalette& chrome) {
+    const int pages = PageCount();
+    // The paging chevrons, dimmed at the end they cannot pass.
+    const auto chevron = [&](bool next) {
+      const bool live = next ? preset_page_ + 1 < pages : preset_page_ > 0;
+      const RECT button = StripButton(next);
+      const int key = next ? kNextKey : kPreviousKey;
+      if (live && Hovered(key)) {
+        PhiFillEllipseAA(dc, button, ButtonWash(chrome, false, true));
+      }
+      PhiDrawIconGlyph(dc, button,
+                       next ? fluent::kChevronRight : fluent::kChevronLeft,
+                       Scaled(10), Wash(chrome, live ? 255 : 77));
+    };
+    chevron(false);
+    chevron(true);
+    const int count = static_cast<int>(Presets().size());
+    const PhiThemePalette current = Current();
+    for (int slot = 0; slot < kSwatchesPerPage; ++slot) {
+      const int index = preset_page_ * kSwatchesPerPage + slot;
+      if (index >= count) {
+        break;
+      }
+      PaintSwatch(dc, chrome, StripSlot(slot), index, current);
     }
   }
 
@@ -1240,7 +1643,9 @@ class Panel : public PhiPopover {
 
   // theme-editor-one-ring / count-two / analogous / count-three: a faint
   // 7-radius ring (ink 10 % light, white 30 % dark), the linked colours
-  // as 1.5-radius dots joined by hairlines of the ring's ink.
+  // as 1.5-radius dots joined by hairlines of the ring's ink. The
+  // three-colour mark (d8af0a95) is a triangle at (11, 4), (4.5, 10.5) and
+  // (17.5, 10.5).
   void PaintHarmonyGlyph(HDC dc, const RECT& button,
                          PhiThemePalette::Harmony harmony, COLORREF ink,
                          COLORREF wash, bool dark) const {
@@ -1248,7 +1653,7 @@ class Panel : public PhiPopover {
     PhiStrokeEllipseAA(dc, CircleRect(Gx(button, 11), Gy(button, 11),
                                       Gs(button, 7)),
                        faint, std::max(1, Scaled(1)));
-    std::vector<std::pair<double, double>> dots;
+    std::vector<PointF> dots;
     switch (harmony) {
       case PhiThemePalette::Harmony::kSingle:
         dots = {{11, 11}};
@@ -1260,36 +1665,30 @@ class Panel : public PhiPopover {
         dots = {{11, 4}, {11, 18}};
         break;
       case PhiThemePalette::Harmony::kSplitComplementary:
-        dots = {{11, 4}, {5.5, 15.5}, {16.5, 15.5}};
+      case PhiThemePalette::Harmony::kAnalogousThree:
+        dots = {{11, 4}, {4.5, 10.5}, {17.5, 10.5}};
         break;
     }
     if (dots.size() > 1) {
-      HPEN pen = ::CreatePen(PS_SOLID, std::max(1, Scaled(1)), faint);
-      HGDIOBJ prev = ::SelectObject(dc, pen);
-      for (size_t i = 0; i < dots.size(); ++i) {
-        const auto& [ax, ay] = dots[i];
-        const auto& [bx, by] = dots[(i + 1) % dots.size()];
-        if (dots.size() == 2 && i == 1) {
-          break;
-        }
-        ::MoveToEx(dc, static_cast<int>(std::lround(Gx(button, ax))),
-                   static_cast<int>(std::lround(Gy(button, ay))), nullptr);
-        ::LineTo(dc, static_cast<int>(std::lround(Gx(button, bx))),
-                 static_cast<int>(std::lround(Gy(button, by))));
+      std::vector<PointF> line;
+      for (const PointF& d : dots) {
+        line.push_back({Gx(button, d.x), Gy(button, d.y)});
       }
-      ::SelectObject(dc, prev);
-      ::DeleteObject(pen);
+      if (dots.size() > 2) {
+        line.push_back(line.front());
+      }
+      StrokePolyline(dc, line, std::max(1.0, Gs(button, 1)), faint);
     }
-    for (const auto& [x, y] : dots) {
-      PhiFillEllipseAA(dc, CircleRect(Gx(button, x), Gy(button, y),
+    for (const PointF& d : dots) {
+      PhiFillEllipseAA(dc, CircleRect(Gx(button, d.x), Gy(button, d.y),
                                       Gs(button, 1.5)),
                        ink);
     }
   }
 
-  struct Field {
+  struct Grid {
     bool dark = false;
-    double brightness = 1;
+    COLORREF ground = 0;
     int size = 0;
     std::vector<uint8_t> bgra;
   };
@@ -1300,22 +1699,28 @@ class Panel : public PhiPopover {
   const bool draft_ = false;
   PhiThemeDraftEditor editor_;
   std::function<void()> on_closed_;
+  Placement placement_;
+  // Compact (the preset grid) or expanded (the full editor).
+  bool advanced_ = false;
+  int grid_scroll_ = 0;
   // The drag.
   Capture capture_;
   bool dragging_ = false;
-  bool moved_ = false;
-  bool drag_slider_ = false;  // The drag is the brightness slider's.
-  int drag_index_ = 0;
+  DragKind drag_kind_ = DragKind::kField;
+  bool gesture_moved_ = false;
+  bool previewed_ = false;
+  int drag_index_ = -1;
+  PhiThemePalette::Point drag_origin_;
   POINT press_pt_ = {};
   PhiThemePalette press_palette_;
   PhiThemePalette drag_palette_;
   bool dismiss_pending_ = false;
-  // The preset strip: the page showing, the palette a manual edit started
-  // from (Reset and Save show while it is set), and the swatch slot under
-  // the pointer with when it got there.
+  // The preset strip's page, the palette a manual edit started from (Reset
+  // and Save show while it is set), and the swatch under the pointer with
+  // when it got there.
   int preset_page_ = 0;
   std::optional<PhiThemePalette> unedited_;
-  int hovered_slot_ = -1;
+  int hovered_preset_ = -1;
   ULONGLONG hovered_since_ = 0;
   // A click's handle transition.
   Timer animation_;

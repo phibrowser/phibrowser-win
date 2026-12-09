@@ -167,6 +167,43 @@ inline uint32_t PhiPackedRgb(PhiColor color) {
          static_cast<uint32_t>(PhiBlue(color));
 }
 
+// The Space palette's grain (NavigationPaletteNoiseLayer, Mac d8af0a95)
+// laid over a premultiplied ARGB backdrop pixel at device pixel (x, y):
+// white or black at the tile's alpha × 0.28 × `noise`, inside the
+// backdrop's own opacity, so its alpha is unchanged. The tile is
+// stationary: (x, y) are the surface's own pixel coordinates.
+inline uint32_t PhiGrainOver(uint32_t premultiplied,
+                             int x,
+                             int y,
+                             double noise) {
+  const PhiGrain grain = PhiGrainAt(x, y);
+  const int weight = static_cast<int>(
+      grain.alpha * noise * kPhiGrainStrength + 0.5);
+  if (weight <= 0) {
+    return premultiplied;
+  }
+  const int alpha = static_cast<int>(premultiplied >> 24);
+  const int ink = grain.white ? alpha : 0;
+  uint32_t result = premultiplied & 0xFF000000u;
+  for (int shift : {0, 8, 16}) {
+    const int c = (premultiplied >> shift) & 255;
+    result |= static_cast<uint32_t>(
+                  (c * (255 - weight) + ink * weight + 127) / 255)
+              << shift;
+  }
+  return result;
+}
+
+// PhiGrainOver when the palette has grain; the pixel as it is otherwise.
+inline uint32_t PhiPaletteGrain(const PhiPalette& palette,
+                                uint32_t premultiplied,
+                                int x,
+                                int y) {
+  return palette.ground_noise > 0
+             ? PhiGrainOver(premultiplied, x, y, palette.ground_noise)
+             : premultiplied;
+}
+
 // The backdrop each row of a surface sits on, for PhiBackdropPixelOver:
 // `palette`'s sidebar ground at that row's place in a column `full_height`
 // tall whose top is `first_row` rows above the surface. `glass` gives the
