@@ -28,6 +28,7 @@
 #include "client/phi_sync_launch_metrics.h"
 #include "client/phi_arc_migration.h"
 #include "client/phi_import_window.h"
+#include "client/phi_migration_window.h"
 #include "client/phi_sync_setup_window.h"
 #include "client/phi_control_server.h"
 #include "client/phi_client_analytics.h"
@@ -97,6 +98,7 @@ class PhiCoordinator : public SidebarHost,
                        public PhiSyncSetupWindow::Host,
                        public PhiImportWindow::Host,
                        public PhiArcMigration::Host,
+                       public PhiMigrationWindow::Host,
                        public PhiSurfaceCoordinator::Host,
                        public PhiAgentSpaceManager::Host,
                        public PhiFolio::Host {
@@ -1751,6 +1753,19 @@ class PhiCoordinator : public SidebarHost,
   void ArcMigrationProgress(const PhiArcMigration::Progress& progress) override;
   void ArcMigrationFinished(PhiArcMigration::Report report) override;
   void ShowArcMigrationReport(const PhiArcMigration::Report& report);
+  // PhiMigrationWindow::Host (phi_coordinator_arc_migration.cc): Start in
+  // the preview window.
+  PhiMigrationStartResult StartArcMigration(PhiArcMigrationSelection selection,
+                                            PhiMigrationSnapshot shown,
+                                            HWND owner,
+                                            HWND invoker) override;
+  // The browser window "Migrate from Arc…" was invoked from, when it is a
+  // regular (not incognito) window showing a regular Space; else null.
+  PhiShellWindow* ArcMigrationInvoker(HWND shell) const;
+  // Everything Start depends on, read again; kStarted means "go on".
+  PhiMigrationStartResult RevalidateArcMigration(const std::string& account_id,
+                                                 HWND invoker,
+                                                 PhiMigrationSnapshot* fresh);
   // A Space window the migration asked for arrived (FinishRequestedSpaceBrowser)
   // and an import it started ended (FinishImportRun).
   void NoteArcMigrationWindow(BrowserId browser, const std::string& space_id);

@@ -101,7 +101,7 @@ These are what protocol 1 puts in `error`; protocol 2 reports the code beside th
 
 ## Verbs
 
-174 rows, 170 distinct names.
+177 rows, 173 distinct names.
 
 ### The agent-Space lifecycle
 
@@ -2462,6 +2462,41 @@ Presses a control of the import window by name.
 | --- | --- | --- | --- | --- |
 | `action` | string | yes | — | expand, toggle, profile, file, import, cancel. |
 | `value` | string | no | — | expand: a source (chrome, edge, brave, arc, file); toggle: "<source>:<bookmarks\|history\|cookies\|extensions>"; profile: "<source>:<index>" (an Arc Space for arc); file: a path. |
+
+### Migrate from Arc (phi_migration_window.h)
+
+#### `agentSpace.migration.open`
+
+Opens the Arc migration preview window, as the app menu's "Migrate from Arc…" does.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`, `not_open`
+
+*No payload fields.*
+
+#### `agentSpace.migration.status`
+
+The preview window's profiles and Spaces with their ticks, the summary, the notices, and whether a migration is running.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`, `not_open`
+
+*No payload fields.*
+
+#### `agentSpace.migration.drive`
+
+Presses a control of the Arc migration preview window by name.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`, `not_open`, `unknown_action`, `invalid_value`, `disabled`, `busy`, `stale`, `cancelled`, `unavailable`
+
+| field | type | required | also accepts | meaning |
+| --- | --- | --- | --- | --- |
+| `action` | string | yes | — | profile, space, start, cancel. |
+| `value` | string | no | — | profile: an Arc profile directory ("Default", "Profile 1"); space: an Arc Space id. |
 
 #### `agentSpace.sync.keyOp`
 
