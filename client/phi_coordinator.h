@@ -635,6 +635,9 @@ class PhiCoordinator : public SidebarHost,
   void RequestAgentAutoView(bool enabled) override;
   bool AllowAgentUserSpaces() const;
   void SetAllowAgentUserSpaces(bool enabled) override;
+  bool MV2SupportEnabled() const override;
+  bool MV2SupportInEffect() const override;
+  void SetMV2SupportEnabled(bool enabled) override;
   void SetAgentProfileAllowed(const std::string& profile_id,
                               bool allowed) override;
   void OpenBrowserSettings() override;

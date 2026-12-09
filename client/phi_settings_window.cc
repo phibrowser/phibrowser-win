@@ -4211,6 +4211,21 @@ void PhiSettingsWindow::BuildDeveloper(int* y) {
     }
   }
   EndSection(y);
+
+  // The Mac's MV2 support row (PHI-2311, Advanced on the Mac; JX put it in
+  // Developer on Windows, 2026-12-09). On by default here: Windows has kept
+  // MV2 extensions working since GitHub #15. The framework reads the setting
+  // once at startup, so while the stored value differs from the one in
+  // effect the row says a restart applies it.
+  BeginSection(y, nullptr);
+  AddToggleRow(y, PhiStr("settings.advanced.mv2Support.toggle"),
+               host_->MV2SupportEnabled(), /*enabled=*/true, "mv2support",
+               PhiStr("settings.advanced.mv2Support.description"),
+               kChipIndent, 0xEA86, 0);
+  if (host_->MV2SupportEnabled() != host_->MV2SupportInEffect()) {
+    AddSubHint(y, PhiStr("settings.advanced.mv2Support.relaunchHint"));
+  }
+  EndSection(y);
 }
 
 namespace {
@@ -7298,6 +7313,31 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
     host_->SetAllowAgentControl(!item.on);
   } else if (item.action == "agentuserspaces") {
     host_->SetAllowAgentUserSpaces(!item.on);
+  } else if (item.action == "mv2support") {
+    // The Mac's MV2SupportSectionModel: the toggle stores the setting at
+    // once; a change that makes it differ from the value in effect asks
+    // about it. Cancel (or Escape) writes the value in effect back; Restart
+    // Later, or closing the prompt, keeps the change. Windows has no
+    // in-app relaunch, so the Mac's Restart Phi button is not offered.
+    const bool on = !item.on;
+    host_->SetMV2SupportEnabled(on);
+    if (host_->MV2SupportEnabled() != host_->MV2SupportInEffect()) {
+      const int pressed = PhiAlert(
+          hwnd(),
+          PhiStr(on ? "settings.advanced.mv2Support.restartPrompt.turnOnTitle"
+                    : "settings.advanced.mv2Support.restartPrompt.turnOffTitle"),
+          PhiStr(on
+                     ? "settings.advanced.mv2Support.restartPrompt.turnOnMessage"
+                     : "settings.advanced.mv2Support.restartPrompt.turnOffMessage"),
+          {{PhiStr("settings.advanced.mv2Support.restartPrompt.restartLaterButton"),
+            PhiAlertRole::kPrimary},
+           {PhiStr("settings.advanced.mv2Support.restartPrompt.cancelButton"),
+            PhiAlertRole::kSecondary}},
+          /*default_index=*/0, /*cancel_index=*/1);
+      if (pressed == 1) {
+        host_->SetMV2SupportEnabled(host_->MV2SupportInEffect());
+      }
+    }
   } else if (item.action == "gospaces") {
     section_ = "spaces";
     scroll_ = 0;

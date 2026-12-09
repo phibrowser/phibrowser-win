@@ -11719,6 +11719,42 @@
     "zh-Hans": "有 {0} 个固定标签页不会迁移，因为它们所属的 Arc 个人资料没有空间（{1}）。",
     "zh-Hant": "有 {0} 個固定分頁不會遷移，因為它們所屬的 Arc 設定檔沒有空間（{1}）。"
    }
+  },
+  "settings.advanced.mv2Support.toggle": {
+   "comment": "Mac key (translations by key); Settings ▸ Developer ▸ Allow Manifest V2 extensions and its restart prompt (phi_settings_window.cc)",
+   "en": "Allow Manifest V2 extensions"
+  },
+  "settings.advanced.mv2Support.description": {
+   "comment": "Mac key (translations by key); Settings ▸ Developer ▸ Allow Manifest V2 extensions and its restart prompt (phi_settings_window.cc)",
+   "en": "Turn on support for extensions built on Manifest V2, which Chromium no longer supports. Takes effect when Phi restarts."
+  },
+  "settings.advanced.mv2Support.relaunchHint": {
+   "comment": "Mac key (translations by key); Settings ▸ Developer ▸ Allow Manifest V2 extensions and its restart prompt (phi_settings_window.cc)",
+   "en": "Restart Phi to apply this change."
+  },
+  "settings.advanced.mv2Support.restartPrompt.turnOnTitle": {
+   "comment": "Mac key (translations by key); Settings ▸ Developer ▸ Allow Manifest V2 extensions and its restart prompt (phi_settings_window.cc)",
+   "en": "Allow Manifest V2 extensions?"
+  },
+  "settings.advanced.mv2Support.restartPrompt.turnOffTitle": {
+   "comment": "Mac key (translations by key); Settings ▸ Developer ▸ Allow Manifest V2 extensions and its restart prompt (phi_settings_window.cc)",
+   "en": "Turn off Manifest V2 extensions?"
+  },
+  "settings.advanced.mv2Support.restartPrompt.turnOnMessage": {
+   "comment": "Mac key (translations by key); Settings ▸ Developer ▸ Allow Manifest V2 extensions and its restart prompt (phi_settings_window.cc)",
+   "en": "Chromium no longer supports Manifest V2, and a future Phi update may drop it.\n\nManifest V2 extensions can block, redirect, or change your requests to the sites they can access, and can run code fetched from the web. A harmful one can do more damage than a newer extension could.\n\nThe change takes effect when Phi restarts."
+  },
+  "settings.advanced.mv2Support.restartPrompt.turnOffMessage": {
+   "comment": "Mac key (translations by key); Settings ▸ Developer ▸ Allow Manifest V2 extensions and its restart prompt (phi_settings_window.cc)",
+   "en": "Your Manifest V2 extensions will be turned off when Phi restarts. They stay installed, and come back as you left them if you allow Manifest V2 extensions again."
+  },
+  "settings.advanced.mv2Support.restartPrompt.restartLaterButton": {
+   "comment": "Mac key (translations by key); Settings ▸ Developer ▸ Allow Manifest V2 extensions and its restart prompt (phi_settings_window.cc)",
+   "en": "Restart Later"
+  },
+  "settings.advanced.mv2Support.restartPrompt.cancelButton": {
+   "comment": "Mac key (translations by key); Settings ▸ Developer ▸ Allow Manifest V2 extensions and its restart prompt (phi_settings_window.cc)",
+   "en": "Cancel"
   }
  }
 }

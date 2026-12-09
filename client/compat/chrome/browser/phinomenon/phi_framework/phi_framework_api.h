@@ -2235,6 +2235,45 @@ class PHI_ABI_INTERFACE PhiFramework {
   virtual bool DuplicateTabsByIds(WindowId window,
                                   const TabId* tabs,
                                   int count) = 0;
+
+  // --- MV2 support (ABI 16, the Mac's PHI-2311) ------------------------------
+  // The app-level setting that lets Manifest V2 extensions install and run in
+  // every profile, held in Local State (phi.mv2_support; on Windows an absent
+  // key means ON). Chromium reads it once at startup, so SetMV2SupportEnabled
+  // changes the stored setting, never what this run allows; IsMV2SupportInEffect
+  // is the value this run read at startup. The two differ while a change waits
+  // for a restart. Turning it off disables MV2 extensions at the next start
+  // without removing them; turning it back on restores them.
+  virtual bool IsMV2SupportEnabled() = 0;
+  virtual void SetMV2SupportEnabled(bool enabled) = 0;
+  virtual bool IsMV2SupportInEffect() = 0;
+
+  // --- DevTools reload menu (ABI 16, Mac 6a51b1a9) ---------------------------
+  // Whether a DevTools window, docked or undocked, inspects the window's
+  // active tab: Chrome's rule for offering Normal / Hard / Empty Cache and
+  // Hard Reload from a right-click on Reload. False for an unknown window.
+  // (Empty Cache and Hard Reload itself is ExecuteChromiumCommand with
+  // IDC_RELOAD_CLEARING_CACHE.)
+  virtual bool IsDevToolsOpen(int64_t window_id) = 0;
+
+  // --- Back/Forward history list (ABI 16, Mac edbc4374, GitHub #464) ---------
+  // The entries before (`forward` false) or after the window's active tab's
+  // current entry, nearest first, at most 12 (Chrome's Back/Forward menu):
+  //   [{"id":n,"url":"…","title":"…"}, …]
+  // id is the entry's NavigationEntry unique id, valid while the entry
+  // exists; title is the page title or, without one, the display URL.
+  // "[]" for an unknown window or when there is nothing that way.
+  // Scratch (rule 5).
+  virtual const char* NavigationHistoryJson(int64_t window_id,
+                                            bool forward) = 0;
+  // Goes to the entry `entry_id` from NavigationHistoryJson in the window's
+  // active tab (`disposition` 0), or in a copy of that tab with its history
+  // opened as a new tab (1 background, 2 foreground), as Chrome does
+  // for a Ctrl/middle-click on an entry. False when the window or the entry
+  // is unknown, the entry is the current one, or an agent drives the window.
+  virtual bool GoToNavigationHistoryEntry(int64_t window_id,
+                                          int entry_id,
+                                          int disposition) = 0;
 };
 
 // --- In-process DevTools transport (docs/architecture-review.md §3.7) ----
@@ -2305,7 +2344,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 15;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 16;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework

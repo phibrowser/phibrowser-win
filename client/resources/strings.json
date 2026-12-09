@@ -10255,6 +10255,105 @@
    "zh-Hans": "迷你播放程序",
    "zh-Hant": "迷你播放器"
   },
+  "settings.advanced.mv2Support.description": {
+   "de": "Aktiviert die Unterstützung für Erweiterungen, die auf Manifest V2 basieren, das Chromium nicht mehr unterstützt. Wird nach einem Neustart von Phi wirksam.",
+   "en": "Turn on support for extensions built on Manifest V2, which Chromium no longer supports. Takes effect when Phi restarts.",
+   "es": "Activa la compatibilidad con las extensiones creadas con Manifest V2, que Chromium ya no admite. Se aplica al reiniciar Phi.",
+   "fr": "Active la prise en charge des extensions conçues pour Manifest V2, que Chromium ne prend plus en charge. Prend effet au redémarrage de Phi.",
+   "ja": "Chromiumでサポートが終了した、Manifest V2ベースの拡張機能のサポートをオンにします。Phiの再起動後に適用されます。",
+   "ko": "Chromium이 더 이상 지원하지 않는 Manifest V2 기반 확장 프로그램 지원을 켜요. Phi를 다시 시작하면 적용돼요.",
+   "nl": "Zet ondersteuning aan voor extensies die zijn gebouwd op Manifest V2, dat niet meer door Chromium wordt ondersteund. Wordt van kracht wanneer Phi opnieuw wordt gestart.",
+   "zh-Hans": "开启对基于 Manifest V2 构建的扩展程序的支持，Chromium 已不再支持该版本。重启 Phi 后生效。",
+   "zh-Hant": "開啟後可支援以 Manifest V2 建構的擴充功能，Chromium 已不再支援 Manifest V2。Phi 重新啟動後生效。"
+  },
+  "settings.advanced.mv2Support.relaunchHint": {
+   "de": "Starte Phi neu, um diese Änderung anzuwenden.",
+   "en": "Restart Phi to apply this change.",
+   "es": "Reinicia Phi para aplicar este cambio.",
+   "fr": "Redémarrez Phi pour appliquer cette modification.",
+   "ja": "この変更を適用するにはPhiを再起動してください。",
+   "ko": "이 변경 사항을 적용하려면 Phi를 다시 시작해 주세요.",
+   "nl": "Herstart Phi om deze wijziging toe te passen.",
+   "zh-Hans": "重启 Phi 后此更改才会生效。",
+   "zh-Hant": "重新啟動 Phi 以套用此變更。"
+  },
+  "settings.advanced.mv2Support.restartPrompt.cancelButton": {
+   "de": "Abbrechen",
+   "en": "Cancel",
+   "es": "Cancelar",
+   "fr": "Annuler",
+   "ja": "キャンセル",
+   "ko": "취소",
+   "nl": "Annuleer",
+   "zh-Hans": "取消",
+   "zh-Hant": "取消"
+  },
+  "settings.advanced.mv2Support.restartPrompt.restartLaterButton": {
+   "de": "Später neu starten",
+   "en": "Restart Later",
+   "es": "Reiniciar más tarde",
+   "fr": "Redémarrer plus tard",
+   "ja": "後で再起動",
+   "ko": "나중에 다시 시작",
+   "nl": "Herstart later",
+   "zh-Hans": "稍后重启",
+   "zh-Hant": "稍後重新啟動"
+  },
+  "settings.advanced.mv2Support.restartPrompt.turnOffMessage": {
+   "de": "Deine Erweiterungen mit Manifest V2 werden nach dem Neustart von Phi deaktiviert. Sie bleiben installiert und sind wieder so verfügbar, wie du sie zurückgelassen hast, wenn du Erweiterungen mit Manifest V2 erneut erlaubst.",
+   "en": "Your Manifest V2 extensions will be turned off when Phi restarts. They stay installed, and come back as you left them if you allow Manifest V2 extensions again.",
+   "es": "Tus extensiones de Manifest V2 se desactivarán al reiniciar Phi. Seguirán instaladas y volverán tal como las dejaste si permites de nuevo las extensiones de Manifest V2.",
+   "fr": "Vos extensions Manifest V2 seront désactivées au redémarrage de Phi. Elles restent installées et vous les retrouverez telles que vous les avez laissées si vous autorisez de nouveau les extensions Manifest V2.",
+   "ja": "Phiの再起動後、Manifest V2拡張機能はオフになります。インストールされたまま残り、Manifest V2拡張機能を再び許可すると、以前の状態のまま元に戻ります。",
+   "ko": "Phi를 다시 시작하면 Manifest V2 확장 프로그램이 사용 중지돼요. 설치된 상태로 유지되며, Manifest V2 확장 프로그램을 다시 허용하면 이전 상태 그대로 돌아와요.",
+   "nl": "Je Manifest V2-extensies worden uitgezet wanneer Phi opnieuw wordt gestart. Ze blijven geïnstalleerd en komen terug zoals je ze hebt achtergelaten als je Manifest V2-extensies weer toestaat.",
+   "zh-Hans": "Phi 重启后，你的 Manifest V2 扩展程序将被停用。它们仍会保持安装状态；如果你再次允许 Manifest V2 扩展程序，它们会按原样恢复。",
+   "zh-Hant": "你的 Manifest V2 擴充功能會在 Phi 重新啟動後停用。這些擴充功能仍會保持安裝，只要再次允許 Manifest V2 擴充功能，就會恢復成你先前留下的狀態。"
+  },
+  "settings.advanced.mv2Support.restartPrompt.turnOffTitle": {
+   "de": "Erweiterungen mit Manifest V2 deaktivieren?",
+   "en": "Turn off Manifest V2 extensions?",
+   "es": "¿Desactivar las extensiones de Manifest V2?",
+   "fr": "Désactiver les extensions Manifest V2 ?",
+   "ja": "Manifest V2拡張機能をオフにしますか？",
+   "ko": "Manifest V2 확장 프로그램을 사용 중지할까요?",
+   "nl": "Manifest V2-extensies uitzetten?",
+   "zh-Hans": "要停用 Manifest V2 扩展程序吗？",
+   "zh-Hant": "要停用 Manifest V2 擴充功能嗎？"
+  },
+  "settings.advanced.mv2Support.restartPrompt.turnOnMessage": {
+   "de": "Chromium unterstützt Manifest V2 nicht mehr, und ein künftiges Update von Phi könnte es entfernen.\n\nErweiterungen mit Manifest V2 können deine Anfragen an die Websites, auf die sie zugreifen können, blockieren, umleiten oder ändern und aus dem Web abgerufenen Code ausführen. Eine schädliche Erweiterung kann mehr Schaden anrichten, als es eine neuere Erweiterung könnte.\n\nDie Änderung wird nach einem Neustart von Phi wirksam.",
+   "en": "Chromium no longer supports Manifest V2, and a future Phi update may drop it.\n\nManifest V2 extensions can block, redirect, or change your requests to the sites they can access, and can run code fetched from the web. A harmful one can do more damage than a newer extension could.\n\nThe change takes effect when Phi restarts.",
+   "es": "Chromium ya no admite Manifest V2, y es posible que una actualización futura de Phi lo elimine.\n\nLas extensiones de Manifest V2 pueden bloquear, redirigir o modificar tus solicitudes a los sitios a los que tienen acceso, y pueden ejecutar código obtenido de la web. Una extensión maliciosa puede causar más daños de los que podría causar una extensión más reciente.\n\nEl cambio se aplicará al reiniciar Phi.",
+   "fr": "Chromium ne prend plus en charge Manifest V2, et une future mise à jour de Phi pourrait le supprimer.\n\nLes extensions Manifest V2 peuvent bloquer, rediriger ou modifier vos requêtes vers les sites auxquels elles ont accès, et exécuter du code récupéré sur le Web. Une extension malveillante peut causer davantage de dégâts que ne le pourrait une extension plus récente.\n\nLa modification prend effet au redémarrage de Phi.",
+   "ja": "ChromiumはManifest V2のサポートを終了しており、今後のPhiのアップデートで削除される可能性があります。\n\nManifest V2拡張機能は、アクセスできるサイトへのリクエストをブロック、リダイレクト、変更でき、Webから取得したコードも実行できます。有害な拡張機能であった場合、より新しい拡張機能よりも大きな被害を及ぼす可能性があります。\n\nこの変更は、Phiの再起動後に反映されます。",
+   "ko": "Chromium은 더 이상 Manifest V2를 지원하지 않으며, 향후 Phi 업데이트에서 제거될 수 있어요.\n\nManifest V2 확장 프로그램은 접근할 수 있는 사이트로 보내는 내 요청을 차단하거나 리디렉션하거나 변경할 수 있고, 웹에서 가져온 코드를 실행할 수 있어요. 악성 확장 프로그램이라면 최신 확장 프로그램보다 더 큰 피해를 줄 수 있어요.\n\n변경 사항은 Phi를 다시 시작하면 적용돼요.",
+   "nl": "Chromium ondersteunt Manifest V2 niet meer en een toekomstige update van Phi kan het verwijderen.\n\nManifest V2-extensies kunnen jouw verzoeken aan de sites waartoe ze toegang hebben blokkeren, omleiden of wijzigen, en kunnen code uitvoeren die van het web is opgehaald. Een schadelijke extensie kan meer schade aanrichten dan een nieuwere extensie zou kunnen.\n\nDe wijziging wordt van kracht wanneer Phi opnieuw wordt gestart.",
+   "zh-Hans": "Chromium 已不再支持 Manifest V2，今后的 Phi 更新可能会将其移除。\n\nManifest V2 扩展程序可以拦截、重定向或更改你向其可访问网站发出的请求，还可以运行从网络获取的代码。与新一代扩展程序相比，其中的恶意扩展程序能造成更大的损害。\n\n此更改将在 Phi 重启后生效。",
+   "zh-Hant": "Chromium 已不再支援 Manifest V2，日後的 Phi 更新可能會將其移除。\n\nManifest V2 擴充功能可以封鎖、重新導向或變更你傳送到其可存取網站的請求，還能執行從網路擷取的程式碼。若是惡意的擴充功能，能造成的損害會超過較新的擴充功能。\n\n此變更會在 Phi 重新啟動後生效。"
+  },
+  "settings.advanced.mv2Support.restartPrompt.turnOnTitle": {
+   "de": "Erweiterungen mit Manifest V2 erlauben?",
+   "en": "Allow Manifest V2 extensions?",
+   "es": "¿Permitir extensiones de Manifest V2?",
+   "fr": "Autoriser les extensions Manifest V2 ?",
+   "ja": "Manifest V2拡張機能を許可しますか？",
+   "ko": "Manifest V2 확장 프로그램을 허용할까요?",
+   "nl": "Manifest V2-extensies toestaan?",
+   "zh-Hans": "要允许 Manifest V2 扩展程序吗？",
+   "zh-Hant": "要允許 Manifest V2 擴充功能嗎？"
+  },
+  "settings.advanced.mv2Support.toggle": {
+   "de": "Erweiterungen mit Manifest V2 erlauben",
+   "en": "Allow Manifest V2 extensions",
+   "es": "Permitir extensiones de Manifest V2",
+   "fr": "Autoriser les extensions Manifest V2",
+   "ja": "Manifest V2拡張機能を許可",
+   "ko": "Manifest V2 확장 프로그램 허용",
+   "nl": "Sta Manifest V2-extensies toe",
+   "zh-Hans": "允许 Manifest V2 扩展程序",
+   "zh-Hant": "允許 Manifest V2 擴充功能"
+  },
   "settings.advanced.openTabIndicators.showToggle": {
    "de": "Indikatoren für offene Tabs anzeigen",
    "en": "Show open tab indicators",

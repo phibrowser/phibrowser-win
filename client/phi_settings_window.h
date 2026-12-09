@@ -316,6 +316,12 @@ class PhiSettingsHost {
   // and profiles. Default off; agent Spaces are never affected, and the
   // agent cannot flip it over the control channel.
   virtual void SetAllowAgentUserSpaces(bool enabled) = 0;
+  // Developer ▸ "Allow Manifest V2 extensions" (the Mac's PHI-2311 setting,
+  // on by default on Windows). The framework reads it once at startup, so
+  // the stored value can differ from the one in effect until Phi restarts.
+  virtual bool MV2SupportEnabled() const = 0;
+  virtual bool MV2SupportInEffect() const = 0;
+  virtual void SetMV2SupportEnabled(bool enabled) = 0;
   // Developer ▸ "Profiles agents can use": which profiles an agent may
   // bind a NEW agent Space to. Turning one off stops the next
   // agentSpace.create against it; Spaces already open are untouched.

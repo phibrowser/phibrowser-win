@@ -4946,6 +4946,21 @@ void PhiCoordinator::SetAllowAgentControl(bool enabled) {
   preferences_.SetAllowAgentControl(enabled);
 }
 
+bool PhiCoordinator::MV2SupportEnabled() const {
+  // Without a framework (or before it is up) show the Windows default: on.
+  return framework_ ? framework_->IsMV2SupportEnabled() : true;
+}
+
+bool PhiCoordinator::MV2SupportInEffect() const {
+  return framework_ ? framework_->IsMV2SupportInEffect() : true;
+}
+
+void PhiCoordinator::SetMV2SupportEnabled(bool enabled) {
+  if (framework_) {
+    framework_->SetMV2SupportEnabled(enabled);
+  }
+}
+
 void PhiCoordinator::SetAllowAgentUserSpaces(bool enabled) {
   preferences_.SetAllowAgentUserSpaces(enabled);
 }
