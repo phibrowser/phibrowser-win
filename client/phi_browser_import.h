@@ -96,6 +96,9 @@ struct PhiImportBookmark {
   std::string secondary_title;
   std::string layout;
   std::vector<PhiImportBookmark> children;
+  // Arc's item id (a split entry: the split's own id), so a migration can
+  // find what it already landed. Empty for a Chromium import.
+  std::string source_id;
 };
 
 // One Arc Space: its title, the Chromium profile directory its data lives
