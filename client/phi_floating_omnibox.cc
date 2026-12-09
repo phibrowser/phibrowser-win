@@ -10,6 +10,7 @@
 #include "client/phi_dwrite.h"
 #include "client/phi_i18n.h"
 #include "client/phi_omnibox_session.h"
+#include "client/phi_pop_animation.h"
 
 namespace phi_client {
 
@@ -26,16 +27,26 @@ constexpr int kGlyphSize = 16;
 constexpr int kTextGap = 8;        // … and the text 8 after it,
 constexpr int kTrailing = 12;      // 12 clear of the trailing edge.
 constexpr int kFieldFontSize = 15;
+// Anchored to the sidebar address bar (calculateFrameRelativeToAddressView,
+// the sidebar case — navigation not at the top): never narrower than this,
+// so the card spills out over the page; once it is that wide it gains 2 so
+// its edges clear the capsule's; it sits 1 left of the capsule and 2 above.
+constexpr int kAnchoredMinWidth = 460;  // minOmniBoxWidth.
+constexpr int kAnchoredExtraWidth = 2;
+constexpr int kAnchoredLeftOffset = 1;
+constexpr int kAnchoredTopOffset = 2;
 
 }  // namespace
 
 // static
 PhiFloatingOmnibox* PhiFloatingOmnibox::Open(PhiOmniboxSession* session,
                                              HWND owner,
-                                             const RECT& content) {
+                                             const RECT& content,
+                                             const RECT* anchor,
+                                             const RECT* window) {
   auto* card = new PhiFloatingOmnibox(session);
   card->DeleteWhenDestroyed();
-  if (!card->Create(owner, content)) {
+  if (!card->Create(owner, content, anchor, window)) {
     delete card;
     return nullptr;
   }
@@ -51,7 +62,10 @@ PhiFloatingOmnibox::~PhiFloatingOmnibox() {
   }
 }
 
-bool PhiFloatingOmnibox::Create(HWND owner, const RECT& content) {
+bool PhiFloatingOmnibox::Create(HWND owner,
+                                const RECT& content,
+                                const RECT* anchor,
+                                const RECT* window) {
   ClassSpec spec;
   spec.name = L"PhiFloatingOmnibox";
   spec.cursor = IDC_IBEAM;
@@ -71,21 +85,55 @@ bool PhiFloatingOmnibox::Create(HWND owner, const RECT& content) {
   }
   SetPalette(session_->CardPalette());
 
-  // Centred over the page beside the sidebar; the top where a full box
-  // would sit centred, so the list grows downward without moving the field
-  // (the Mac's anchoredTop).
-  const int content_width = content.right - content.left;
-  const int content_height = content.bottom - content.top;
-  const int width =
-      std::max(Scaled(240), std::min<int>(Scaled(kCardWidth),
-                                          content_width - 2 * Scaled(kEdgeMargin)));
   const int height = Scaled(kCardHeight);
-  const LONG x = content.left + (content_width - width) / 2;
-  const LONG y = content.top + std::max<int>(Scaled(kEdgeMargin),
-                                             (content_height -
-                                              Scaled(kCentringBand)) / 2);
+  int width = 0;
+  LONG x = 0;
+  LONG y = 0;
+  const bool anchored = anchor && window && anchor->right > anchor->left &&
+                        window->right > window->left &&
+                        window->bottom > window->top;
+  if (anchored) {
+    // Over the sidebar address bar, its top-left on the capsule's, as wide
+    // as the capsule but never under kAnchoredMinWidth — so it reaches out
+    // over the page — and kept inside the window (a right-hand sidebar's
+    // card grows leftward). The list then drops flush under it.
+    const int window_width = window->right - window->left;
+    const int min_width = Scaled(kAnchoredMinWidth);
+    width = std::min<int>(std::max<int>(anchor->right - anchor->left,
+                                        min_width),
+                          window_width);
+    if (width >= min_width) {
+      width += Scaled(kAnchoredExtraWidth);
+    }
+    x = std::max<LONG>(window->left,
+                       std::min<LONG>(anchor->left, window->right - width)) -
+        Scaled(kAnchoredLeftOffset);
+    y = std::max<LONG>(window->top,
+                       std::min<LONG>(anchor->top, window->bottom - height)) -
+        Scaled(kAnchoredTopOffset);
+  } else {
+    // Centred over the page beside the sidebar; the top where a full box
+    // would sit centred, so the list grows downward without moving the
+    // field (the Mac's anchoredTop).
+    const int content_width = content.right - content.left;
+    const int content_height = content.bottom - content.top;
+    width = std::max(Scaled(240),
+                     std::min<int>(Scaled(kCardWidth),
+                                   content_width - 2 * Scaled(kEdgeMargin)));
+    x = content.left + (content_width - width) / 2;
+    y = content.top + std::max<int>(Scaled(kEdgeMargin),
+                                    (content_height - Scaled(kCentringBand)) /
+                                        2);
+  }
   placement.anchor = {x, y, x, y};
   Reposition(placement, SIZE{width, height});
+  // It grows out of where the Mac's design scales it from (the
+  // OmniBoxContainerViewController animations, which the Mac itself keeps
+  // switched off): an anchored card from its top-left corner, over the
+  // address bar (layer anchorPoint (0, 1)); a centred one from its centre.
+  // Not the pointer, which a Ctrl+L or Ctrl+T leaves anywhere.
+  SetPopSource(anchored ? POINT{x, y}
+                        : POINT{x + width / 2, y + height / 2});
 
   field_ = ::CreateWindowExW(
       0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_LEFT | ES_AUTOHSCROLL, 0, 0,
@@ -120,6 +168,11 @@ void PhiFloatingOmnibox::Close() {
   // delete) it there — hence closing_, set first.
   closing_ = true;
   const HWND window = hwnd();
+  // Its picture shrinks back to where it grew from (the pop-in's source),
+  // as a dismissed popover's does (PhiPopover::Dismiss): Escape, a commit,
+  // a click outside and Ctrl+T / Ctrl+W all close the card through here.
+  // The window itself goes at once, so nothing waits on the flight.
+  PhiPopOut(window);
   ::PostMessageW(window, WM_CLOSE, 0, 0);
   ::ShowWindow(window, SW_HIDE);
 }

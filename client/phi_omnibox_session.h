@@ -633,6 +633,16 @@ class PhiOmniboxShell {
   // chord — what closes the floating omnibox while it holds the keys (the
   // window-level accelerators cannot see an owned popup's focus).
   virtual bool OmniboxClosesFloating(UINT vk) const = 0;
+  // `vk` with the modifiers now down is the user's Open Location chord
+  // (Ctrl+L by default) — what refills or closes the floating omnibox while
+  // it holds the keys, as above.
+  virtual bool OmniboxOpensLocation(UINT vk) const = 0;
+  // The address bar SITS IN THE SIDEBAR and is on show (Performance, sidebar
+  // expanded): `field` gets its capsule and `window` the shell's client area,
+  // both in screen coords — the floating omnibox opened for the current page
+  // anchors to that capsule (the Mac's SideAddressBar → openLocationBar).
+  // False in every other state; the card then centres over the page.
+  virtual bool OmniboxSidebarAnchor(RECT* field, RECT* window) = 0;
   // A commit is about to land while the native page is up: it blanks its
   // controls now (omniBoxDidClear) so nothing of it lingers over the
   // arriving page.
@@ -713,11 +723,23 @@ class PhiOmniboxSession {
   void StartNewTab();
 
   // --- The floating omnibox (phi_floating_omnibox.h) -----------------------
-  // The Mac's centred omnibox over the page. Its field joins this session,
+  // The Mac's omnibox card over the page. Its field joins this session,
   // so everything below — suggestions, inline completion, the chip — works
-  // in it as in the address field; a commit opens a NEW tab.
+  // in it as in the address field.
   // `toggle`: an open card closes instead (Ctrl+T again).
+  // `new_tab`: the card is a new tab — it opens empty, centred, and a commit
+  // opens a NEW tab. Otherwise it edits the CURRENT page: it opens holding
+  // that page's whole URL, selected (typing replaces it), anchored to the
+  // sidebar address bar when there is one (OmniboxSidebarAnchor), and a
+  // commit navigates the page.
   void ShowFloating(bool toggle, bool new_tab = true);
+  // The Mac's openLocationBar (a press on the sidebar address bar, Ctrl+L):
+  // the card for the current page, anchored to the sidebar address bar.
+  // `anchored_only`: open only when there is a sidebar address bar to anchor
+  // to, and return false otherwise so the caller edits the field in place
+  // (the vertical and horizontal layouts' top address bar). Without it a
+  // missing anchor centres the card (a collapsed Performance sidebar).
+  bool OpenLocation(bool anchored_only);
   // The Mac's Split with New Tab under the Omnibox behaviour: the card opens,
   // and what it commits becomes `anchor`'s split pane; a row's open tab, with
   // Ctrl held, pairs that tab. False under the New Tab Page behaviour.
@@ -884,6 +906,14 @@ class PhiOmniboxSession {
   void CommitKeyword(HWND edit);
   // The floating card's field, or null.
   HWND FloatingField() const;
+  // Puts the current page's whole URL in the card's field, selected, without
+  // running autocomplete (the Mac's updateStatus with
+  // suppressAutomaticSearch), and marks the card as editing the page.
+  void FillFloatingWithPage();
+  // The Open Location chord pressed inside the card (the Mac's toggleOmniBox
+  // from the address bar while it is up): a new-tab card is refilled with
+  // the current page, a card already editing the page closes.
+  void OnOpenLocationInFloating();
   // `edit` can carry the chip: the address field or the card's.
   bool IsChipField(HWND edit) const;
   // Re-seats `edit` for its chip / hint and repaints its box.
@@ -990,6 +1020,10 @@ class PhiOmniboxSession {
   // The floating card while it is up (self-deleting; cleared from its
   // OnNcDestroy and whenever it is closed).
   RAW_PTR_EXCLUSION PhiFloatingOmnibox* floating_ = nullptr;
+  // The card up edits the current page (ShowFloating with new_tab false)
+  // rather than standing in for a new tab: the Open Location chord inside it
+  // closes it instead of refilling it (the Mac's toggleOmniBox).
+  bool floating_for_page_ = false;
   // The chip: the field it sits in, the engine's keyword (empty = no chip)
   // and display name, and the pill's measured width.
   HWND keyword_field_ = nullptr;

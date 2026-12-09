@@ -2331,7 +2331,12 @@ void PhiShellWindow::MenuFocusPageForFind() {
 }
 
 void PhiShellWindow::MenuFocusAddressField() {
-  FocusAddressField();
+  // Open Location (Ctrl+L): with the address bar in the sidebar it pops out
+  // over the page (GitHub #32); a top address bar is edited in place.
+  sidecar_keyboard_ = false;
+  if (!omnibox_->OpenLocation(/*anchored_only=*/true)) {
+    FocusAddressField();
+  }
 }
 
 void PhiShellWindow::MenuRefreshNavState() {
@@ -3370,6 +3375,42 @@ bool PhiShellWindow::OmniboxClosesFloating(UINT vk) const {
       vk, ::GetKeyState(VK_CONTROL) < 0, ::GetKeyState(VK_SHIFT) < 0,
       ::GetKeyState(VK_MENU) < 0);
   return command == kCmdNewTab || command == kCmdCloseTab;
+}
+
+bool PhiShellWindow::OmniboxOpensLocation(UINT vk) const {
+  if (!services_.prefs) {
+    return false;
+  }
+  return services_.prefs->MatchRebindableChord(
+             vk, ::GetKeyState(VK_CONTROL) < 0, ::GetKeyState(VK_SHIFT) < 0,
+             ::GetKeyState(VK_MENU) < 0) == kCmdOpenLocation;
+}
+
+bool PhiShellWindow::OmniboxSidebarAnchor(RECT* field, RECT* window) {
+  if (!shell_hwnd_ || !field || !window) {
+    return false;
+  }
+  // Only Performance carries the address bar in the sidebar, and only while
+  // the sidebar is out: collapsed, the field is hidden (OmniboxFieldHidden)
+  // and the card centres instead.
+  if (layout_mode_ != PhiLayoutMode::kPerformance || sidebar_collapsed_ ||
+      OmniboxFieldHidden() || ::IsIconic(shell_hwnd_)) {
+    return false;
+  }
+  RECT capsule = ComputeWindowLayout().url_field;
+  RECT client = {};
+  ::GetClientRect(shell_hwnd_, &client);
+  if (capsule.right <= capsule.left || capsule.bottom <= capsule.top ||
+      client.right <= client.left || client.bottom <= client.top) {
+    return false;
+  }
+  ::MapWindowPoints(shell_hwnd_, HWND_DESKTOP,
+                    reinterpret_cast<POINT*>(&capsule), 2);
+  ::MapWindowPoints(shell_hwnd_, HWND_DESKTOP,
+                    reinterpret_cast<POINT*>(&client), 2);
+  *field = capsule;
+  *window = client;
+  return true;
 }
 
 bool PhiShellWindow::OmniboxContentScreenRect(RECT* out) {
@@ -8232,8 +8273,12 @@ void PhiShellWindow::OnChromeClick(int x, int y) {
     // EDIT leaves -- opens the address for editing, the whole URL selected:
     // the Mac's click surface spans its text region from the capsule's
     // leading edge (WebContentAddressBarDragSurface), with no icon there
-    // (PHI-2203).
-    FocusAddressField();
+    // (PHI-2203). The sidebar address bar pops out instead, as a press on
+    // its text does (GitHub #32).
+    sidecar_keyboard_ = false;
+    if (!omnibox_->OpenLocation(/*anchored_only=*/true)) {
+      FocusAddressField();
+    }
     return;
   }
   for (const BarItem& item : bar_items_) {

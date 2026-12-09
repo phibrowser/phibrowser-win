@@ -2620,6 +2620,8 @@ class PhiShellWindow : public PhiHitSource,
   bool OmniboxNativePageBox(RECT* out) const override;
   bool OmniboxContentScreenRect(RECT* out) override;
   bool OmniboxClosesFloating(UINT vk) const override;
+  bool OmniboxOpensLocation(UINT vk) const override;
+  bool OmniboxSidebarAnchor(RECT* field, RECT* window) override;
   void OmniboxNativePageCommitting() override;
 
   // --- PhiNativePagesShell: what the native pages ask of their shell -------

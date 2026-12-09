@@ -531,10 +531,70 @@ void PhiOmniboxSession::ShowFloating(bool toggle, bool new_tab) {
   // tab closed under it).
   Sync(/*force=*/true);
   user_text_.clear();
-  floating_ = PhiFloatingOmnibox::Open(this, shell_hwnd, content);
+  // A card for the current page grows out of the sidebar address bar when
+  // one is on show (the Mac anchors to SideAddressBar); a new-tab card, and
+  // a page card with no sidebar bar to anchor to, centres over the page.
+  RECT anchor = {};
+  RECT window = {};
+  const bool anchored =
+      !new_tab && shell_->OmniboxSidebarAnchor(&anchor, &window);
+  floating_ = PhiFloatingOmnibox::Open(this, shell_hwnd, content,
+                                       anchored ? &anchor : nullptr,
+                                       anchored ? &window : nullptr);
   // Under the Omnibox behaviour the card IS the new tab: what it commits
   // opens in a fresh one (or births the empty window's first).
   new_tab_pending_ = new_tab && floating_ != nullptr;
+  floating_for_page_ = false;
+  if (floating_ && !new_tab) {
+    FillFloatingWithPage();
+  }
+}
+
+bool PhiOmniboxSession::OpenLocation(bool anchored_only) {
+  if (anchored_only) {
+    RECT anchor = {};
+    RECT window = {};
+    if (!shell_->OmniboxSidebarAnchor(&anchor, &window)) {
+      return false;
+    }
+  }
+  ShowFloating(/*toggle=*/false, /*new_tab=*/false);
+  return floating_visible();
+}
+
+void PhiOmniboxSession::FillFloatingWithPage() {
+  const HWND card_field = FloatingField();
+  if (!card_field) {
+    return;
+  }
+  floating_for_page_ = true;
+  user_text_.clear();
+  // The whole URL, as the address field shows it once focused (phi:// for
+  // Chromium's own pages); programmatic, so EN_CHANGE starts no query.
+  SetFieldText(card_field, PhiOmniboxBrandUrl(nav_url_), 0, 0);
+  // Typing replaces it; the caret at the start keeps the host in view.
+  SelectWholeField(card_field);
+  floating_->Relayout();
+}
+
+void PhiOmniboxSession::OnOpenLocationInFloating() {
+  if (!floating_) {
+    return;
+  }
+  if (floating_for_page_) {
+    // Ctrl+L again: the card goes, as a second ⌘L closes the Mac's.
+    HideFloating(/*focus_content=*/true);
+    return;
+  }
+  // A new-tab card turns into one for the current page (the Mac's
+  // "address-bar-refill"): the new-tab gesture ends, the chip comes down.
+  ClosePopup(/*stop_query=*/true);
+  if (keyword_mode()) {
+    ExitKeyword(std::wstring(), /*requery=*/false);
+  }
+  new_tab_pending_ = false;
+  split_anchor_ = TabId();
+  FillFloatingWithPage();
 }
 
 void PhiOmniboxSession::OpenFloatingSoon() {
@@ -573,6 +633,7 @@ void PhiOmniboxSession::HideFloating(bool focus_content) {
   }
   PhiFloatingOmnibox* card = floating_;
   floating_ = nullptr;
+  floating_for_page_ = false;
   if (keyword_field_ && keyword_field_ == card->field()) {
     ExitKeyword(std::wstring(), /*requery=*/false);
   }
@@ -594,6 +655,7 @@ void PhiOmniboxSession::OnFloatingDismissed() {
 void PhiOmniboxSession::OnFloatingDestroyed(PhiFloatingOmnibox* card) {
   if (floating_ == card) {
     floating_ = nullptr;
+    floating_for_page_ = false;
     ClosePopup(/*stop_query=*/true);
   }
   if (keyword_field_ && card && keyword_field_ == card->field()) {
@@ -2123,6 +2185,13 @@ LRESULT CALLBACK PhiOmniboxSession::FieldProc(HWND hwnd,
         self->HideFloating(/*focus_content=*/true);
         return 0;
       }
+      if (self && hwnd == self->FloatingField() &&
+          self->shell_->OmniboxOpensLocation(static_cast<UINT>(wparam))) {
+        // Ctrl+L inside the card: the window's accelerators cannot see an
+        // owned popup's keys, so the card answers it itself.
+        self->OnOpenLocationInFloating();
+        return 0;
+      }
       if (wparam == VK_INSERT && self && ::GetKeyState(VK_SHIFT) < 0 &&
           ::GetKeyState(VK_CONTROL) >= 0) {
         self->PasteInto(hwnd);  // Shift+Insert: the EDIT's own paste.
@@ -2134,7 +2203,8 @@ LRESULT CALLBACK PhiOmniboxSession::FieldProc(HWND hwnd,
       // only produce the "unhandled character" beep.
       // (Ctrl+Enter arrives as a line feed.)
       if (wparam == VK_RETURN || wparam == VK_ESCAPE || wparam == VK_TAB ||
-          wparam == 0x0A || wparam == 0x14 || wparam == 0x17) {  // ^T ^W
+          wparam == 0x0A || wparam == 0x0C || wparam == 0x14 ||
+          wparam == 0x17) {  // ^L ^T ^W
         return 0;
       }
       if (self) {
@@ -2296,6 +2366,15 @@ LRESULT CALLBACK PhiOmniboxSession::FieldProc(HWND hwnd,
       // the extension popup closes on it as on any other chrome press.
       if (self) {
         self->shell_->OmniboxFieldPressed();
+        if (msg == WM_LBUTTONDOWN && hwnd == self->field_ &&
+            self->field_at_rest_ &&
+            self->OpenLocation(/*anchored_only=*/true)) {
+          // The sidebar address bar pops out: the press opens the floating
+          // omnibox over it for the current page (the Mac's
+          // SideAddressBar.mouseDown → openLocationBar). The EDIT never sees
+          // the press, so it takes neither focus nor the capture.
+          return 0;
+        }
         if (msg == WM_LBUTTONDOWN && hwnd == self->field_ &&
             self->field_at_rest_) {
           // The press that starts an edit selects the whole URL, as the Mac's

@@ -139,6 +139,13 @@ class PhiPopover : public PhiWindow {
   void OnEscape() override;
 
   const Options& options() const { return options_; }
+  // Where the pop-in grows from and the pop-out shrinks back to, in screen
+  // coordinates, for a popover whose anchor does not say (an explicit
+  // placement takes the pointer otherwise). Call it before Show().
+  void SetPopSource(POINT screen) {
+    has_pop_source_ = true;
+    pop_source_ = screen;
+  }
 
  private:
   HWND owner_ = nullptr;

@@ -13,10 +13,14 @@ namespace phi_client {
 
 class PhiOmniboxSession;
 
-// The Mac's centred omnibox (OmniBoxContainerViewController, opened by
-// toggleOmniBox(fromAddressBar: false)): under "New tab behavior = Omnibox"
-// Ctrl+T, the New Tab rows and an empty window open this card over the
-// page instead of a new-tab page, and the tab is born when it commits.
+// The Mac's omnibox card (OmniBoxContainerViewController). Centred over the
+// page (toggleOmniBox(fromAddressBar: false)): under "New tab behavior =
+// Omnibox" Ctrl+T, the New Tab rows and an empty window open it instead of
+// a new-tab page, and the tab is born when it commits; a collapsed
+// Performance sidebar's Ctrl+L opens it for the current page. Anchored to
+// the sidebar address bar (fromAddressBar: true with SideAddressBar as the
+// address view): a press on that bar, or Ctrl+L while it is on show, pops
+// the address out over the page (GitHub #32).
 //
 // A popover — owned, activating, DWM-rounded and shadowed — holding its own
 // EDIT, which joins the address field's PhiOmniboxSession (AttachField):
@@ -27,12 +31,17 @@ class PhiOmniboxSession;
 // PhiOmniboxSession::OnFloatingDestroyed.
 class PhiFloatingOmnibox : public PhiPopover {
  public:
-  // Opens the card centred over `content` (screen pixels: the page area
-  // beside the sidebar) and focuses its field. Null when the window could
-  // not be created.
+  // Opens the card and focuses its field. Centred over `content` (screen
+  // pixels: the page area beside the sidebar) — or, given `anchor` (the
+  // sidebar address bar's capsule) and `window` (the shell's client area,
+  // both in screen pixels), laid over the capsule and growing out over the
+  // page (the Mac's calculateFrameRelativeToAddressView). Null when the
+  // window could not be created.
   static PhiFloatingOmnibox* Open(PhiOmniboxSession* session,
                                   HWND owner,
-                                  const RECT& content);
+                                  const RECT& content,
+                                  const RECT* anchor = nullptr,
+                                  const RECT* window = nullptr);
 
   PhiFloatingOmnibox(const PhiFloatingOmnibox&) = delete;
   PhiFloatingOmnibox& operator=(const PhiFloatingOmnibox&) = delete;
@@ -62,7 +71,10 @@ class PhiFloatingOmnibox : public PhiPopover {
   explicit PhiFloatingOmnibox(PhiOmniboxSession* session);
   ~PhiFloatingOmnibox() override;
 
-  bool Create(HWND owner, const RECT& content);
+  bool Create(HWND owner,
+              const RECT& content,
+              const RECT* anchor,
+              const RECT* window);
   HFONT FieldFont();
 
   RAW_PTR_EXCLUSION PhiOmniboxSession* session_;
