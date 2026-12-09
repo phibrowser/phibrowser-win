@@ -273,6 +273,11 @@ class PhiAppMenuShell {
   virtual bool MenuReaderOfferable() const = 0;
   // Back/Forward over a tab the reader covers means "leave the reader".
   virtual bool MenuLeaveReaderForNavigation() = 0;
+  // Back/Forward while a Peek is presented over the active tab: moves
+  // through the Peek's own history; Back on its first page closes the Peek;
+  // Forward with nothing ahead does nothing. True when a Peek was in front
+  // and took the command; false when none is (the tab's own Back/Forward).
+  virtual bool MenuNavigatePresentedPeek(bool forward) = 0;
 
   // --- Commands the bar hands back ----------------------------------------
   // True while an agent holds this (agent) window: the tab, navigation

@@ -265,6 +265,12 @@ class PhiSurfaceCoordinator {
   bool HasPeek() const;
   // Whether any surface at all is attached (the press hook's guard).
   bool HasSurfaces() const { return !surfaces_.empty(); }
+  // Whether the mouse's side buttons pressed in `target` at `screen_point`
+  // belong to a Peek card on screen: inside the card (its page, its
+  // chips), or on the opener's page pane around it — where a press would
+  // dismiss it (PhiSurfacePanel::ClickDismisses). The sidebar and the
+  // window chrome are not (PHI-2335).
+  bool PeekTakesSideButton(HWND target, POINT screen_point) const;
   // Dismisses the Peek card(s) floating over `shell`, skipping any whose
   // card contains `inside` (a click landing in the card itself). Returns
   // true when one was dismissed.

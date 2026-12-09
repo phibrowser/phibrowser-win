@@ -1247,6 +1247,22 @@ RECT PhiShellWindow::reader_button_rect() {
   return ComputeLayout().reader;
 }
 
+RECT PhiShellWindow::back_button_rect() {
+  return ComputeLayout().back;
+}
+
+RECT PhiShellWindow::forward_button_rect() {
+  return ComputeLayout().forward;
+}
+
+bool PhiShellWindow::back_button_enabled() const {
+  return omnibox_->can_go_back();
+}
+
+bool PhiShellWindow::forward_button_enabled() const {
+  return omnibox_->can_go_forward();
+}
+
 RECT PhiShellWindow::sidebar_toggle_rect() {
   return ComputeLayout().sidebar_toggle;
 }
@@ -2376,6 +2392,50 @@ bool PhiShellWindow::MenuReaderOfferable() const {
 
 bool PhiShellWindow::MenuLeaveReaderForNavigation() {
   return LeaveReaderViewForNavigation();
+}
+
+bool PhiShellWindow::MenuNavigatePresentedPeek(bool forward) {
+  return PeekBackForward(forward);
+}
+
+const phi_framework::WindowSnapshot* PhiShellWindow::PresentedPeekSnapshot(
+    phi_framework::WindowSnapshot* pulled) const {
+  const BrowserId page = PageCommandBrowser();
+  if (!model_ || !page.valid() || page == active_browser_id()) {
+    return nullptr;  // No Peek in front.
+  }
+  if (const phi_framework::WindowSnapshot* snapshot = model_->Get(page)) {
+    return snapshot;
+  }
+  // A peek presented before its first push.
+  return framework_ && PhiWindowModel::Pull(framework_, page, pulled)
+             ? pulled
+             : nullptr;
+}
+
+bool PhiShellWindow::PeekBackForward(bool forward) {
+  const BrowserId page = PageCommandBrowser();
+  if (!framework_ || !page.valid() || page == active_browser_id()) {
+    return false;  // No Peek in front: the tab's own Back/Forward.
+  }
+  phi_framework::WindowSnapshot pulled;
+  const phi_framework::WindowSnapshot* snapshot = PresentedPeekSnapshot(&pulled);
+  if (forward) {
+    // Nothing ahead: nothing happens (the button is greyed), and the
+    // opener's history beneath the card is never touched.
+    if (snapshot && snapshot->nav.can_go_forward) {
+      framework_->GoForward(page.value);
+    }
+    return true;
+  }
+  if (snapshot && snapshot->nav.can_go_back) {
+    framework_->GoBack(page.value);
+    return true;
+  }
+  // The Peek's first page: Back leaves the preview (the Mac's
+  // closePeekForBackForwardNavigation), never the opener's history.
+  LeaveReaderViewForNavigation();
+  return true;
 }
 
 std::vector<PhiAgentPipView> PhiShellWindow::MenuAgentSpaces() const {
@@ -4125,8 +4185,8 @@ void PhiShellWindow::RebuildNavState() {
   // The field describes the page in front of the user: the Peek presented
   // over the active tab, else the tab itself (PageCommandBrowser — the
   // Mac's pageCommandTarget seeding the omnibox, PHI-1745). Back/Forward
-  // stay the strip tab's: over a peek they close it rather than navigate
-  // (LeaveReaderViewForNavigation), so their enablement is the opener's.
+  // follow the same page: over a peek they move through the peek's history
+  // (PeekBackForward, PHI-2335), so their enablement is the peek's.
   const BrowserId browser = active_browser_id();
   const BrowserId page = PageCommandBrowser();
   const phi_framework::WindowSnapshot* snapshot =
@@ -4143,10 +4203,10 @@ void PhiShellWindow::RebuildNavState() {
   }
   phi_framework::NavState nav = snapshot->nav;
   if (page != browser) {
-    if (const phi_framework::WindowSnapshot* opener = model_->Get(browser)) {
-      nav.can_go_back = opener->nav.can_go_back;
-      nav.can_go_forward = opener->nav.can_go_forward;
-    }
+    // Over a Peek, Back/Forward walk the Peek's own history
+    // (PeekBackForward): Forward is live while it has an entry ahead, and
+    // Back always is — on the Peek's first page it closes the Peek.
+    nav.can_go_back = true;
   }
   omnibox_->RebuildNavState(&nav, page);
 }
@@ -8110,6 +8170,11 @@ void PhiShellWindow::OnChromeClick(int x, int y) {
     return;
   }
   if (framework_ && ::PtInRect(&layout.back, pt)) {
+    // Over a Peek, Back walks the Peek's history and closes it from its
+    // first page (PHI-2335) — the Alt+Left rule.
+    if (PeekBackForward(/*forward=*/false)) {
+      return;
+    }
     // Back while the reader covers this tab reads as "leave the reader" —
     // the Mac's closeReaderOverlayForBackForwardNavigation, and what the
     // in-place reader did before there was an overlay.
@@ -8127,6 +8192,9 @@ void PhiShellWindow::OnChromeClick(int x, int y) {
     return;
   }
   if (framework_ && ::PtInRect(&layout.forward, pt)) {
+    if (PeekBackForward(/*forward=*/true)) {
+      return;
+    }
     if (LeaveReaderViewForNavigation()) {
       return;
     }

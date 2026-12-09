@@ -1094,6 +1094,28 @@ bool PhiSurfaceCoordinator::DismissPeeksForShell(HWND shell,
   return !to_dismiss.empty();
 }
 
+bool PhiSurfaceCoordinator::PeekTakesSideButton(HWND target,
+                                                POINT screen_point) const {
+  const HWND shell = target ? ::GetAncestor(target, GA_ROOT) : nullptr;
+  if (!shell) {
+    return false;
+  }
+  bool takes = false;
+  surfaces_.ForEach([&](PhiSurfacePanel& panel) {
+    if (takes || panel.kind() != SidebarSurface::kPeek) {
+      return;
+    }
+    const HWND card = panel.hwnd();
+    // Only the card on screen: another tab's hidden peek waits for its tab.
+    if (!card || ::GetAncestor(card, GA_ROOT) != shell ||
+        !::IsWindowVisible(card)) {
+      return;
+    }
+    takes = panel.ContainsWindow(target) || panel.ClickDismisses(screen_point);
+  });
+  return takes;
+}
+
 void PhiSurfaceCoordinator::RepositionPeeks() {
   surfaces_.ForEach([](PhiSurfacePanel& panel) {
     if (panel.kind() == SidebarSurface::kPeek) {

@@ -940,6 +940,18 @@ class PhiShellWindow : public PhiHitSource,
   // Navigation). False when no such surface is up and the command is an
   // ordinary one.
   bool LeaveReaderViewForNavigation();
+  // Back/Forward while a Peek is presented over the active tab
+  // (PageCommandBrowser) — the toolbar buttons, the History menu and its
+  // Alt+Left/Right chords, the mouse's side buttons (PHI-2335): moves
+  // through the Peek's own history; Back on the Peek's first page closes
+  // the Peek (LeaveReaderViewForNavigation); Forward with nothing ahead
+  // does nothing. The opener's history beneath the card is never touched.
+  // False when no Peek is in front, for the tab's own Back/Forward.
+  bool PeekBackForward(bool forward);
+  // The presented Peek's snapshot (`pulled` holds it when the model has
+  // none yet), or null when no Peek is in front.
+  const phi_framework::WindowSnapshot* PresentedPeekSnapshot(
+      phi_framework::WindowSnapshot* pulled) const;
   // Ctrl+click on Back or Forward (Ctrl+Shift: foreground): the page opens
   // in a copy of the tab that keeps its history. False when the active tab
   // cannot be copied (a split pane, an agent's drive), for the plain click.
@@ -1445,6 +1457,13 @@ class PhiShellWindow : public PhiHitSource,
   // reason as the field: a test asserting the button appeared should read the
   // layout, not count pixels.
   RECT reader_button_rect();
+  // The toolbar's Back / Forward buttons and whether each draws enabled
+  // (the page in front's history — a presented Peek's, PHI-2335), for the
+  // layout verb: a test asserting the state reads it, not the glyph's ink.
+  RECT back_button_rect();
+  RECT forward_button_rect();
+  bool back_button_enabled() const;
+  bool forward_button_enabled() const;
   // The caption band's sidebar toggle (empty in comfortable), and whether
   // the sidebar is collapsed behind it — for the layout verb.
   RECT sidebar_toggle_rect();
@@ -2515,6 +2534,7 @@ class PhiShellWindow : public PhiHitSource,
   bool MenuReaderActive() const override;
   bool MenuReaderOfferable() const override;
   bool MenuLeaveReaderForNavigation() override;
+  bool MenuNavigatePresentedPeek(bool forward) override;
   std::vector<PhiAgentPipView> MenuAgentSpaces() const override;
   void MenuSwitchSpace(const std::string& space_id) override;
   // The mouse's back (XBUTTON1) / forward (XBUTTON2) button over the docked

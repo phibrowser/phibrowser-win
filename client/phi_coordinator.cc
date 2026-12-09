@@ -168,6 +168,17 @@ constexpr UINT WM_PHI_REFRESH_CARDS = WM_APP + 15;
 // "Open in Split View" from a surface page's own gesture, where that
 // page's WebContents is on the stack (2026-10-14 review H1/H2).
 constexpr UINT WM_PHI_SURFACE_TURN = WM_APP + 16;
+// The mouse's back (XBUTTON1) / forward (XBUTTON2) button went down over a
+// Peek card or the page pane around it (PHI-2335): the Peek's Back/Forward
+// rule (PhiShellWindow::PeekBackForward), on a turn of its own — a Back on
+// the Peek's first page closes the Peek's browser, which must not happen
+// inside the hook. wparam is the window the button went down in, lparam 1
+// for the forward button.
+constexpr UINT WM_PHI_PEEK_SIDE_BUTTON = WM_APP + 17;
+// The side button's release still owed to a press the hook took: swallowed
+// too, wherever it lands, so the window under the pointer once the Peek is
+// gone (the opener) gets no WM_APPCOMMAND back / forward from it.
+bool g_swallow_side_button_up = false;
 }  // namespace
 
 void PhiCoordinator::OnFrameworkReady(phi_framework::PhiFramework* framework,
@@ -453,6 +464,22 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
       for (PhiShellWindow* controller : self->registry_.Controllers()) {
         if (root && controller->shell_hwnd() == root) {
           controller->NoteKeyboardAfterPress();
+        }
+      }
+    }
+    return 0;
+  }
+  if (msg == WM_PHI_PEEK_SIDE_BUTTON) {
+    auto* self = reinterpret_cast<PhiCoordinator*>(
+        ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    const HWND target = reinterpret_cast<HWND>(wparam);
+    const HWND root =
+        ::IsWindow(target) ? ::GetAncestor(target, GA_ROOT) : nullptr;
+    if (self && root) {
+      for (PhiShellWindow* controller : self->registry_.Controllers()) {
+        if (controller->shell_hwnd() == root) {
+          controller->PeekBackForward(/*forward=*/lparam != 0);
+          break;
         }
       }
     }
@@ -7799,6 +7826,33 @@ LRESULT CALLBACK PhiCoordinator::MouseHookProc(int code,
       wparam == WM_LBUTTONDOWN || wparam == WM_RBUTTONDOWN ||
       wparam == WM_MBUTTONDOWN || wparam == WM_NCLBUTTONDOWN ||
       wparam == WM_NCRBUTTONDOWN || wparam == WM_NCMBUTTONDOWN;
+  if (code == HC_ACTION && self &&
+      (wparam == WM_XBUTTONDOWN || wparam == WM_XBUTTONDBLCLK ||
+       wparam == WM_XBUTTONUP)) {
+    // A press clears what an earlier one left owing (its release went to
+    // another thread's window).
+    const bool owed_up = std::exchange(g_swallow_side_button_up, false);
+    if (wparam == WM_XBUTTONUP) {
+      if (owed_up) {
+        return 1;
+      }
+    } else if (self->surface_coordinator_.HasPeek() && self->msg_hwnd_) {
+      // Over a Peek card, or the page pane around it, the side buttons are
+      // the Peek's Back/Forward (PHI-2335), as Alt+Left/Right and the
+      // toolbar buttons are: taken here, press and release, so Chromium
+      // neither navigates the Peek a second time nor moves the opener's
+      // history beneath the card. The sidebar keeps its Space switching.
+      const auto* hook = reinterpret_cast<MOUSEHOOKSTRUCTEX*>(lparam);
+      if (self->surface_coordinator_.PeekTakesSideButton(hook->hwnd,
+                                                         hook->pt)) {
+        ::PostMessageW(self->msg_hwnd_, WM_PHI_PEEK_SIDE_BUTTON,
+                       reinterpret_cast<WPARAM>(hook->hwnd),
+                       HIWORD(hook->mouseData) == XBUTTON2 ? 1 : 0);
+        g_swallow_side_button_up = true;
+        return 1;
+      }
+    }
+  }
   if (code == HC_ACTION && self && button_down) {
     // A click during an Alt hold makes it a chord, not the bare tap that
     // summons the menu titles on release.

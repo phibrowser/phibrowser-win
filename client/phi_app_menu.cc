@@ -1397,6 +1397,11 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
       return true;
     }
     case kCmdBack:
+      // Over a Peek, Alt+Left walks the Peek's history, closing it from its
+      // first page (PHI-2335).
+      if (c->MenuNavigatePresentedPeek(/*forward=*/false)) {
+        return true;
+      }
       // Back over a tab the reader is covering means "leave the reader" —
       // the same rule the toolbar's back button follows.
       if (c->MenuLeaveReaderForNavigation()) {
@@ -1407,6 +1412,9 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
       }
       return true;
     case kCmdForward:
+      if (c->MenuNavigatePresentedPeek(/*forward=*/true)) {
+        return true;
+      }
       if (c->MenuLeaveReaderForNavigation()) {
         return true;
       }

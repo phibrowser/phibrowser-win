@@ -165,6 +165,11 @@ PhiVerbResult PhiControlDispatcher::VerbWindowLayout(
   // constants has to scale them by this.
   out.Set("dpi", static_cast<int>(shell->dpi()));
   out.Set("urlField", RectDict(shell->url_field_rect()));
+  // The toolbar's Back / Forward and whether each draws enabled.
+  out.Set("back", RectDict(shell->back_button_rect()));
+  out.Set("forward", RectDict(shell->forward_button_rect()));
+  out.Set("backEnabled", shell->back_button_enabled());
+  out.Set("forwardEnabled", shell->forward_button_enabled());
   // Reader View's button, and the two verdicts behind it. An empty rect
   // means the reader is not being offered for the active tab; the two
   // flags say which signal (if either) would have offered it.
