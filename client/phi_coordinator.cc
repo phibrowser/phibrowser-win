@@ -47,6 +47,7 @@
 #include "client/phi_i18n.h"
 #include "client/phi_icons.h"
 #include "client/phi_menu_paint.h"
+#include "client/phi_metrics_consent.h"
 #include "client/phi_modal_scope.h"
 #include "client/phi_new_tab_page.h"
 #include "client/phi_peek_panel.h"
@@ -175,6 +176,10 @@ constexpr UINT WM_PHI_SURFACE_TURN = WM_APP + 16;
 // inside the hook. wparam is the window the button went down in, lparam 1
 // for the forward button.
 constexpr UINT WM_PHI_PEEK_SIDE_BUTTON = WM_APP + 17;
+// A value under Chromium's usage-statistics consent key was written (posted
+// by PhiMetricsConsentWatch from a thread-pool wait): the client's switch
+// follows the stored consent (PHI-2394).
+constexpr UINT WM_PHI_METRICS_CONSENT = WM_APP + 18;
 // The side button's release still owed to a press the hook took: swallowed
 // too, wherever it lands, so the window under the pointer once the Peek is
 // gone (the opener) gets no WM_APPCOMMAND back / forward from it.
@@ -503,6 +508,18 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
     }
     return 0;
   }
+  if (msg == WM_PHI_METRICS_CONSENT) {
+    auto* self = reinterpret_cast<PhiCoordinator*>(
+        ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (self && self->metrics_consent_watch_) {
+      // Re-armed before the read, so a write in between signals again.
+      self->metrics_consent_watch_->Arm();
+      if (std::optional<bool> stored = PhiReadStoredMetricsConsent()) {
+        self->AdoptStoredMetricsConsent(*stored);
+      }
+    }
+    return 0;
+  }
   if (msg == WM_PHI_SURFACE_TURN) {
     auto* self = reinterpret_cast<PhiCoordinator*>(
         ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
@@ -590,6 +607,7 @@ void PhiCoordinator::FlushForShutdown() {
   FlushDirtyStores();
   // The spool and the outbox worker: both are best-effort and idempotent
   // (a second call finds no thread to join and rewrites the same spool).
+  metrics_consent_watch_.reset();
   PhiTelemetry::Get().Stop();
   account_.FlushForShutdown();
   PhiUpdater::Shutdown();
@@ -4246,10 +4264,35 @@ void PhiCoordinator::LoadStores(const std::wstring& user_data_dir) {
   // The consent reaches the pipeline the moment it is known: Start() ran
   // before this file was read, and every event until now was dropped. The
   // same switch is Chromium's metrics + crash-upload consent (release
-  // review R1): pushed through the framework, as the Mac's onboarding does,
-  // so Crashpad and UMA follow the user's choice and nothing else.
+  // review R1), and Chromium's stored consent is the one source of truth
+  // (PHI-2394, phi_metrics_consent.h): phi://settings/people changes it
+  // without the client, and pushing this file's copy over it at launch
+  // turned the user's "off" back on. So the client takes the stored value
+  // here and follows it live; it pushes only its own changes (Settings,
+  // onboarding). The watch is armed before the read: Chromium rewrites the
+  // value from Local State on a posted task at every launch
+  // (ApplyMetricsReportingPolicy), and a write after the read must reach
+  // the client too.
+  if (msg_hwnd_ && !metrics_consent_watch_) {
+    metrics_consent_watch_ = std::make_unique<PhiMetricsConsentWatch>(
+        msg_hwnd_, WM_PHI_METRICS_CONSENT);
+    if (!metrics_consent_watch_->Arm()) {
+      LOG(WARNING) << "[PhiClient] usage statistics consent not watched; "
+                      "the client follows it at the next launch";
+    }
+  }
+  const std::optional<bool> stored_consent = PhiReadStoredMetricsConsent();
+  LOG(INFO) << "[PhiClient] usage statistics consent: stored "
+            << (!stored_consent ? "unset" : *stored_consent ? "on" : "off")
+            << ", client " << (settings.analytics_enabled ? "on" : "off");
+  if (stored_consent) {
+    AdoptStoredMetricsConsent(*stored_consent);
+  } else {
+    // Never stored (Chromium had not written it yet): the client's value,
+    // pushed as before.
+    framework_->SetMetricsReportingEnabled(settings.analytics_enabled);
+  }
   PhiTelemetry::Get().SetEnabled(settings.analytics_enabled);
-  framework_->SetMetricsReportingEnabled(settings.analytics_enabled);
   // The launch's events, now that both the settings they describe and the
   // consent that gates them are in: the Mac SDK's install / update /
   // opened lifecycle, then the settings snapshot AppController takes.
@@ -4564,6 +4607,17 @@ void PhiCoordinator::PushRestorePreference() {
                                       preferences_.RestoreLastSession());
     }
   }
+}
+
+void PhiCoordinator::AdoptStoredMetricsConsent(bool enabled) {
+  if (enabled != preferences_.AnalyticsEnabled()) {
+    LOG(INFO) << "[PhiClient] usage statistics consent follows the stored "
+                 "value: "
+              << (enabled ? "on" : "off");
+  }
+  adopting_stored_metrics_consent_ = true;
+  preferences_.SetAnalyticsEnabled(enabled);  // No-op when it already agrees.
+  adopting_stored_metrics_consent_ = false;
 }
 
 bool PhiCoordinator::AnalyticsEnabled() const {
@@ -5398,7 +5452,9 @@ void PhiCoordinator::OnPreferencesChanged(
       return;
     case PreferenceChange::kAnalytics:
       PhiTelemetry::Get().SetEnabled(preferences_.AnalyticsEnabled());
-      if (framework_) {
+      // A value adopted from Chromium's stored consent is already
+      // Chromium's; pushing it back would only rewrite it.
+      if (framework_ && !adopting_stored_metrics_consent_) {
         framework_->SetMetricsReportingEnabled(preferences_.AnalyticsEnabled());
       }
       break;

@@ -66,6 +66,7 @@ namespace phi_client {
 class PhiTabArchive;
 
 class PhiControlDispatcher;
+class PhiMetricsConsentWatch;
 
 // The client's implementation of the framework delegate — the Windows twin of
 // the Mac PhiChromiumCoordinator. Registered with the framework before
@@ -591,6 +592,9 @@ class PhiCoordinator : public SidebarHost,
   // (blank tab or an empty window in placeholder mode) read it there.
   void PushNewTabPreferences();
   bool AnalyticsEnabled() const;
+  // Makes the client's analyticsEnabled the stored Chromium consent's
+  // value without pushing it back (PHI-2394, phi_metrics_consent.h).
+  void AdoptStoredMetricsConsent(bool enabled);
   void SetAnalyticsEnabled(bool enabled) override;
   PhiPinScope PinScope() const override;
   void SetPinScope(PhiPinScope scope) override;
@@ -1195,6 +1199,10 @@ class PhiCoordinator : public SidebarHost,
   // auth worker's completion and the deferred reader-panel messages. (The
   // control verbs marshal to the dispatcher's own window.)
   HWND msg_hwnd_ = nullptr;
+  // Chromium's usage-statistics consent, watched so a change made on
+  // phi://settings/people reaches analyticsEnabled live (PHI-2394).
+  std::unique_ptr<PhiMetricsConsentWatch> metrics_consent_watch_;
+  bool adopting_stored_metrics_consent_ = false;
   // A hidden TOP-LEVEL window (never shown, no owner, off the taskbar) for
   // WM_QUERYENDSESSION / WM_ENDSESSION: those are sent to top-level windows
   // only, never to a message-only one like msg_hwnd_.
