@@ -100,19 +100,199 @@ std::string UniqueName(const std::string& base, std::set<std::string>* taken) {
   return name;
 }
 
+// The directory a Space's data goes with: Default when Arc's record of its
+// profile is unreadable (never a guessed directory).
+std::string SpaceDirectory(const PhiArcSpace& space) {
+  return space.profile_directory.value_or("Default");
+}
+
+// Arc's own name for a profile directory: its Local State name, else "Arc"
+// for Default and the directory for the others.
+std::string ArcProfileName(const std::vector<PhiChromiumProfile>& arc_profiles,
+                           const std::string& dir) {
+  std::string name;
+  for (const PhiChromiumProfile& arc : arc_profiles) {
+    if (arc.directory == dir) {
+      name = std::string(base::TrimWhitespaceASCII(arc.name, base::TRIM_ALL));
+      break;
+    }
+  }
+  if (name.empty()) {
+    name = dir == "Default" ? std::string("Arc") : dir;
+  }
+  return name;
+}
+
+// The Mac's restoringDefaultBoundSpaces: a default-bound Space goes iff one
+// of Default's readable Spaces goes. With no readable sibling it keeps what
+// the profile-level change gave it.
+PhiArcMigrationSelection RestoreDefaultBound(PhiArcMigrationSelection selection,
+                                             const PhiArcSidebar& sidebar) {
+  bool has_sibling = false;
+  bool sibling_ticked = false;
+  for (const PhiArcSpace& space : sidebar.spaces) {
+    if (space.profile_directory && *space.profile_directory == "Default") {
+      has_sibling = true;
+      sibling_ticked |= selection.ticked_space_ids.count(space.id) > 0;
+    }
+  }
+  if (!has_sibling) {
+    return selection;
+  }
+  for (const PhiArcSpace& space : sidebar.spaces) {
+    if (!space.profile_directory) {
+      if (sibling_ticked) {
+        selection.ticked_space_ids.insert(space.id);
+      } else {
+        selection.ticked_space_ids.erase(space.id);
+      }
+    }
+  }
+  return selection;
+}
+
 }  // namespace
+
+PhiArcMigrationSelection PhiArcSelectAll(const PhiArcSidebar& sidebar) {
+  PhiArcMigrationSelection selection;
+  for (const PhiArcSpace& space : sidebar.spaces) {
+    selection.ticked_space_ids.insert(space.id);
+  }
+  return selection;
+}
+
+PhiArcMigrationSelection PhiArcSetProfile(PhiArcMigrationSelection selection,
+                                          const PhiArcSidebar& sidebar,
+                                          const std::string& profile_directory,
+                                          bool ticked) {
+  for (const PhiArcSpace& space : sidebar.spaces) {
+    if (SpaceDirectory(space) != profile_directory) {
+      continue;
+    }
+    if (ticked) {
+      selection.ticked_space_ids.insert(space.id);
+    } else {
+      selection.ticked_space_ids.erase(space.id);
+    }
+  }
+  return RestoreDefaultBound(std::move(selection), sidebar);
+}
+
+PhiArcMigrationSelection PhiArcSetSpace(PhiArcMigrationSelection selection,
+                                        const PhiArcSidebar& sidebar,
+                                        const std::string& space_id,
+                                        bool ticked) {
+  for (const PhiArcSpace& space : sidebar.spaces) {
+    if (space.id != space_id || !space.profile_directory) {
+      continue;
+    }
+    if (ticked) {
+      selection.ticked_space_ids.insert(space.id);
+    } else {
+      selection.ticked_space_ids.erase(space.id);
+    }
+  }
+  return RestoreDefaultBound(std::move(selection), sidebar);
+}
+
+PhiArcMigrationSelection PhiArcKeepPresent(PhiArcMigrationSelection selection,
+                                           const PhiArcSidebar& sidebar) {
+  std::set<std::string> present;
+  for (const PhiArcSpace& space : sidebar.spaces) {
+    if (selection.ticked_space_ids.count(space.id)) {
+      present.insert(space.id);
+    }
+  }
+  selection.ticked_space_ids = std::move(present);
+  return RestoreDefaultBound(std::move(selection), sidebar);
+}
+
+std::vector<PhiArcPreviewRow> PhiArcPreviewRows(
+    const PhiArcSidebar& sidebar,
+    const std::vector<PhiChromiumProfile>& arc_profiles,
+    const std::vector<std::string>& taken_names,
+    const PhiArcMigrationSelection& selection) {
+  const PhiArcMigrationPlan plan =
+      PhiPlanArcMigration(sidebar, arc_profiles, taken_names, selection);
+  std::vector<PhiArcPreviewRow> rows;
+  std::map<std::string, size_t> index;
+  for (const PhiArcSpace& space : sidebar.spaces) {
+    const std::string dir = SpaceDirectory(space);
+    auto [it, inserted] = index.emplace(dir, rows.size());
+    if (inserted) {
+      PhiArcPreviewRow row;
+      row.profile_directory = dir;
+      row.display_name = ArcProfileName(arc_profiles, dir);
+      for (const PhiArcMigrationPlan::Profile& planned : plan.profiles) {
+        if (planned.source_directory == dir) {
+          row.display_name = planned.display_name;
+        }
+      }
+      rows.push_back(std::move(row));
+    }
+    PhiArcPreviewRow::Space entry;
+    entry.id = space.id;
+    entry.title = space.title;
+    entry.icon_emoji = space.icon_emoji;
+    entry.icon_name = space.icon_name;
+    entry.color_hex = space.color_hex;
+    entry.ticked = selection.ticked_space_ids.count(space.id) > 0;
+    entry.default_bound = !space.profile_directory;
+    rows[it->second].spaces.push_back(std::move(entry));
+  }
+  for (PhiArcPreviewRow& row : rows) {
+    const auto ticked = std::count_if(
+        row.spaces.begin(), row.spaces.end(),
+        [](const PhiArcPreviewRow::Space& s) { return s.ticked; });
+    row.tick = ticked == 0 ? PhiArcTick::kOff
+               : ticked == static_cast<std::ptrdiff_t>(row.spaces.size())
+                   ? PhiArcTick::kOn
+                   : PhiArcTick::kMixed;
+  }
+  for (const PhiArcFavorites& favorites : sidebar.favorites) {
+    const std::string dir = favorites.profile_directory.value_or("Default");
+    if (favorites.entries.empty() || index.count(dir)) {
+      continue;
+    }
+    index.emplace(dir, rows.size());
+    PhiArcPreviewRow row;
+    row.profile_directory = dir;
+    row.display_name = ArcProfileName(arc_profiles, dir);
+    row.no_spaces = true;
+    rows.push_back(std::move(row));
+  }
+  return rows;
+}
 
 PhiArcMigrationPlan PhiPlanArcMigration(
     const PhiArcSidebar& sidebar,
     const std::vector<PhiChromiumProfile>& arc_profiles,
     const std::vector<std::string>& taken_names) {
+  return PhiPlanArcMigration(sidebar, arc_profiles, taken_names,
+                             PhiArcSelectAll(sidebar));
+}
+
+PhiArcMigrationPlan PhiPlanArcMigration(
+    const PhiArcSidebar& sidebar,
+    const std::vector<PhiChromiumProfile>& arc_profiles,
+    const std::vector<std::string>& taken_names,
+    const PhiArcMigrationSelection& selection) {
   PhiArcMigrationPlan plan;
   // Arc's Spaces grouped by profile, in the order each profile first
   // appears in the sidebar. An unreadable profile goes with Default: never
-  // a guessed directory.
+  // a guessed directory. Only the ticked Spaces count.
   std::map<std::string, size_t> index;
+  // Every profile with a Space, ticked or not: its Favorites are never
+  // "left behind" (an unticked profile is the user's choice).
+  std::set<std::string> with_spaces;
   for (const PhiArcSpace& space : sidebar.spaces) {
-    const std::string dir = space.profile_directory.value_or("Default");
+    with_spaces.insert(SpaceDirectory(space));
+  }
+  for (const PhiArcSpace& space : sidebar.spaces) {
+    if (!selection.ticked_space_ids.count(space.id)) {
+      continue;
+    }
+    const std::string dir = SpaceDirectory(space);
     if (!space.profile_directory) {
       ++plan.unknown_profile_spaces;
     }
@@ -130,7 +310,7 @@ PhiArcMigrationPlan PhiPlanArcMigration(
     const std::string dir = favorites.profile_directory.value_or("Default");
     auto it = index.find(dir);
     if (it == index.end()) {
-      if (favorites.entries.empty()) {
+      if (favorites.entries.empty() || with_spaces.count(dir)) {
         continue;
       }
       plan.favorites_left_behind += static_cast<int>(favorites.entries.size());
@@ -158,17 +338,8 @@ PhiArcMigrationPlan PhiPlanArcMigration(
     taken.insert(base::ToLowerASCII(name));
   }
   for (PhiArcMigrationPlan::Profile& profile : plan.profiles) {
-    std::string name;
-    for (const PhiChromiumProfile& arc : arc_profiles) {
-      if (arc.directory == profile.source_directory) {
-        name = std::string(base::TrimWhitespaceASCII(arc.name, base::TRIM_ALL));
-        break;
-      }
-    }
-    if (name.empty()) {
-      name = profile.source_directory == "Default" ? std::string("Arc")
-                                                   : profile.source_directory;
-    }
+    const std::string name =
+        ArcProfileName(arc_profiles, profile.source_directory);
     profile.source_name = name;
     profile.display_name = UniqueName(name, &taken);
     if (profile.source_directory == "Default") {
