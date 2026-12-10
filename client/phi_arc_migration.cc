@@ -411,7 +411,7 @@ PhiArcJournalCounts PhiArcCountAgainstJournal(
       continue;
     }
     if (!existing_profiles.count(target)) {
-      // Removed since: the run makes nothing for it.
+      // Lost, or now kept for agents: the run makes nothing for it.
       counts.spaces_already += static_cast<int>(planned.spaces.size());
       continue;
     }
@@ -428,6 +428,27 @@ PhiArcJournalCounts PhiArcCountAgainstJournal(
   return counts;
 }
 
+std::set<std::string> PhiArcForgetGoneProfiles(
+    PhiArcJournal* journal,
+    const std::set<std::string>& all_profiles,
+    const std::function<bool(const std::string&)>& has_data) {
+  std::set<std::string> lost;
+  for (auto& [dir, recorded] : journal->profiles) {
+    const std::string target = recorded.target;
+    if (target.empty() || all_profiles.count(target)) {
+      continue;
+    }
+    if (all_profiles.empty() || has_data(target)) {
+      lost.insert(target);
+      continue;
+    }
+    LOG(INFO) << "[ArcMigration] " << dir << ": its profile " << target
+              << " is gone, migrating it again";
+    recorded = PhiArcJournalProfile();
+  }
+  return lost;
+}
+
 PhiArcMigration::PhiArcMigration(Host& host) : host_(host) {}
 PhiArcMigration::~PhiArcMigration() = default;
 
@@ -439,20 +460,13 @@ bool PhiArcMigration::Start(PhiArcMigrationPlan plan, PhiArcJournal journal) {
   journal_ = std::move(journal);
   next_ = 0;
   pin_scope_ = host_.ArcMigrationTabStore().pin_scope();
-  // Profiles an earlier run made that Chromium lost (closed before it saved
-  // them): their Spaces are still bound to the id, which Chromium may hand
-  // to the next profile it creates.
-  lost_ids_.clear();
-  std::set<std::string> live;
-  for (const auto& [id, name] : host_.ArcMigrationProfiles()) {
-    live.insert(id);
-  }
-  for (const auto& [dir, recorded] : journal_.profiles) {
-    if (!recorded.target.empty() && !live.count(recorded.target) &&
-        !host_.ArcMigrationSpacesOf(recorded.target).empty()) {
-      lost_ids_.insert(recorded.target);
-    }
-  }
+  // Before any profile is asked for, over the whole journal: a forgotten
+  // entry no longer claims an id Chromium may hand out again.
+  lost_ids_ = PhiArcForgetGoneProfiles(
+      &journal_, host_.ArcMigrationAllProfileIds(),
+      [this](const std::string& id) {
+        return host_.ArcMigrationProfileHasData(id);
+      });
   report_ = Report();
   report_.favorites_left_behind = plan_.favorites_left_behind;
   if (report_.favorites_left_behind > 0) {
@@ -504,7 +518,8 @@ void PhiArcMigration::RequestNext() {
     for (const auto& [id, name] : host_.ArcMigrationProfiles()) {
       present = present || id == recorded.target;
     }
-    if (present && !ClaimedByAnother(planned, recorded.target)) {
+    const bool lost = lost_ids_.count(recorded.target) > 0;
+    if (present && !lost && !ClaimedByAnother(planned, recorded.target)) {
       current_.display_name = recorded.requested_name.empty()
                                   ? planned.display_name
                                   : recorded.requested_name;
@@ -512,22 +527,16 @@ void PhiArcMigration::RequestNext() {
       LOG(INFO) << "[ArcMigration] " << planned.source_directory
                 << ": reusing " << recorded.target;
       ContinueWithProfile(recorded.target);
-    } else if (present || lost_ids_.count(recorded.target) > 0) {
-      // Two Arc profiles on one Phi profile, or a profile Phi lost when it
-      // closed (its Spaces are still there, and Phi never removes a profile
-      // a Space uses): nothing is written to it.
+    } else {
+      // A profile Chromium no longer lists but something still names (see
+      // PhiArcForgetGoneProfiles), two Arc profiles on one Phi profile, or
+      // one now kept for agents: nothing is written to it.
       LOG(WARNING) << "[ArcMigration] " << planned.source_directory
                    << ": profile " << recorded.target
-                   << (present ? " claimed twice" : " lost");
-      current_.lost = !present;
-      current_.unresolved = present;
+                   << (lost ? " lost" : " not available");
+      current_.lost = lost;
+      current_.unresolved = !lost;
       ++report_.problems;
-      FinishProfile();
-    } else {
-      LOG(INFO) << "[ArcMigration] " << planned.source_directory
-                << ": its profile " << recorded.target << " is gone";
-      current_.removed_since = true;
-      ++report_.removed_since;
       FinishProfile();
     }
     return;

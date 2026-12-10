@@ -5,6 +5,7 @@
 #define PHIBROWSER_WIN_CLIENT_PHI_ARC_MIGRATION_H_
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <map>
 #include <set>
@@ -163,6 +164,19 @@ PhiArcJournalCounts PhiArcCountAgainstJournal(
     const std::map<std::string, std::string>& existing_profiles,
     const std::set<std::string>& existing_spaces);
 
+// Profiles an earlier run made that Chromium no longer lists: lost when Phi
+// closed before Chromium saved them, or deleted since. One nothing in Phi
+// names any more (Phi deletes what a profile Chromium does not list leaves
+// behind, at startup) is forgotten from `journal`, so its Arc profile is
+// migrated again as a new one. One something still names is returned as
+// lost: nothing is written to it, and Chromium may hand its id to the next
+// profile created. `all_profiles` empty (the list could not be read) makes
+// every recorded profile not in it lost.
+std::set<std::string> PhiArcForgetGoneProfiles(
+    PhiArcJournal* journal,
+    const std::set<std::string>& all_profiles,
+    const std::function<bool(const std::string&)>& has_data);
+
 // The Phi icon storage value ("emoji:<id>" / "phi:<id>") standing for an
 // Arc Space's icon (the Mac's BrowserMigrationSpaceIconResolver), or empty
 // when Phi has nothing for it (the caller picks the default).
@@ -200,10 +214,9 @@ class PhiArcMigration {
     // A run stopped after asking for this profile, and which Phi profile
     // it made cannot be told for sure: nothing was written to any.
     bool unresolved = false;
-    // The profile an earlier run made was lost when Phi closed before
-    // Chromium saved it; its Spaces remain. Nothing was written to it.
+    // The profile an earlier run made is no longer listed by Chromium, but
+    // its Spaces or pins remain. Nothing was written to it.
     bool lost = false;
-    bool removed_since = false;  // Migrated before, removed by the user.
     std::vector<SpaceOutcome> spaces;
   };
   struct Report {
@@ -265,6 +278,14 @@ class PhiArcMigration {
     // The Space ids bound to `profile_id`.
     virtual std::vector<std::string> ArcMigrationSpacesOf(
         const std::string& profile_id) = 0;
+    // Every profile Chromium lists, agent profiles included; empty when the
+    // list cannot be read.
+    virtual std::set<std::string> ArcMigrationAllProfileIds() = 0;
+    // Whether a Space (sync-hidden ones too) or a profile-wide pin is still
+    // bound to `profile_id`: what Phi's startup cleanup of a profile
+    // Chromium does not list removes, or keeps when the account has sync
+    // state.
+    virtual bool ArcMigrationProfileHasData(const std::string& profile_id) = 0;
     // Whether Chromium has `profile_id` on disk (Local State): one it has not
     // saved yet is lost if Phi is closed now.
     virtual bool ArcMigrationProfilePersisted(const std::string& profile_id) = 0;

@@ -1773,6 +1773,8 @@ class PhiCoordinator : public SidebarHost,
                                const std::string& theme_id) override;
   bool ArcMigrationHasSpace(const std::string& space_id,
                             const std::string& profile_id) override;
+  std::set<std::string> ArcMigrationAllProfileIds() override;
+  bool ArcMigrationProfileHasData(const std::string& profile_id) override;
   std::vector<std::string> ArcMigrationSpacesOf(
       const std::string& profile_id) override;
   bool ArcMigrationSaveJournal(const PhiArcJournal& journal) override;

@@ -11977,18 +11977,18 @@
    }
   },
   "app.browserMigration.report.profileLost": {
-   "comment": "\"Migrate from Arc…\" (#34, phi_coordinator_arc_migration.cc): a Profile an earlier migration made that was lost because Phi closed before saving it; its Spaces remain and nothing was migrated into it",
-   "en": "Not migrated: Phi closed before it saved this Profile during an earlier migration, and lost it.",
+   "comment": "\"Migrate from Arc…\" (#34, phi_coordinator_arc_migration.cc): a Profile an earlier migration made that Phi no longer lists while some of its Spaces or pinned tabs remain; nothing was migrated into it",
+   "en": "Not migrated: Phi no longer lists the Profile an earlier migration made, but some of its Spaces or pinned tabs remain.",
    "interim": {
-    "de": "Nicht migriert: Phi wurde bei einer früheren Migration geschlossen, bevor dieses Profil gespeichert war, und hat es verloren.",
-    "es": "No migrado: Phi se cerró antes de guardar este perfil durante una migración anterior y lo perdió.",
-    "fr": "Non migré : Phi s'est fermé avant d'enregistrer ce profil lors d'une migration précédente, et l'a perdu.",
-    "ja": "移行されませんでした: 以前の移行中、このプロファイルを保存する前に Phi が終了したため失われました。",
-    "ko": "마이그레이션되지 않음: 이전 마이그레이션 중 이 프로필을 저장하기 전에 Phi가 종료되어 프로필이 손실되었습니다.",
-    "nl": "Niet gemigreerd: Phi werd tijdens een eerdere migratie gesloten voordat dit profiel was opgeslagen, en is het kwijtgeraakt.",
-    "pt-BR": "Não migrado: o Phi fechou antes de salvar este perfil durante uma migração anterior e o perdeu.",
-    "zh-Hans": "未迁移：在之前的迁移中，Phi 在保存此个人资料前关闭，导致其丢失。",
-    "zh-Hant": "未移轉：在先前的移轉中，Phi 在儲存此設定檔前關閉，導致其遺失。"
+    "de": "Nicht migriert: Phi führt das Profil einer früheren Migration nicht mehr, einige seiner Spaces oder angepinnten Tabs sind aber noch vorhanden.",
+    "es": "No migrado: Phi ya no muestra el perfil creado en una migración anterior, pero aún quedan algunos de sus Spaces o pestañas fijadas.",
+    "fr": "Non migré : Phi ne répertorie plus le profil créé lors d'une migration précédente, mais certains de ses Spaces ou onglets épinglés subsistent.",
+    "ja": "移行されませんでした: 以前の移行で作成したプロファイルが Phi に表示されなくなりましたが、その Space または固定タブの一部が残っています。",
+    "ko": "마이그레이션되지 않음: 이전 마이그레이션에서 만든 프로필이 Phi에 더 이상 표시되지 않지만, 일부 Space 또는 고정된 탭이 남아 있습니다.",
+    "nl": "Niet gemigreerd: Phi toont het profiel van een eerdere migratie niet meer, maar sommige Spaces of vastgezette tabbladen ervan zijn er nog.",
+    "pt-BR": "Não migrado: o Phi não lista mais o perfil criado em uma migração anterior, mas alguns de seus Spaces ou abas fixadas continuam.",
+    "zh-Hans": "未迁移：Phi 不再列出之前迁移创建的个人资料，但其部分 Space 或固定标签页仍然存在。",
+    "zh-Hant": "未移轉：Phi 不再列出先前移轉建立的設定檔，但其部分 Space 或釘選分頁仍然存在。"
    }
   },
   "app.browserMigration.report.profileNotCreated": {

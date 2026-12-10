@@ -223,6 +223,11 @@ PhiMigrationStartResult PhiCoordinator::RevalidateArcMigration(
     return PhiMigrationStartResult::kUnavailable;
   }
   snapshot.has_journal = journal == PhiArcJournalLoad::kOk;
+  // As the run will find it (PhiArcMigration::Start).
+  PhiArcForgetGoneProfiles(&snapshot.journal, ArcMigrationAllProfileIds(),
+                           [this](const std::string& id) {
+                             return ArcMigrationProfileHasData(id);
+                           });
   for (const auto& [id, name] : ArcMigrationProfiles()) {
     snapshot.existing_profiles[id] = name;
   }
@@ -488,6 +493,40 @@ std::vector<std::string> PhiCoordinator::ArcMigrationSpacesOf(
     }
   }
   return out;
+}
+
+std::set<std::string> PhiCoordinator::ArcMigrationAllProfileIds() {
+  std::set<std::string> out;
+  if (!profile_service_) {
+    return out;
+  }
+  for (const PhiProfileSummary& profile : profile_service_->AllProfiles()) {
+    out.insert(profile.id);
+  }
+  return out;
+}
+
+bool PhiCoordinator::ArcMigrationProfileHasData(
+    const std::string& profile_id) {
+  // What CleanUpOrphanedProfileData removes, or keeps on an account with
+  // sync state.
+  for (const model::Space& space : space_manager_->spaces()) {
+    if (space.profile_id == profile_id) {
+      return true;
+    }
+  }
+  for (const model::Space& space : space_manager_->hidden_spaces()) {
+    if (space.profile_id == profile_id) {
+      return true;
+    }
+  }
+  for (const auto& [guid, row] : local_store_.tabs()) {
+    if (row.profile_id == profile_id &&
+        row.type == store::RowType::kPinnedTab && !row.space_id) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool PhiCoordinator::ArcMigrationProfilePersisted(
@@ -822,9 +861,6 @@ void PhiCoordinator::ShowArcMigrationReport(
     lines.push_back(PhiStr("app.browserMigration.report.pinScopeChanged"));
   }
   for (const PhiArcMigration::ProfileOutcome& profile : report.profiles) {
-    if (profile.removed_since) {
-      continue;  // Counted above.
-    }
     if (profile.lost) {
       lines.push_back(Line(W(profile.display_name),
                            PhiStr("app.browserMigration.report.profileLost")));
