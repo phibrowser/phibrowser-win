@@ -2293,7 +2293,7 @@ Drives the open form, Send included.
 
 #### `agentSpace.feedback.setAccount`
 
-Stands a signed-in account in on a box without one.
+Stands a signed-in account in on a box without one (the feedback form and the new-tab route).
 
 - **Capabilities**: `host`
 - **Scope**: app-wide.
