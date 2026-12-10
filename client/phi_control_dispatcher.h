@@ -585,6 +585,9 @@ class PhiControlDispatcher : public PhiControlDelegate {
   PhiVerbResult VerbImportOpen(const PhiVerbContext& ctx);
   PhiVerbResult VerbImportStatus(const PhiVerbContext& ctx);
   PhiVerbResult VerbImportDrive(const PhiVerbContext& ctx);
+  PhiVerbResult VerbMigrationOpen(const PhiVerbContext& ctx);
+  PhiVerbResult VerbMigrationStatus(const PhiVerbContext& ctx);
+  PhiVerbResult VerbMigrationDrive(const PhiVerbContext& ctx);
   // Records a finished key operation for agentSpace.sync.status.
   void FinishKeyOp(int seq, keys::KeyStatus status, base::DictValue result);
   // phi_verbs_credentials.cc: the vault.

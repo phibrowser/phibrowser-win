@@ -11670,6 +11670,22 @@
    "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the confirmation's cancel button",
    "en": "Cancel"
   },
+  "app.browserMigration.preview.heading": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" preview window (phi_migration_window.cc): the heading above the list of Arc Profiles and Spaces",
+   "en": "Review what will be created"
+  },
+  "app.browserMigration.preview.noSpaces": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" preview window (phi_migration_window.cc): tag on an Arc Profile that has no Spaces, so nothing can be ticked",
+   "en": "No Spaces"
+  },
+  "app.browserMigration.preview.nothingTicked": {
+   "comment": "Mac key (translations by key); \"Migrate from Arc…\" preview window (phi_migration_window.cc): shown when every Space is unticked; Start is disabled",
+   "en": "Choose at least one Space to migrate."
+  },
+  "app.browserMigration.preview.planChanged": {
+   "comment": "\"Migrate from Arc…\" preview window (phi_migration_window.cc): Arc's data or Phi's profiles changed between opening the window and pressing Start; the list was rebuilt and Start must be pressed again",
+   "en": "Arc changed since this list was made. Check it, then start again."
+  },
   "app.browserMigration.report.heading": {
    "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): the report's title",
    "en": "Migration finished"

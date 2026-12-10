@@ -132,6 +132,9 @@ struct PhiHit {
   PhiHitRole role = PhiHitRole::kButton;
   bool selected = false;
   bool enabled = true;
+  // A kToggle in the mixed state (a parent checkbox whose children
+  // differ): UIA reads it as Indeterminate, whatever `selected` says.
+  bool mixed = false;
 };
 
 // The index of the hit under (x, y), or -1. LAST match wins: hits are
@@ -528,7 +531,8 @@ class PhiWindow : public PhiHitSource {
               std::wstring name,
               PhiHitRole role,
               bool selected = false,
-              bool enabled = true);
+              bool enabled = true,
+              bool mixed = false);
 
   // ACCESSIBILITY SEAM (lane 3 §6.1, ranked finding 2) — LANDED, see
   // phi_uia.h. The base answers WM_GETOBJECT / UiaRootObjectId with an

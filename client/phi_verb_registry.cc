@@ -1074,6 +1074,12 @@ constexpr PhiParamField kSyncSetupDrive[] = {
      "code: the text; local: \"<row>:<remote row>|new\"; remote: "
      "\"<row>:create|assign:<local row>|none\"."},
 };
+constexpr PhiParamField kMigrationDrive[] = {
+    {"action", kParamString, kRequired, "", "profile, space, start, cancel."},
+    {"value", kParamString, kOptional, "",
+     "profile: an Arc profile directory (\"Default\", \"Profile 1\"); "
+     "space: an Arc Space id."},
+};
 constexpr PhiParamField kImportDrive[] = {
     {"action", kParamString, kRequired, "",
      "expand, toggle, profile, file, import, cancel."},
@@ -2098,6 +2104,23 @@ base::span<const PhiVerbSpec> PhiControlDispatcher::Registry() {
        "test_rig_only not_open wrong_phase unknown_action invalid_value "
        "nothing_selected",
        "Presses a control of the import window by name."},
+      // --- Migrate from Arc (phi_migration_window.h) -------------------------------
+      {"agentSpace.migration.open", "", kScopeNone, kHost, kVerbPlain, {},
+       false, false, &Call<&PhiControlDispatcher::VerbMigrationOpen>,
+       "test_rig_only not_open",
+       "Opens the Arc migration preview window, as the app menu's "
+       "\"Migrate from Arc…\" does."},
+      {"agentSpace.migration.status", "", kScopeNone, kHost, kVerbPlain, {},
+       false, false, &Call<&PhiControlDispatcher::VerbMigrationStatus>,
+       "test_rig_only not_open",
+       "The preview window's profiles and Spaces with their ticks, the "
+       "summary, the notices, and whether a migration is running."},
+      {"agentSpace.migration.drive", "", kScopeNone, kHost, kVerbPlain,
+       kMigrationDrive, false, false,
+       &Call<&PhiControlDispatcher::VerbMigrationDrive>,
+       "test_rig_only not_open unknown_action invalid_value disabled busy "
+       "stale cancelled unavailable",
+       "Presses a control of the Arc migration preview window by name."},
       {"agentSpace.sync.keyOp", "", kScopeNone, kHost, kVerbPlain, kSyncKeyOp,
        false, false, &Call<&PhiControlDispatcher::VerbSyncKeyOp>,
        "test_rig_only invalid_payload no_key_layer",

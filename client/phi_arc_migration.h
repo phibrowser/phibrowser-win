@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -79,6 +80,68 @@ PhiArcMigrationPlan PhiPlanArcMigration(
     const PhiArcSidebar& sidebar,
     const std::vector<PhiChromiumProfile>& arc_profiles,
     const std::vector<std::string>& taken_names);
+
+// The preview's choice (the Mac's BrowserMigrationSelection): the Arc
+// Spaces to migrate, by id. A profile goes when any of its Spaces does.
+struct PhiArcMigrationSelection {
+  std::set<std::string> ticked_space_ids;
+};
+
+// Every Space ticked: today's migration.
+PhiArcMigrationSelection PhiArcSelectAll(const PhiArcSidebar& sidebar);
+
+// A Profile row's box, derived from its Spaces: all, some or none.
+enum class PhiArcTick { kOn, kMixed, kOff };
+
+// One Arc profile in the preview, in the plan's order; profiles that have
+// Favorites but no Space come last with `no_spaces` (nothing to tick).
+struct PhiArcPreviewRow {
+  struct Space {
+    std::string id;
+    std::string title;
+    std::string icon_emoji;
+    std::string icon_name;
+    std::string color_hex;
+    bool ticked = false;
+    // Arc's record of its profile is unreadable: it follows Default's
+    // other Spaces and cannot be ticked on its own (as on the Mac).
+    bool default_bound = false;
+  };
+  std::string profile_directory;
+  // The new profile's name while ticked, Arc's own name when not.
+  std::string display_name;
+  bool no_spaces = false;
+  PhiArcTick tick = PhiArcTick::kOff;
+  std::vector<Space> spaces;
+};
+std::vector<PhiArcPreviewRow> PhiArcPreviewRows(
+    const PhiArcSidebar& sidebar,
+    const std::vector<PhiChromiumProfile>& arc_profiles,
+    const std::vector<std::string>& taken_names,
+    const PhiArcMigrationSelection& selection);
+
+// Ticks or clears every Space of a profile ("Default" holds the Spaces
+// whose profile is unreadable).
+PhiArcMigrationSelection PhiArcSetProfile(PhiArcMigrationSelection selection,
+                                          const PhiArcSidebar& sidebar,
+                                          const std::string& profile_directory,
+                                          bool ticked);
+// Ticks or clears one Space; does nothing for a default-bound Space.
+PhiArcMigrationSelection PhiArcSetSpace(PhiArcMigrationSelection selection,
+                                        const PhiArcSidebar& sidebar,
+                                        const std::string& space_id,
+                                        bool ticked);
+// Drops the ids `sidebar` no longer has (Arc changed since the preview).
+PhiArcMigrationSelection PhiArcKeepPresent(PhiArcMigrationSelection selection,
+                                           const PhiArcSidebar& sidebar);
+
+// The plan for the ticked Spaces only. Profiles with none are left out
+// silently; Favorites of a profile with no Space at all stay "left behind".
+PhiArcMigrationPlan PhiPlanArcMigration(
+    const PhiArcSidebar& sidebar,
+    const std::vector<PhiChromiumProfile>& arc_profiles,
+    const std::vector<std::string>& taken_names,
+    const PhiArcMigrationSelection& selection);
 
 // The Phi icon storage value ("emoji:<id>" / "phi:<id>") standing for an
 // Arc Space's icon (the Mac's BrowserMigrationSpaceIconResolver), or empty

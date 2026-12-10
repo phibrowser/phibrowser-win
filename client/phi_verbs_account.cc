@@ -18,6 +18,7 @@
 #include "client/phi_chromium_sync.h"
 #include "client/phi_sync_key_service.h"
 #include "client/phi_import_window.h"
+#include "client/phi_migration_window.h"
 #include "client/phi_sync_setup_window.h"
 #include "client/phi_control_dispatcher.h"
 #include "client/phi_coordinator.h"
@@ -514,6 +515,44 @@ PhiVerbResult PhiControlDispatcher::VerbImportDrive(const PhiVerbContext& ctx) {
     return PhiVerbResult::Fail(PhiErrorCode::kInvalidPayload, error);
   }
   return VerbImportStatus(ctx);
+}
+
+PhiVerbResult PhiControlDispatcher::VerbMigrationOpen(
+    const PhiVerbContext& ctx) {
+  coordinator_->RequestArcMigration();
+  return VerbMigrationStatus(ctx);
+}
+
+PhiVerbResult PhiControlDispatcher::VerbMigrationStatus(
+    const PhiVerbContext& ctx) {
+  PhiMigrationWindow* window = PhiMigrationWindow::Current();
+  base::DictValue out;
+  if (window) {
+    std::optional<base::DictValue> state =
+        base::JSONReader::ReadDict(window->StateJson(), base::JSON_PARSE_RFC);
+    if (state) {
+      out = std::move(*state);
+    }
+    out.Set("hwnd", static_cast<double>(
+                        reinterpret_cast<uintptr_t>(window->hwnd())));
+  }
+  out.Set("open", window != nullptr);
+  out.Set("running", coordinator_->ArcMigrationRunning());
+  return PhiVerbResult::Ok(std::move(out));
+}
+
+PhiVerbResult PhiControlDispatcher::VerbMigrationDrive(
+    const PhiVerbContext& ctx) {
+  PhiMigrationWindow* window = PhiMigrationWindow::Current();
+  if (!window) {
+    return PhiVerbResult::Fail(PhiErrorCode::kInvalidPayload, "not_open");
+  }
+  const std::string error =
+      window->Drive(ctx.params.String("action"), ctx.params.String("value"));
+  if (!error.empty()) {
+    return PhiVerbResult::Fail(PhiErrorCode::kInvalidPayload, error);
+  }
+  return VerbMigrationStatus(ctx);
 }
 
 }  // namespace phi_client

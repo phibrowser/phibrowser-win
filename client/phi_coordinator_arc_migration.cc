@@ -2,10 +2,11 @@
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
 // The coordinator's half of "Migrate from Arc…" (PHI-2342): the entry
-// point, the already-migrated warning, the confirmation, the seams
-// PhiArcMigration builds through (profiles, Spaces, a window per profile
-// and the Arc import into it), the progress toast and the report. The plan
-// and the run are phi_arc_migration.h.
+// point, the preview window's Start (phi_migration_window.h) with the
+// already-migrated warning, the seams PhiArcMigration builds through
+// (profiles, Spaces, a window per profile and the Arc import into it), the
+// progress toast and the report. The plan and the run are
+// phi_arc_migration.h.
 
 #include <windows.h>
 
@@ -32,6 +33,7 @@
 #include "client/phi_icons.h"
 #include "client/phi_import_window.h"
 #include "client/phi_local_store.h"
+#include "client/phi_migration_window.h"
 #include "client/phi_prompt.h"
 #include "client/phi_shell_window.h"
 #include "client/phi_theme.h"
@@ -42,10 +44,8 @@ namespace phi_client {
 
 namespace {
 
-// A long Arc sidebar must not grow the dialog past the screen: the lists
-// stop here and end with an ellipsis.
-constexpr size_t kMaxListedProfiles = 8;
-constexpr size_t kMaxListedSpaces = 6;
+// A long report must not grow the dialog past the screen: its list stops
+// here and ends with an ellipsis.
 constexpr size_t kMaxReportLines = 10;
 // The progress toast stays up until the next step replaces it.
 constexpr int kProgressToastMs = 10 * 60 * 1000;
@@ -83,117 +83,198 @@ bool IsNameOrNumbered(const std::string& name, const std::string& base) {
 }  // namespace
 
 void PhiCoordinator::RequestArcMigration() {
-  PhiShellWindow* focused = FocusedUserController();
-  HWND owner = focused ? focused->shell_hwnd() : nullptr;
-  if (!framework_ || !profile_service_) {
+  if (!framework_ || !profile_service_ || !CanUseBrowser()) {
     return;
   }
-  const wchar_t* title = PhiStr("app.browserMigration.title");
-  if ((arc_migration_ && arc_migration_->running()) || import_run_) {
-    // One import at a time (the Mac's BrowserDataActivity).
-    PhiNotice(owner, title,
-              PhiStr("app.browserMigration.preview.refusedRunning"));
+  // The window the menu was used in: the foreground shell (a native popup
+  // menu keeps it in front). Only a call with no shell in front (the
+  // harness) falls back to the focused regular window.
+  const HWND foreground = ::GetForegroundWindow();
+  HWND invoker = nullptr;
+  for (PhiShellWindow* controller : registry_.Controllers()) {
+    if (foreground && controller->shell_hwnd() == foreground) {
+      invoker = foreground;
+    }
+  }
+  if (!invoker) {
+    PhiShellWindow* focused = FocusedUserController();
+    invoker = focused ? focused->shell_hwnd() : nullptr;
+  }
+  PhiMigrationSnapshot snapshot;
+  if (RevalidateArcMigration(data_account_, invoker, &snapshot) !=
+      PhiMigrationStartResult::kStarted) {
     return;
   }
-  // Read everything before asking: a missing or malformed sidebar is said
-  // here and nothing is created.
-  PhiArcSidebar sidebar;
-  const PhiArcLoadStatus status = PhiLoadArcSidebar(
-      base::WideToUTF8(PhiStr("oobe.importBrowserData.arc.untitledSpaceName")),
-      &sidebar);
-  if (status == PhiArcLoadStatus::kNotInstalled) {
-    PhiNotice(owner, title, PhiStr("app.browserMigration.win.notFound"));
-    return;
-  }
-  if (status == PhiArcLoadStatus::kUnreadable) {
-    PhiNotice(owner, title,
-              PhiStrF("app.browserMigration.pick.unreadable", {L"Arc"})
-                  .c_str());
-    return;
-  }
-  std::vector<std::string> taken;
-  for (const PhiProfileSummary& profile : profile_service_->AllProfiles()) {
-    taken.push_back(profile.name);
-  }
-  for (const PendingProfile& pending : profile_service_->pending()) {
-    taken.push_back(pending.display_name);
-  }
-  taken.push_back(PhiPreferences::kAgentProfileName);
-  PhiArcMigrationPlan plan = PhiPlanArcMigration(
-      sidebar, PhiLoadChromiumProfiles(PhiImportSource::kArc), taken);
+  const PhiArcMigrationPlan plan = PhiPlanArcMigration(
+      snapshot.sidebar, snapshot.arc_profiles, snapshot.taken_names);
   if (plan.profiles.empty()) {
-    PhiNotice(owner, title,
+    PhiNotice(invoker, PhiStr("app.browserMigration.title"),
               PhiStrF("app.browserMigration.preview.nothingToMigrate",
                       {L"Arc", L"Arc"})
                   .c_str());
     return;
   }
+  PhiMigrationWindow::Open(this, std::move(snapshot), invoker);
+}
+
+PhiShellWindow* PhiCoordinator::ArcMigrationInvoker(HWND shell) const {
+  if (!shell) {
+    return nullptr;
+  }
+  for (PhiShellWindow* controller : registry_.Controllers()) {
+    if (controller->shell_hwnd() == shell) {
+      return controller->is_incognito() || controller->ShowsIncognito()
+                 ? nullptr
+                 : controller;
+    }
+  }
+  return nullptr;
+}
+
+PhiMigrationStartResult PhiCoordinator::RevalidateArcMigration(
+    const std::string& account_id,
+    HWND invoker,
+    PhiMigrationSnapshot* fresh) {
+  if (!framework_ || !profile_service_) {
+    return PhiMigrationStartResult::kUnavailable;
+  }
+  if (!CanUseBrowser() || account_id != data_account_) {
+    // Signed out, or another account: the preview was the old account's.
+    PhiMigrationWindow::CloseForAccountChange();
+    return PhiMigrationStartResult::kUnavailable;
+  }
+  const wchar_t* title = PhiStr("app.browserMigration.title");
+  if (!ArcMigrationInvoker(invoker)) {
+    // Off the record, or the window is gone. The menu greys the item in
+    // incognito; this is the other doors' answer (the import's alert).
+    PhiShellWindow* any = FocusedUserController();
+    PhiAlert(::IsWindow(invoker) ? invoker
+                                 : (any ? any->shell_hwnd() : nullptr),
+             PhiStr("app.importBrowserData.unavailableInIncognito.title"),
+             PhiStr("app.importBrowserData.unavailableInIncognito.message"),
+             {{PhiStr("app.importBrowserData.unavailableInIncognito."
+                      "dismissButton"),
+               PhiAlertRole::kPrimary}},
+             0, 0);
+    return PhiMigrationStartResult::kUnavailable;
+  }
+  if ((arc_migration_ && arc_migration_->running()) || import_run_) {
+    // One import at a time (the Mac's BrowserDataActivity).
+    PhiNotice(invoker, title,
+              PhiStr("app.browserMigration.preview.refusedRunning"));
+    return PhiMigrationStartResult::kBusy;
+  }
+  // Read everything before showing or starting: a missing or malformed
+  // sidebar is said here and nothing is created.
+  PhiMigrationSnapshot snapshot;
+  const PhiArcLoadStatus status = PhiLoadArcSidebar(
+      base::WideToUTF8(PhiStr("oobe.importBrowserData.arc.untitledSpaceName")),
+      &snapshot.sidebar);
+  if (status == PhiArcLoadStatus::kNotInstalled) {
+    PhiNotice(invoker, title, PhiStr("app.browserMigration.win.notFound"));
+    return PhiMigrationStartResult::kUnavailable;
+  }
+  if (status == PhiArcLoadStatus::kUnreadable) {
+    PhiNotice(invoker, title,
+              PhiStrF("app.browserMigration.pick.unreadable", {L"Arc"})
+                  .c_str());
+    return PhiMigrationStartResult::kUnavailable;
+  }
+  snapshot.arc_profiles = PhiLoadChromiumProfiles(PhiImportSource::kArc);
+  for (const PhiProfileSummary& profile : profile_service_->AllProfiles()) {
+    snapshot.taken_names.push_back(profile.name);
+  }
+  for (const PendingProfile& pending : profile_service_->pending()) {
+    snapshot.taken_names.push_back(pending.display_name);
+  }
+  snapshot.taken_names.push_back(PhiPreferences::kAgentProfileName);
+  snapshot.account_id = data_account_;
   // The Mac warns only when the account has more than one Space: with a
   // lone Space left nothing of an earlier migration would be doubled.
-  const bool migrated_before =
-      space_manager_->spaces().size() > 1 && ArcMigratedBefore(plan);
+  snapshot.migrated_before =
+      space_manager_->spaces().size() > 1 &&
+      ArcMigratedBefore(PhiPlanArcMigration(
+          snapshot.sidebar, snapshot.arc_profiles, snapshot.taken_names));
+  *fresh = std::move(snapshot);
+  return PhiMigrationStartResult::kStarted;
+}
 
-  // The confirmation: what will be created, per profile.
-  std::wstring message = PhiStr("app.browserMigration.pick.subtitle");
-  if (migrated_before) {
-    message += L"\n\n";
-    message += PhiStrF("app.browserMigration.preview.alreadyMigratedBanner",
-                       {L"Arc"});
+namespace {
+
+// Same profiles, names and Spaces: what the user saw is what would run.
+bool SamePlan(const PhiArcMigrationPlan& a, const PhiArcMigrationPlan& b) {
+  if (a.profiles.size() != b.profiles.size() ||
+      a.favorite_count != b.favorite_count ||
+      a.bookmark_count != b.bookmark_count) {
+    return false;
   }
-  message += L"\n\n";
-  message += PhiStrF(
-      "app.browserMigration.preview.summary",
-      {PhiStrN("app.browserMigration.preview.profileCount",
-               static_cast<long long>(plan.profiles.size())),
-       PhiStrN("app.browserMigration.preview.spaceCount", plan.space_count)});
-  for (size_t i = 0; i < plan.profiles.size(); ++i) {
-    if (i == kMaxListedProfiles) {
-      message += L"\n…";
-      break;
+  for (size_t i = 0; i < a.profiles.size(); ++i) {
+    const PhiArcMigrationPlan::Profile& x = a.profiles[i];
+    const PhiArcMigrationPlan::Profile& y = b.profiles[i];
+    if (x.source_directory != y.source_directory ||
+        x.display_name != y.display_name ||
+        x.spaces.size() != y.spaces.size()) {
+      return false;
     }
-    const PhiArcMigrationPlan::Profile& profile = plan.profiles[i];
-    std::wstring names;
-    for (size_t j = 0; j < profile.spaces.size(); ++j) {
-      if (j == kMaxListedSpaces) {
-        names += L", …";
-        break;
+    for (size_t j = 0; j < x.spaces.size(); ++j) {
+      if (x.spaces[j].id != y.spaces[j].id ||
+          x.spaces[j].title != y.spaces[j].title) {
+        return false;
       }
-      names += (j ? L", " : L"") + W(profile.spaces[j].title);
     }
-    message += L"\n" + Line(W(profile.display_name), names);
   }
-  if (plan.favorites_left_behind > 0) {
-    // The Mac greys such a profile in its preview: say it before the run,
-    // not only in the report.
-    std::wstring names;
-    for (const std::string& name : plan.left_behind_profiles) {
-      names += (names.empty() ? L"" : L", ") + W(name);
+  return true;
+}
+
+// The live preview window that `owner` names, or null when it went away
+// (it may be destroyed during a confirmation).
+PhiMigrationWindow* LiveWindow(HWND owner) {
+  PhiMigrationWindow* window = PhiMigrationWindow::Current();
+  return window && ::IsWindow(owner) && window->hwnd() == owner ? window
+                                                                : nullptr;
+}
+
+}  // namespace
+
+PhiMigrationStartResult PhiCoordinator::StartArcMigration(
+    PhiArcMigrationSelection selection,
+    PhiMigrationSnapshot shown,
+    HWND owner,
+    HWND invoker) {
+  const PhiArcMigrationPlan seen = PhiPlanArcMigration(
+      shown.sidebar, shown.arc_profiles, shown.taken_names, selection);
+  PhiMigrationSnapshot fresh;
+  PhiMigrationStartResult result =
+      RevalidateArcMigration(shown.account_id, invoker, &fresh);
+  if (result != PhiMigrationStartResult::kStarted) {
+    return result;
+  }
+  auto refresh = [owner](PhiMigrationSnapshot snapshot) {
+    if (PhiMigrationWindow* window = LiveWindow(owner)) {
+      window->Refresh(std::move(snapshot));
     }
-    message += L"\n\n" +
-               PhiStrN("app.browserMigration.win.favoritesLeftBehind",
-                       plan.favorites_left_behind, {names});
+    return PhiMigrationStartResult::kStale;
+  };
+  PhiArcMigrationSelection kept =
+      PhiArcKeepPresent(std::move(selection), fresh.sidebar);
+  PhiArcMigrationPlan plan = PhiPlanArcMigration(
+      fresh.sidebar, fresh.arc_profiles, fresh.taken_names, kept);
+  // A Space added or removed in Arc changes the list the user ticked from,
+  // even when the ticked part is the same: show it before running.
+  if (plan.profiles.empty() || !SamePlan(plan, seen) ||
+      PhiArcSelectAll(fresh.sidebar).ticked_space_ids !=
+          PhiArcSelectAll(shown.sidebar).ticked_space_ids) {
+    return refresh(std::move(fresh));
   }
-  if (plan.unknown_profile_spaces > 0) {
-    message += L"\n\n" +
-               PhiStrF("app.browserMigration.preview.defaultProfileBound",
-                       {W(plan.unknown_profile_target)});
-  }
-  message += L"\n\n";
-  message += PhiStr("app.browserMigration.win.windowsNote");
-  const int choice =
-      PhiAlert(owner, title, message.c_str(),
-               {{PhiStr("app.browserMigration.preview.startButton"),
-                 PhiAlertRole::kPrimary},
-                {PhiStr("app.browserMigration.preview.cancelButton"),
-                 PhiAlertRole::kSecondary}},
-               /*default_index=*/0, /*cancel_index=*/1);
-  if (choice != 0) {
-    return;
-  }
-  if (migrated_before) {
+  if (fresh.migrated_before) {
     // The Mac's rerun confirmation: a second run makes a second set.
+    // Owned by the browser window, as before the preview existed: an alert
+    // owned by the preview would be destroyed with it (an account switch
+    // closes the preview) and leave this loop waiting. The preview ignores
+    // a second Start meanwhile.
     const int again = PhiAlert(
-        owner, PhiStrF("app.browserMigration.rerun.title", {L"Arc"}).c_str(),
+        ::IsWindow(invoker) ? invoker : nullptr,
+        PhiStrF("app.browserMigration.rerun.title", {L"Arc"}).c_str(),
         PhiStr("app.browserMigration.rerun.message"),
         {{PhiStr("app.browserMigration.rerun.confirmButton"),
           PhiAlertRole::kPrimary},
@@ -202,21 +283,34 @@ void PhiCoordinator::RequestArcMigration() {
         /*default_index=*/-1, /*cancel_index=*/1);
     if (again != 0) {
       LOG(INFO) << "[ArcMigration] the user kept the earlier migration";
-      return;
+      return PhiMigrationStartResult::kCancelled;
     }
-  }
-  // The alerts ran modal loops: re-check what they may have changed.
-  if (!framework_ || import_run_ ||
-      (arc_migration_ && arc_migration_->running())) {
-    return;
+    // The alert ran a modal loop: read everything again. The user confirmed
+    // `plan`; anything else needs a new look.
+    PhiMigrationSnapshot after;
+    result = RevalidateArcMigration(shown.account_id, invoker, &after);
+    if (result != PhiMigrationStartResult::kStarted) {
+      return result;
+    }
+    PhiArcMigrationPlan again_plan = PhiPlanArcMigration(
+        after.sidebar, after.arc_profiles, after.taken_names,
+        PhiArcKeepPresent(kept, after.sidebar));
+    if (again_plan.profiles.empty() || !SamePlan(again_plan, plan) ||
+        PhiArcSelectAll(after.sidebar).ticked_space_ids !=
+            PhiArcSelectAll(fresh.sidebar).ticked_space_ids) {
+      return refresh(std::move(after));
+    }
+    plan = std::move(again_plan);
   }
   if (!arc_migration_) {
     arc_migration_ = std::make_unique<PhiArcMigration>(*this);
   }
-  if (arc_migration_->Start(std::move(plan))) {
-    // Settings locks the pinned-tab scope while the run goes.
-    NotifySettingsObservers(PhiSettingsChange::kPreferences);
+  if (!arc_migration_->Start(std::move(plan))) {
+    return PhiMigrationStartResult::kBusy;
   }
+  // Settings locks the pinned-tab scope while the run goes.
+  NotifySettingsObservers(PhiSettingsChange::kPreferences);
+  return PhiMigrationStartResult::kStarted;
 }
 
 bool PhiCoordinator::ArcMigrationRunning() const {
