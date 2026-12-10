@@ -13330,7 +13330,8 @@ void PhiShellWindow::PaintChrome(HDC dc,
     for (const RECT& accessory :
          {field_tools || ActiveTabShowsReader() ? layout.reader : RECT{},
           field_tools ? layout.copy_link : RECT{},
-          field_tools ? layout.site_menu : RECT{}}) {
+          field_tools ? layout.site_menu : RECT{}, layout.field_ext_strip,
+          layout.extensions}) {
       if (accessory.right > accessory.left &&
           accessory.left > layout.url_field.left &&
           accessory.left < text_right) {
@@ -13349,9 +13350,9 @@ void PhiShellWindow::PaintChrome(HDC dc,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_PATH_ELLIPSIS |
                     DT_NOPREFIX);
   }
-  // The pinned-extension icons leading the field's trailing stack: 16pt
-  // icons in 24pt slots on the radius-4 hover wash (SideAddressBar's
-  // extensionIconsStackView).
+  // The pinned-extension icons beside the Extensions button, after the
+  // hover-only slots: 16pt icons in 24pt slots on the radius-4 hover wash
+  // (SideAddressBar's extensionIconsStackView).
   if (layout.field_ext_strip.right > layout.field_ext_strip.left) {
     // The icons composite over the ground under them: the field's fill
     // inside the capsule (Performance, Balanced), the top bar's own ground

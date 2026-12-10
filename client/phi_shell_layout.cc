@@ -190,32 +190,40 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
       out.extensions = {r - slot, mid - slot / 2, r, mid + slot / 2};
       r = out.extensions.left - scaled(2);
     }
+    // Performance's pinned-extension icons (the Mac SideAddressBar's
+    // extensionIconsStackView): 24 dip slots, 2 apart, right beside the
+    // Extensions button, which is always on show. Reader, Copy link and the
+    // site menu are hover-only, so the icons stand AFTER them: had they led
+    // the trio (the Mac's order, where the whole stack fades in together),
+    // they would float mid-field with three empty slots before the button
+    // while the pointer is away, and jump under the pointer as it reaches
+    // the field. Room for all three is still held in front of the icons
+    // (Reader's whether or not it is offered), so how many show never
+    // changes as pages come and go: as many as leave the text the Mac's
+    // minimum (kFieldMinTextBesideExtensions), the last pinned going first,
+    // and never fewer than one; the rest stay in the Extensions button's
+    // popover. The other layouts carry their strip in the tool cluster.
+    if (performance && in.field_ext_count > 0) {
+      const int gap = scaled(2);
+      const int strip_right = r;
+      const int trio = 3 * slot + 3 * gap;
+      const int text_floor = left + scaled(kFieldTextInset) +
+                             scaled(kFieldMinTextBesideExtensions);
+      const int n =
+          std::max(ext_fit(strip_right - trio - text_floor, slot, gap), 1);
+      out.field_ext_strip = {strip_right - n * slot - (n - 1) * gap,
+                             mid - slot / 2, strip_right, mid + slot / 2};
+      out.field_ext_shown = n;
+      out.field_ext_slot = slot;
+      out.field_ext_gap = gap;
+      r = out.field_ext_strip.left - gap;
+    }
     out.site_menu = {r - slot, mid - slot / 2, r, mid + slot / 2};
     r = out.site_menu.left - scaled(2);
     out.copy_link = {r - slot, mid - slot / 2, r, mid + slot / 2};
     r = out.copy_link.left - scaled(2);
     if (in.reader_offerable) {
       out.reader = {r - slot, mid - slot / 2, r, mid + slot / 2};
-    }
-    // Performance's pinned-extension icons lead the field's trailing stack
-    // (the Mac SideAddressBar's extensionIconsStackView): 24 dip slots, 2
-    // apart, ahead of Reader's slot whether or not Reader is offered, so the
-    // icons hold still as pages come and go. As many as leave the text the
-    // Mac's minimum (kFieldMinTextBesideExtensions) show, the last pinned
-    // going first, and never fewer than one; the rest stay in the
-    // Extensions button's popover. The other layouts carry their strip in
-    // the tool cluster instead.
-    if (performance && in.field_ext_count > 0) {
-      const int gap = scaled(2);
-      const int strip_right = r - slot - gap;
-      const int text_floor = left + scaled(kFieldTextInset) +
-                             scaled(kFieldMinTextBesideExtensions);
-      const int n = std::max(ext_fit(strip_right - text_floor, slot, gap), 1);
-      out.field_ext_strip = {strip_right - n * slot - (n - 1) * gap,
-                             mid - slot / 2, strip_right, mid + slot / 2};
-      out.field_ext_shown = n;
-      out.field_ext_slot = slot;
-      out.field_ext_gap = gap;
     }
   };
   // The Update reminder's pill, `in.update_dip` wide from `left`, centred
