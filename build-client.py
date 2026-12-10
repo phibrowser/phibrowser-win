@@ -412,7 +412,9 @@ def main():
 
     rsp_path = os.path.join(obj_root, "phi_client.dll.rsp")
     with open(rsp_path, "w") as f:
-        f.write("\n".join(o.replace("\\", "/") for o in objects) + "\n")
+        # Quoted: the linker ends an unquoted path at its first space.
+        f.write("\n".join('"' + o.replace("\\", "/") + '"' for o in objects)
+                + "\n")
     linker = "link" if kind == "msvc" else tool(args.clang_dir, "lld-link")
     link = [linker, "/nologo", "/DLL",
             "/OUT:" + os.path.join(out_dir, "phi_client.dll"),
