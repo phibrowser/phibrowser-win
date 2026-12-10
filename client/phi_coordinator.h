@@ -1791,6 +1791,8 @@ class PhiCoordinator : public SidebarHost,
   void RecordArcMigration(const PhiArcMigration::Report& report);
   // The run (built on first use) and its posted continuations.
   std::unique_ptr<PhiArcMigration> arc_migration_;
+  // The running migration's history choice (PhiArcMigrationSelection's).
+  int arc_migration_history_limit_ = kPhiDefaultHistoryImportLimit;
   std::vector<std::function<void()>> arc_migration_steps_;
   void OpenSpaceOnNewProfile(SlotId slot,
                              const std::string& profile_id) override;

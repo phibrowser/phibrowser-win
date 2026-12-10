@@ -9,6 +9,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 #include "base/json/json_writer.h"
@@ -418,6 +419,39 @@ void PhiImportWindow::SelectPick(int row, int index) {
   Invalidate();
 }
 
+void PhiImportWindow::PickHistoryLimit(int row) {
+  if (phase_ != Phase::kSelecting) {
+    return;
+  }
+  const Row& r = rows_[static_cast<size_t>(row)];
+  HMENU menu = ::CreatePopupMenu();
+  for (size_t i = 0; i < std::size(kPhiHistoryImportLimits); ++i) {
+    const int limit = kPhiHistoryImportLimits[i];
+    ::AppendMenuW(menu, MF_STRING | (limit == history_limit_ ? MF_CHECKED : 0),
+                  i + 1,
+                  PhiEscapeMenuText(PhiStr(PhiHistoryImportLimitLabelKey(limit)))
+                      .c_str());
+  }
+  POINT pt = {r.history_picker.left, r.history_picker.bottom};
+  ::ClientToScreen(hwnd(), &pt);
+  const UINT picked = static_cast<UINT>(PhiTrackPopupMenu(
+      menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN, pt.x, pt.y, 0,
+      hwnd(), nullptr));
+  ::DestroyMenu(menu);
+  if (picked > 0 && picked <= std::size(kPhiHistoryImportLimits)) {
+    SetHistoryLimit(kPhiHistoryImportLimits[picked - 1]);
+  }
+}
+
+void PhiImportWindow::SetHistoryLimit(int limit) {
+  if (!PhiHistoryImportLimitValid(limit) || limit == history_limit_) {
+    return;
+  }
+  history_limit_ = limit;
+  Layout();
+  Invalidate();
+}
+
 void PhiImportWindow::ChooseFile() {
   if (phase_ != Phase::kSelecting) {
     return;
@@ -470,6 +504,7 @@ void PhiImportWindow::StartImport() {
   }
   PhiImportRequest request;
   request.target = target_;
+  request.history_limit = history_limit_;
   for (const Row& row : rows_) {
     if (!Configured(row)) {
       continue;
@@ -606,6 +641,7 @@ void PhiImportWindow::Layout() {
     Row& row = rows_[i];
     row.toggles.clear();
     row.hint = row.file_name = row.choose = row.picker = RECT{};
+    row.history_line = row.history_picker = RECT{};
     const int top = y;
     row.header = {left, top, right, top + Scaled(kHeaderHeightDip)};
     // The picker pill sits left of the chevron.
@@ -639,6 +675,26 @@ void PhiImportWindow::Layout() {
           row.toggles.push_back(
               {type, RECT{left, y, right, y + Scaled(kToggleRowDip)}});
           y += Scaled(kToggleRowDip);
+          // How much history (PHI-2374), under its toggle while it is on.
+          if (type == PhiImportDataType::kHistory &&
+              row.types.count(PhiImportDataType::kHistory)) {
+            row.history_line = {left, y, right, y + Scaled(kToggleRowDip)};
+            const std::wstring value =
+                PhiStr(PhiHistoryImportLimitLabelKey(history_limit_));
+            HDC dc = ::GetDC(hwnd());
+            HGDIOBJ old = ::SelectObject(dc, SmallFont());
+            SIZE size = {};
+            ::GetTextExtentPoint32W(dc, value.c_str(),
+                                    static_cast<int>(value.size()), &size);
+            ::SelectObject(dc, old);
+            ::ReleaseDC(hwnd(), dc);
+            const int pill_w =
+                std::min<int>(Scaled(200), size.cx + Scaled(10 + 24));
+            const int mid = (row.history_line.top + row.history_line.bottom) / 2;
+            row.history_picker = {right - pad - pill_w, mid - Scaled(14),
+                                  right - pad, mid + Scaled(14)};
+            y += Scaled(kToggleRowDip);
+          }
         }
         // Windows keeps a running Chromium's history and cookie databases
         // locked (the Mac's Safari reminder, for every browser here).
@@ -737,6 +793,13 @@ void PhiImportWindow::Layout() {
                  static_cast<int>(type),
              PhiStr(PhiImportDataTypeLabelKey(type)), PhiHitRole::kToggle,
              row.types.count(type) > 0, selecting);
+    }
+    if (row.history_picker.right > row.history_picker.left) {
+      AddHit(row.history_picker,
+             static_cast<int>(Control::kHistoryLimit) * kKeyStride + r,
+             std::wstring(PhiStr("oobe.importBrowserData.windows.historyLimit")) +
+                 L": " + PhiStr(PhiHistoryImportLimitLabelKey(history_limit_)),
+             PhiHitRole::kButton, false, selecting);
     }
     if (row.choose.right > row.choose.left) {
       AddHit(row.choose, static_cast<int>(Control::kChooseFile) * kKeyStride,
@@ -868,6 +931,29 @@ void PhiImportWindow::Paint(HDC dc, const RECT&) {
                   sw.top + inset + knob};
       PhiFillEllipseAA(dc, dot, on ? RGB(0xFF, 0xFF, 0xFF) : c.secondary);
     }
+    if (row.history_picker.right > row.history_picker.left) {
+      RECT label = row.history_line;
+      label.left += pad;
+      label.right = row.history_picker.left - Scaled(12);
+      text(BodyFont(), c.label,
+           PhiStr("oobe.importBrowserData.windows.historyLimit"), label,
+           DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+      const bool hot = hovered_key ==
+                       static_cast<int>(Control::kHistoryLimit) * kKeyStride + r;
+      PhiPopupStrokeRounded(dc, row.history_picker,
+                            hot ? c.button_hover : c.button, c.card_border,
+                            Scaled(6));
+      RECT value = row.history_picker;
+      value.left += Scaled(10);
+      value.right -= Scaled(24);
+      text(SmallFont(), c.label,
+           PhiStr(PhiHistoryImportLimitLabelKey(history_limit_)), value,
+           DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+      RECT chevron = row.history_picker;
+      chevron.left = chevron.right - Scaled(22);
+      text(GlyphFont(8), c.secondary, fluent::kChevronDown, chevron,
+           DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+    }
     if (row.hint.bottom > row.hint.top) {
       text(SmallFont(), c.secondary,
            PhiStrF("oobe.importBrowserData.windows.closeReminder",
@@ -926,6 +1012,9 @@ void PhiImportWindow::OnClick(int hit, POINT) {
     case Control::kChooseFile:
       ChooseFile();
       break;
+    case Control::kHistoryLimit:
+      PickHistoryLimit(rest);
+      break;
     case Control::kImport:
       StartImport();
       break;
@@ -949,6 +1038,7 @@ std::string PhiImportWindow::StateJson() const {
   state.Set("target", base::WideToUTF8(target_.label));
   state.Set("targetSpaceId", target_.space_id);
   state.Set("file", base::WideToUTF8(file_path_));
+  state.Set("historyLimit", PhiHistoryImportLimitToken(history_limit_));
   base::ListValue rows;
   for (size_t i = 0; i < rows_.size(); ++i) {
     const Row& row = rows_[i];
@@ -958,6 +1048,8 @@ std::string PhiImportWindow::StateJson() const {
     r.Set("expanded", static_cast<int>(i) == expanded_);
     r.Set("configured", Configured(row));
     r.Set("selected", row.selected);
+    r.Set("historyChoice",
+          row.history_picker.right > row.history_picker.left);
     base::ListValue types;
     for (PhiImportDataType type : row.types) {
       types.Append(PhiImportDataTypeAnalytics(type));
@@ -1044,6 +1136,14 @@ std::string PhiImportWindow::Drive(const std::string& action,
       return "invalid_value";
     }
     SelectPick(row, index);
+    return std::string();
+  }
+  if (action == "history") {
+    const std::optional<int> limit = PhiHistoryImportLimitFromToken(value);
+    if (!limit) {
+      return "invalid_value";
+    }
+    SetHistoryLimit(*limit);
     return std::string();
   }
   if (action == "file") {

@@ -38,6 +38,8 @@ struct PhiImportRequest {
   std::map<PhiImportSource, std::string> profiles;
   std::optional<PhiArcSpace> arc_space;
   std::wstring file_path;
+  // The most recent history rows each source imports; 0 = all (PHI-2374).
+  int history_limit = kPhiDefaultHistoryImportLimit;
   // Started by "Migrate from Arc…" (phi_arc_migration.h): its end goes to
   // the migration, not to the import window.
   bool from_arc_migration = false;
@@ -76,7 +78,9 @@ class PhiImportWindow : public PhiSecondaryWindow {
   // control pressed by name — "expand" (value: source), "toggle" (value
   // "<source>:<bookmarks|history|cookies|extensions>"), "profile" (value
   // "<source>:<index>"), "file" (value: a path, standing in for the
-  // picker), "import", "cancel". Empty on success, else an error token.
+  // picker), "history" (value "2000", "10000" or "all": how much history
+  // each source brings), "import", "cancel". Empty on success, else an
+  // error token.
   std::string StateJson() const;
   std::string Drive(const std::string& action, const std::string& value);
 
@@ -104,6 +108,7 @@ class PhiImportWindow : public PhiSecondaryWindow {
     kImport,
     kCancel,
     kDone,
+    kHistoryLimit,  // key = row (the expanded row's history choice)
   };
   struct Row {
     PhiImportSource source = PhiImportSource::kChrome;
@@ -121,6 +126,10 @@ class PhiImportWindow : public PhiSecondaryWindow {
     RECT header{};
     RECT picker{};
     std::vector<std::pair<PhiImportDataType, RECT>> toggles;
+    // The history choice's line and its pill, under the History toggle
+    // while that is on.
+    RECT history_line{};
+    RECT history_picker{};
     RECT hint{};
     RECT file_name{};
     RECT choose{};
@@ -146,6 +155,10 @@ class PhiImportWindow : public PhiSecondaryWindow {
   void ToggleType(int row, PhiImportDataType type);
   void Pick(int row);
   void SelectPick(int row, int index);
+  // The history choice's menu under the row's pill, and the choice itself
+  // (one for the window: every source takes it).
+  void PickHistoryLimit(int row);
+  void SetHistoryLimit(int limit);
   void ChooseFile();
   void SetFile(const std::wstring& path);
   void StartImport();
@@ -168,6 +181,7 @@ class PhiImportWindow : public PhiSecondaryWindow {
   // resize sends lays out again without resizing.
   bool fitting_ = false;
   std::wstring file_path_;
+  int history_limit_ = kPhiDefaultHistoryImportLimit;
   std::wstring status_;
   std::vector<Button> buttons_;
   RECT title_rect_{};

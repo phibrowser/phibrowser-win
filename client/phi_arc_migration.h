@@ -85,6 +85,9 @@ PhiArcMigrationPlan PhiPlanArcMigration(
 // Spaces to migrate, by id. A profile goes when any of its Spaces does.
 struct PhiArcMigrationSelection {
   std::set<std::string> ticked_space_ids;
+  // How much of each Arc profile's history comes over: the most recent N
+  // rows, 0 = all (PHI-2374).
+  int history_limit = kPhiDefaultHistoryImportLimit;
 };
 
 // Every Space ticked: today's migration.

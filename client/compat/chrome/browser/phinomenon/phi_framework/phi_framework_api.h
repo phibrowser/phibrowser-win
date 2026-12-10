@@ -1405,7 +1405,9 @@ class PHI_ABI_INTERFACE PhiFramework {
   // "cookies", "passwords", "extensions" — from the profile directory
   // `profile` ("" = "Default") of the installed browser `source` ("chrome",
   // "edge", "brave", "arc") into `window_id`'s profile through Chromium's
-  // importer (the fork's ImporterProxy; the Mac's importBrowserData). One
+  // importer (the fork's ImporterProxy; the Mac's importBrowserData). An
+  // entry "history_limit=<n>" (n > 0) imports only the n most recent history
+  // rows; without it every row is imported (Windows, PHI-2374). One
   // import runs at a time per profile. Asynchronous: OnImportCompleted
   // reports every accepted request, a refused one included. False when the
   // request could not be accepted at all (no such window, unknown source);

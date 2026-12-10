@@ -3771,6 +3771,16 @@ void PhiCoordinator::RunNextImport() {
           types += (types.empty() ? "" : ",") +
                    std::string(PhiImportDataTypeWire(type));
         }
+        // How much history (PHI-2374): the framework imports it all
+        // without the entry. An older framework skips the entry and
+        // imports it all.
+        const std::string limit =
+            PhiHistoryImportLimitWire(run.request.history_limit);
+        if (!limit.empty() &&
+            std::find(it->second.begin(), it->second.end(),
+                      PhiImportDataType::kHistory) != it->second.end()) {
+          types += "," + limit;
+        }
       }
       if (source == PhiImportSource::kArc) {
         if (types.empty()) {

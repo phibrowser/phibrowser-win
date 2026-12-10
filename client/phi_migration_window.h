@@ -87,7 +87,9 @@ class PhiMigrationWindow : public PhiSecondaryWindow {
 
   // The harness (agentSpace.migration.*): the rows and their state, and a
   // control pressed by name: "profile" (value: Arc profile directory),
-  // "space" (value: Arc Space id), "start", "cancel". Empty on success,
+  // "space" (value: Arc Space id), "history" (value "2000", "10000" or
+  // "all": how much of each profile's history comes over), "start",
+  // "cancel". Empty on success,
   // else "unknown_action", "invalid_value", "disabled" or the refused
   // start's reason ("busy", "stale", "cancelled", "unavailable").
   std::string StateJson() const;
@@ -109,7 +111,15 @@ class PhiMigrationWindow : public PhiSecondaryWindow {
                           bool* handled) override;
 
  private:
-  enum class Control { kNone, kProfile, kSpace, kInfo, kStart, kCancel };
+  enum class Control {
+    kNone,
+    kProfile,
+    kSpace,
+    kInfo,
+    kStart,
+    kCancel,
+    kHistoryLimit,
+  };
   // One line of the list, in list coordinates (before scrolling).
   struct Item {
     Control control = Control::kNone;
@@ -131,6 +141,10 @@ class PhiMigrationWindow : public PhiSecondaryWindow {
   void Rebuild();
   void SetProfile(int row);
   void SetSpace(int row, int space);
+  // How much history comes over (PHI-2374): the menu under the pill, and
+  // the choice.
+  void PickHistoryLimit();
+  void SetHistoryLimit(int limit);
   PhiMigrationStartResult Start();
   bool CanStart() const;
   // The notices under the list, in order; `second` marks the one that
@@ -176,6 +190,8 @@ class PhiMigrationWindow : public PhiSecondaryWindow {
   RECT banner_rect_{};
   RECT list_rect_{};  // The visible well.
   RECT summary_rect_{};
+  RECT history_line_{};    // "History to import" and its pill.
+  RECT history_picker_{};
   struct Notice {
     std::wstring text;
     RECT rect{};

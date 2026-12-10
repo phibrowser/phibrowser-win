@@ -8,6 +8,7 @@
 #include <shlobj.h>
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <set>
 #include <utility>
@@ -608,6 +609,40 @@ const char* PhiImportDataTypeWire(PhiImportDataType type) {
       return "extensions";
   }
   return "";
+}
+
+bool PhiHistoryImportLimitValid(int limit) {
+  return std::find(std::begin(kPhiHistoryImportLimits),
+                   std::end(kPhiHistoryImportLimits),
+                   limit) != std::end(kPhiHistoryImportLimits);
+}
+
+const char* PhiHistoryImportLimitLabelKey(int limit) {
+  switch (limit) {
+    case 2000:
+      return "oobe.importBrowserData.windows.historyLimit.recent2000";
+    case 10000:
+      return "oobe.importBrowserData.windows.historyLimit.recent10000";
+    default:
+      return "oobe.importBrowserData.windows.historyLimit.all";
+  }
+}
+
+std::string PhiHistoryImportLimitToken(int limit) {
+  return limit > 0 ? std::to_string(limit) : std::string("all");
+}
+
+std::optional<int> PhiHistoryImportLimitFromToken(std::string_view token) {
+  for (int limit : kPhiHistoryImportLimits) {
+    if (token == PhiHistoryImportLimitToken(limit)) {
+      return limit;
+    }
+  }
+  return std::nullopt;
+}
+
+std::string PhiHistoryImportLimitWire(int limit) {
+  return limit > 0 ? "history_limit=" + std::to_string(limit) : std::string();
 }
 
 const char* PhiImportDataTypeAnalytics(PhiImportDataType type) {

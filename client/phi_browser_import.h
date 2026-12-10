@@ -57,6 +57,23 @@ const char* PhiImportDataTypeLabelKey(PhiImportDataType type);
 // picker, and Chromium decides what the file holds).
 std::vector<PhiImportDataType> PhiImportAvailableTypes(PhiImportSource source);
 
+// How much browsing history an import brings over (PHI-2374): the most
+// recent N rows, or 0 for all of them. The choices offer these, in order;
+// 2,000 is the default (what the importer always took before).
+inline constexpr int kPhiHistoryImportLimits[] = {2000, 10000, 0};
+inline constexpr int kPhiDefaultHistoryImportLimit = 2000;
+// True for one of kPhiHistoryImportLimits.
+bool PhiHistoryImportLimitValid(int limit);
+// The choice's label string key.
+const char* PhiHistoryImportLimitLabelKey(int limit);
+// The harness' word: "2000", "10000", "all".
+std::string PhiHistoryImportLimitToken(int limit);
+// The harness' word back; nullopt when it is none of them.
+std::optional<int> PhiHistoryImportLimitFromToken(std::string_view token);
+// The framework's data_types entry that caps the history import
+// ("history_limit=N"); empty for all, which is the framework's default.
+std::string PhiHistoryImportLimitWire(int limit);
+
 // One profile of a Chromium-family install, from its Local State.
 struct PhiChromiumProfile {
   std::string directory;  // "Default", "Profile 1"

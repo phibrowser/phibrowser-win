@@ -4,6 +4,8 @@
 #include "client/phi_migration_window.h"
 
 #include <algorithm>
+#include <iterator>
+#include <optional>
 #include <utility>
 
 #include "base/json/json_writer.h"
@@ -14,6 +16,7 @@
 #include "client/phi_fluent.h"
 #include "client/phi_i18n.h"
 #include "client/phi_menu_paint.h"
+#include "client/phi_pop_animation.h"
 #include "client/phi_popup_chrome.h"
 #include "client/phi_uia.h"
 
@@ -284,6 +287,41 @@ void PhiMigrationWindow::SetSpace(int row, int space) {
   Invalidate();
 }
 
+void PhiMigrationWindow::PickHistoryLimit() {
+  if (starting_) {
+    return;
+  }
+  HMENU menu = ::CreatePopupMenu();
+  for (size_t i = 0; i < std::size(kPhiHistoryImportLimits); ++i) {
+    const int limit = kPhiHistoryImportLimits[i];
+    ::AppendMenuW(
+        menu,
+        MF_STRING | (limit == selection_.history_limit ? MF_CHECKED : 0),
+        i + 1,
+        PhiEscapeMenuText(PhiStr(PhiHistoryImportLimitLabelKey(limit)))
+            .c_str());
+  }
+  POINT pt = {history_picker_.left, history_picker_.bottom};
+  ::ClientToScreen(hwnd(), &pt);
+  const UINT picked = static_cast<UINT>(PhiTrackPopupMenu(
+      menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_LEFTALIGN, pt.x, pt.y, 0,
+      hwnd(), nullptr));
+  ::DestroyMenu(menu);
+  if (picked > 0 && picked <= std::size(kPhiHistoryImportLimits)) {
+    SetHistoryLimit(kPhiHistoryImportLimits[picked - 1]);
+  }
+}
+
+void PhiMigrationWindow::SetHistoryLimit(int limit) {
+  if (!PhiHistoryImportLimitValid(limit) ||
+      limit == selection_.history_limit) {
+    return;
+  }
+  selection_.history_limit = limit;
+  Layout();
+  Invalidate();
+}
+
 bool PhiMigrationWindow::CanStart() const {
   return !plan_.profiles.empty();
 }
@@ -374,6 +412,9 @@ std::vector<int> PhiMigrationWindow::Focusables() const {
       keys.push_back(KeyOf(item.control, item.row, item.space));
     }
   }
+  if (history_picker_.right > history_picker_.left) {
+    keys.push_back(KeyOf(Control::kHistoryLimit, 0, -1));
+  }
   for (const Button& b : buttons_) {
     if (b.enabled) {
       keys.push_back(KeyOf(b.control, 0, -1));
@@ -421,6 +462,9 @@ void PhiMigrationWindow::Press(int key) {
       break;
     case Control::kSpace:
       SetSpace(row, space);
+      break;
+    case Control::kHistoryLimit:
+      PickHistoryLimit();
       break;
     case Control::kStart:
       Start();
@@ -565,6 +609,8 @@ void PhiMigrationWindow::Layout() {
   const int summary_h = std::max(MeasureHeight(BodyFont(), summary, width),
                                  MeasureHeight(BodyFont(), L"X", width));
   under += Scaled(kGapDip) + summary_h + Scaled(kGapDip);
+  // The history choice's line above the summary (PHI-2374).
+  under += Scaled(kRowDip) + Scaled(kGapDip) / 2;
 
   // The window takes the height its content needs, never more than
   // kMaxHeightDip or the work area; the list gets what is left.
@@ -602,7 +648,24 @@ void PhiMigrationWindow::Layout() {
   }
   y -= Scaled(kGapDip) - Scaled(8);
   summary_rect_ = {left, y - summary_h, right, y};
-  y = summary_rect_.top - Scaled(kGapDip);
+  y = summary_rect_.top - Scaled(kGapDip) / 2;
+  history_line_ = {left, y - Scaled(kRowDip), right, y};
+  {
+    const std::wstring value =
+        PhiStr(PhiHistoryImportLimitLabelKey(selection_.history_limit));
+    HDC dc = ::GetDC(hwnd());
+    HGDIOBJ old = ::SelectObject(dc, SmallFont());
+    SIZE size = {};
+    ::GetTextExtentPoint32W(dc, value.c_str(), static_cast<int>(value.size()),
+                            &size);
+    ::SelectObject(dc, old);
+    ::ReleaseDC(hwnd(), dc);
+    const int pill_w = std::min<int>(Scaled(200), size.cx + Scaled(10 + 24));
+    const int mid = (history_line_.top + history_line_.bottom) / 2;
+    history_picker_ = {right - pill_w, mid - Scaled(14), right,
+                       mid + Scaled(14)};
+  }
+  y = history_line_.top - Scaled(kGapDip);
   list_rect_ = {left, list_top, right, std::max<int>(list_top, y)};
   const int view = list_rect_.bottom - list_rect_.top;
   scroll_ = std::clamp(scroll_, 0, std::max(0, list_height_ - view));
@@ -647,6 +710,11 @@ void PhiMigrationWindow::Layout() {
              !s.default_bound);
     }
   }
+  AddHit(history_picker_, KeyOf(Control::kHistoryLimit, 0, -1),
+         std::wstring(PhiStr("oobe.importBrowserData.windows.historyLimit")) +
+             L": " +
+             PhiStr(PhiHistoryImportLimitLabelKey(selection_.history_limit)),
+         PhiHitRole::kButton, false, !starting_);
   for (const Notice& notice : notices_) {
     AddHit(notice.rect, 0, notice.text, PhiHitRole::kText);
   }
@@ -815,6 +883,32 @@ void PhiMigrationWindow::Paint(HDC dc, const RECT&) {
     PhiFillRoundRectAA(dc, thumb, Scaled(2), PhiPopupBlend(c.ink, c.card, 90));
   }
 
+  {
+    RECT label = history_line_;
+    label.right = history_picker_.left - Scaled(12);
+    text(BodyFont(), c.label,
+         PhiStr("oobe.importBrowserData.windows.historyLimit"), label,
+         DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    const int key = KeyOf(Control::kHistoryLimit, 0, -1);
+    PhiPopupStrokeRounded(dc, history_picker_,
+                          hovered_key == key ? c.button_hover : c.button,
+                          c.card_border, Scaled(6));
+    RECT value = history_picker_;
+    value.left += Scaled(10);
+    value.right -= Scaled(24);
+    text(SmallFont(), c.label,
+         PhiStr(PhiHistoryImportLimitLabelKey(selection_.history_limit)),
+         value, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+    RECT chevron = history_picker_;
+    chevron.left = chevron.right - Scaled(22);
+    text(GlyphFont(8), c.secondary, fluent::kChevronDown, chevron,
+         DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+    if (keyboard_ && focus_key_ == key) {
+      RECT ring = history_picker_;
+      ::InflateRect(&ring, Scaled(2), Scaled(2));
+      PhiStrokeRoundRectAA(dc, ring, Scaled(6), c.label_strong, Scaled(2));
+    }
+  }
   text(BodyFont(), c.label,
        CanStart()
            ? PhiStrF("app.browserMigration.preview.summary",
@@ -993,6 +1087,8 @@ std::string PhiMigrationWindow::StateJson() const {
   summary.Set("favoritesLeftBehind", plan_.favorites_left_behind);
   state.Set("summary", std::move(summary));
   state.Set("canStart", CanStart());
+  state.Set("historyLimit",
+            PhiHistoryImportLimitToken(selection_.history_limit));
   state.Set("migratedBefore", snapshot_.MigratedBefore(selection_));
   base::ListValue notices;
   if (plan_changed_) {
@@ -1051,6 +1147,14 @@ std::string PhiMigrationWindow::Drive(const std::string& action,
       }
     }
     return "invalid_value";
+  }
+  if (action == "history") {
+    const std::optional<int> limit = PhiHistoryImportLimitFromToken(value);
+    if (!limit) {
+      return "invalid_value";
+    }
+    SetHistoryLimit(*limit);
+    return std::string();
   }
   if (action == "start") {
     if (!CanStart()) {

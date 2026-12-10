@@ -326,6 +326,7 @@ PhiMigrationStartResult PhiCoordinator::StartArcMigration(
   if (!arc_migration_->Start(std::move(plan))) {
     return PhiMigrationStartResult::kBusy;
   }
+  arc_migration_history_limit_ = kept.history_limit;
   // Settings locks the pinned-tab scope while the run goes.
   NotifySettingsObservers(PhiSettingsChange::kPreferences);
   return PhiMigrationStartResult::kStarted;
@@ -494,6 +495,7 @@ void PhiCoordinator::ArcMigrationImportData(
     // bookmarks are the sidebar the migration already landed.
     PhiImportRequest request;
     request.from_arc_migration = true;
+    request.history_limit = arc_migration_history_limit_;
     request.target.profile_id = profile_id;
     request.target.space_id = space_id;
     request.target.window_id = window_id;
