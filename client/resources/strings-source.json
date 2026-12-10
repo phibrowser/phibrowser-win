@@ -11991,6 +11991,21 @@
     "zh-Hant": "未移轉：Phi 不再列出先前移轉建立的設定檔，但其部分 Space 或釘選分頁仍然存在。"
    }
   },
+  "app.browserMigration.report.profileReassigned": {
+   "comment": "\"Migrate from Arc…\" (#34, phi_coordinator_arc_migration.cc): the Profile id an earlier migration recorded now names a Profile with another name and none of the migrated Spaces (likely another Profile given the same id); nothing was migrated into it",
+   "en": "Not migrated: the Profile an earlier migration made now looks like another Profile (another name, and none of the migrated Spaces).",
+   "interim": {
+    "de": "Nicht migriert: Das Profil einer früheren Migration sieht jetzt wie ein anderes Profil aus (anderer Name, keiner der migrierten Spaces).",
+    "es": "No migrado: el perfil creado en una migración anterior ahora parece otro perfil (otro nombre y ninguno de los Spaces migrados).",
+    "fr": "Non migré : le profil créé lors d'une migration précédente ressemble maintenant à un autre profil (autre nom, aucun des Spaces migrés).",
+    "ja": "移行されませんでした: 以前の移行で作成したプロファイルが別のプロファイルのようになっています (名前が異なり、移行した Space がありません)。",
+    "ko": "마이그레이션되지 않음: 이전 마이그레이션에서 만든 프로필이 이제 다른 프로필처럼 보입니다(이름이 다르고 마이그레이션된 Space가 없음).",
+    "nl": "Niet gemigreerd: het profiel van een eerdere migratie lijkt nu een ander profiel (andere naam, geen van de gemigreerde Spaces).",
+    "pt-BR": "Não migrado: o perfil criado em uma migração anterior agora parece outro perfil (outro nome e nenhum dos Spaces migrados).",
+    "zh-Hans": "未迁移：之前迁移创建的个人资料现在看起来是另一个个人资料（名称不同，且没有任何已迁移的 Space）。",
+    "zh-Hant": "未移轉：先前移轉建立的設定檔現在看起來是另一個設定檔（名稱不同，且沒有任何已移轉的 Space）。"
+   }
+  },
   "app.browserMigration.report.profileNotCreated": {
    "comment": "Mac key (translations by key); \"Migrate from Arc…\" (PHI-2342, phi_coordinator_arc_migration.cc): a profile the framework did not create",
    "en": "Profile not created"

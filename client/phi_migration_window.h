@@ -45,9 +45,11 @@ struct PhiMigrationSnapshot {
   bool has_journal = false;
   PhiArcJournal journal;
   // The account's profiles (id to name) and stored Space ids, read with
-  // the journal.
+  // the journal, and the Space ids bound to each profile (sync-hidden ones
+  // included).
   std::map<std::string, std::string> existing_profiles;
   std::set<std::string> existing_spaces;
+  std::map<std::string, std::vector<std::string>> profile_spaces;
 };
 
 enum class PhiMigrationStartResult {

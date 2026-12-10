@@ -158,11 +158,28 @@ struct PhiArcJournalCounts {
   int spaces_new = 0;
   int spaces_already = 0;
 };
+// Whether the profile `recorded` names is now another one: Chromium handed
+// its id to another profile after losing the one an earlier run made. It
+// has another name (`name`) than the one asked for, and Spaces bound to it
+// (`spaces`, sync-hidden ones too), none of them one this migration makes
+// or made for it (derived from `arc_spaces`, the Arc Space ids planned, or
+// from the journal, or recorded there). A user who renamed that profile and
+// replaced all its Spaces looks the same: it is left alone too, and the
+// report says so. A profile with no Space at all is taken as ours.
+// The Arc Space ids of `planned`.
+std::set<std::string> PhiArcSpaceIds(
+    const PhiArcMigrationPlan::Profile& planned);
+bool PhiArcLooksReassigned(const std::set<std::string>& arc_spaces,
+                           const PhiArcJournalProfile& recorded,
+                           const std::string& name,
+                           const std::vector<std::string>& spaces);
+
 PhiArcJournalCounts PhiArcCountAgainstJournal(
     const PhiArcMigrationPlan& plan,
     const PhiArcJournal& journal,
     const std::map<std::string, std::string>& existing_profiles,
-    const std::set<std::string>& existing_spaces);
+    const std::set<std::string>& existing_spaces,
+    const std::map<std::string, std::vector<std::string>>& profile_spaces);
 
 // Profiles an earlier run made that Chromium no longer lists: lost when Phi
 // closed before Chromium saved them, or deleted since. One nothing in Phi
@@ -217,6 +234,10 @@ class PhiArcMigration {
     // The profile an earlier run made is no longer listed by Chromium, but
     // its Spaces or pins remain. Nothing was written to it.
     bool lost = false;
+    // The recorded profile id now names another profile
+    // (PhiArcLooksReassigned).
+    // Nothing was written to it.
+    bool reassigned = false;
     std::vector<SpaceOutcome> spaces;
   };
   struct Report {
@@ -275,7 +296,7 @@ class PhiArcMigration {
     // `profile_id`.
     virtual bool ArcMigrationHasSpace(const std::string& space_id,
                                       const std::string& profile_id) = 0;
-    // The Space ids bound to `profile_id`.
+    // The Space ids bound to `profile_id`, sync-hidden ones included.
     virtual std::vector<std::string> ArcMigrationSpacesOf(
         const std::string& profile_id) = 0;
     // Every profile Chromium lists, agent profiles included; empty when the

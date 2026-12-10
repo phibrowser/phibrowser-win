@@ -230,6 +230,7 @@ PhiMigrationStartResult PhiCoordinator::RevalidateArcMigration(
                            });
   for (const auto& [id, name] : ArcMigrationProfiles()) {
     snapshot.existing_profiles[id] = name;
+    snapshot.profile_spaces[id] = ArcMigrationSpacesOf(id);
   }
   for (const model::Space& space : space_manager_->spaces()) {
     if (local_store_.FindSpace(space.id)) {
@@ -346,6 +347,20 @@ PhiMigrationStartResult PhiCoordinator::StartArcMigration(
   if (plan.profiles.empty() || !SamePlan(plan, seen) ||
       PhiArcSelectAll(fresh.sidebar).ticked_space_ids !=
           PhiArcSelectAll(shown.sidebar).ticked_space_ids) {
+    return refresh(std::move(fresh));
+  }
+  // What the summary said would be created: a profile an earlier run made
+  // that changed since (now taken as another profile, or no longer) shows
+  // before running.
+  const PhiArcJournalCounts said = PhiArcCountAgainstJournal(
+      seen, shown.journal, shown.existing_profiles, shown.existing_spaces,
+      shown.profile_spaces);
+  const PhiArcJournalCounts now = PhiArcCountAgainstJournal(
+      plan, fresh.journal, fresh.existing_profiles, fresh.existing_spaces,
+      fresh.profile_spaces);
+  if (said.profiles_new != now.profiles_new ||
+      said.spaces_new != now.spaces_new ||
+      said.spaces_already != now.spaces_already) {
     return refresh(std::move(fresh));
   }
   PhiArcJournal journal = std::move(fresh.journal);
@@ -488,6 +503,11 @@ std::vector<std::string> PhiCoordinator::ArcMigrationSpacesOf(
     const std::string& profile_id) {
   std::vector<std::string> out;
   for (const model::Space& space : space_manager_->spaces()) {
+    if (space.profile_id == profile_id) {
+      out.push_back(space.id);
+    }
+  }
+  for (const model::Space& space : space_manager_->hidden_spaces()) {
     if (space.profile_id == profile_id) {
       out.push_back(space.id);
     }
@@ -864,6 +884,12 @@ void PhiCoordinator::ShowArcMigrationReport(
     if (profile.lost) {
       lines.push_back(Line(W(profile.display_name),
                            PhiStr("app.browserMigration.report.profileLost")));
+      continue;
+    }
+    if (profile.reassigned) {
+      lines.push_back(
+          Line(W(profile.display_name),
+               PhiStr("app.browserMigration.report.profileReassigned")));
       continue;
     }
     if (profile.unresolved) {

@@ -393,11 +393,49 @@ std::string PhiArcSpaceThemeId(const PhiArcSpace& space) {
   return PhiNearestThemeId(color);
 }
 
+std::set<std::string> PhiArcSpaceIds(
+    const PhiArcMigrationPlan::Profile& planned) {
+  std::set<std::string> out;
+  for (const PhiArcSpace& space : planned.spaces) {
+    out.insert(space.id);
+  }
+  return out;
+}
+
+bool PhiArcLooksReassigned(const std::set<std::string>& arc_spaces,
+                           const PhiArcJournalProfile& recorded,
+                           const std::string& name,
+                           const std::vector<std::string>& spaces) {
+  if (recorded.requested_name.empty() || name == recorded.requested_name) {
+    return false;
+  }
+  const std::string scope = PhiArcSpaceScope(recorded.target);
+  std::set<std::string> ours;
+  for (const std::string& arc_id : arc_spaces) {
+    ours.insert(PhiArcTargetGuid(scope, arc_id));
+  }
+  for (const auto& [arc_id, space] : recorded.spaces) {
+    ours.insert(PhiArcTargetGuid(scope, arc_id));
+    if (!space.target.empty()) {
+      ours.insert(space.target);
+    }
+  }
+  bool others = false;
+  for (const std::string& space_id : spaces) {
+    if (ours.count(space_id) > 0) {
+      return false;
+    }
+    others = true;
+  }
+  return others;
+}
+
 PhiArcJournalCounts PhiArcCountAgainstJournal(
     const PhiArcMigrationPlan& plan,
     const PhiArcJournal& journal,
     const std::map<std::string, std::string>& existing_profiles,
-    const std::set<std::string>& existing_spaces) {
+    const std::set<std::string>& existing_spaces,
+    const std::map<std::string, std::vector<std::string>>& profile_spaces) {
   PhiArcJournalCounts counts;
   for (const PhiArcMigrationPlan::Profile& planned : plan.profiles) {
     auto recorded = journal.profiles.find(planned.source_directory);
@@ -410,8 +448,15 @@ PhiArcJournalCounts PhiArcCountAgainstJournal(
       counts.spaces_new += static_cast<int>(planned.spaces.size());
       continue;
     }
-    if (!existing_profiles.count(target)) {
-      // Lost, or now kept for agents: the run makes nothing for it.
+    auto existing = existing_profiles.find(target);
+    const auto bound = profile_spaces.find(target);
+    if (existing == existing_profiles.end() ||
+        PhiArcLooksReassigned(
+            PhiArcSpaceIds(planned), recorded->second, existing->second,
+            bound == profile_spaces.end() ? std::vector<std::string>()
+                                          : bound->second)) {
+      // Lost, now kept for agents, or now another profile: the run makes
+      // nothing for it.
       counts.spaces_already += static_cast<int>(planned.spaces.size());
       continue;
     }
@@ -515,11 +560,20 @@ void PhiArcMigration::RequestNext() {
     // An earlier run made this profile: land into it again if it is still
     // there, never make a new one in its place.
     bool present = false;
-    for (const auto& [id, name] : host_.ArcMigrationProfiles()) {
-      present = present || id == recorded.target;
+    std::string name;
+    for (const auto& [id, profile_name] : host_.ArcMigrationProfiles()) {
+      if (id == recorded.target) {
+        present = true;
+        name = profile_name;
+      }
     }
     const bool lost = lost_ids_.count(recorded.target) > 0;
-    if (present && !lost && !ClaimedByAnother(planned, recorded.target)) {
+    const bool reassigned =
+        present && !lost &&
+        PhiArcLooksReassigned(PhiArcSpaceIds(planned), recorded, name,
+                              host_.ArcMigrationSpacesOf(recorded.target));
+    if (present && !lost && !reassigned &&
+        !ClaimedByAnother(planned, recorded.target)) {
       current_.display_name = recorded.requested_name.empty()
                                   ? planned.display_name
                                   : recorded.requested_name;
@@ -529,13 +583,17 @@ void PhiArcMigration::RequestNext() {
       ContinueWithProfile(recorded.target);
     } else {
       // A profile Chromium no longer lists but something still names (see
-      // PhiArcForgetGoneProfiles), two Arc profiles on one Phi profile, or
-      // one now kept for agents: nothing is written to it.
+      // PhiArcForgetGoneProfiles), two Arc profiles on one Phi profile, one
+      // now kept for agents, or an id now another profile's: nothing is
+      // written to it.
       LOG(WARNING) << "[ArcMigration] " << planned.source_directory
                    << ": profile " << recorded.target
-                   << (lost ? " lost" : " not available");
+                   << (lost         ? " lost"
+                       : reassigned ? " now another profile's"
+                                    : " not available");
       current_.lost = lost;
-      current_.unresolved = !lost;
+      current_.reassigned = reassigned;
+      current_.unresolved = !lost && !reassigned;
       ++report_.problems;
       FinishProfile();
     }
