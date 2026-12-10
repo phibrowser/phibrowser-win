@@ -1679,7 +1679,9 @@ class PhiCoordinator : public SidebarHost,
   // before anything can create a profile. Skipped when the list is empty or
   // unreadable; Default is never touched. In an account with native sync
   // state, Spaces and pins are kept (deleting them would publish the
-  // deletion to every device); only local-only data goes.
+  // deletion to every device); only local-only data goes. Skipped as a
+  // whole when Local State looks reset (an orphan was listed at an earlier
+  // launch, PhiKnownProfiles.json).
   void CleanUpOrphanedProfileData();
   bool AttachRequestedSpaceBrowser(BrowserId browser,
                                    HWND hwnd,

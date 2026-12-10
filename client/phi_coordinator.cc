@@ -5048,11 +5048,10 @@ void PhiCoordinator::CleanUpOrphanedProfileData() {
     LOG(WARNING) << "[PhiProfiles] orphan cleanup skipped: no profile list";
     return;
   }
-  const auto orphaned = [&](const std::string& id) {
-    // Default is permanent and never ours to clean; the framework keeps the
-    // Phi Chat profile out of the list on purpose.
-    return !id.empty() && id != store::kDefaultProfileId && id != "PhiChat" &&
-           !known.count(id);
+  // Default is permanent and never ours to clean; the framework keeps the
+  // Phi Chat profile out of the list on purpose.
+  const auto ours = [](const std::string& id) {
+    return !id.empty() && id != store::kDefaultProfileId && id != "PhiChat";
   };
   // Native sync's state lives in the account's sync folder. Where it exists,
   // a Space or pin may be on the account: deleting it here would publish the
@@ -5069,39 +5068,40 @@ void PhiCoordinator::CleanUpOrphanedProfileData() {
        ::GetFileAttributesW((sync_dir + L"\\key_state.json").c_str()) !=
            INVALID_FILE_ATTRIBUTES);
 
-  std::set<std::string> ids;
+  // Every profile id client data is bound to.
+  std::set<std::string> with_data;
   for (const model::Space& space : space_manager_->spaces()) {
-    if (orphaned(space.profile_id)) {
-      ids.insert(space.profile_id);
+    if (ours(space.profile_id)) {
+      with_data.insert(space.profile_id);
     }
   }
   for (const model::Space& space : space_manager_->hidden_spaces()) {
-    if (orphaned(space.profile_id)) {
-      ids.insert(space.profile_id);
+    if (ours(space.profile_id)) {
+      with_data.insert(space.profile_id);
     }
   }
   for (const auto& [guid, row] : local_store_.tabs()) {
-    if (row.profile_id && orphaned(*row.profile_id)) {
-      ids.insert(*row.profile_id);
+    if (row.profile_id && ours(*row.profile_id)) {
+      with_data.insert(*row.profile_id);
     }
   }
   const model::PhiSettings& settings = preferences_.settings();
   for (const std::string& id : settings.agent_only_profile_ids) {
-    if (orphaned(id)) {
-      ids.insert(id);
+    if (ours(id)) {
+      with_data.insert(id);
     }
   }
-  if (orphaned(settings.agent_profile_id)) {
-    ids.insert(settings.agent_profile_id);
+  if (ours(settings.agent_profile_id)) {
+    with_data.insert(settings.agent_profile_id);
   }
   for (const std::string& id : settings.disallowed_agent_profile_ids) {
-    if (orphaned(id)) {
-      ids.insert(id);
+    if (ours(id)) {
+      with_data.insert(id);
     }
   }
   for (const auto& [id, folder] : settings.folio_profile_folders) {
-    if (orphaned(id)) {
-      ids.insert(id);
+    if (ours(id)) {
+      with_data.insert(id);
     }
   }
   std::unique_ptr<PhiKeyStateFile> key_state;
@@ -5113,12 +5113,93 @@ void PhiCoordinator::CleanUpOrphanedProfileData() {
     key_state = std::make_unique<PhiKeyStateFile>(sync_dir +
                                                   L"\\key_state.json");
     for (const auto& [id, uuid] : key_state->ProfileMappings()) {
-      if (orphaned(id)) {
-        ids.insert(id);
+      if (ours(id)) {
+        with_data.insert(id);
       }
     }
   }
+  std::set<std::string> ids;  // The orphans: bound to, but not listed.
+  bool known_profile_has_data = false;
+  for (const std::string& id : with_data) {
+    if (known.count(id)) {
+      known_profile_has_data = true;
+    } else {
+      ids.insert(id);
+    }
+  }
+
+  // Reset guard. A GitHub #36 orphan was never in Local State: Phi exited
+  // before Chromium first wrote it. So the client keeps every profile id it
+  // has seen in Chromium's list at a launch (PhiKnownProfiles.json, beside
+  // Local State, only ever added to). An orphan in that record is a profile
+  // Local State HAD and lost: the file was reset, rebuilt or replaced, and
+  // deleting would destroy data a restored Local State could still bind.
+  // Before the record exists (the first launch of a build with it), several
+  // orphans at once with no listed non-Default profile holding data looks
+  // the same way: everything but Default forgotten.
+  const std::wstring record_path =
+      user_data_dir_.empty() ? std::wstring()
+                             : user_data_dir_ + L"\\PhiKnownProfiles.json";
+  std::set<std::string> seen_before;
+  PhiJsonFileStatus record_status = PhiJsonFileStatus::kUnreadable;
+  if (!record_path.empty()) {
+    base::DictValue record;
+    record_status = PhiReadJsonFile(record_path, &record);
+    if (record_status == PhiJsonFileStatus::kOk) {
+      if (const base::ListValue* list = record.FindList("ids")) {
+        for (const base::Value& v : *list) {
+          if (v.is_string()) {
+            seen_before.insert(v.GetString());
+          }
+        }
+      }
+    }
+  }
+  std::vector<std::string> seen_and_lost;
+  for (const std::string& id : ids) {
+    if (seen_before.count(id)) {
+      seen_and_lost.push_back(id);
+    }
+  }
+  const bool no_record = record_status != PhiJsonFileStatus::kOk;
+  const bool everything_lost =
+      no_record && ids.size() >= 2 && !known_profile_has_data;
+  // The record grows by what Chromium lists now, whatever happens below; a
+  // lost id stays in it, so a skipped cleanup stays skipped.
+  if (!record_path.empty() &&
+      record_status != PhiJsonFileStatus::kUnreadable) {
+    std::set<std::string> next = seen_before;
+    next.insert(known.begin(), known.end());
+    if (next != seen_before || no_record) {
+      base::ListValue list;
+      for (const std::string& id : next) {
+        list.Append(id);
+      }
+      base::DictValue record;
+      record.Set("ids", std::move(list));
+      PhiWriteJsonFile(record_path, std::move(record), /*schema=*/1);
+    }
+  }
   if (ids.empty()) {
+    return;
+  }
+  if (!seen_and_lost.empty() || everything_lost) {
+    std::string lost;
+    for (const std::string& id : ids) {
+      lost += (lost.empty() ? "" : ", ") + id;
+    }
+    std::string why;
+    for (const std::string& id : seen_and_lost) {
+      why += (why.empty() ? "" : ", ") + id;
+    }
+    LOG(ERROR) << "[PhiProfiles] orphan cleanup SKIPPED: Local State looks "
+                  "reset, nothing deleted. Not listed: "
+               << lost << "; "
+               << (seen_and_lost.empty()
+                       ? std::string("no earlier record, and no listed "
+                                     "profile besides Default holds data")
+                       : "listed at an earlier launch: " + why)
+               << ". Their data stays bound to those ids.";
     return;
   }
 
