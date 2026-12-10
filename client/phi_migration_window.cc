@@ -248,7 +248,21 @@ void PhiMigrationWindow::Rebuild() {
       continue;
     }
     auto existing = snapshot_.existing_profiles.find(recorded->second.target);
-    if (existing != snapshot_.existing_profiles.end()) {
+    if (existing == snapshot_.existing_profiles.end()) {
+      continue;
+    }
+    // Not one that now names another profile: the run leaves it alone.
+    // The row's Spaces, ticked or not, so the name does not change with
+    // the ticks.
+    std::set<std::string> arc_spaces;
+    for (const PhiArcPreviewRow::Space& space : row.spaces) {
+      arc_spaces.insert(space.id);
+    }
+    auto bound = snapshot_.profile_spaces.find(recorded->second.target);
+    if (!PhiArcLooksReassigned(arc_spaces, recorded->second, existing->second,
+                               bound == snapshot_.profile_spaces.end()
+                                   ? std::vector<std::string>()
+                                   : bound->second)) {
       row.display_name = existing->second;
     }
   }
@@ -261,7 +275,7 @@ std::wstring PhiMigrationWindow::SummaryText() const {
   // A rerun creates only what an earlier run did not.
   const PhiArcJournalCounts counts = PhiArcCountAgainstJournal(
       plan_, snapshot_.journal, snapshot_.existing_profiles,
-      snapshot_.existing_spaces);
+      snapshot_.existing_spaces, snapshot_.profile_spaces);
   std::wstring text = PhiStrF(
       "app.browserMigration.preview.summary",
       {PhiStrN("app.browserMigration.preview.profileCount",
@@ -1109,7 +1123,7 @@ std::string PhiMigrationWindow::StateJson() const {
   state.Set("migratedBefore", snapshot_.MigratedBefore(selection_));
   const PhiArcJournalCounts counts = PhiArcCountAgainstJournal(
       plan_, snapshot_.journal, snapshot_.existing_profiles,
-      snapshot_.existing_spaces);
+      snapshot_.existing_spaces, snapshot_.profile_spaces);
   state.Set("toCreateProfiles", counts.profiles_new);
   state.Set("toCreateSpaces", counts.spaces_new);
   state.Set("alreadyMigratedSpaces", counts.spaces_already);
