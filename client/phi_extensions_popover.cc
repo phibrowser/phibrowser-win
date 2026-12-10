@@ -208,13 +208,12 @@ class Popover : public PhiPopover {
     if (parsed && parsed->is_list()) {
       for (const base::Value& value : parsed->GetList()) {
         const base::DictValue* dict = value.GetIfDict();
-        if (!dict) {
-          continue;
+        const std::string* id = dict ? dict->FindString("id") : nullptr;
+        if (!id || PhiIsBuiltInExtension(*id)) {
+          continue;  // Phi's own extensions are not the user's to manage.
         }
         ExtensionTile tile;
-        if (const std::string* id = dict->FindString("id")) {
-          tile.id = *id;
-        }
+        tile.id = *id;
         if (const std::string* name = dict->FindString("name")) {
           tile.name = base::UTF8ToWide(*name);
         }

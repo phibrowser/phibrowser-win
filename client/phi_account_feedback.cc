@@ -11,6 +11,7 @@
 #include "base/logging.h"
 #include "base/values.h"
 #include "client/phi_client_analytics.h"
+#include "client/phi_extension_action.h"
 #include "client/phi_feedback_outbox.h"
 #include "client/phi_i18n.h"
 #include "client/phi_ids.h"
@@ -313,7 +314,7 @@ std::map<std::string, std::string> PhiAccountAndFeedback::PhiExtensionVersions(
     const std::string* id = dict ? dict->FindString("id") : nullptr;
     const std::string* name = dict ? dict->FindString("name") : nullptr;
     const std::string* version = dict ? dict->FindString("version") : nullptr;
-    if (id && name && version && PhiFeedbackOutbox::IsPhiExtensionId(*id)) {
+    if (id && name && version && PhiIsBuiltInExtension(*id)) {
       versions[*name] = *version;
     }
   }

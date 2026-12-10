@@ -7623,7 +7623,10 @@ void PhiShellWindow::RefreshFieldExtensions() {
         if (id && *id == kPhiSidecarExtensionId) {
           sidecar = true;  // The Chat capsule's gate.
         }
-        if (!id || !dict->FindBool("pinned").value_or(false)) {
+        // Phi's own extensions never take a slot, whatever the profile's
+        // pins say (Sidecar is the chat pane, not a toolbar icon).
+        if (!id || PhiIsBuiltInExtension(*id) ||
+            !dict->FindBool("pinned").value_or(false)) {
           continue;
         }
         FieldExtension ext;

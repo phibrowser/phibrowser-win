@@ -36,10 +36,6 @@ constexpr char kPrimaryLogsZipFilename[] = "logs.zip";
 // Chromium's own log in the user data dir (written under --enable-logging);
 // the Windows stand-in for the Mac's PhiLogs directory.
 constexpr wchar_t kChromiumLogFilename[] = L"chrome_debug.log";
-// The Mac's phiExtensionIds: the extensions whose versions ride along.
-constexpr const char* kPhiExtensionIds[] = {
-    "pjlnhbfabokjejbhmgghmjiaknfhnima", "pjgdkljlcbjgedgeppodjijjphfcplno",
-    "fenmfiepnpdlhplemgijlimpbebebljo", "ickhcgejficcoofnjnnobadfdnfbilnm"};
 // The worker re-scans this often while some job is waiting on its backoff
 // (the Mac's scheduleCurrentAccountProcessing(after: 60)).
 constexpr DWORD kRetryScanMs = 60 * 1000;
@@ -1874,16 +1870,6 @@ std::string PhiFeedbackOutbox::MimeTypeForPath(const std::wstring& path) {
   const std::string registered =
       RegistryString(HKEY_CLASSES_ROOT, ext.c_str(), L"Content Type");
   return registered.empty() ? "application/octet-stream" : registered;
-}
-
-// static
-bool PhiFeedbackOutbox::IsPhiExtensionId(const std::string& id) {
-  for (const char* known : kPhiExtensionIds) {
-    if (id == known) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // static

@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "base/containers/span.h"
@@ -16,6 +17,17 @@ class DictValue;
 }
 
 namespace phi_client {
+
+// Phi's own built-in extensions, the Mac's ExtensionManager.phiExtensionIds:
+// Kensington, Phi AI, Sidecar and Mirage. They are part of the browser, not
+// extensions the user added, so no user-facing extension list shows them:
+// not the Extensions popover, not the pinned icons in the address row (a pin
+// a profile already carries included) and not the app menu's Extensions
+// rows; the Mac's release builds filter the same list. Mirage declares no
+// action, so the framework never lists it; Sidecar's action is what made it
+// show. Display only: the extension stays loaded and Sidecar keeps its chat
+// pane.
+bool PhiIsBuiltInExtension(std::string_view id);
 
 // One extension action's state on a window's active tab, as a
 // ListExtensionsJson row carries it (phi_framework_api.h) — the Mac's

@@ -23,6 +23,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
 #include "chrome/app/chrome_command_ids.h"
+#include "client/phi_extension_action.h"
 #include "client/phi_fluent.h"
 #include "client/phi_folio.h"
 #include "client/phi_history_page.h"
@@ -829,7 +830,7 @@ void PhiAppMenu::RefreshExtensions() {
   if (!parsed || !parsed->is_list() || parsed->GetList().empty()) {
     return;
   }
-  rows_.AppendSeparator(extensions_);
+  bool separated = false;
   for (const base::Value& entry : parsed->GetList()) {
     const base::DictValue* dict = entry.GetIfDict();
     if (!dict ||
@@ -838,13 +839,17 @@ void PhiAppMenu::RefreshExtensions() {
     }
     const std::string* id = dict->FindString("id");
     const std::string* name = dict->FindString("name");
-    if (!id || id->empty()) {
+    if (!id || id->empty() || PhiIsBuiltInExtension(*id)) {
       continue;
     }
     const bool visible = dict->FindBool("visible").value_or(true);
     const bool enabled = dict->FindBool("enabled").value_or(true);
     if (!visible) {
       continue;
+    }
+    if (!separated) {
+      rows_.AppendSeparator(extensions_);  // Only above a row it leads.
+      separated = true;
     }
     rows_.AppendCommand(
         extensions_, kExtensionFirst + static_cast<UINT>(extension_ids_.size()),

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -16,6 +17,13 @@
 namespace phi_client {
 
 namespace {
+
+constexpr std::string_view kBuiltInExtensionIds[] = {
+    "pjlnhbfabokjejbhmgghmjiaknfhnima",  // Kensington
+    "pjgdkljlcbjgedgeppodjijjphfcplno",  // Phi AI
+    "fenmfiepnpdlhplemgijlimpbebebljo",  // Sidecar
+    "ickhcgejficcoofnjnnobadfdnfbilnm",  // Mirage
+};
 
 // "#AARRGGBB" (the framework's spelling) → an opaque COLORREF. Leaves
 // `out` alone for anything else.
@@ -31,6 +39,12 @@ void ReadHexColor(const std::string* hex, COLORREF* out) {
 }
 
 }  // namespace
+
+bool PhiIsBuiltInExtension(std::string_view id) {
+  return std::find(std::begin(kBuiltInExtensionIds),
+                   std::end(kBuiltInExtensionIds),
+                   id) != std::end(kBuiltInExtensionIds);
+}
 
 PhiExtensionActionState PhiReadExtensionActionState(
     const base::DictValue& row) {

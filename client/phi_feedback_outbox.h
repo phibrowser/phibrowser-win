@@ -136,9 +136,6 @@ class PhiFeedbackOutbox {
   static std::string MimeTypeForPath(const std::wstring& path);
   // "debug" for a DCHECK build, else PHI_WIN_CHANNEL.
   static std::string BrowserChannelName();
-  // One of Phi's own extensions (the Mac's phiExtensionIds) — the ones
-  // whose versions a report carries as components.
-  static bool IsPhiExtensionId(const std::string& id);
   static bool ShouldDiscardFailedJob(int retry_count,
                                      int64_t created_at_ms,
                                      int64_t now_ms) {
