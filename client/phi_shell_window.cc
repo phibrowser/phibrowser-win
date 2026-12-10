@@ -5972,6 +5972,12 @@ void PhiShellWindow::OnUserOpenedLinkTab(BrowserId browser,
   create(ids);
 }
 
+void PhiShellWindow::OmniboxNoteUserOpenedTab(BrowserId window, TabId tab) {
+  if (services_.window && window.valid() && tab.valid()) {
+    services_.window->RecordOpenedTab(window, tab);
+  }
+}
+
 void PhiShellWindow::OmniboxPlaceOrdinaryNewTab(BrowserId window, int index) {
   // The Mac's opensNewTabsAtTop: the destination window's sidebar layouts
   // only; Comfortable always appends, as Chromium already did.

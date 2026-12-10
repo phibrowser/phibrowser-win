@@ -1275,6 +1275,7 @@ class PhiCoordinator : public SidebarHost,
   void RedoClearTabs(BrowserId browser) override;
   void CloseTabsUndoable(BrowserId browser,
                          const std::vector<TabId>& tabs) override;
+  void RecordOpenedTab(BrowserId browser, TabId tab) override;
   // Records `tabs` as one selection-close step (registered at once for a
   // Redo) and closes them in one batch.
   void StartCloseTabs(BrowserId browser,
@@ -1306,6 +1307,11 @@ class PhiCoordinator : public SidebarHost,
                       PhiUndoIds& ids);
   bool UndoCloseEntry(PhiUndoEntry& entry, PhiUndoIds& ids);
   bool RedoCloseEntry(PhiUndoEntry& entry, PhiUndoIds& ids);
+  // An Open Tab step's Undo: closes the tab while it still shows the page
+  // it settled on; false (the step drops) when it is gone or was used.
+  bool UndoOpenEntry(PhiUndoEntry& entry, PhiUndoIds& ids);
+  // Notes the page each recorded Open Tab settled on, once it stops loading.
+  void NoteOpenedTabs(const phi_framework::WindowSnapshot& snapshot);
   // A confirmed first removal of the close batch `serial` in `browser`.
   void RecordCloseEntry(BrowserId browser, uint64_t serial);
   // A new step was recorded in `slot`: its Redo steps go.

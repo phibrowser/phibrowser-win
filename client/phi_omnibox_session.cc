@@ -444,8 +444,7 @@ void PhiOmniboxSession::Commit(HWND edit) {
     // applies the full typed-text resolution to it (NewTab itself loads
     // URLs literally).
     new_tab_pending_ = false;
-    shell_->OmniboxPlaceOrdinaryNewTab(window,
-                                       framework->NewTab(window.value, ""));
+    PlaceUserNewTab(framework, window, framework->NewTab(window.value, ""));
   } else {
     // The page the field describes: a presented Peek navigates in place and
     // stays up (PHI-1745); the opener behind the card is never the target.
@@ -485,9 +484,26 @@ void PhiOmniboxSession::StartNewTab() {
   const BrowserId browser = shell_->OmniboxBrowser();
   phi_framework::PhiFramework* framework = shell_->OmniboxFramework();
   if (framework && browser.valid()) {
-    shell_->OmniboxPlaceOrdinaryNewTab(browser,
-                                       framework->NewTab(browser.value, ""));
+    PlaceUserNewTab(framework, browser, framework->NewTab(browser.value, ""));
   }
+}
+
+void PhiOmniboxSession::PlaceUserNewTab(phi_framework::PhiFramework* framework,
+                                        BrowserId window,
+                                        int index) {
+  // The id first: "Open new tabs at top" moves the tab off `index`.
+  TabId opened;
+  if (const phi_framework::WindowSnapshotView* view =
+          index >= 0 ? framework->Snapshot(window) : nullptr) {
+    for (const phi_framework::TabSnapshot& tab :
+         phi_framework::ToOwnedSnapshot(*view).tabs) {
+      if (tab.index == index) {
+        opened = tab.id;
+      }
+    }
+  }
+  shell_->OmniboxPlaceOrdinaryNewTab(window, index);
+  shell_->OmniboxNoteUserOpenedTab(window, opened);  // An Open Tab step.
 }
 
 bool PhiOmniboxSession::StartSplitWithNewTab(TabId anchor) {
@@ -730,6 +746,7 @@ bool PhiOmniboxSession::OpenInBackgroundTab(const std::wstring& text) {
   }
   // An ordinary new tab, placed by "Open new tabs at top" (PHI-2332).
   shell_->OmniboxPlaceOrdinaryNewTab(window, index);
+  shell_->OmniboxNoteUserOpenedTab(window, opened);  // An Open Tab step.
   return true;
 }
 
@@ -1301,16 +1318,19 @@ void PhiOmniboxSession::CommitRow(int index, bool ctrl) {
     // "Open new tabs at top" (PHI-2332). Chromium opened it in the
     // foreground, so it is the window's active tab.
     int index = -1;
+    TabId opened_tab;
     if (const phi_framework::WindowSnapshotView* view =
             framework->Snapshot(browser)) {
       for (const phi_framework::TabSnapshot& tab :
            phi_framework::ToOwnedSnapshot(*view).tabs) {
         if (tab.active) {
           index = tab.index;
+          opened_tab = tab.id;
         }
       }
     }
     shell_->OmniboxPlaceOrdinaryNewTab(browser, index);
+    shell_->OmniboxNoteUserOpenedTab(browser, opened_tab);  // Open Tab step.
   }
   ClosePopup(/*stop_query=*/false);
   FinishCommit();
@@ -1731,8 +1751,7 @@ void PhiOmniboxSession::NavigateCommitted(
   BrowserId target = browser;
   if (new_tab_pending_ || shell_->OmniboxBrowserPlaceholding()) {
     new_tab_pending_ = false;  // As Commit: the tab is born on commit.
-    shell_->OmniboxPlaceOrdinaryNewTab(browser,
-                                       framework->NewTab(browser.value, ""));
+    PlaceUserNewTab(framework, browser, framework->NewTab(browser.value, ""));
   } else {
     target = CurrentTabTarget();
     if (!target.valid()) {

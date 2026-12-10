@@ -613,6 +613,10 @@ class PhiOmniboxShell {
   // with "Open new tabs at top" in a sidebar layout it moves to the top of
   // the tab list (the Mac's placeOrdinaryNewTabAtStart).
   virtual void OmniboxPlaceOrdinaryNewTab(BrowserId window, int index) = 0;
+  // The user opened `tab` in `window` on purpose (Ctrl+T, a New Tab row, the
+  // field opening a new tab): one "Open Tab" Undo step (PHI-2360, Windows
+  // only). An invalid tab records nothing.
+  virtual void OmniboxNoteUserOpenedTab(BrowserId window, TabId tab) = 0;
   // Keys belong to the page again.
   virtual void OmniboxFocusContent() = 0;
   // The pointer pressed the field (or the native page's): a chrome press
@@ -839,6 +843,11 @@ class PhiOmniboxSession {
   void PopupClick(int x, int y);
 
  private:
+  // A tab the user's new-tab gesture just opened at `index` of `window`:
+  // placed by "Open new tabs at top" and recorded as an Open Tab step.
+  void PlaceUserNewTab(phi_framework::PhiFramework* framework,
+                       BrowserId window,
+                       int index);
   // Writes the address field without running autocomplete.
   void SetFieldText(const std::wstring& text);
   // The address field took or lost the keyboard: the resting text and the

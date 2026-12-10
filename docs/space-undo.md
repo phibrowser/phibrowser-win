@@ -29,7 +29,14 @@ text field (the address field, an inline rename) keeps its own Undo too.
 | Move between sections: tabs into pins or bookmarks, a pin into bookmarks, a bookmark into pins, an open or closed bookmark or pin into the tab list | Puts the rows and the live tabs back, bindings included | Moves them again |
 | Move tabs to another Space (tab menu, a selection's Move to Space, a drop on a Space pip) | Moves them back to their Space and their places; the window follows | Moves them again |
 | Move bookmarks **and folders** to another Space (bookmark menu, a selection, the bookmark manager) | Puts each back in its folder and place, a folder with everything in it | Moves them again |
+| **Windows only** (JX's call, 2026-12-10; the Mac records no tab opening): open a new tab on purpose (Ctrl+T, the sidebar's New Tab row or the strip's + button, the address field opening a new tab: Ctrl+Enter, a suggestion opened in a new tab, the omnibox new-tab mode's commit) | Closes it, while it still shows the page it settled on after opening (a new-tab page, or the page the address field opened). A tab the user navigated since stays open and the step drops with the can't-undo toast. Tabs pages open (links, `window.open`), restore, session and migration record nothing | Reopens it in place, in the same Space |
 | Delete a Space (⋯ Spaces ▸ Delete Space…, the pip menu, Settings) | A new Space with its name, icon, colour, theme, palette, place, URL rules, Space-scoped pins and bookmarks; its open tabs are not restored | Deletes that Space again |
+
+Ctrl+Z after a click on the sidebar list reaches this history even when the
+new-tab page's search field had the keyboard: the press takes the keyboard
+off that field, as a click in the Mac's sidebar outline makes it the first
+responder (`PhiShellWindow::TakeKeyboardForSidebarPress`). A web page keeps
+its focus on such a click, and so does the address field.
 
 A multi-selection's batch is one step (PHI-2360): every row a Move to Space,
 Delete N Items, Add to Bookmarks, group action or selection drag touches

@@ -126,6 +126,14 @@ struct PhiUndoEntry {
   int deleted_index = -1;
   std::vector<model::UrlRule> deleted_rules;
   std::string restored_space;
+  // Non-zero: an Open Tab step (Windows only, beyond the Mac, which records
+  // no tab opening): the tab the user opened (Ctrl+T, a New Tab row or
+  // button, the address field opening a new tab). Undo closes it as a close
+  // batch (close_serial), which Redo restores in place. `settled_url` is the
+  // page it settled on after opening; once it shows another one the user
+  // has used it, and Undo drops the step rather than close it.
+  int opened_tab = 0;
+  std::string settled_url;
 };
 
 // The Mac's WindowUndoHistory: linear undo and redo stacks of at most 50

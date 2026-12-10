@@ -9903,6 +9903,21 @@
    "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
    "en": "Close Tab"
   },
+  "spaceUndo.action.openTab": {
+   "comment": "Windows only (the Mac records no tab opening); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast: the user opened a new tab (phi_coordinator_undo.cc, PHI-2360).",
+   "en": "Open Tab",
+   "translations": {
+    "de": "Tab öffnen",
+    "es": "Abrir pestaña",
+    "fr": "Ouvrir un onglet",
+    "ja": "タブを開く",
+    "ko": "탭 열기",
+    "nl": "Tabblad openen",
+    "pt-BR": "Abrir aba",
+    "zh-Hans": "打开标签页",
+    "zh-Hant": "開啟分頁"
+   }
+  },
   "spaceUndo.action.closeTabs": {
    "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
    "en": "Close Tabs"

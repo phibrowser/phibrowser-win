@@ -23,6 +23,7 @@
 #include "base/values.h"
 #include "client/phi_coordinator.h"
 #include "client/phi_i18n.h"
+#include "client/phi_new_tab_page.h"
 #include "client/phi_sidebar_view.h"
 #include "client/phi_toast.h"
 
@@ -384,6 +385,85 @@ bool PhiCoordinator::RedoCloseEntry(PhiUndoEntry& entry, PhiUndoIds& ids) {
   }
   entry.close_serial = cleared_tabs_serial_;
   entry.delta = PhiUndoDelta();
+  return true;
+}
+
+void PhiCoordinator::RecordOpenedTab(BrowserId browser, TabId tab) {
+  const SlotId slot = SlotOfBrowser(browser);
+  if (!tab.valid() || !UndoRecordsIn(slot)) {
+    return;
+  }
+  PhiWindowUndo& history = window_undo_[slot.value];
+  if (history.replaying || history.depth > 0) {
+    return;
+  }
+  const PhiShellWindow* shell = registry_.Get(slot);
+  PhiUndoEntry entry;
+  entry.action = "spaceUndo.action.openTab";
+  entry.space_id = shell->SpaceForBrowser(browser);
+  entry.browser = browser.value;
+  entry.opened_tab = tab.value;
+  DropRedo(slot);
+  history.Push(std::move(entry));
+}
+
+void PhiCoordinator::NoteOpenedTabs(
+    const phi_framework::WindowSnapshot& snapshot) {
+  for (auto& [slot, history] : window_undo_) {
+    for (PhiUndoEntry& entry : history.undo) {
+      if (entry.opened_tab == 0 || !entry.settled_url.empty() ||
+          entry.browser != snapshot.window.value) {
+        continue;
+      }
+      const int id = history.ids.Tab(entry.opened_tab);
+      for (const phi_framework::TabSnapshot& tab : snapshot.tabs) {
+        if (tab.id.value == id && !tab.loading && !tab.url.empty() &&
+            (tab.visible_url.empty() || tab.visible_url == tab.url)) {
+          entry.settled_url = tab.url;
+        }
+      }
+    }
+  }
+}
+
+bool PhiCoordinator::UndoOpenEntry(PhiUndoEntry& entry, PhiUndoIds& ids) {
+  const BrowserId browser{entry.browser};
+  if (!framework_) {
+    return false;
+  }
+  window_model_.Refresh(framework_, browser);
+  const TabId tab{ids.Tab(entry.opened_tab)};
+  const phi_framework::WindowSnapshot* snapshot = window_model_.Get(browser);
+  if (!snapshot) {
+    return false;
+  }
+  const phi_framework::TabSnapshot* found = nullptr;
+  for (const phi_framework::TabSnapshot& candidate : snapshot->tabs) {
+    if (candidate.id == tab) {
+      found = &candidate;
+    }
+  }
+  if (!found || found->surface != phi_framework::TabSurface::kContent) {
+    return false;  // Gone since (or moved to another window).
+  }
+  // Never close a tab the user has started using: it must still show the
+  // page it settled on (a new-tab page before it settled), with no
+  // navigation under way. A changed page drops the step instead.
+  const bool navigating =
+      !found->visible_url.empty() && found->visible_url != found->url;
+  const bool unused =
+      !navigating &&
+      (entry.settled_url.empty() ? PhiNewTabPage::IsNewTabUrl(found->url)
+                                 : found->url == entry.settled_url);
+  if (!unused) {
+    return false;
+  }
+  const uint64_t serial = cleared_tabs_serial_;
+  StartCloseTabs(browser, {tab}, /*redo=*/true);
+  if (cleared_tabs_serial_ == serial) {
+    return false;
+  }
+  entry.close_serial = cleared_tabs_serial_;
   return true;
 }
 
@@ -1147,6 +1227,10 @@ void PhiCoordinator::RunUndo(SlotId slot, bool redo) {
   if (entry.deleted_space) {
     ok = redo ? RedoSpaceDeletion(entry)
               : UndoSpaceDeletion(slot, entry, history.ids);
+  } else if (entry.opened_tab != 0) {
+    // Open Tab: Undo closes the tab as a batch, Redo restores that batch.
+    ok = redo ? entry.close_serial != 0 && UndoCloseEntry(entry, history.ids)
+              : entry.close_serial == 0 && UndoOpenEntry(entry, history.ids);
   } else if (entry.close_serial != 0) {
     ok = !redo && UndoCloseEntry(entry, history.ids);
   } else if (redo && entry.delta.rows_after.empty() &&

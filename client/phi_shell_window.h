@@ -742,6 +742,11 @@ class WindowHost {
   // with their order, groups and splits; Ctrl+Shift+Z closes them again.
   virtual void CloseTabsUndoable(BrowserId browser,
                                  const std::vector<TabId>& tabs) = 0;
+  // The user opened `tab` in `browser` on purpose (Ctrl+T, a New Tab row or
+  // button, the address field opening a new tab): an "Open Tab" step that
+  // Ctrl+Z closes while the tab is unused. Windows only; the Mac records no
+  // tab opening. Tabs pages, restore or migration open are never recorded.
+  virtual void RecordOpenedTab(BrowserId browser, TabId tab) = 0;
   // agentSpace.window.layout's view of that history: the Undo steps and the
   // Redo steps.
   virtual std::pair<int, int> ClearTabsHistoryDepth(
@@ -2707,6 +2712,7 @@ class PhiShellWindow : public PhiHitSource,
   bool OmniboxBrowserPlaceholding() const override;
   bool OmniboxNewTabFocusesField() const override;
   void OmniboxPlaceOrdinaryNewTab(BrowserId window, int index) override;
+  void OmniboxNoteUserOpenedTab(BrowserId window, TabId tab) override;
   void OmniboxFocusContent() override;
   void OmniboxFieldPressed() override;
   void OmniboxLeaveReader() override;

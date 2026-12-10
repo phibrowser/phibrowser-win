@@ -17129,6 +17129,18 @@
    "zh-Hans": "移到标签页列表",
    "zh-Hant": "移至分頁列表"
   },
+  "spaceUndo.action.openTab": {
+   "de": "Tab öffnen",
+   "en": "Open Tab",
+   "es": "Abrir pestaña",
+   "fr": "Ouvrir un onglet",
+   "ja": "タブを開く",
+   "ko": "탭 열기",
+   "nl": "Tabblad openen",
+   "pt-BR": "Abrir aba",
+   "zh-Hans": "打开标签页",
+   "zh-Hant": "開啟分頁"
+  },
   "spaceUndo.action.pinSplit": {
    "de": "Split anheften",
    "en": "Pin Split",

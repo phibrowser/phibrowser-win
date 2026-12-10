@@ -8500,6 +8500,7 @@ void PhiCoordinator::NoteWindowSnapshot(
   // posts, reads the model rather than the framework.
   window_model_.Update(snapshot);
   NoteClearedTabs(snapshot);
+  NoteOpenedTabs(snapshot);
   if (PhiKioskWindow* kiosk = registry_.Kiosk(browser)) {
     kiosk->RefreshState();
     return;
