@@ -42,6 +42,7 @@
 #include "client/phi_file_io.h"
 #include "client/phi_guest_migration_win.h"
 #include "client/phi_history_service.h"
+#include "client/phi_key_api_win.h"
 #include "client/phi_tab_archive.h"
 #include "client/phi_fonts.h"
 #include "client/phi_i18n.h"
@@ -303,6 +304,9 @@ void PhiCoordinator::OnFrameworkReady(phi_framework::PhiFramework* framework,
                       [this] { return account_.AccessTokenForSync(); });
   LoadStores(user_data_dir);
   MirrorPinScope();  // The local store's settings row is the scope's truth.
+  // Before the control pipe starts and before sign-in or sync can create a
+  // profile: nothing new can take an orphaned id while it is cleaned.
+  CleanUpOrphanedProfileData();
   // The framework mirrors (restore-on-startup, peek, display language) are
   // NOT pushed here: no profile is loaded yet, and OnProfileLoaded — which
   // follows this callback for every profile — is their one push point.
@@ -5027,6 +5031,194 @@ bool PhiCoordinator::DeleteProfileById(const std::string& profile_id) {
   // Its Archived Tabs go with it (the Mac deletes them with the profile).
   tab_archive_->RemoveProfile(profile_id);
   return true;
+}
+
+void PhiCoordinator::CleanUpOrphanedProfileData() {
+  if (orphan_profile_cleanup_ran_) {
+    return;
+  }
+  orphan_profile_cleanup_ran_ = true;
+  // The profile list must have loaded: an empty or unreadable list would
+  // make every profile look orphaned.
+  std::set<std::string> known;
+  for (const PhiProfileSummary& profile : profile_service_->AllProfiles()) {
+    known.insert(profile.id);
+  }
+  if (known.empty()) {
+    LOG(WARNING) << "[PhiProfiles] orphan cleanup skipped: no profile list";
+    return;
+  }
+  const auto orphaned = [&](const std::string& id) {
+    // Default is permanent and never ours to clean; the framework keeps the
+    // Phi Chat profile out of the list on purpose.
+    return !id.empty() && id != store::kDefaultProfileId && id != "PhiChat" &&
+           !known.count(id);
+  };
+  // Native sync's state lives in the account's sync folder. Where it exists,
+  // a Space or pin may be on the account: deleting it here would publish the
+  // deletion to every device, so those stay (logged).
+  const std::wstring account_dir =
+      data_account_.empty() ? std::wstring()
+                            : PhiAccountDirPath(user_data_dir_, data_account_);
+  const std::wstring sync_dir =
+      account_dir.empty() ? std::wstring() : account_dir + L"\\sync";
+  const bool sync_state =
+      !sync_dir.empty() &&
+      (::GetFileAttributesW((sync_dir + L"\\marker.json").c_str()) !=
+           INVALID_FILE_ATTRIBUTES ||
+       ::GetFileAttributesW((sync_dir + L"\\key_state.json").c_str()) !=
+           INVALID_FILE_ATTRIBUTES);
+
+  std::set<std::string> ids;
+  for (const model::Space& space : space_manager_->spaces()) {
+    if (orphaned(space.profile_id)) {
+      ids.insert(space.profile_id);
+    }
+  }
+  for (const model::Space& space : space_manager_->hidden_spaces()) {
+    if (orphaned(space.profile_id)) {
+      ids.insert(space.profile_id);
+    }
+  }
+  for (const auto& [guid, row] : local_store_.tabs()) {
+    if (row.profile_id && orphaned(*row.profile_id)) {
+      ids.insert(*row.profile_id);
+    }
+  }
+  const model::PhiSettings& settings = preferences_.settings();
+  for (const std::string& id : settings.agent_only_profile_ids) {
+    if (orphaned(id)) {
+      ids.insert(id);
+    }
+  }
+  if (orphaned(settings.agent_profile_id)) {
+    ids.insert(settings.agent_profile_id);
+  }
+  for (const std::string& id : settings.disallowed_agent_profile_ids) {
+    if (orphaned(id)) {
+      ids.insert(id);
+    }
+  }
+  for (const auto& [id, folder] : settings.folio_profile_folders) {
+    if (orphaned(id)) {
+      ids.insert(id);
+    }
+  }
+  std::unique_ptr<PhiKeyStateFile> key_state;
+  if (!sync_dir.empty() &&
+      ::GetFileAttributesW((sync_dir + L"\\key_state.json").c_str()) !=
+          INVALID_FILE_ATTRIBUTES) {
+    // sync_keys_ is built only after sign-in, later than this; nothing else
+    // holds the file yet.
+    key_state = std::make_unique<PhiKeyStateFile>(sync_dir +
+                                                  L"\\key_state.json");
+    for (const auto& [id, uuid] : key_state->ProfileMappings()) {
+      if (orphaned(id)) {
+        ids.insert(id);
+      }
+    }
+  }
+  if (ids.empty()) {
+    return;
+  }
+
+  std::string known_list;
+  for (const std::string& id : known) {
+    known_list += (known_list.empty() ? "" : ", ") + id;
+  }
+  LOG(WARNING) << "[PhiProfiles] orphan cleanup: profiles in Local State: "
+               << known_list << "; sync state "
+               << (sync_state ? "present" : "absent");
+  for (const std::string& id : ids) {
+    LOG(WARNING) << "[PhiProfiles] orphaned profile id " << id
+                 << ": not in Chromium's profile list";
+    // Spaces (with their bookmarks, Space-scoped pins, URL rules and
+    // restore records, through the ordinary delete).
+    std::vector<model::Space> spaces;
+    for (const model::Space& space : space_manager_->spaces()) {
+      if (space.profile_id == id) {
+        spaces.push_back(space);
+      }
+    }
+    for (const model::Space& space : spaces) {
+      if (sync_state) {
+        LOG(WARNING) << "[PhiProfiles]   kept Space " << space.id << " \""
+                     << space.name << "\" of " << id
+                     << ": the account has sync state";
+        continue;
+      }
+      const bool deleted = space_manager_->DeleteSpace(space.id);
+      LOG(WARNING) << "[PhiProfiles]   "
+                   << (deleted ? "deleted" : "could not delete") << " Space "
+                   << space.id << " \"" << space.name << "\" of " << id;
+    }
+    for (const model::Space& space : space_manager_->hidden_spaces()) {
+      if (space.profile_id == id) {
+        LOG(WARNING) << "[PhiProfiles]   kept sync-hidden Space " << space.id
+                     << " of " << id;
+      }
+    }
+    // Profile-scoped pins (Space-scoped ones went with their Space).
+    std::vector<std::string> pins;
+    size_t other_rows = 0;
+    for (const auto& [guid, row] : local_store_.tabs()) {
+      if (row.profile_id != id) {
+        continue;
+      }
+      if (row.type == store::RowType::kPinnedTab && !row.space_id) {
+        pins.push_back(guid);
+      } else {
+        ++other_rows;
+      }
+    }
+    for (const std::string& guid : pins) {
+      if (!local_store_.FindTab(guid)) {
+        continue;  // The other row of a pair already removed.
+      }
+      if (sync_state) {
+        LOG(WARNING) << "[PhiProfiles]   kept pin " << guid << " of " << id
+                     << ": the account has sync state";
+        continue;
+      }
+      const bool removed = tab_store_.Remove(guid);
+      LOG(WARNING) << "[PhiProfiles]   "
+                   << (removed ? "removed" : "could not remove") << " pin "
+                   << guid << " of " << id;
+    }
+    if (other_rows) {
+      LOG(WARNING) << "[PhiProfiles]   " << other_rows
+                   << " other stored row(s) still name " << id;
+    }
+    // Local-only marks: never synced, safe in every account.
+    if (preferences_.IsAgentProfile(id, std::string())) {
+      preferences_.ForgetAgentOnlyProfile(id);
+      LOG(WARNING) << "[PhiProfiles]   dropped the agent-only mark of " << id;
+    }
+    if (!preferences_.AgentProfileAllowed(id)) {
+      preferences_.SetAgentProfileAllowed(id, true);
+      LOG(WARNING) << "[PhiProfiles]   dropped the agent refusal of " << id;
+    }
+    if (!preferences_.FolioFolderOverride(id).empty()) {
+      preferences_.SetFolioFolderOverride(id, std::string());
+      LOG(WARNING) << "[PhiProfiles]   dropped the Folio folder of " << id;
+    }
+    tab_archive_->RemoveProfile(id);
+    // The account-profile link: the sync engine drops a mapping whose local
+    // profile is gone in the same way (DropProfileMapping), so the next
+    // profile to take this id is not taken for the account's profile.
+    if (key_state) {
+      std::map<std::string, std::string> mappings =
+          key_state->ProfileMappings();
+      if (mappings.erase(id)) {
+        const bool saved = key_state->SetProfileMappings(mappings);
+        LOG(WARNING) << "[PhiProfiles]   "
+                     << (saved ? "dropped" : "could not drop")
+                     << " the sync profile mapping of " << id;
+      }
+    }
+  }
+  // The startup profile may have named a deleted Space's profile.
+  RememberStartupProfile();
 }
 
 bool PhiCoordinator::RenameProfileById(const std::string& profile_id,

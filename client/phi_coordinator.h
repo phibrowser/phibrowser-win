@@ -1612,6 +1612,7 @@ class PhiCoordinator : public SidebarHost,
   std::wstring user_data_dir_;
   // What RememberStartupProfile last wrote ("" = nothing yet this run).
   std::string startup_profile_written_;
+  bool orphan_profile_cleanup_ran_ = false;
   // Opens `account_id`'s store and defaults (creating its directory), and
   // points the Space manager, the router and the restore service at them.
   // With `reconcile_windows`, windows showing a Space the account does not
@@ -1671,6 +1672,15 @@ class PhiCoordinator : public SidebarHost,
   // Records the default Space's profile for the next launch's startup
   // browser (phi_startup_profile.h); a no-op when it is unchanged.
   void RememberStartupProfile();
+  // GitHub #36 (PHI-2419): drops client data bound to profile ids that are
+  // not in Chromium's profile list — left behind when Phi exited before an
+  // older framework wrote Local State, so the next new profile would reuse
+  // the id and inherit them. Once per launch, after the stores load and
+  // before anything can create a profile. Skipped when the list is empty or
+  // unreadable; Default is never touched. In an account with native sync
+  // state, Spaces and pins are kept (deleting them would publish the
+  // deletion to every device); only local-only data goes.
+  void CleanUpOrphanedProfileData();
   bool AttachRequestedSpaceBrowser(BrowserId browser,
                                    HWND hwnd,
                                    const PendingCreation& pending);

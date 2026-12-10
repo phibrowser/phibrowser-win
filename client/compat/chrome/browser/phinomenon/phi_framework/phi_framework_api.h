@@ -491,7 +491,10 @@ class PHI_ABI_INTERFACE PhiFrameworkDelegate {
                                                bool* found) {}
   // A CreateProfile finished: `profile_id` is the new profile's on-disk
   // basename, or empty when creation failed. Chromium only knows it once
-  // the profile is initialised, so this is the only place it appears.
+  // the profile is initialised, so this is the only place it appears. The
+  // profile is persisted when this fires: Local State (the profile list and
+  // the "Profile N" counter) is on disk, so data bound to the id at once
+  // survives a crash or hard exit.
   virtual void OnProfileCreated(const char* profile_id) {}
 
   // A profile finished loading and is usable: once per loaded profile at
