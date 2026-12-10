@@ -2075,6 +2075,10 @@ class PhiShellWindow : public PhiHitSource,
   // shared queue's focus to its own window by WM_ACTIVATE, and the keyboard
   // then went back to the page (PHI-2323).
   bool sidecar_keyboard_ = false;
+  // TakeKeyboardForSidebarPress put the focus on this window: its
+  // WM_SETFOCUS keeps it instead of handing it on to the page or the new-tab
+  // page's field. Cleared when the focus leaves.
+  bool sidebar_press_focus_ = false;
 
 
   // Model freshness: rebuilds happen on the posted turn ScheduleRefresh
@@ -2173,6 +2177,11 @@ class PhiShellWindow : public PhiHitSource,
     POINT at{};
   };
   void NoteRowPress(POINT pt);
+  // A press on the sidebar's list takes the keyboard off the new-tab page's
+  // search field, as a click in the Mac's sidebar outline makes it the first
+  // responder: Ctrl+Z then undoes the window's last tab / bookmark step
+  // instead of going to that empty field (PHI-2360).
+  void TakeKeyboardForSidebarPress(POINT pt);
   void ArmDoubleClickClose(POINT pt, bool modifiers);
   void FinishDoubleClickClose(POINT pt, bool dragged);
   SidebarKey first_press_row_;
@@ -2723,6 +2732,7 @@ class PhiShellWindow : public PhiHitSource,
   std::vector<NativePane> NativePagesSplitPanes() const override;
   void NativePagesRaiseCaps() override;
   void NativePagesFocusContent() override;
+  bool NativePagesSidebarTookKeyboard() const override;
   HWND NativePagesContentWindow() const override;
   bool NativePagesCommitPending() const override;
   NtpRoute NativePagesNtpRoute(int tab_id) const override;

@@ -97,6 +97,10 @@ class PhiNativePagesShell {
   virtual void NativePagesRaiseCaps() = 0;
   // Never leave the keyboard on a hidden field.
   virtual void NativePagesFocusContent() = 0;
+  // A press on the sidebar list took the keyboard off the page's field and
+  // the shell still holds it (PhiShellWindow::TakeKeyboardForSidebarPress):
+  // the page going away hands the keyboard on as if the field had it.
+  virtual bool NativePagesSidebarTookKeyboard() const = 0;
   virtual HWND NativePagesContentWindow() const = 0;
   // True while the commit that blanked the NTP's controls is still the
   // ACTIVE tab's business: the controls come back once another tab is

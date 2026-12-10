@@ -3604,6 +3604,10 @@ void PhiShellWindow::NativePagesFocusContent() {
   }
 }
 
+bool PhiShellWindow::NativePagesSidebarTookKeyboard() const {
+  return sidebar_press_focus_ && shell_hwnd_ && ::GetFocus() == shell_hwnd_;
+}
+
 HWND PhiShellWindow::NativePagesContentWindow() const {
   return browsers_->content_hwnd();
 }
@@ -8108,6 +8112,23 @@ void PhiShellWindow::CloseExtensionPopup() {
 
 
 
+
+void PhiShellWindow::TakeKeyboardForSidebarPress(POINT pt) {
+  const Layout layout = ComputeLayout();
+  if (!::PtInRect(&layout.sidebar, pt) || ::PtInRect(&layout.url_field, pt)) {
+    return;
+  }
+  // Only the new-tab page's field, which takes the keyboard by itself with
+  // every new tab. A web page keeps it (Chromium's tab strip leaves it there),
+  // and so does the address field, which closes on its own focus loss.
+  const HWND focus = ::GetFocus();
+  const HWND shell = shell_hwnd();
+  if (!focus || !shell || focus != native_pages_->ntp_field()) {
+    return;
+  }
+  sidebar_press_focus_ = true;
+  ::SetFocus(shell);
+}
 
 void PhiShellWindow::NoteRowPress(POINT pt) {
   int pane = -1;
@@ -13836,6 +13857,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           self && page && ::IsWindow(page) &&
           !self->omnibox_->FieldHasFocus() &&
           !(self->sidebar_ && self->sidebar_->keyboard_focused()) &&
+          !(msg == WM_SETFOCUS && self->sidebar_press_focus_) &&
           !(msg == WM_ACTIVATE && LOWORD(wparam) == WA_INACTIVE)) {
         if (self->PageCommandBrowser() != self->active_browser_id()) {
           // A Peek is presented over the page: the keyboard goes back to the
@@ -14230,6 +14252,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           self->BeginSidecarPaneResize(pt.x);
           return 0;
         }
+        self->TakeKeyboardForSidebarPress(pt);
         self->NoteRowPress(pt);
         self->OnChromeClick(pt.x, pt.y);
         return 0;
@@ -14389,6 +14412,9 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
       }
       return ::DefWindowProcW(hwnd, msg, wparam, lparam);
     case WM_KILLFOCUS:
+      if (self) {
+        self->sidebar_press_focus_ = false;
+      }
       if (self && self->sidebar_) {
         self->sidebar_->EndKeyboardFocus();
       }

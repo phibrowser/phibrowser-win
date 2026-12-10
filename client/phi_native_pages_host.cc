@@ -256,7 +256,8 @@ void PhiNativePagesHost::SyncNtpSlot(int slot, const Placement& want) {
     if (PageMounted(slot)) {
       const HWND focus = ::GetFocus();
       const bool had_focus =
-          focus && (focus == page->hwnd() || focus == page->field());
+          (focus && (focus == page->hwnd() || focus == page->field())) ||
+          shell_->NativePagesSidebarTookKeyboard();
       page->Hide();
       if (had_focus) {
         // Never leave the keyboard on a hidden field.
