@@ -740,7 +740,16 @@
    "zh-Hant": "Phi 找到了 {0}，但這裡沒有可移轉的內容：沒有任何 {1} 設定檔含有 Phi 可以移轉的資料。"
   },
   "app.browserMigration.preview.planChanged": {
-   "en": "Arc changed since this list was made. Check it, then start again."
+   "de": "Die Liste hat sich geändert, seit du dieses Fenster geöffnet hast. Prüfe sie und starte dann erneut.",
+   "en": "The list changed since you opened this window. Check it, then start again.",
+   "es": "La lista cambió desde que abriste esta ventana. Revísala y vuelve a empezar.",
+   "fr": "La liste a changé depuis l'ouverture de cette fenêtre. Vérifiez-la, puis recommencez.",
+   "ja": "このウインドウを開いた後にリストが変わりました。確認してから、もう一度開始してください。",
+   "ko": "이 창을 연 뒤 목록이 바뀌었습니다. 확인한 다음 다시 시작해 주세요.",
+   "nl": "De lijst is gewijzigd sinds je dit venster opende. Controleer hem en start opnieuw.",
+   "pt-BR": "A lista mudou desde que você abriu esta janela. Confira e comece de novo.",
+   "zh-Hans": "打开此窗口后，列表已有变化。请检查后再重新开始。",
+   "zh-Hant": "開啟此視窗後，清單已有變更。請檢查後再重新開始。"
   },
   "app.browserMigration.preview.profileCount.one": {
    "de": "{0} Profil",
