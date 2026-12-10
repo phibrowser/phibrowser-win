@@ -1763,6 +1763,12 @@ class PhiCoordinator : public SidebarHost,
   // regular (not incognito) window showing a regular Space; else null.
   PhiShellWindow* ArcMigrationInvoker(HWND shell) const;
   // Everything Start depends on, read again; kStarted means "go on".
+  // The cheap part of the above: framework, account, invoker, nothing
+  // running. kStarted means "go on".
+  PhiMigrationStartResult RecheckArcMigrationState(const std::string& account_id,
+                                                   HWND invoker);
+  // Every Phi profile name in use (the plan never reuses one).
+  std::vector<std::string> ArcMigrationTakenNames();
   PhiMigrationStartResult RevalidateArcMigration(const std::string& account_id,
                                                  HWND invoker,
                                                  PhiMigrationSnapshot* fresh);
@@ -1777,7 +1783,11 @@ class PhiCoordinator : public SidebarHost,
   // The per-account record of finished migrations (the Mac's
   // addMigratedBrowserSource), and the check a new run warns on.
   std::wstring ArcMigrationMarkerPath();
-  bool ArcMigratedBefore(const PhiArcMigrationPlan& plan);
+  // The Arc Spaces of `sidebar` an earlier migration on this account
+  // already brought over (`full_plan` = every Space ticked).
+  std::set<std::string> ArcMigratedSpaceIds(
+      const PhiArcSidebar& sidebar,
+      const PhiArcMigrationPlan& full_plan);
   void RecordArcMigration(const PhiArcMigration::Report& report);
   // The run (built on first use) and its posted continuations.
   std::unique_ptr<PhiArcMigration> arc_migration_;

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -131,10 +132,9 @@ PhiShellWindow* PhiCoordinator::ArcMigrationInvoker(HWND shell) const {
   return nullptr;
 }
 
-PhiMigrationStartResult PhiCoordinator::RevalidateArcMigration(
+PhiMigrationStartResult PhiCoordinator::RecheckArcMigrationState(
     const std::string& account_id,
-    HWND invoker,
-    PhiMigrationSnapshot* fresh) {
+    HWND invoker) {
   if (!framework_ || !profile_service_) {
     return PhiMigrationStartResult::kUnavailable;
   }
@@ -164,6 +164,31 @@ PhiMigrationStartResult PhiCoordinator::RevalidateArcMigration(
               PhiStr("app.browserMigration.preview.refusedRunning"));
     return PhiMigrationStartResult::kBusy;
   }
+  return PhiMigrationStartResult::kStarted;
+}
+
+std::vector<std::string> PhiCoordinator::ArcMigrationTakenNames() {
+  std::vector<std::string> taken;
+  for (const PhiProfileSummary& profile : profile_service_->AllProfiles()) {
+    taken.push_back(profile.name);
+  }
+  for (const PendingProfile& pending : profile_service_->pending()) {
+    taken.push_back(pending.display_name);
+  }
+  taken.push_back(PhiPreferences::kAgentProfileName);
+  return taken;
+}
+
+PhiMigrationStartResult PhiCoordinator::RevalidateArcMigration(
+    const std::string& account_id,
+    HWND invoker,
+    PhiMigrationSnapshot* fresh) {
+  const PhiMigrationStartResult state =
+      RecheckArcMigrationState(account_id, invoker);
+  if (state != PhiMigrationStartResult::kStarted) {
+    return state;
+  }
+  const wchar_t* title = PhiStr("app.browserMigration.title");
   // Read everything before showing or starting: a missing or malformed
   // sidebar is said here and nothing is created.
   PhiMigrationSnapshot snapshot;
@@ -181,20 +206,12 @@ PhiMigrationStartResult PhiCoordinator::RevalidateArcMigration(
     return PhiMigrationStartResult::kUnavailable;
   }
   snapshot.arc_profiles = PhiLoadChromiumProfiles(PhiImportSource::kArc);
-  for (const PhiProfileSummary& profile : profile_service_->AllProfiles()) {
-    snapshot.taken_names.push_back(profile.name);
-  }
-  for (const PendingProfile& pending : profile_service_->pending()) {
-    snapshot.taken_names.push_back(pending.display_name);
-  }
-  snapshot.taken_names.push_back(PhiPreferences::kAgentProfileName);
+  snapshot.taken_names = ArcMigrationTakenNames();
   snapshot.account_id = data_account_;
-  // The Mac warns only when the account has more than one Space: with a
-  // lone Space left nothing of an earlier migration would be doubled.
-  snapshot.migrated_before =
-      space_manager_->spaces().size() > 1 &&
-      ArcMigratedBefore(PhiPlanArcMigration(
-          snapshot.sidebar, snapshot.arc_profiles, snapshot.taken_names));
+  snapshot.migrated_space_ids = ArcMigratedSpaceIds(
+      snapshot.sidebar,
+      PhiPlanArcMigration(snapshot.sidebar, snapshot.arc_profiles,
+                          snapshot.taken_names));
   *fresh = std::move(snapshot);
   return PhiMigrationStartResult::kStarted;
 }
@@ -266,8 +283,10 @@ PhiMigrationStartResult PhiCoordinator::StartArcMigration(
           PhiArcSelectAll(shown.sidebar).ticked_space_ids) {
     return refresh(std::move(fresh));
   }
-  if (fresh.migrated_before) {
-    // The Mac's rerun confirmation: a second run makes a second set.
+  if (fresh.MigratedBefore(kept)) {
+    // The Mac's rerun confirmation: a second run makes a second set of what
+    // an earlier run already brought over (only asked when a ticked Space
+    // is one of those).
     // Owned by the browser window, as before the preview existed: an alert
     // owned by the preview would be destroyed with it (an account switch
     // closes the preview) and leave this loop waiting. The preview ignores
@@ -285,19 +304,18 @@ PhiMigrationStartResult PhiCoordinator::StartArcMigration(
       LOG(INFO) << "[ArcMigration] the user kept the earlier migration";
       return PhiMigrationStartResult::kCancelled;
     }
-    // The alert ran a modal loop: read everything again. The user confirmed
-    // `plan`; anything else needs a new look.
-    PhiMigrationSnapshot after;
-    result = RevalidateArcMigration(shown.account_id, invoker, &after);
+    // The alert ran a modal loop: check again what it may have changed on
+    // Phi's side (account, window, a run started, profile names). Arc's
+    // files were read just before the alert and are not read again.
+    result = RecheckArcMigrationState(shown.account_id, invoker);
     if (result != PhiMigrationStartResult::kStarted) {
       return result;
     }
+    PhiMigrationSnapshot after = fresh;
+    after.taken_names = ArcMigrationTakenNames();
     PhiArcMigrationPlan again_plan = PhiPlanArcMigration(
-        after.sidebar, after.arc_profiles, after.taken_names,
-        PhiArcKeepPresent(kept, after.sidebar));
-    if (again_plan.profiles.empty() || !SamePlan(again_plan, plan) ||
-        PhiArcSelectAll(after.sidebar).ticked_space_ids !=
-            PhiArcSelectAll(fresh.sidebar).ticked_space_ids) {
+        after.sidebar, after.arc_profiles, after.taken_names, kept);
+    if (again_plan.profiles.empty() || !SamePlan(again_plan, plan)) {
       return refresh(std::move(after));
     }
     plan = std::move(again_plan);
@@ -673,17 +691,64 @@ std::wstring PhiCoordinator::ArcMigrationMarkerPath() {
   return dir.empty() ? std::wstring() : dir + kMarkerFile;
 }
 
-bool PhiCoordinator::ArcMigratedBefore(const PhiArcMigrationPlan& plan) {
+std::set<std::string> PhiCoordinator::ArcMigratedSpaceIds(
+    const PhiArcSidebar& sidebar,
+    const PhiArcMigrationPlan& full_plan) {
+  std::set<std::string> migrated;
+  // The Mac warns only when the account has more than one Space: with a
+  // lone Space left nothing of an earlier migration would be doubled.
+  if (space_manager_->spaces().size() <= 1) {
+    return migrated;
+  }
   std::string marker;
   const std::wstring path = ArcMigrationMarkerPath();
-  if (!path.empty() && PhiReadFileBytes(path, &marker) &&
-      !base::TrimWhitespaceASCII(marker, base::TRIM_ALL).empty()) {
-    return true;
+  if (!path.empty() && PhiReadFileBytes(path, &marker)) {
+    // One line per run (RecordArcMigration). A "v2" line names the Arc
+    // Spaces it brought over; an older line does not, so it counts for
+    // every Space, as before.
+    // A line is tab-separated: "arc", the time, then (v2) "v2", profile ids
+    // and "space:<Arc id>" fields.
+    size_t start = 0;
+    while (start < marker.size()) {
+      size_t end = marker.find('\n', start);
+      if (end == std::string::npos) {
+        end = marker.size();
+      }
+      std::vector<std::string> fields;
+      size_t field_start = start;
+      while (field_start <= end) {
+        size_t tab = marker.find('\t', field_start);
+        if (tab == std::string::npos || tab > end) {
+          tab = end;
+        }
+        std::string field(base::TrimWhitespaceASCII(
+            marker.substr(field_start, tab - field_start), base::TRIM_ALL));
+        if (!field.empty()) {
+          fields.push_back(std::move(field));
+        }
+        field_start = tab + 1;
+      }
+      start = end + 1;
+      if (fields.empty()) {
+        continue;
+      }
+      if (fields.size() < 3 || fields[2] != "v2") {
+        for (const PhiArcSpace& space : sidebar.spaces) {
+          migrated.insert(space.id);
+        }
+        return migrated;
+      }
+      for (const std::string& field : fields) {
+        if (field.rfind("space:", 0) == 0) {
+          migrated.insert(field.substr(6));
+        }
+      }
+    }
   }
-  // No record (another device's migration, synced; or one from before the
-  // record existed): a Phi profile named after an Arc profile that holds a
-  // Space named after one of its Arc Spaces.
-  for (const PhiArcMigrationPlan::Profile& planned : plan.profiles) {
+  // No record of it (another device's migration, synced; or one from before
+  // the record existed): a Phi profile named after the Arc profile holds a
+  // Space named after the Arc Space.
+  for (const PhiArcMigrationPlan::Profile& planned : full_plan.profiles) {
     for (const PhiProfileSummary& profile : profile_service_->Profiles()) {
       if (!IsNameOrNumbered(profile.name, planned.source_name)) {
         continue;
@@ -694,13 +759,13 @@ bool PhiCoordinator::ArcMigratedBefore(const PhiArcMigrationPlan& plan) {
         }
         for (const PhiArcSpace& arc : planned.spaces) {
           if (space.name == arc.title) {
-            return true;
+            migrated.insert(arc.id);
           }
         }
       }
     }
   }
-  return false;
+  return migrated;
 }
 
 void PhiCoordinator::RecordArcMigration(
@@ -709,13 +774,19 @@ void PhiCoordinator::RecordArcMigration(
   if (path.empty()) {
     return;
   }
-  // One line per run: when, and the profiles it made.
+  // One line per run: when ("v2": this format), the profiles it made and
+  // the Arc Spaces it brought over ("space:<Arc id>").
   std::string bytes;
   PhiReadFileBytes(path, &bytes);
-  std::string line = "arc\t" + std::to_string(PhiNowUnixMs());
+  std::string line = "arc\t" + std::to_string(PhiNowUnixMs()) + "\tv2";
   for (const PhiArcMigration::ProfileOutcome& profile : report.profiles) {
     if (!profile.profile_id.empty()) {
       line += "\t" + profile.profile_id;
+    }
+    for (const PhiArcMigration::SpaceOutcome& space : profile.spaces) {
+      if (!space.space_id.empty() && !space.source_id.empty()) {
+        line += "\tspace:" + space.source_id;
+      }
     }
   }
   bytes += line + "\n";

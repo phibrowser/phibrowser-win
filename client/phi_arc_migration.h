@@ -163,6 +163,7 @@ class PhiArcMigration {
   };
   struct SpaceOutcome {
     std::string title;
+    std::string source_id;  // The Arc Space it was made from.
     std::string space_id;  // Empty when it was not created.
     int bookmarks_in_source = 0;
     int bookmarks_saved = 0;

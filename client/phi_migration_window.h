@@ -6,6 +6,7 @@
 
 #include <windows.h>
 
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,7 +27,18 @@ struct PhiMigrationSnapshot {
   std::vector<std::string> taken_names;
   // The data account the preview belongs to.
   std::string account_id;
-  bool migrated_before = false;
+  // The Arc Spaces an earlier migration on this account already brought
+  // over. The already-migrated banner and the "Migrate Again?" question are
+  // only for a selection that ticks one of them.
+  std::set<std::string> migrated_space_ids;
+  bool MigratedBefore(const PhiArcMigrationSelection& selection) const {
+    for (const std::string& id : selection.ticked_space_ids) {
+      if (migrated_space_ids.count(id)) {
+        return true;
+      }
+    }
+    return false;
+  }
 };
 
 enum class PhiMigrationStartResult {
@@ -121,7 +133,9 @@ class PhiMigrationWindow : public PhiSecondaryWindow {
   void SetSpace(int row, int space);
   PhiMigrationStartResult Start();
   bool CanStart() const;
-  std::vector<std::wstring> Notices() const;
+  // The notices under the list, in order; `second` marks the one that
+  // explains why Start is disabled.
+  std::vector<std::pair<std::wstring, bool>> Notices() const;
 
   static int KeyOf(Control control, int row, int space);
   std::wstring ItemName(const Item& item) const;
@@ -162,7 +176,12 @@ class PhiMigrationWindow : public PhiSecondaryWindow {
   RECT banner_rect_{};
   RECT list_rect_{};  // The visible well.
   RECT summary_rect_{};
-  std::vector<std::pair<std::wstring, RECT>> notices_;
+  struct Notice {
+    std::wstring text;
+    RECT rect{};
+    bool blocker = false;
+  };
+  std::vector<Notice> notices_;
   std::vector<Button> buttons_;
   HBRUSH bg_brush_ = nullptr;
 };

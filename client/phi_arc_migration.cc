@@ -500,6 +500,7 @@ void PhiArcMigration::BuildProfile(const PhiArcMigrationPlan::Profile& planned,
   for (const PhiArcSpace& space : planned.spaces) {
     SpaceOutcome s;
     s.title = space.title;
+    s.source_id = space.id;
     s.bookmarks_in_source = PhiCountImportBookmarks(space.root);
     s.space_id = host_.ArcMigrationCreateSpace(
         space.title, outcome->profile_id, PhiArcSpaceIconStorage(space),

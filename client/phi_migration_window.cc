@@ -110,7 +110,15 @@ void PhiMigrationWindow::Open(Host* host,
     return;
   }
   if (g_window && g_window->alive()) {
-    // Invoked again: the list is read afresh, the ticks kept.
+    // Invoked again: the list is read afresh, the ticks kept. It now
+    // belongs to the window it was invoked from this time: owned by it (so
+    // closing the first window does not take it along) and revalidated
+    // against it on Start.
+    if (anchor && ::IsWindow(anchor) && anchor != g_window->anchor_) {
+      ::SetWindowLongPtrW(
+          g_window->hwnd(), GWLP_HWNDPARENT,
+          reinterpret_cast<LONG_PTR>(::GetAncestor(anchor, GA_ROOT)));
+    }
     g_window->anchor_ = anchor;
     g_window->Refresh(std::move(snapshot));
     g_window->plan_changed_ = false;
@@ -302,28 +310,32 @@ PhiMigrationStartResult PhiMigrationWindow::Start() {
   return result;
 }
 
-std::vector<std::wstring> PhiMigrationWindow::Notices() const {
+std::vector<std::pair<std::wstring, bool>> PhiMigrationWindow::Notices()
+    const {
   // Every one that applies, as the old confirmation did.
-  std::vector<std::wstring> out;
+  std::vector<std::pair<std::wstring, bool>> out;
   if (plan_changed_) {
-    out.push_back(PhiStr("app.browserMigration.preview.planChanged"));
+    out.push_back({PhiStr("app.browserMigration.preview.planChanged"), false});
   }
   if (!CanStart()) {
-    out.push_back(PhiStr("app.browserMigration.preview.nothingTicked"));
+    out.push_back(
+        {PhiStr("app.browserMigration.preview.nothingTicked"), true});
   }
   if (plan_.unknown_profile_spaces > 0) {
-    out.push_back(PhiStrF("app.browserMigration.preview.defaultProfileBound",
-                          {W(plan_.unknown_profile_target)}));
+    out.push_back({PhiStrF("app.browserMigration.preview.defaultProfileBound",
+                           {W(plan_.unknown_profile_target)}),
+                   false});
   }
   if (plan_.favorites_left_behind > 0) {
     std::wstring names;
     for (const std::string& name : plan_.left_behind_profiles) {
       names += (names.empty() ? L"" : L", ") + W(name);
     }
-    out.push_back(PhiStrN("app.browserMigration.win.favoritesLeftBehind",
-                          plan_.favorites_left_behind, {names}));
+    out.push_back({PhiStrN("app.browserMigration.win.favoritesLeftBehind",
+                           plan_.favorites_left_behind, {names}),
+                   false});
   }
-  out.push_back(PhiStr("app.browserMigration.win.windowsNote"));
+  out.push_back({PhiStr("app.browserMigration.win.windowsNote"), false});
   return out;
 }
 
@@ -471,7 +483,7 @@ void PhiMigrationWindow::Layout() {
                     y + MeasureHeight(BodyFont(), subtitle, width)};
   y = subtitle_rect_.bottom + Scaled(kGapDip);
   banner_rect_ = RECT{};
-  if (snapshot_.migrated_before) {
+  if (snapshot_.MigratedBefore(selection_)) {
     const std::wstring banner = PhiStrF(
         "app.browserMigration.preview.alreadyMigratedBanner", {L"Arc"});
     const int h = MeasureHeight(BodyFont(), banner, width - Scaled(24));
@@ -534,10 +546,10 @@ void PhiMigrationWindow::Layout() {
     }
     buttons_ = std::move(footer);
   }
-  const std::vector<std::wstring> notices = Notices();
+  const std::vector<std::pair<std::wstring, bool>> notices = Notices();
   int under = Scaled(kButtonHeightDip) + Scaled(24);
   std::vector<int> notice_h;
-  for (const std::wstring& n : notices) {
+  for (const auto& [n, blocker] : notices) {
     notice_h.push_back(MeasureHeight(SmallFont(), n, width));
     under += notice_h.back() + Scaled(8);
   }
@@ -584,7 +596,8 @@ void PhiMigrationWindow::Layout() {
   y = bottom - Scaled(kButtonHeightDip) - Scaled(16);
   notices_.assign(notices.size(), {});
   for (size_t i = notices.size(); i-- > 0;) {
-    notices_[i] = {notices[i], RECT{left, y - notice_h[i], right, y}};
+    notices_[i] = {notices[i].first, RECT{left, y - notice_h[i], right, y},
+                   notices[i].second};
     y -= notice_h[i] + Scaled(8);
   }
   y -= Scaled(kGapDip) - Scaled(8);
@@ -634,8 +647,8 @@ void PhiMigrationWindow::Layout() {
              !s.default_bound);
     }
   }
-  for (const auto& [text, rect] : notices_) {
-    AddHit(rect, 0, text, PhiHitRole::kText);
+  for (const Notice& notice : notices_) {
+    AddHit(notice.rect, 0, notice.text, PhiHitRole::kText);
   }
   int focus_index = -1;
   for (size_t i = 0; focus_key_ && i < hits().size(); ++i) {
@@ -811,12 +824,9 @@ void PhiMigrationWindow::Paint(HDC dc, const RECT&) {
                               plan_.space_count)})
            : std::wstring(),
        summary_rect_, DT_WORDBREAK);
-  for (size_t i = 0; i < notices_.size(); ++i) {
-    const bool blocker =
-        !CanStart() && notices_[i].first ==
-                           PhiStr("app.browserMigration.preview.nothingTicked");
-    text(SmallFont(), blocker ? c.error : c.secondary, notices_[i].first,
-         notices_[i].second, DT_WORDBREAK);
+  for (const Notice& notice : notices_) {
+    text(SmallFont(), notice.blocker ? c.error : c.secondary, notice.text,
+         notice.rect, DT_WORDBREAK);
   }
   for (const Button& b : buttons_) {
     const int key = KeyOf(b.control, 0, -1);
@@ -937,9 +947,12 @@ bool PhiMigrationWindow::OnKey(WPARAM virtual_key) {
       }
       return false;
     case VK_RETURN:
+      // A focused button is pressed. On a list row Enter does nothing (Space
+      // ticks it): a keyboard user going down the list must not start the
+      // run by accident. With nothing focused it is the default button.
       if (index >= 0 && !is_list(focus_key_)) {
         Press(focus_key_);
-      } else if (CanStart()) {
+      } else if (index < 0 && CanStart()) {
         Start();
       }
       return true;
@@ -980,7 +993,7 @@ std::string PhiMigrationWindow::StateJson() const {
   summary.Set("favoritesLeftBehind", plan_.favorites_left_behind);
   state.Set("summary", std::move(summary));
   state.Set("canStart", CanStart());
-  state.Set("migratedBefore", snapshot_.migrated_before);
+  state.Set("migratedBefore", snapshot_.MigratedBefore(selection_));
   base::ListValue notices;
   if (plan_changed_) {
     notices.Append("planChanged");
