@@ -41,6 +41,20 @@ int ShellScaled(int design_units, int dpi) {
   return static_cast<int>(n >= 0 ? (n + 48) / 96 : (n - 48) / 96);
 }
 
+bool PerformanceExtensionsInShelf(int field_width_dip, int pinned_count) {
+  if (pinned_count <= 0) {
+    return false;
+  }
+  // The trailing stack place_omnibox lays out, from the field's right end:
+  // the Extensions button kFieldSlotInset in, the icons 2 dip before it and
+  // 2 apart, the three hover-only slots 2 before them and 2 apart.
+  const int icons = pinned_count * kFieldSlot + (pinned_count - 1) * 2;
+  const int trailing = kFieldSlotInset + kFieldSlot + 2 + icons + 2 +
+                       3 * kFieldSlot + 2 * 2;
+  const int text = field_width_dip - trailing - kFieldTextInset;
+  return text < kFieldMinTextBesideExtensions;
+}
+
 ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   const auto scaled = [&](int design) { return ShellScaled(design, in.dpi); };
   ShellLayout out;
@@ -62,6 +76,15 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   const int h = in.client_height;
   const int sidebar = scaled(in.sidebar_dip);
   const bool hide_sidebar = in.sidebar_hidden;
+  // Performance's pinned icons leave the field for the sidebar shelf, all
+  // together, once they would squeeze its text (PHI-2357). The field is the
+  // sidebar less its edge insets, docked or on the floating panel.
+  const bool ext_in_shelf =
+      performance && !hide_sidebar &&
+      PerformanceExtensionsInShelf(
+          in.sidebar_dip - 2 * kEdgeInset,
+          std::max(in.ext_pinned_count, in.field_ext_count));
+  out.ext_in_shelf = ext_in_shelf;
   const int inset = scaled(kEdgeInset);
   const int btn = scaled(kNavButton);
   const int btn_gap = scaled(kNavGroupSpacing);
@@ -198,19 +221,16 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     // they would float mid-field with three empty slots before the button
     // while the pointer is away, and jump under the pointer as it reaches
     // the field. Room for all three is still held in front of the icons
-    // (Reader's whether or not it is offered), so how many show never
-    // changes as pages come and go: as many as leave the text the Mac's
-    // minimum (kFieldMinTextBesideExtensions), the last pinned going first,
-    // and never fewer than one; the rest stay in the Extensions button's
-    // popover. The other layouts carry their strip in the tool cluster.
-    if (performance && in.field_ext_count > 0) {
+    // (Reader's whether or not it is offered). Either every icon fits beside
+    // the Mac's minimum text (kFieldMinTextBesideExtensions) and all of
+    // them stand here, or none does: they all go to the sidebar shelf
+    // (PerformanceExtensionsInShelf, PHI-2357). None spills into the
+    // Extensions popover. The other layouts carry their strip in the tool
+    // cluster.
+    if (performance && in.field_ext_count > 0 && !ext_in_shelf) {
       const int gap = scaled(2);
       const int strip_right = r;
-      const int trio = 3 * slot + 3 * gap;
-      const int text_floor = left + scaled(kFieldTextInset) +
-                             scaled(kFieldMinTextBesideExtensions);
-      const int n =
-          std::max(ext_fit(strip_right - trio - text_floor, slot, gap), 1);
+      const int n = in.field_ext_count;
       out.field_ext_strip = {strip_right - n * slot - (n - 1) * gap,
                              mid - slot / 2, strip_right, mid + slot / 2};
       out.field_ext_shown = n;
@@ -443,8 +463,41 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   const int label_h = scaled(kSectionLabelHeight);
   const int label_inset = scaled(kSectionLabelInset);
   const int gap = scaled(kSectionGap);
-  const int sidebar_header_bottom = sidebar_top + tb + (header_row ? tb : 0) +
-                                    (performance ? tb : 0);
+  const int address_row_bottom = sidebar_top + tb + (header_row ? tb : 0) +
+                                 (performance ? tb : 0);
+  const int pinned_rows = in.pinned_row_count;
+  const int pinned_height =
+      pinned_rows > 0 ? 2 * scaled(kPinnedGap) +
+                            pinned_rows * scaled(kPinnedCellHeight) +
+                            (pinned_rows - 1) * scaled(kPinnedGap)
+      : in.pinned_drop_zone ? scaled(kPinnedDropZoneHeight)
+                            : 0;
+  // Performance's extension shelf (PHI-2357; the Mac's PinnedTabLayout
+  // section 0): under the address row, its tiles 8 dip below the row, the
+  // pinned grid's own 8 dip top inset standing as the Mac's 8 between the
+  // two sections — or, without a pinned band under it, the Mac's 8 dip
+  // bottom inset. Not scrolled with the stored bands: it belongs to the
+  // address row's icons. Everything under it moves down by its height.
+  int sidebar_header_bottom = address_row_bottom;
+  if (ext_in_shelf && !in.ext_shelf_hidden && in.field_ext_count > 0) {
+    ExtensionShelfMetrics shelf;
+    shelf.sidebar_dip = in.sidebar_dip;
+    shelf.origin_x = inset;
+    shelf.origin_y = address_row_bottom + scaled(kExtShelfGap);
+    shelf.row_width_px = sidebar - 2 * inset;
+    shelf.gap_px = scaled(kExtShelfGap);
+    shelf.tile_height_px = scaled(kExtShelfTileHeight);
+    ExtensionShelfPlacement placed =
+        LayoutExtensionShelf(in.field_ext_count, shelf);
+    const int shelf_h = scaled(kExtShelfGap) + placed.height +
+                        (pinned_height > 0 ? 0 : scaled(kExtShelfGap));
+    out.ext_shelf = {0, address_row_bottom, sidebar,
+                     address_row_bottom + shelf_h};
+    out.ext_shelf_columns = placed.columns;
+    out.ext_shelf_rows = placed.rows;
+    out.ext_shelf_tiles = std::move(placed.tiles);
+    sidebar_header_bottom = out.ext_shelf.bottom;
+  }
   // The bottom bar's top, up front: the stored bands' cap is a share of the
   // room between the header and it. Chat rides in the bar in performance
   // only (the Mac's barHostsChat), unless the user hid it there. A bar with
@@ -475,13 +528,6 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
       hide_sidebar ? bar_top
                    : switcher_top - scaled(std::max(0, in.media_card_dip));
   int y = sidebar_header_bottom;
-  const int pinned_rows = in.pinned_row_count;
-  const int pinned_height =
-      pinned_rows > 0 ? 2 * scaled(kPinnedGap) +
-                            pinned_rows * scaled(kPinnedCellHeight) +
-                            (pinned_rows - 1) * scaled(kPinnedGap)
-      : in.pinned_drop_zone ? scaled(kPinnedDropZoneHeight)
-                            : 0;
   out.pinned_label = SidebarRect{};
   out.favorites = {0, y, sidebar, y + pinned_height};
   y = out.favorites.bottom;
@@ -589,6 +635,10 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   if (hide_sidebar) {
     const SidebarRect zero = {};
     out.favorites = zero;
+    out.ext_shelf = zero;
+    out.ext_shelf_tiles.clear();
+    out.ext_shelf_columns = 0;
+    out.ext_shelf_rows = 0;
     out.bookmarks = zero;
     out.stored_band = zero;
     out.tabs_separator = zero;

@@ -52,6 +52,60 @@ PinnedGridPlacement LayoutPinnedGrid(const std::vector<int>& units,
   return out;
 }
 
+int ExtensionShelfColumnLimit(int sidebar_dip) {
+  // The Mac's columnDecisionWidth: the parent width less the right inset.
+  const int decision = sidebar_dip - kExtShelfGap;
+  return decision <= 250 ? 5 : decision <= 350 ? 7 : 10;
+}
+
+int ExtensionShelfColumns(int sidebar_dip, int count) {
+  if (count <= 0) {
+    return 0;
+  }
+  const int avail = std::max(0, sidebar_dip - 2 * kExtShelfGap);
+  int columns = std::min(ExtensionShelfColumnLimit(sidebar_dip), count);
+  // The Mac's metrics(for:): shrink while a stretched tile would dip under
+  // its minimum, compared exactly (its widths are fractional points).
+  while (columns > 1 &&
+         avail - (columns - 1) * kExtShelfGap <
+             columns * kExtShelfTileMinWidth) {
+    --columns;
+  }
+  return std::max(columns, 1);
+}
+
+int ExtensionShelfRows(int sidebar_dip, int count) {
+  const int columns = ExtensionShelfColumns(sidebar_dip, count);
+  return columns > 0 ? (count + columns - 1) / columns : 0;
+}
+
+ExtensionShelfPlacement LayoutExtensionShelf(int count,
+                                             const ExtensionShelfMetrics& m) {
+  ExtensionShelfPlacement out;
+  out.columns = ExtensionShelfColumns(m.sidebar_dip, count);
+  if (out.columns <= 0) {
+    return out;
+  }
+  out.rows = (count + out.columns - 1) / out.columns;
+  out.height = out.rows * m.tile_height_px + (out.rows - 1) * m.gap_px;
+  // The tiles share the row's room less its gaps; each column's edges are
+  // cut from that share so the row ends exactly at the inset, whatever the
+  // remainder (the Mac lays them out in fractional points).
+  const int span = std::max(0, m.row_width_px - (out.columns - 1) * m.gap_px);
+  out.tiles.reserve(static_cast<size_t>(count));
+  for (int i = 0; i < count; ++i) {
+    const int col = i % out.columns;
+    const int row = i / out.columns;
+    const int top = m.origin_y + row * (m.tile_height_px + m.gap_px);
+    out.tiles.push_back({m.origin_x + col * m.gap_px + col * span / out.columns,
+                         top,
+                         m.origin_x + col * m.gap_px +
+                             (col + 1) * span / out.columns,
+                         top + m.tile_height_px});
+  }
+  return out;
+}
+
 ListPlacement LayoutList(const std::vector<ListItem>& items,
                          const ListMetrics& m) {
   ListPlacement out;

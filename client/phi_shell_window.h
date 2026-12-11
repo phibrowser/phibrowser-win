@@ -1815,6 +1815,12 @@ class PhiShellWindow : public PhiHitSource,
     int field_ext_shown = 0;
     int field_ext_slot = 0;
     int field_ext_gap = 0;
+    // Performance's sidebar extension shelf (PHI-2357, phi_shell_layout.h):
+    // the pinned icons left the field, all together, and stand as tiles in
+    // `ext_shelf` under the address row, one per shown icon.
+    bool ext_in_shelf = false;
+    RECT ext_shelf{};
+    std::vector<RECT> ext_shelf_tiles;
     RECT add_space{};      // The strip's trailing "+" chip.
     // The pip's edge in points, the trailing slot's with it: the vertical
     // layouts fill the strip band with it, comfortable keeps the Mac's
@@ -2468,6 +2474,9 @@ class PhiShellWindow : public PhiHitSource,
   // The count ComputeLayout carves capsule slots for (it cannot call the
   // framework itself).
   int field_ext_count_ = 0;
+  // Every pinned extension, a page action hidden on this tab included: what
+  // Performance's shelf rule counts (PerformanceExtensionsInShelf).
+  int ext_pinned_count_ = 0;
 
  public:
   // Re-reads the pinned set + icons (delegate's OnExtensionsChanged, and
@@ -2480,8 +2489,24 @@ class PhiShellWindow : public PhiHitSource,
   bool ExtensionsButtonScreenRect(RECT* rect);
 
  private:
-  // Slot `i` of the in-field icon strip, or an empty rect without one.
+  // Pinned icon `i`'s slot: its tile in Performance's sidebar shelf when the
+  // icons stand there (PHI-2357), else its slot in the in-field strip; an
+  // empty rect when it has neither. Every click, hover, menu and popup
+  // anchor of a pinned icon goes through here.
   RECT FieldExtRect(const Layout& layout, size_t i) const;
+  // The shelf's tiles: the Mac's PinnedExtensionItem (a radius-6 tile on the
+  // sidebar's hover wash, stronger while hovered; the 16 dip icon centred,
+  // grayed when disabled; the badge on its corner).
+  void PaintExtensionShelf(HDC dc, const Layout& layout,
+                           const PhiPalette& palette);
+ public:
+  // The pinned icons' geometry for window.layout (PHI-2357): where the
+  // Extensions button, the in-field strip and the shelf with its tiles are,
+  // the slot of every shown icon, and where the resting URL text stops.
+  // `floating`: the floating panel's geometry (panel client coordinates).
+  std::string PinnedExtensionsJson(bool floating);
+
+ private:
   // The action's context menu at in-field icon `index`'s bottom-left
   // corner (`slot` in shell client coordinates) — the Mac's secondaryAction,
   // and what a click on a disabled action falls back to.

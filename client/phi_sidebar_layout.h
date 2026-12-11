@@ -54,6 +54,41 @@ int PinnedGridColumns(const PinnedGridMetrics& m, int total_units);
 PinnedGridPlacement LayoutPinnedGrid(const std::vector<int>& units,
                                      const PinnedGridMetrics& m);
 
+// ---- The sidebar extension shelf (PinnedTabLayout's extensions section) ----
+// PHI-2357 (GitHub #31): in Performance the pinned extension icons leave the
+// address field all together once they would squeeze its text
+// (PerformanceExtensionsInShelf, phi_shell_layout.h) and stand as a shelf of
+// tiles between the address row and the pinned grid, the Mac's section 0 of
+// the pinned-tab collection. Its metrics, in points as the Mac's: tiles 28
+// high and at least 26 wide, 8 apart and 8 in from the sidebar's edges; the
+// column LIMIT by width (decisionWidth = sidebar − 8: up to 250 → 5, up to
+// 350 → 7, else 10), the columns shrunk while a tile would dip under 26, the
+// tiles STRETCHED to fill their row; more icons wrap to more rows.
+inline constexpr int kExtShelfTileHeight = 28;
+inline constexpr int kExtShelfTileMinWidth = 26;
+inline constexpr int kExtShelfGap = 8;  // Between tiles, and the insets.
+struct ExtensionShelfMetrics {
+  int sidebar_dip = 0;  // Column solving is in DIPs, as the Mac's.
+  // Placement is in pixels: the first tile's top-left corner (the shelf's
+  // edge plus its insets), the room the tiles share and their pitch.
+  int origin_x = 0;
+  int origin_y = 0;
+  int row_width_px = 0;  // The sidebar less both edge insets.
+  int gap_px = 0;
+  int tile_height_px = 0;
+};
+struct ExtensionShelfPlacement {
+  int columns = 0;
+  int rows = 0;                   // 0 without icons.
+  int height = 0;                 // The tile rows and their gaps, in px.
+  std::vector<SidebarRect> tiles;  // One per icon, in pinned order.
+};
+int ExtensionShelfColumnLimit(int sidebar_dip);
+int ExtensionShelfColumns(int sidebar_dip, int count);
+int ExtensionShelfRows(int sidebar_dip, int count);
+ExtensionShelfPlacement LayoutExtensionShelf(int count,
+                                             const ExtensionShelfMetrics& m);
+
 // ---- A vertical list (bookmark outline, tab list with group headers) -------
 struct ListItem {
   enum class Kind { kHeader, kRow };

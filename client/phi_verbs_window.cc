@@ -312,6 +312,20 @@ PhiVerbResult PhiControlDispatcher::VerbWindowLayout(
     out.Set("pageColor", "");
   }
   out.Set("rows", shell->LayoutRowsJson());
+  // The pinned extension icons (PHI-2357): the in-field strip or
+  // Performance's sidebar shelf, each shown icon's slot, the resting text's
+  // stop; `pinnedExtensionsFloating` the same on the floating panel while
+  // it is up (panel client coordinates).
+  for (const bool floating : {false, true}) {
+    if (floating && !shell->sidebar_floating()) {
+      continue;
+    }
+    if (std::optional<base::Value> ext = base::JSONReader::Read(
+            shell->PinnedExtensionsJson(floating), base::JSON_PARSE_RFC)) {
+      out.Set(floating ? "pinnedExtensionsFloating" : "pinnedExtensions",
+              std::move(*ext));
+    }
+  }
   out.Set("drag", shell->DragStateJson());
   // The sidebar Mini Player: its source, playback and part rects (shell
   // client coordinates, the docked sidebar's).

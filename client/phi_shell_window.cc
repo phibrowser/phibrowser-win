@@ -842,6 +842,12 @@ PhiShellWindow::Layout PhiShellWindow::ToLayout(
   out.field_ext_shown = shell.field_ext_shown;
   out.field_ext_slot = shell.field_ext_slot;
   out.field_ext_gap = shell.field_ext_gap;
+  out.ext_in_shelf = shell.ext_in_shelf;
+  out.ext_shelf = PhiToRect(shell.ext_shelf);
+  out.ext_shelf_tiles.reserve(shell.ext_shelf_tiles.size());
+  for (const SidebarRect& tile : shell.ext_shelf_tiles) {
+    out.ext_shelf_tiles.push_back(PhiToRect(tile));
+  }
   out.add_space = PhiToRect(shell.add_space);
   out.chip_size = shell.chip_size;
   out.chips_left = shell.chips_left;
@@ -915,6 +921,10 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
         services_.prefs->BottomBarShows(PhiBottomButton::kTopBarChat);
   }
   in.field_ext_count = field_ext_count_;
+  in.ext_pinned_count = ext_pinned_count_;
+  // No tab (the placeholder): the Mac's shelf hides (PinnedTabViewController
+  // gates it on isInPlaceholderMode).
+  in.ext_shelf_hidden = browsers_->ActiveBrowserPlaceholding();
   in.pinned_row_count = pinned_row_count_;
   in.bookmark_row_count = bookmark_row_count_;
   in.pinned_drop_zone = pinned_drop_zone_;
@@ -3360,6 +3370,11 @@ void PhiShellWindow::OnPlaceholderModeChanged(BrowserId browser_id,
                                                    bool entered) {
   browsers_->OnPlaceholderModeChanged(browser_id, entered);
   RetitleShell();
+  // The Performance shelf hides with the placeholder (PHI-2357), and the
+  // rows under it move.
+  if (layout_mode_ == PhiLayoutMode::kPerformance) {
+    ScheduleRefresh();
+  }
 }
 
 void PhiShellWindow::OnContentFullscreenChanged(BrowserId browser_id,
@@ -7609,6 +7624,7 @@ bool PhiShellWindow::SetBounds(int x, int y, int w, int h) {
 void PhiShellWindow::RefreshFieldExtensions() {
   std::vector<FieldExtension> next;
   bool sidecar = false;
+  int pinned_count = 0;  // A hidden page action counts (the shelf's rule).
   const BrowserId browser = active_browser_id();
   if (framework_ && browser.valid()) {
     std::optional<base::Value> parsed = base::JSONReader::Read(
@@ -7629,6 +7645,7 @@ void PhiShellWindow::RefreshFieldExtensions() {
             !dict->FindBool("pinned").value_or(false)) {
           continue;
         }
+        ++pinned_count;
         FieldExtension ext;
         ext.id = *id;
         ext.state = PhiReadExtensionActionState(*dict);
@@ -7662,15 +7679,19 @@ void PhiShellWindow::RefreshFieldExtensions() {
   // Repaint only on a REAL change: this runs from paint-triggered rebuilds,
   // where an unconditional invalidate would loop.
   const bool changed =
-      sidecar != sidecar_installed_ ||
+      sidecar != sidecar_installed_ || pinned_count != ext_pinned_count_ ||
       next.size() != field_extensions_.size() ||
       !std::equal(next.begin(), next.end(), field_extensions_.begin(),
                   [](const FieldExtension& a, const FieldExtension& b) {
                     return a.id == b.id && a.icon_w == b.icon_w &&
                            a.icon_h == b.icon_h && a.state == b.state;
                   });
+  const bool count_changed =
+      pinned_count != ext_pinned_count_ ||
+      next.size() != field_extensions_.size();
   field_extensions_ = std::move(next);
   field_ext_count_ = static_cast<int>(field_extensions_.size());
+  ext_pinned_count_ = pinned_count;
   const bool sidecar_changed = sidecar != sidecar_installed_;
   sidecar_installed_ = sidecar;
   if (sidecar_changed && native_pages_) {
@@ -7680,10 +7701,21 @@ void PhiShellWindow::RefreshFieldExtensions() {
   if (changed && shell_hwnd_) {
     omnibox_->Position();  // The EDIT yields the strip's width.
     ::InvalidateRect(shell_hwnd_, nullptr, FALSE);
+    if (count_changed && layout_mode_ == PhiLayoutMode::kPerformance) {
+      // Performance's shelf may have come, gone or changed its rows, and
+      // the sidebar's rows under it are placed by the rebuild (PHI-2357).
+      // Coalesced and posted: this also runs inside the rebuild.
+      ScheduleRefresh();
+    }
   }
 }
 
 RECT PhiShellWindow::FieldExtRect(const Layout& layout, size_t i) const {
+  // Performance's shelf (PHI-2357): every shown icon has its tile there.
+  if (layout.ext_in_shelf) {
+    return i < layout.ext_shelf_tiles.size() ? layout.ext_shelf_tiles[i]
+                                             : RECT{};
+  }
   // Only the first field_ext_shown pinned icons have a slot; the others
   // gave way to the field and live in the Extensions popover.
   if (layout.field_ext_strip.right <= layout.field_ext_strip.left ||
@@ -7695,6 +7727,111 @@ RECT PhiShellWindow::FieldExtRect(const Layout& layout, size_t i) const {
                     static_cast<LONG>(i) * (slot + layout.field_ext_gap);
   return {left, layout.field_ext_strip.top, left + slot,
           layout.field_ext_strip.bottom};
+}
+
+void PhiShellWindow::PaintExtensionShelf(HDC dc,
+                                         const Layout& layout,
+                                         const PhiPalette& palette) {
+  if (!layout.ext_in_shelf || layout.ext_shelf_tiles.empty()) {
+    return;
+  }
+  for (size_t i = 0; i < field_extensions_.size(); ++i) {
+    const RECT tile = FieldExtRect(layout, i);
+    if (tile.right <= tile.left) {
+      continue;
+    }
+    // The Mac's PinnedExtensionItem: sidebarTabHovered at rest, the
+    // emphasized wash under the pointer — the pinned cells' own pair here.
+    const bool hovered = hover_kind_ == HoverKind::kFieldExt &&
+                         hover_index_ == static_cast<int>(i);
+    const COLORREF fill = hovered ? palette.hover_strong : palette.hover;
+    PhiFillRounded(dc, tile, fill, Scaled(6));
+    const FieldExtension& ext = field_extensions_[i];
+    const int mid_x = (tile.left + tile.right) / 2;
+    const int mid_y = (tile.top + tile.bottom) / 2;
+    const RECT icon = {mid_x - Scaled(8), mid_y - Scaled(8), mid_x + Scaled(8),
+                       mid_y + Scaled(8)};
+    if (!ext.icon.empty()) {
+      // Grayed when the action is disabled (the Mac's disabledActionVariant).
+      if (ext.state.grayscale) {
+        const std::vector<unsigned char> grayed = PhiGrayedActionIcon(ext.icon);
+        sidebar_->DrawFavicon(dc, icon, grayed.data(), ext.icon_w, ext.icon_h,
+                              fill);
+      } else {
+        sidebar_->DrawFavicon(dc, icon, ext.icon.data(), ext.icon_w,
+                              ext.icon_h, fill);
+      }
+    } else {
+      // Icon not decoded yet: the puzzle stands in, as in the field.
+      HGDIOBJ previous_font =
+          chip_icon_font_ ? ::SelectObject(dc, chip_icon_font_) : nullptr;
+      PhiDrawGlyphIcon(dc, tile, fluent::kPuzzle, Scaled(fluent::kIconToolbar),
+                       palette.label_dim);
+      if (previous_font) {
+        ::SelectObject(dc, previous_font);
+      }
+    }
+    // The badge pill on the icon's corner (the Mac's BadgeCornerOverlay).
+    PhiDrawExtensionBadge(dc, icon, ext.state, badge_font_, dpi_);
+  }
+}
+
+std::string PhiShellWindow::PinnedExtensionsJson(bool floating) {
+  const bool panel = floating && floating_sidebar_ != nullptr;
+  const base::AutoReset<bool> scope(&floating_layout_,
+                                    panel ? true : floating_layout_);
+  const Layout layout = ComputeLayout();
+  // The panel's own client coordinates: its rows are the expanded layout's,
+  // shifted by the band offset (FloatingSidebarProc's forward).
+  const int dy = panel ? -floating_offset_y_ : 0;
+  const auto rect = [&](RECT r) {
+    if (r.right > r.left) {
+      ::OffsetRect(&r, 0, dy);
+    }
+    base::DictValue d;
+    d.Set("x", static_cast<int>(r.left));
+    d.Set("y", static_cast<int>(r.top));
+    d.Set("width", static_cast<int>(r.right - r.left));
+    d.Set("height", static_cast<int>(r.bottom - r.top));
+    return d;
+  };
+  base::DictValue out;
+  out.Set("floating", panel);
+  if (panel) {
+    out.Set("panelHwnd",
+            static_cast<double>(reinterpret_cast<uintptr_t>(floating_sidebar_)));
+  }
+  out.Set("pinnedCount", ext_pinned_count_);
+  out.Set("shownCount", field_ext_count_);
+  out.Set("inShelf", layout.ext_in_shelf);
+  out.Set("extensionsButton", rect(layout.extensions));
+  out.Set("urlField", rect(layout.url_field));
+  out.Set("fieldStrip", rect(layout.field_ext_strip));
+  out.Set("fieldShown", layout.field_ext_shown);
+  out.Set("shelf", rect(layout.ext_shelf));
+  out.Set("favorites", rect(layout.favorites));
+  // Where the resting URL text stops (the paint's rule with the hover-only
+  // slots hidden): before the leftmost accessory inside the capsule, less
+  // the 8 dip breath.
+  int text_right = layout.url_field.right;
+  for (const RECT& accessory : {layout.field_ext_strip, layout.extensions}) {
+    if (accessory.right > accessory.left &&
+        accessory.left > layout.url_field.left &&
+        accessory.left < text_right) {
+      text_right = accessory.left;
+    }
+  }
+  out.Set("textRight", static_cast<int>(text_right - Scaled(8)));
+  base::ListValue slots;
+  for (size_t i = 0; i < field_extensions_.size(); ++i) {
+    base::DictValue slot = rect(FieldExtRect(layout, i));
+    slot.Set("id", field_extensions_[i].id);
+    slots.Append(std::move(slot));
+  }
+  out.Set("slots", std::move(slots));
+  std::string json;
+  base::JSONWriter::Write(out, &json);
+  return json;
 }
 
 bool PhiShellWindow::ExtensionsButtonScreenRect(RECT* rect) {
@@ -13466,6 +13603,7 @@ void PhiShellWindow::PaintChrome(HDC dc,
             ? std::optional<PhiPalette>(bar)
             : std::nullopt);
     sidebar_->Paint(dc, BandRects(layout), palette);
+    PaintExtensionShelf(dc, layout, palette);
     // The section labels (§4.2): 12 dip, `dim`, over each band.
     HGDIOBJ previous_label_font =
         label_font_ ? ::SelectObject(dc, label_font_) : nullptr;

@@ -202,6 +202,14 @@ struct ShellLayoutInputs {
   // cluster closes up to the card's edge. Balanced does not read it.
   bool top_bar_chat = true;
   int field_ext_count = 0;   // Pinned-extension icons inside the capsule.
+  // Every pinned extension, a page action hidden on this tab included: the
+  // count PerformanceExtensionsInShelf decides on (the Mac counts the whole
+  // pinned set, so the icons do not hop between the field and the shelf as
+  // a page action comes and goes). Below field_ext_count it reads as that.
+  int ext_pinned_count = 0;
+  // The window shows no tab (the placeholder): the Mac's shelf hides, as
+  // its field icons do.
+  bool ext_shelf_hidden = false;
   int pinned_row_count = 0;  // The pinned grid's rows (0 = no band).
   int bookmark_row_count = 0;  // Visible outline rows (0 = no separator).
   // A drag that could land in an EMPTY stored band is in flight: the band
@@ -264,6 +272,8 @@ struct ShellLayoutInputs {
            a.bottom_chat == b.bottom_chat &&
            a.top_bar_chat == b.top_bar_chat &&
            a.field_ext_count == b.field_ext_count &&
+           a.ext_pinned_count == b.ext_pinned_count &&
+           a.ext_shelf_hidden == b.ext_shelf_hidden &&
            a.pinned_row_count == b.pinned_row_count &&
            a.bookmark_row_count == b.bookmark_row_count &&
            a.pinned_drop_zone == b.pinned_drop_zone &&
@@ -383,6 +393,17 @@ struct ShellLayout {
   int field_ext_shown = 0;
   int field_ext_slot = 0;
   int field_ext_gap = 0;
+  // Performance (PHI-2357, the Mac's sidebar extension shelf): the pinned
+  // icons left the field, all of them (ext_in_shelf, the field strip then
+  // empty), and stand as tiles in `ext_shelf`, a band between the address
+  // row and the pinned grid that moves everything under it down. One tile
+  // per shown icon, in pinned order (LayoutExtensionShelf). The band is
+  // empty in the placeholder and when no icon is shown on this tab.
+  bool ext_in_shelf = false;
+  SidebarRect ext_shelf;
+  int ext_shelf_columns = 0;
+  int ext_shelf_rows = 0;
+  std::vector<SidebarRect> ext_shelf_tiles;
   SidebarRect add_space;  // The strip's trailing "+" chip.
   // The sidebar's section labels, each above its band; empty when the
   // band is (the Tabs label is always there in a docked sidebar).
@@ -399,6 +420,19 @@ struct ShellLayout {
 };
 
 ShellLayout ComputeShellLayout(const ShellLayoutInputs& in);
+
+// Performance's address field (PHI-2357, GitHub phibrowser/phibrowser-win#31):
+// whether its `pinned_count` pinned extension icons leave the field for the
+// sidebar shelf. The Mac's SideAddressBar.shouldDisplayPinnedExtensionsWithin-
+// Sidebar with the Windows trailing set: the text keeps its 12 dip inset;
+// the Extensions button 4 in from the field's end, the icons 2 dip before it
+// and 2 apart, then the three hover-only slots (Reader, held whether or not
+// offered, Copy link, the site menu: 24 each, 2 apart) are all counted.
+// When the text left beside ALL the icons would be under
+// kFieldMinTextBesideExtensions (32 dip), every icon moves to the shelf: all
+// or nothing, no icon ever spills into the Extensions popover. Pure dip
+// arithmetic, so the decision never depends on the DPI's rounding.
+bool PerformanceExtensionsInShelf(int field_width_dip, int pinned_count);
 
 // The narrowest client width, in pixels, at which the vertical layout's
 // address row still gives the field kAddressFieldReserve dip: the row's
