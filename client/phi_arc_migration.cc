@@ -11,6 +11,7 @@
 
 #include "base/logging.h"
 #include "base/strings/string_util.h"
+#include "client/phi_arc_migration_ids.h"
 #include "client/phi_emoji.h"
 #include "client/phi_tab_store.h"
 #include "client/phi_theme.h"
@@ -149,6 +150,29 @@ PhiArcMigrationSelection RestoreDefaultBound(PhiArcMigrationSelection selection,
     }
   }
   return selection;
+}
+
+// Sets the second page and layout of a split entry (nothing to do for any
+// other); false when the store refused either.
+bool ApplySplit(PhiTabStore& store,
+                const std::string& guid,
+                const PhiImportBookmark& node,
+                const std::string& partner_guid) {
+  if (node.folder || node.secondary_url.empty()) {
+    return true;
+  }
+  if (!store.SetRowSecondary(guid, node.secondary_url, node.secondary_title,
+                             std::string(), 0, 0, partner_guid)) {
+    return false;
+  }
+  if (node.layout.empty() || store.SetRowLayout(guid, node.layout)) {
+    return true;
+  }
+  // The store refuses a layout the cell already has (a new pair starts
+  // "vertical", and a resumed run finds its own earlier write): that is
+  // the layout asked for, not a failure.
+  const std::optional<PhiRow> cell = store.Find(guid);
+  return cell && cell->layout == node.layout;
 }
 
 }  // namespace
@@ -369,16 +393,125 @@ std::string PhiArcSpaceThemeId(const PhiArcSpace& space) {
   return PhiNearestThemeId(color);
 }
 
+std::set<std::string> PhiArcSpaceIds(
+    const PhiArcMigrationPlan::Profile& planned) {
+  std::set<std::string> out;
+  for (const PhiArcSpace& space : planned.spaces) {
+    out.insert(space.id);
+  }
+  return out;
+}
+
+bool PhiArcLooksReassigned(const std::set<std::string>& arc_spaces,
+                           const PhiArcJournalProfile& recorded,
+                           const std::string& name,
+                           const std::vector<std::string>& spaces) {
+  if (recorded.requested_name.empty() || name == recorded.requested_name) {
+    return false;
+  }
+  const std::string scope = PhiArcSpaceScope(recorded.target);
+  std::set<std::string> ours;
+  for (const std::string& arc_id : arc_spaces) {
+    ours.insert(PhiArcTargetGuid(scope, arc_id));
+  }
+  for (const auto& [arc_id, space] : recorded.spaces) {
+    ours.insert(PhiArcTargetGuid(scope, arc_id));
+    if (!space.target.empty()) {
+      ours.insert(space.target);
+    }
+  }
+  bool others = false;
+  for (const std::string& space_id : spaces) {
+    if (ours.count(space_id) > 0) {
+      return false;
+    }
+    others = true;
+  }
+  return others;
+}
+
+PhiArcJournalCounts PhiArcCountAgainstJournal(
+    const PhiArcMigrationPlan& plan,
+    const PhiArcJournal& journal,
+    const std::map<std::string, std::string>& existing_profiles,
+    const std::set<std::string>& existing_spaces,
+    const std::map<std::string, std::vector<std::string>>& profile_spaces) {
+  PhiArcJournalCounts counts;
+  for (const PhiArcMigrationPlan::Profile& planned : plan.profiles) {
+    auto recorded = journal.profiles.find(planned.source_directory);
+    const std::string target = recorded == journal.profiles.end()
+                                   ? std::string()
+                                   : recorded->second.target;
+    if (target.empty()) {
+      // New, or asked for by a run that stopped (the run may find it).
+      ++counts.profiles_new;
+      counts.spaces_new += static_cast<int>(planned.spaces.size());
+      continue;
+    }
+    auto existing = existing_profiles.find(target);
+    const auto bound = profile_spaces.find(target);
+    if (existing == existing_profiles.end() ||
+        PhiArcLooksReassigned(
+            PhiArcSpaceIds(planned), recorded->second, existing->second,
+            bound == profile_spaces.end() ? std::vector<std::string>()
+                                          : bound->second)) {
+      // Lost, now kept for agents, or now another profile: the run makes
+      // nothing for it.
+      counts.spaces_already += static_cast<int>(planned.spaces.size());
+      continue;
+    }
+    for (const PhiArcSpace& space : planned.spaces) {
+      const std::string id =
+          PhiArcTargetGuid(PhiArcSpaceScope(target), space.id);
+      auto s = recorded->second.spaces.find(space.id);
+      const bool made_before =
+          s != recorded->second.spaces.end() && s->second.target == id;
+      ++(existing_spaces.count(id) || made_before ? counts.spaces_already
+                                                  : counts.spaces_new);
+    }
+  }
+  return counts;
+}
+
+std::set<std::string> PhiArcForgetGoneProfiles(
+    PhiArcJournal* journal,
+    const std::set<std::string>& all_profiles,
+    const std::function<bool(const std::string&)>& has_data) {
+  std::set<std::string> lost;
+  for (auto& [dir, recorded] : journal->profiles) {
+    const std::string target = recorded.target;
+    if (target.empty() || all_profiles.count(target)) {
+      continue;
+    }
+    if (all_profiles.empty() || has_data(target)) {
+      lost.insert(target);
+      continue;
+    }
+    LOG(INFO) << "[ArcMigration] " << dir << ": its profile " << target
+              << " is gone, migrating it again";
+    recorded = PhiArcJournalProfile();
+  }
+  return lost;
+}
+
 PhiArcMigration::PhiArcMigration(Host& host) : host_(host) {}
 PhiArcMigration::~PhiArcMigration() = default;
 
-bool PhiArcMigration::Start(PhiArcMigrationPlan plan) {
+bool PhiArcMigration::Start(PhiArcMigrationPlan plan, PhiArcJournal journal) {
   if (running() || plan.profiles.empty()) {
     return false;
   }
   plan_ = std::move(plan);
+  journal_ = std::move(journal);
   next_ = 0;
   pin_scope_ = host_.ArcMigrationTabStore().pin_scope();
+  // Before any profile is asked for, over the whole journal: a forgotten
+  // entry no longer claims an id Chromium may hand out again.
+  lost_ids_ = PhiArcForgetGoneProfiles(
+      &journal_, host_.ArcMigrationAllProfileIds(),
+      [this](const std::string& id) {
+        return host_.ArcMigrationProfileHasData(id);
+      });
   report_ = Report();
   report_.favorites_left_behind = plan_.favorites_left_behind;
   if (report_.favorites_left_behind > 0) {
@@ -390,8 +523,21 @@ bool PhiArcMigration::Start(PhiArcMigrationPlan plan) {
   return true;
 }
 
+bool PhiArcMigration::SaveJournal() {
+  if (report_.journal_failed) {
+    return false;
+  }
+  if (host_.ArcMigrationSaveJournal(journal_)) {
+    return true;
+  }
+  LOG(ERROR) << "[ArcMigration] journal not written: stopping";
+  report_.journal_failed = true;
+  ++report_.problems;
+  return false;
+}
+
 void PhiArcMigration::RequestNext() {
-  if (next_ >= plan_.profiles.size()) {
+  if (next_ >= plan_.profiles.size() || report_.journal_failed) {
     Finish();
     return;
   }
@@ -408,7 +554,144 @@ void PhiArcMigration::RequestNext() {
   progress.index = static_cast<int>(next_);
   progress.count = static_cast<int>(plan_.profiles.size());
   host_.ArcMigrationProgress(progress);
+
+  PhiArcJournalProfile& recorded = Recorded(planned);
+  if (!recorded.target.empty()) {
+    // An earlier run made this profile: land into it again if it is still
+    // there, never make a new one in its place.
+    bool present = false;
+    std::string name;
+    for (const auto& [id, profile_name] : host_.ArcMigrationProfiles()) {
+      if (id == recorded.target) {
+        present = true;
+        name = profile_name;
+      }
+    }
+    const bool lost = lost_ids_.count(recorded.target) > 0;
+    const bool reassigned =
+        present && !lost &&
+        PhiArcLooksReassigned(PhiArcSpaceIds(planned), recorded, name,
+                              host_.ArcMigrationSpacesOf(recorded.target));
+    if (present && !lost && !reassigned &&
+        !ClaimedByAnother(planned, recorded.target)) {
+      current_.display_name = recorded.requested_name.empty()
+                                  ? planned.display_name
+                                  : recorded.requested_name;
+      ++report_.profiles_reused;
+      LOG(INFO) << "[ArcMigration] " << planned.source_directory
+                << ": reusing " << recorded.target;
+      ContinueWithProfile(recorded.target);
+    } else {
+      // A profile Chromium no longer lists but something still names (see
+      // PhiArcForgetGoneProfiles), two Arc profiles on one Phi profile, one
+      // now kept for agents, or an id now another profile's: nothing is
+      // written to it.
+      LOG(WARNING) << "[ArcMigration] " << planned.source_directory
+                   << ": profile " << recorded.target
+                   << (lost         ? " lost"
+                       : reassigned ? " now another profile's"
+                                    : " not available");
+      current_.lost = lost;
+      current_.reassigned = reassigned;
+      current_.unresolved = !lost && !reassigned;
+      ++report_.problems;
+      FinishProfile();
+    }
+    return;
+  }
+  if (!recorded.requested_name.empty()) {
+    // An earlier run asked for it and stopped before hearing back.
+    current_.display_name = recorded.requested_name;
+    int unsaved = 0;
+    const std::vector<std::string> fits =
+        RequestedProfileCandidates(planned, recorded, &unsaved);
+    LOG(INFO) << "[ArcMigration] " << planned.source_directory
+              << ": interrupted request, " << fits.size() << " candidate(s), "
+              << unsaved << " not saved yet";
+    if (fits.size() > 1 || unsaved > 0) {
+      // Several, or one Chromium has not saved yet (a run that just timed
+      // out waiting for it): asking again would leave it behind, and
+      // nothing is written to a profile not on disk.
+      current_.unresolved = true;
+      ++report_.problems;
+      FinishProfile();
+      return;
+    }
+    if (fits.size() == 1) {
+      recorded.target = fits[0];
+      ++report_.profiles_reused;  // Made by the run that stopped.
+      ContinueWithProfile(fits[0]);
+      return;
+    }
+    // None: it never reached Chromium's list, so it is gone with nothing
+    // bound to it. Ask again.
+  }
+  // Record the request before making it, so a run stopped before the
+  // answer can tell its profile apart later.
+  recorded.requested_name = planned.display_name;
+  recorded.profiles_before.clear();
+  for (const auto& [id, name] : host_.ArcMigrationProfiles()) {
+    recorded.profiles_before.insert(id);
+  }
+  if (!SaveJournal()) {
+    FinishProfile();
+    return;
+  }
+  LOG(INFO) << "[ArcMigration] " << planned.source_directory
+            << ": requesting a profile (" << recorded.profiles_before.size()
+            << " known)";
   host_.ArcMigrationRequestProfile(planned.display_name);
+}
+
+bool PhiArcMigration::ClaimedByAnother(
+    const PhiArcMigrationPlan::Profile& planned,
+    const std::string& profile_id) const {
+  for (const auto& [dir, other] : journal_.profiles) {
+    if (dir != planned.source_directory && other.target == profile_id) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::vector<std::string> PhiArcMigration::RequestedProfileCandidates(
+    const PhiArcMigrationPlan::Profile& planned,
+    const PhiArcJournalProfile& recorded,
+    int* unsaved) {
+  // Its Spaces can only be ones this migration derives for it.
+  std::set<std::string> arc_spaces;
+  for (const PhiArcSpace& space : planned.spaces) {
+    arc_spaces.insert(space.id);
+  }
+  for (const auto& [id, space] : recorded.spaces) {
+    arc_spaces.insert(id);
+  }
+  std::vector<std::string> fits;
+  for (const auto& [id, name] : host_.ArcMigrationProfiles()) {
+    if (name != recorded.requested_name ||
+        recorded.profiles_before.count(id) > 0 ||
+        lost_ids_.count(id) > 0 || ClaimedByAnother(planned, id)) {
+      continue;
+    }
+    bool ours = true;
+    for (const std::string& space_id : host_.ArcMigrationSpacesOf(id)) {
+      bool derived = false;
+      for (const std::string& arc_id : arc_spaces) {
+        derived = derived ||
+                  space_id == PhiArcTargetGuid(PhiArcSpaceScope(id), arc_id);
+      }
+      ours = ours && derived;
+    }
+    if (!ours) {
+      continue;
+    }
+    if (host_.ArcMigrationProfilePersisted(id)) {
+      fits.push_back(id);
+    } else {
+      ++*unsaved;
+    }
+  }
+  return fits;
 }
 
 void PhiArcMigration::OnProfileCreated(const std::string& display_name,
@@ -432,10 +715,61 @@ void PhiArcMigration::OnProfileCreated(const std::string& display_name,
     FinishProfile();
     return;
   }
-  current_.profile_id = profile_id;
+  LOG(INFO) << "[ArcMigration] " << planned.source_directory
+            << ": profile created " << profile_id;
+  if (lost_ids_.count(profile_id) > 0 ||
+      ClaimedByAnother(planned, profile_id)) {
+    // Chromium gave back the id of a profile it lost: that profile's Spaces
+    // now show in this one. Nothing more is written to it.
+    LOG(WARNING) << "[ArcMigration] " << profile_id << " is a reused id";
+    current_.unresolved = true;
+    ++report_.problems;
+    FinishProfile();
+    return;
+  }
+  // Nothing bound to it until Chromium has it on disk: closed before that,
+  // the profile is lost and its id handed to the next one created.
+  stage_ = Stage::kAwaitingPersist;
+  persist_id_ = profile_id;
+  host_.ArcMigrationAwaitPersisted(profile_id);
+}
+
+void PhiArcMigration::OnProfilePersisted(const std::string& profile_id,
+                                         bool persisted) {
+  if (stage_ != Stage::kAwaitingPersist || profile_id != persist_id_) {
+    return;
+  }
+  persist_id_.clear();
+  stage_ = Stage::kAwaitingProfile;
+  if (!persisted) {
+    // The journal keeps the request: a later run takes this profile once
+    // Chromium has it, or asks again.
+    current_.unresolved = true;
+    ++report_.problems;
+    FinishProfile();
+    return;
+  }
   ++report_.profiles_created;
+  Recorded(plan_.profiles[next_ - 1]).target = profile_id;
+  ContinueWithProfile(profile_id);
+}
+
+void PhiArcMigration::ContinueWithProfile(const std::string& profile_id) {
+  const PhiArcMigrationPlan::Profile& planned = plan_.profiles[next_ - 1];
+  current_.profile_id = profile_id;
+  // Recorded before anything lands in it. Also the run's check that it is
+  // still on its account: the host refuses the save once it is not.
+  if (!SaveJournal()) {
+    FinishProfile();
+    return;
+  }
   BuildProfile(planned, &current_);
-  // The browser data, through a window on the profile's first new Space.
+  if (report_.journal_failed ||
+      Recorded(planned).data == PhiArcJournalProfile::Data::kDone) {
+    FinishProfile();
+    return;
+  }
+  // The browser data, through a window on the profile's first Space.
   for (const SpaceOutcome& space : current_.spaces) {
     if (!space.space_id.empty()) {
       data_space_ = space.space_id;
@@ -448,7 +782,7 @@ void PhiArcMigration::OnProfileCreated(const std::string& display_name,
   }
   Progress progress;
   progress.stage = Progress::Stage::kImporting;
-  progress.profile_name = planned.display_name;
+  progress.profile_name = current_.display_name;
   progress.index = static_cast<int>(next_);
   progress.count = static_cast<int>(plan_.profiles.size());
   host_.ArcMigrationProgress(progress);
@@ -468,10 +802,16 @@ void PhiArcMigration::OnWindowReady(const std::string& space_id,
     FinishProfile();
     return;
   }
+  const PhiArcMigrationPlan::Profile& planned = plan_.profiles[next_ - 1];
+  Recorded(planned).data = PhiArcJournalProfile::Data::kRequested;
+  if (!SaveJournal()) {
+    FinishProfile();
+    return;
+  }
   data_window_ = window_id;
   stage_ = Stage::kAwaitingImport;
   host_.ArcMigrationImportData(window_id, current_.profile_id, data_space_,
-                               plan_.profiles[next_ - 1].source_directory);
+                               planned.source_directory);
 }
 
 void PhiArcMigration::OnDataImported(bool success) {
@@ -481,6 +821,12 @@ void PhiArcMigration::OnDataImported(bool success) {
   current_.data = success ? DataOutcome::kImported : DataOutcome::kFailed;
   if (!success) {
     ++report_.problems;
+  } else {
+    // The importer's own end: cookies and extension installs may still be
+    // finishing in the window, which stays open.
+    Recorded(plan_.profiles[next_ - 1]).data =
+        PhiArcJournalProfile::Data::kDone;
+    SaveJournal();
   }
   host_.ArcMigrationSettleWindow(data_window_);
   data_window_ = 0;
@@ -496,81 +842,253 @@ void PhiArcMigration::FinishProfile() {
 void PhiArcMigration::BuildProfile(const PhiArcMigrationPlan::Profile& planned,
                                    ProfileOutcome* outcome) {
   PhiTabStore& store = host_.ArcMigrationTabStore();
-  std::vector<std::string> created;
+  const std::string& profile_id = outcome->profile_id;
+  std::vector<std::string> landed_spaces;
   for (const PhiArcSpace& space : planned.spaces) {
     SpaceOutcome s;
     s.title = space.title;
     s.source_id = space.id;
     s.bookmarks_in_source = PhiCountImportBookmarks(space.root);
-    s.space_id = host_.ArcMigrationCreateSpace(
-        space.title, outcome->profile_id, PhiArcSpaceIconStorage(space),
-        PhiArcSpaceThemeId(space));
-    if (s.space_id.empty()) {
+    PhiArcJournalSpace& recorded = Recorded(planned).spaces[space.id];
+    const std::string id =
+        PhiArcTargetGuid(PhiArcSpaceScope(profile_id), space.id);
+    if (host_.ArcMigrationHasSpace(id, profile_id)) {
+      ++report_.spaces_reused;
+    } else if (recorded.target == id) {
+      // Made by an earlier run, removed since.
+      s.removed_since = true;
+      ++report_.removed_since;
+      outcome->spaces.push_back(std::move(s));
+      continue;
+    } else if (host_.ArcMigrationCreateSpace(
+                   id, space.title, profile_id, PhiArcSpaceIconStorage(space),
+                   PhiArcSpaceThemeId(space))) {
+      ++report_.spaces_created;
+    } else {
       LOG(WARNING) << "[ArcMigration] a Space was not created";
       ++report_.problems;
-    } else {
-      created.push_back(s.space_id);
-      ++report_.spaces_created;
-      if (report_.first_space_id.empty()) {
-        report_.first_space_id = s.space_id;
-        report_.first_space_title = s.title;
-      }
-      s.bookmarks_saved = PhiLandArcSpaceAtRoot(store, outcome->profile_id,
-                                                s.space_id, space);
-      if (s.bookmarks_saved < s.bookmarks_in_source) {
-        ++report_.problems;
-      }
+      outcome->spaces.push_back(std::move(s));
+      continue;
     }
+    s.space_id = id;
+    recorded.target = id;
+    if (!SaveJournal()) {
+      outcome->spaces.push_back(std::move(s));
+      return;
+    }
+    if (report_.first_space_id.empty()) {
+      report_.first_space_id = id;
+      report_.first_space_title = s.title;
+    }
+    std::set<std::string> now_landed;
+    const PhiArcLandCounts counts = PhiLandArcSpaceOnce(
+        store, profile_id, id, space, recorded.landed, &now_landed);
+    s.bookmarks_saved = counts.added;
+    s.bookmarks_failed = counts.failed;
+    report_.already_present += counts.present;
+    report_.removed_since += counts.removed;
+    if (counts.failed > 0) {
+      ++report_.problems;
+    }
+    recorded.landed.insert(now_landed.begin(), now_landed.end());
     outcome->spaces.push_back(std::move(s));
+    if (!SaveJournal()) {
+      return;
+    }
+    landed_spaces.push_back(id);
   }
+  LandPins(planned, landed_spaces, outcome);
+}
+
+void PhiArcMigration::LandPins(const PhiArcMigrationPlan::Profile& planned,
+                               const std::vector<std::string>& spaces,
+                               ProfileOutcome* outcome) {
   if (planned.favorites.empty()) {
     return;
   }
-  if (created.empty()) {
-    ++report_.problems;  // Its pins had no Space to go through.
+  if (spaces.empty()) {
+    // Its pins have no Space to go through. Not a problem when the user
+    // removed every one of its Spaces since an earlier run.
+    const bool all_removed = std::all_of(
+        outcome->spaces.begin(), outcome->spaces.end(),
+        [](const SpaceOutcome& s) { return s.removed_since; });
+    if (outcome->spaces.empty() || !all_removed) {
+      ++report_.problems;
+    }
     return;
   }
-  // Per-Space scope: each new Space gets the profile's Favorites. Profile
-  // or app scope: one collection, written through the first Space.
-  if (pin_scope_ != PhiPinScope::kSpace) {
-    created.resize(1);
+  PhiArcJournalProfile& recorded = Recorded(planned);
+  const std::string scope_name = PhiPinScopeName(pin_scope_);
+  if (!recorded.pin_scope.empty() && recorded.pin_scope != scope_name) {
+    report_.pin_scope_changed = true;
+    return;
   }
-  for (size_t i = 0; i < created.size(); ++i) {
-    int added = 0;
+  // Recorded before the first pin is written: the pins' ids depend on the
+  // scope, and a run stopped mid-way must not resume under another one.
+  if (recorded.pin_scope.empty()) {
+    recorded.pin_scope = scope_name;
+    if (!SaveJournal()) {
+      return;
+    }
+  }
+  // Per-Space scope: each Space gets the profile's Favorites. Profile or
+  // app scope: one collection, written through the first Space.
+  std::vector<std::string> targets = spaces;
+  if (pin_scope_ != PhiPinScope::kSpace) {
+    targets.resize(1);
+  }
+  outcome->pins_in_source =
+      static_cast<int>(planned.favorites.size() * targets.size());
+  PhiTabStore& store = host_.ArcMigrationTabStore();
+  const std::string& profile_id = outcome->profile_id;
+  for (const std::string& target : targets) {
+    const std::string key = PhiArcPinScope(
+        pin_scope_, profile_id, target, planned.source_directory, false);
+    const std::string key_b = PhiArcPinScope(
+        pin_scope_, profile_id, target, planned.source_directory, true);
+    std::set<std::string>& landed = recorded.pins[key];
+    int failed = 0;
     for (const PhiImportBookmark& pin : planned.favorites) {
-      const std::string guid = store.AddPinned(
-          outcome->profile_id, created[i],
-          pin.title.empty() ? pin.url : pin.title, pin.url, std::string(), 0,
-          0);
-      if (guid.empty()) {
+      const bool tracked = !pin.source_id.empty();
+      const std::string guid =
+          tracked ? PhiArcTargetGuid(key, pin.source_id) : std::string();
+      const std::string guid_b =
+          tracked ? PhiArcTargetGuid(key_b, pin.source_id) : std::string();
+      const bool was_landed = tracked && landed.count(pin.source_id) > 0;
+      std::string written = guid;
+      if (tracked && store.Contains(guid)) {
+        ++report_.already_present;
+        if (was_landed) {
+          continue;  // As the user left it.
+        }
+        // Written by a run that stopped before recording it: finish it.
+      } else if (was_landed) {
+        ++report_.removed_since;
+        continue;
+      } else {
+        written = store.AddPinned(profile_id, target,
+                                  pin.title.empty() ? pin.url : pin.title,
+                                  pin.url, std::string(), 0, 0, guid);
+        if (written.empty()) {
+          ++failed;
+          continue;
+        }
+        ++outcome->pins_added;
+      }
+      if (!ApplySplit(store, written, pin, guid_b)) {
+        ++failed;  // Unrecorded: the next run finishes the pair.
         continue;
       }
-      ++added;
-      if (!pin.secondary_url.empty()) {
-        store.SetRowSecondary(guid, pin.secondary_url, pin.secondary_title);
-        if (!pin.layout.empty()) {
-          store.SetRowLayout(guid, pin.layout);
-        }
+      if (tracked) {
+        landed.insert(pin.source_id);
       }
     }
-    if (i == 0) {
-      outcome->pins_added = added;
+    outcome->pins_failed += failed;
+    if (failed > 0) {
+      ++report_.problems;
     }
-  }
-  if (outcome->pins_added < outcome->pins_in_source) {
-    ++report_.problems;
+    if (!SaveJournal()) {
+      return;
+    }
   }
 }
 
 void PhiArcMigration::Finish() {
   LOG(INFO) << "[ArcMigration] done: " << report_.profiles_created
             << " profile(s), " << report_.spaces_created << " Space(s), "
+            << report_.already_present << " already there, "
             << report_.problems << " problem(s)";
   stage_ = Stage::kIdle;
   plan_ = PhiArcMigrationPlan();
+  journal_ = PhiArcJournal();
   Report report = std::move(report_);
   report_ = Report();
   host_.ArcMigrationFinished(std::move(report));
+}
+
+namespace {
+
+void LandOnce(PhiTabStore& store,
+              const std::string& profile_id,
+              const std::string& space_id,
+              const std::string& parent,
+              const PhiImportBookmark& node,
+              const std::set<std::string>& landed,
+              std::set<std::string>* now_landed,
+              PhiArcLandCounts* counts) {
+  if (!node.folder && node.url.empty()) {
+    return;
+  }
+  // Every Arc item has an id; without one (never seen) the row gets a
+  // fresh guid and is not tracked.
+  const std::string guid =
+      node.source_id.empty()
+          ? std::string()
+          : PhiArcTargetGuid(PhiArcBookmarkScope(space_id), node.source_id);
+  const bool was_landed = landed.count(node.source_id) > 0;
+  // A folder counts as one item when it holds no bookmark.
+  const int weight =
+      node.folder ? std::max(1, PhiCountImportBookmarks(node)) : 1;
+  if (!guid.empty() && store.Contains(guid)) {
+    if (!node.folder) {
+      ++counts->present;
+    }
+    if (!was_landed && !ApplySplit(store, guid, node, std::string())) {
+      // Written by a run that stopped before recording it, and its second
+      // page still can't be set: left unrecorded, to be finished next time.
+      ++counts->failed;
+      return;
+    }
+  } else if (was_landed) {
+    counts->removed += weight;
+    return;  // With all it held.
+  } else {
+    const std::string written = store.AddBookmark(
+        profile_id, space_id, parent,
+        node.title.empty() ? (node.folder ? "Untitled" : node.url)
+                           : node.title,
+        node.folder ? std::string() : node.url, node.folder, std::string(), 0,
+        0, store::Source::kArc, guid);
+    if (written.empty()) {
+      counts->failed += weight;
+      return;
+    }
+    if (!ApplySplit(store, written, node, std::string())) {
+      ++counts->failed;  // Unrecorded: the next run finishes the pair.
+      return;
+    }
+    if (!node.folder || node.children.empty()) {
+      ++counts->added;
+    }
+    if (guid.empty()) {
+      for (const PhiImportBookmark& child : node.children) {
+        LandOnce(store, profile_id, space_id, written, child, landed,
+                 now_landed, counts);
+      }
+      return;
+    }
+  }
+  now_landed->insert(node.source_id);
+  for (const PhiImportBookmark& child : node.children) {
+    LandOnce(store, profile_id, space_id, guid, child, landed, now_landed,
+             counts);
+  }
+}
+
+}  // namespace
+
+PhiArcLandCounts PhiLandArcSpaceOnce(PhiTabStore& store,
+                                     const std::string& profile_id,
+                                     const std::string& space_id,
+                                     const PhiArcSpace& space,
+                                     const std::set<std::string>& landed,
+                                     std::set<std::string>* newly_landed) {
+  PhiArcLandCounts counts;
+  for (const PhiImportBookmark& child : space.root.children) {
+    LandOnce(store, profile_id, space_id, std::string(), child, landed,
+             newly_landed, &counts);
+  }
+  return counts;
 }
 
 }  // namespace phi_client

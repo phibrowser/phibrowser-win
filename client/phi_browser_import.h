@@ -96,6 +96,9 @@ struct PhiImportBookmark {
   std::string secondary_title;
   std::string layout;
   std::vector<PhiImportBookmark> children;
+  // Arc's item id (a split entry: the split's own id), so a migration can
+  // find what it already landed. Empty for a Chromium import.
+  std::string source_id;
 };
 
 // One Arc Space: its title, the Chromium profile directory its data lives
@@ -192,14 +195,6 @@ int PhiLandArcSpace(PhiTabStore& store,
                     const std::string& space_id,
                     const PhiArcSpace& space,
                     const std::string& arc_folder_title);
-// An Arc Space's pinned tree straight into a (new) Space's root, without
-// the "Imported From Arc" folders (the Mac's saveArcBookmarksToLocalStore
-// with landingFolder false, as its migration calls it). Returns the
-// bookmarks written.
-int PhiLandArcSpaceAtRoot(PhiTabStore& store,
-                          const std::string& profile_id,
-                          const std::string& space_id,
-                          const PhiArcSpace& space);
 // The Space root's order after an import: other folders, then the
 // imported-browser folders in the window's row order, then the rest (the
 // Mac's reorderImportedBrowserFolders).

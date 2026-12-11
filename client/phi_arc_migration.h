@@ -5,12 +5,15 @@
 #define PHIBROWSER_WIN_CLIENT_PHI_ARC_MIGRATION_H_
 
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "base/memory/raw_ptr_exclusion.h"
+#include "client/phi_arc_migration_journal.h"
 #include "client/phi_browser_import.h"
 #include "client/phi_tab_store.h"
 
@@ -146,6 +149,51 @@ PhiArcMigrationPlan PhiPlanArcMigration(
     const std::vector<std::string>& taken_names,
     const PhiArcMigrationSelection& selection);
 
+// The plan's counts once an earlier run's journal and what exists now are
+// taken into account, as the run will find them: what it creates, and the
+// Spaces already migrated (still there, or removed by the user since and
+// not made again).
+struct PhiArcJournalCounts {
+  int profiles_new = 0;
+  int spaces_new = 0;
+  int spaces_already = 0;
+};
+// Whether the profile `recorded` names is now another one: Chromium handed
+// its id to another profile after losing the one an earlier run made. It
+// has another name (`name`) than the one asked for, and Spaces bound to it
+// (`spaces`, sync-hidden ones too), none of them one this migration makes
+// or made for it (derived from `arc_spaces`, the Arc Space ids planned, or
+// from the journal, or recorded there). A user who renamed that profile and
+// replaced all its Spaces looks the same: it is left alone too, and the
+// report says so. A profile with no Space at all is taken as ours.
+// The Arc Space ids of `planned`.
+std::set<std::string> PhiArcSpaceIds(
+    const PhiArcMigrationPlan::Profile& planned);
+bool PhiArcLooksReassigned(const std::set<std::string>& arc_spaces,
+                           const PhiArcJournalProfile& recorded,
+                           const std::string& name,
+                           const std::vector<std::string>& spaces);
+
+PhiArcJournalCounts PhiArcCountAgainstJournal(
+    const PhiArcMigrationPlan& plan,
+    const PhiArcJournal& journal,
+    const std::map<std::string, std::string>& existing_profiles,
+    const std::set<std::string>& existing_spaces,
+    const std::map<std::string, std::vector<std::string>>& profile_spaces);
+
+// Profiles an earlier run made that Chromium no longer lists: lost when Phi
+// closed before Chromium saved them, or deleted since. One nothing in Phi
+// names any more (Phi deletes what a profile Chromium does not list leaves
+// behind, at startup) is forgotten from `journal`, so its Arc profile is
+// migrated again as a new one. One something still names is returned as
+// lost: nothing is written to it, and Chromium may hand its id to the next
+// profile created. `all_profiles` empty (the list could not be read) makes
+// every recorded profile not in it lost.
+std::set<std::string> PhiArcForgetGoneProfiles(
+    PhiArcJournal* journal,
+    const std::set<std::string>& all_profiles,
+    const std::function<bool(const std::string&)>& has_data);
+
 // The Phi icon storage value ("emoji:<id>" / "phi:<id>") standing for an
 // Arc Space's icon (the Mac's BrowserMigrationSpaceIconResolver), or empty
 // when Phi has nothing for it (the caller picks the default).
@@ -167,16 +215,29 @@ class PhiArcMigration {
   struct SpaceOutcome {
     std::string title;
     std::string source_id;  // The Arc Space it was made from.
-    std::string space_id;  // Empty when it was not created.
+    std::string space_id;  // Empty when it was not created nor found.
     int bookmarks_in_source = 0;
-    int bookmarks_saved = 0;
+    int bookmarks_saved = 0;   // Added by this run.
+    int bookmarks_failed = 0;  // Could not be written.
+    bool removed_since = false;  // Migrated before, removed by the user.
   };
   struct ProfileOutcome {
     std::string display_name;
-    std::string profile_id;  // Empty when it was not created.
+    std::string profile_id;  // Empty when it was not created nor found.
     int pins_in_source = 0;
     int pins_added = 0;
+    int pins_failed = 0;
     DataOutcome data = DataOutcome::kNotAttempted;
+    // A run stopped after asking for this profile, and which Phi profile
+    // it made cannot be told for sure: nothing was written to any.
+    bool unresolved = false;
+    // The profile an earlier run made is no longer listed by Chromium, but
+    // its Spaces or pins remain. Nothing was written to it.
+    bool lost = false;
+    // The recorded profile id now names another profile
+    // (PhiArcLooksReassigned).
+    // Nothing was written to it.
+    bool reassigned = false;
     std::vector<SpaceOutcome> spaces;
   };
   struct Report {
@@ -184,6 +245,18 @@ class PhiArcMigration {
     int favorites_left_behind = 0;
     int profiles_created = 0;
     int spaces_created = 0;
+    // A rerun: what an earlier run already landed (profiles and Spaces
+    // reused, bookmarks and pinned tabs found), and what the user removed
+    // since and is not brought back.
+    int profiles_reused = 0;
+    int spaces_reused = 0;
+    int already_present = 0;
+    int removed_since = 0;
+    // Pinned tabs not landed: the pinned-tab scope is not the one an
+    // earlier run used, and landing again would copy them a second time.
+    bool pin_scope_changed = false;
+    // The journal could not be written: the run stopped there.
+    bool journal_failed = false;
     // Things that need the user's attention (the Mac's problem count).
     int problems = 0;
     std::string first_space_id;
@@ -207,12 +280,42 @@ class PhiArcMigration {
     // Asks for a profile named `display_name`; answered by
     // OnProfileCreated (an empty id on failure or timeout).
     virtual void ArcMigrationRequestProfile(const std::string& display_name) = 0;
-    // Creates a Space bound to `profile_id`; its id, or empty on failure.
-    // `icon` empty = the default; `theme_id` empty = follow the app theme.
-    virtual std::string ArcMigrationCreateSpace(const std::string& name,
-                                                const std::string& profile_id,
-                                                const std::string& icon,
-                                                const std::string& theme_id) = 0;
+    // The current account's profiles a migration may write to (agent
+    // profiles left out): id and display name.
+    virtual std::vector<std::pair<std::string, std::string>>
+    ArcMigrationProfiles() = 0;
+    // Creates a Space with id `space_id`, bound to `profile_id`; true once
+    // the store holds it. `icon` empty = the default; `theme_id` empty =
+    // follow the app theme.
+    virtual bool ArcMigrationCreateSpace(const std::string& space_id,
+                                         const std::string& name,
+                                         const std::string& profile_id,
+                                         const std::string& icon,
+                                         const std::string& theme_id) = 0;
+    // Whether `space_id` exists in the current account, bound to
+    // `profile_id`.
+    virtual bool ArcMigrationHasSpace(const std::string& space_id,
+                                      const std::string& profile_id) = 0;
+    // The Space ids bound to `profile_id`, sync-hidden ones included.
+    virtual std::vector<std::string> ArcMigrationSpacesOf(
+        const std::string& profile_id) = 0;
+    // Every profile Chromium lists, agent profiles included; empty when the
+    // list cannot be read.
+    virtual std::set<std::string> ArcMigrationAllProfileIds() = 0;
+    // Whether a Space (sync-hidden ones too) or a profile-wide pin is still
+    // bound to `profile_id`: what Phi's startup cleanup of a profile
+    // Chromium does not list removes, or keeps when the account has sync
+    // state.
+    virtual bool ArcMigrationProfileHasData(const std::string& profile_id) = 0;
+    // Whether Chromium has `profile_id` on disk (Local State): one it has not
+    // saved yet is lost if Phi is closed now.
+    virtual bool ArcMigrationProfilePersisted(const std::string& profile_id) = 0;
+    // Waits until ArcMigrationProfilePersisted; answered by
+    // OnProfilePersisted (false after a timeout).
+    virtual void ArcMigrationAwaitPersisted(const std::string& profile_id) = 0;
+    // Writes the journal; false (a write error, or the user switched to
+    // another account since Start) stops the run.
+    virtual bool ArcMigrationSaveJournal(const PhiArcJournal& journal) = 0;
     virtual PhiTabStore& ArcMigrationTabStore() = 0;
     // Opens `space_id` (bound to `profile_id`) in a background window;
     // answered by OnWindowReady (0 when no window came).
@@ -240,11 +343,14 @@ class PhiArcMigration {
   PhiArcMigration& operator=(const PhiArcMigration&) = delete;
 
   // False when a run is already going or the plan has nothing to create.
-  bool Start(PhiArcMigrationPlan plan);
+  // `journal` is what earlier runs recorded for this account (empty for
+  // none): what they landed is found again instead of copied twice.
+  bool Start(PhiArcMigrationPlan plan, PhiArcJournal journal);
   bool running() const { return stage_ != Stage::kIdle; }
   // The answers. Each is ignored unless the run is waiting for it.
   void OnProfileCreated(const std::string& display_name,
                         const std::string& profile_id);
+  void OnProfilePersisted(const std::string& profile_id, bool persisted);
   void OnWindowReady(const std::string& space_id, int64_t window_id);
   void OnDataImported(bool success);
   // The Space whose window the run is waiting for, or empty.
@@ -256,12 +362,32 @@ class PhiArcMigration {
   enum class Stage {
     kIdle,
     kAwaitingProfile,
+    kAwaitingPersist,
     kAwaitingWindow,
     kAwaitingImport,
   };
   void RequestNext();
+  // The profile is known (created, found again, or adopted): land into it.
+  void ContinueWithProfile(const std::string& profile_id);
+  // The profiles that may be the one an interrupted run asked for;
+  // `unsaved`: how many more would be, once Chromium has saved them.
+  std::vector<std::string> RequestedProfileCandidates(
+      const PhiArcMigrationPlan::Profile& planned,
+      const PhiArcJournalProfile& recorded,
+      int* unsaved);
+  // Whether another Arc profile's record already names `profile_id`.
+  bool ClaimedByAnother(const PhiArcMigrationPlan::Profile& planned,
+                        const std::string& profile_id) const;
   void BuildProfile(const PhiArcMigrationPlan::Profile& planned,
                     ProfileOutcome* outcome);
+  void LandPins(const PhiArcMigrationPlan::Profile& planned,
+                const std::vector<std::string>& spaces,
+                ProfileOutcome* outcome);
+  // False (and the run marked to stop) when the journal can't be written.
+  bool SaveJournal();
+  PhiArcJournalProfile& Recorded(const PhiArcMigrationPlan::Profile& planned) {
+    return journal_.profiles[planned.source_directory];
+  }
   // The profile is done: record it, move on.
   void FinishProfile();
   void Finish();
@@ -278,8 +404,29 @@ class PhiArcMigration {
   std::string data_space_;  // The Space the data window shows.
   int64_t data_window_ = 0;
   Report report_;
+  PhiArcJournal journal_;
+  std::set<std::string> lost_ids_;  // See Start.
+  std::string persist_id_;          // The profile kAwaitingPersist waits on.
   const std::string empty_;
 };
+
+// Bookmarks of one Arc Space landed into a Phi Space so that landing again
+// adds only what is missing: each bookmark gets the id derived from its Arc
+// item (PhiArcTargetGuid), one already there is left as it is, and one in
+// `landed` (an earlier run's) that is gone was removed by the user and is
+// not brought back. `newly_landed` receives every Arc id now in the Space.
+struct PhiArcLandCounts {
+  int added = 0;
+  int present = 0;
+  int removed = 0;
+  int failed = 0;
+};
+PhiArcLandCounts PhiLandArcSpaceOnce(PhiTabStore& store,
+                                     const std::string& profile_id,
+                                     const std::string& space_id,
+                                     const PhiArcSpace& space,
+                                     const std::set<std::string>& landed,
+                                     std::set<std::string>* newly_landed);
 
 }  // namespace phi_client
 

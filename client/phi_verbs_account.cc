@@ -538,6 +538,10 @@ PhiVerbResult PhiControlDispatcher::VerbMigrationStatus(
   }
   out.Set("open", window != nullptr);
   out.Set("running", coordinator_->ArcMigrationRunning());
+  base::DictValue report = coordinator_->ArcMigrationLastReport();
+  if (!report.empty()) {
+    out.Set("lastReport", std::move(report));
+  }
   return PhiVerbResult::Ok(std::move(out));
 }
 

@@ -2114,7 +2114,8 @@ base::span<const PhiVerbSpec> PhiControlDispatcher::Registry() {
        false, false, &Call<&PhiControlDispatcher::VerbMigrationStatus>,
        "test_rig_only not_open",
        "The preview window's profiles and Spaces with their ticks, the "
-       "summary, the notices, and whether a migration is running."},
+       "summary, the notices, whether a migration is running, and the "
+       "last run's counts (created, already there, removed since)."},
       {"agentSpace.migration.drive", "", kScopeNone, kHost, kVerbPlain,
        kMigrationDrive, false, false,
        &Call<&PhiControlDispatcher::VerbMigrationDrive>,

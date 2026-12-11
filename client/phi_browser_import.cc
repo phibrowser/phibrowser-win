@@ -382,6 +382,7 @@ void AppendArcEntry(const ArcItems& items,
     node.title = item.title;
     node.url = item.url;
     node.folder = item.folder;
+    node.source_id = id;
     if (item.folder) {
       node.children = ArcChildren(items, id, path);
     }
@@ -389,6 +390,7 @@ void AppendArcEntry(const ArcItems& items,
     return;
   }
   if (std::optional<PhiImportBookmark> pair = ArcSplitPair(items, item)) {
+    pair->source_id = id;
     out->push_back(std::move(*pair));
     return;
   }
@@ -959,18 +961,6 @@ PhiArcLoadStatus PhiLoadArcSidebar(const std::string& untitled,
   }
   *out = std::move(*sidebar);
   return PhiArcLoadStatus::kOk;
-}
-
-int PhiLandArcSpaceAtRoot(PhiTabStore& store,
-                          const std::string& profile_id,
-                          const std::string& space_id,
-                          const PhiArcSpace& space) {
-  int written = 0;
-  for (const PhiImportBookmark& child : space.root.children) {
-    written += LandTree(store, profile_id, space_id, std::string(), child,
-                        store::Source::kArc);
-  }
-  return written;
 }
 
 int PhiLandChromiumBookmarks(PhiTabStore& store,
