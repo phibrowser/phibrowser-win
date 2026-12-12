@@ -8611,12 +8611,11 @@ void PhiCoordinator::QuitApp(const char* reason) {
     landing.push_back(space_id);
   }
   session_restore_->NoteQuitLanding(std::move(landing));
-  // A window's HIDDEN Space browser that is a Space's secondary row (a
-  // Ctrl+N window opens on the current Space, then switches to another) is
-  // re-hosted as a window of its own by the next cold start, since a
-  // secondary row cannot park behind its Space. Holding nothing but New Tab
-  // pages, it would come back as an empty extra window: its row goes now,
-  // and the settle pass drops the parked window. One with real tabs stays
+  const auto live_windows = registry_.Browsers();
+  // The next cold start brings back every secondary and the primary of
+  // each Space on screen. Either can be hidden in a window that switched
+  // to another Space. Retire it if it holds only New Tab pages, or it
+  // would come back as an empty extra window. One with real tabs stays
   // and comes back (the owner's call on PHI-2317, 2026-12-03: no tab loss).
   for (PhiShellWindow* controller : registry_.UserControllers()) {
     for (const std::string& space_id : controller->space_order()) {
@@ -8624,8 +8623,7 @@ void PhiCoordinator::QuitApp(const char* reason) {
         continue;  // On screen: the window the user had, blank or not.
       }
       const BrowserId browser = controller->BrowserIdForSpace(space_id);
-      if (!browser.valid() ||
-          !session_restore_->HasSecondaryWindow(space_id, browser)) {
+      if (!browser.valid()) {
         continue;
       }
       const PhiWindowModel::Snapshot* snapshot = window_model_.Get(browser);
@@ -8636,11 +8634,11 @@ void PhiCoordinator::QuitApp(const char* reason) {
                         return tab.url.empty() ||
                                PhiNewTabPage::IsNewTabUrl(tab.url);
                       });
-      if (only_new_tabs) {
+      if (only_new_tabs &&
+          session_restore_->RetireWindow(space_id, browser, live_windows)) {
         LOG(INFO) << "[PhiClient] quit: hidden window " << browser.value
                   << " of Space " << space_id
                   << " holds only New Tab pages; not restored";
-        session_restore_->ForgetSecondaryWindow(space_id, browser);
       }
     }
   }
@@ -8838,13 +8836,11 @@ void PhiCoordinator::RetireClosingBrowser(BrowserId browser) {
   const std::string closed_space = shell->SpaceForBrowser(browser);
   if (!shell->is_incognito() && !closing_all_windows_ &&
       phase_ < AppPhase::kClosing) {
-    // A window of a Space's SECONDARY row closed by hand while other user
-    // windows stay up is closed for good: forget the row, or the next run
-    // would re-host it (the session keeps every close pending). The last
-    // window's close is the quit, and keeps everything.
+    // The last window's close is the quit, and keeps everything.
     for (PhiShellWindow* controller : registry_.UserControllers()) {
       if (controller->slot() != *slot) {
-        session_restore_->ForgetSecondaryWindow(closed_space, browser);
+        session_restore_->RetireWindow(closed_space, browser,
+                                       registry_.Browsers());
         break;
       }
     }

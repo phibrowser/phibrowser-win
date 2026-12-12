@@ -98,14 +98,33 @@ void PhiGhostSpaces::NoteSecondaryWindow(const std::string& space_id,
   MarkDirty();
 }
 
-void PhiGhostSpaces::ForgetSecondaryWindow(const std::string& space_id,
+bool PhiGhostSpaces::RetireWindow(
+    const std::string& space_id,
+    BrowserId window_id,
+    const std::vector<BrowserId>& live_windows) {
+  const model::RememberedWindow* primary = FindRemembered(space_id);
+  if (!primary || primary->window_id != window_id.value) {
+    return ForgetSecondaryWindow(space_id, window_id);
+  }
+  for (const model::RememberedWindow& row : model_->remembered) {
+    const BrowserId sibling{row.window_id};
+    if (row.space_id == space_id && sibling != window_id &&
+        std::ranges::contains(live_windows, sibling)) {
+      NoteLiveWindow(space_id, row.profile, sibling);
+      return true;
+    }
+  }
+  return false;
+}
+
+bool PhiGhostSpaces::ForgetSecondaryWindow(const std::string& space_id,
                                            BrowserId window_id) {
-  if (space_id.empty() || !window_id.valid()) {
-    return;
+  if (space_id.empty() || !window_id.valid() ||
+      !EraseSecondaryRow(space_id, window_id)) {
+    return false;
   }
-  if (EraseSecondaryRow(space_id, window_id)) {
-    MarkDirty();
-  }
+  MarkDirty();
+  return true;
 }
 
 bool PhiGhostSpaces::EraseSecondaryRow(const std::string& space_id,

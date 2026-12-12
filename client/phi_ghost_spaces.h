@@ -92,10 +92,17 @@ class PhiGhostSpaces {
   void NoteSecondaryWindow(const std::string& space_id,
                            const std::string& profile,
                            BrowserId window_id);
+  // The primary row identifies the window to restore when the user
+  // switches to a Space. Only another live window of the same Space
+  // can replace it, since remembered windows may still be parked or
+  // awaiting replay.
+  bool RetireWindow(const std::string& space_id,
+                    BrowserId window_id,
+                    const std::vector<BrowserId>& live_windows);
   // The secondary window is gone for good (closed while other windows
   // stay up) or is being re-keyed under this run's id. Never touches the
   // primary row.
-  void ForgetSecondaryWindow(const std::string& space_id, BrowserId window_id);
+  bool ForgetSecondaryWindow(const std::string& space_id, BrowserId window_id);
   // The Space's primary row, if it has one.
   std::optional<Remembered> PrimaryWindow(const std::string& space_id) const;
   // Whether `window_id` is one of the Space's secondary windows.
