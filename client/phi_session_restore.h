@@ -181,6 +181,12 @@ class PhiSessionRestore {
   void NoteSecondaryWindow(const std::string& space_id,
                            const std::string& profile,
                            BrowserId window_id);
+  // Returns true if `window_id` was removed from the restore records.
+  // A Space retains its primary window if no other live window of
+  // that Space can replace it.
+  bool RetireWindow(const std::string& space_id,
+                    BrowserId window_id,
+                    const std::vector<BrowserId>& live_windows);
   // The secondary window closed for good, or is re-keyed under this run's
   // id.
   void ForgetSecondaryWindow(const std::string& space_id, BrowserId window_id);

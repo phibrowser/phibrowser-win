@@ -344,6 +344,13 @@ void PhiSessionRestore::NoteSecondaryWindow(const std::string& space_id,
   ghosts_.NoteSecondaryWindow(space_id, profile, window_id);
 }
 
+bool PhiSessionRestore::RetireWindow(
+    const std::string& space_id,
+    BrowserId window_id,
+    const std::vector<BrowserId>& live_windows) {
+  return ghosts_.RetireWindow(space_id, window_id, live_windows);
+}
+
 void PhiSessionRestore::ForgetSecondaryWindow(const std::string& space_id,
                                               BrowserId window_id) {
   ghosts_.ForgetSecondaryWindow(space_id, window_id);
