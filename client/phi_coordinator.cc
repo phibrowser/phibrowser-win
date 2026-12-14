@@ -383,10 +383,63 @@ LRESULT CALLBACK PhiCoordinator::SessionWndProc(HWND hwnd,
         self->Transition(AppPhase::kClosing, "endsession");
       }
       self->FlushForShutdown();
+      // Chromium's own end of session (chrome::SessionEnding: every profile
+      // marked "SessionEnded", prefs, Local State and the session written,
+      // then the process ended) runs from its browser frame's WM_ENDSESSION,
+      // and Windows sends that only to top-level windows. Phi hosts every
+      // frame as a child of its shell, so it never came: Windows killed the
+      // process, the profiles stayed "Crashed", and the next launch skipped
+      // the restore and opened one blank window (GitHub issue 42). Hand the
+      // message on, as the frame would have had it. Our stores are flushed
+      // above; SessionEnding does not return.
+      ForwardEndSessionToChromium(wparam, lparam);
     }
     return 0;
   }
   return ::DefWindowProcW(hwnd, msg, wparam, lparam);
+}
+
+namespace {
+
+struct EndSessionForward {
+  WPARAM wparam;
+  LPARAM lparam;
+  int sent = 0;
+};
+
+BOOL CALLBACK ForwardEndSessionToChild(HWND child, LPARAM param) {
+  wchar_t cls[64] = {};
+  ::GetClassNameW(child, cls, 64);
+  // Chromium's views widgets (browser frames among them) are
+  // Chrome_WidgetWin_<n>; only a browser frame's host acts on
+  // WM_ENDSESSION, the others ignore it.
+  if (std::wstring_view(cls).starts_with(L"Chrome_WidgetWin_") &&
+      (::GetWindowLongPtrW(child, GWL_STYLE) & WS_CHILD)) {
+    auto* forward = reinterpret_cast<EndSessionForward*>(param);
+    ++forward->sent;
+    ::SendMessageW(child, WM_ENDSESSION, forward->wparam, forward->lparam);
+  }
+  return TRUE;
+}
+
+BOOL CALLBACK ForwardEndSessionToTop(HWND top, LPARAM param) {
+  ::EnumChildWindows(top, &ForwardEndSessionToChild, param);
+  return TRUE;
+}
+
+}  // namespace
+
+// static
+void PhiCoordinator::ForwardEndSessionToChromium(WPARAM wparam,
+                                                 LPARAM lparam) {
+  EndSessionForward forward{wparam, lparam};
+  LOG(INFO) << "[PhiClient] endsession: forwarding to Chromium's hosted frames";
+  ::EnumThreadWindows(::GetCurrentThreadId(), &ForwardEndSessionToTop,
+                      reinterpret_cast<LPARAM>(&forward));
+  // Reached only when no hosted frame took it (no browser window is up):
+  // a top-level Chromium window, if any, had the message from Windows.
+  LOG(INFO) << "[PhiClient] endsession: " << forward.sent
+            << " hosted Chromium window(s) told, the process is still up";
 }
 
 // static

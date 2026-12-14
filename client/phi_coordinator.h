@@ -1221,6 +1221,9 @@ class PhiCoordinator : public SidebarHost,
   // WM_QUERYENDSESSION / WM_ENDSESSION: those are sent to top-level windows
   // only, never to a message-only one like msg_hwnd_.
   HWND session_hwnd_ = nullptr;
+  // WM_ENDSESSION(TRUE) handed on to the Chromium browser frames Phi hosts as
+  // child windows, which Windows never sends it to (GitHub issue 42).
+  static void ForwardEndSessionToChromium(WPARAM wparam, LPARAM lparam);
   // Thread-scoped mouse hook: a click anywhere in a shell OUTSIDE its open
   // Peek card dismisses the card (the Mac's click-outside monitor). Clicks
   // reach the browser child's own HWNDs, never the shell, so a hook is the
