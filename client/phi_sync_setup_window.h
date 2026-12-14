@@ -96,8 +96,10 @@ class PhiSyncSetupWindow : public PhiSecondaryWindow {
   // "useRecovery", "cancel", "code" (value = text), "submit",
   // "tryAnother", "tryAgain", "local" (value "<row>:<remote row>|new"),
   // "remote" (value "<row>:create|assign:<local row>|none"),
-  // "continueProfiles", "finishLater". Empty on success, else an error
-  // token.
+  // "continueProfiles", "finishLater", "removeDevice", "resetSync". The
+  // last two press the button as a click does: the confirmation opens
+  // after the reply (it is modal), for the harness to answer. Empty on
+  // success, else an error token.
   std::string StateJson() const;
   std::string Drive(const std::string& action, const std::string& value);
 
@@ -135,6 +137,9 @@ class PhiSyncSetupWindow : public PhiSecondaryWindow {
     kProfilesContinue,
     kLocalPick,   // key = local row
     kRemotePick,  // key = remote row
+    // The pairing pages' way out (the Mac's PairingWizardView footer).
+    kRemoveDevice,
+    kResetSync,
   };
   struct Button {
     Control control = Control::kNone;
@@ -181,6 +186,15 @@ class PhiSyncSetupWindow : public PhiSecondaryWindow {
   void ShowError(const std::wstring& message);
   void FinishLater();
   bool CanClose() const;
+  // "Remove this device from sync…" (the Mac's PairingWizardView): every
+  // pairing page offers it, because this device is already enrolled and
+  // leaving is the only alternative to finishing. The server's 409
+  // last_device turns it into the account reset; both run the Settings ▸
+  // Sync removal through the key layer and close the window on success.
+  bool ShowsRemoval() const;
+  bool RemovalEnabled() const;
+  void RemoveThisDevice();
+  void ResetSync();
   // The drawn control at `key` (a hit's key), by mouse or keyboard.
   void Activate(int key);
 
@@ -270,6 +284,19 @@ class PhiSyncSetupWindow : public PhiSecondaryWindow {
   size_t creating_ = 0;
   std::string creating_name_;
 
+  // This device is enrolled and the window has reached pairing: the
+  // removal row shows.
+  bool pairing_ = false;
+  // A removal or the account reset is in flight: every other control is
+  // inert and the window cannot close.
+  bool leaving_ = false;
+  // The server refused the removal with 409 last_device: the row offers
+  // the account reset instead (the Mac's removeBlockedNote).
+  bool remove_blocked_ = false;
+  // A removal or reset that failed for any other reason (the Mac's
+  // removeErrorNote); cleared at each new attempt.
+  std::wstring remove_error_;
+
   Timer poll_timer_;
   Timer countdown_;
   Timer copied_timer_;
@@ -289,6 +316,8 @@ class PhiSyncSetupWindow : public PhiSecondaryWindow {
   RECT note_rect_{};
   RECT error_rect_{};
   RECT section_rect_{};
+  RECT remove_note_rect_{};
+  std::wstring remove_note_;
   std::wstring note_text_;
   std::vector<Button> buttons_;
   std::vector<PickerRow> rows_;

@@ -10283,6 +10283,10 @@
     "zh-Hant": "執行中"
    }
   },
+  "sync.pairing.removeThisDevice": {
+   "comment": "Mac key (translations by key); sync setup — button at the bottom of every pairing page (Profiles, loading, applying, error) that removes this device from sync instead of finishing setup (phi_sync_setup_window.cc)",
+   "en": "Remove this device from sync…"
+  },
   "sync.reconfigure.confirmation.windows": {
    "comment": "Sync recovery after a server reset or incomplete local cleanup.",
    "en": "This will clear this PC’s sync setup and matching information, then let you set up sync again. Your local browsing data and account’s synced data will be kept.",
@@ -10375,6 +10379,10 @@
    "comment": "sync setup — phi_sync_setup_window.cc (Mac KeyLayerView / RecoveryCodeEntryView)",
    "en": "This recovery code is shown only once. Save it somewhere safe. On the next screen, enter it to confirm you saved it before continuing sync setup."
   },
+  "sync.removal.lastDeviceResetOffer": {
+   "comment": "Mac key (translations by key); sync setup — note shown when the server refused the removal because this is the account's last device, introducing the option to delete all sync data (phi_sync_setup_window.cc)",
+   "en": "This is the last device set up for sync. You can remove it and delete all sync data stored for this account, or set up sync on another device first."
+  },
   "sync.removal.resetConfirmAction": {
    "comment": "Mac key (translations by key); Delete all sync data — confirmation dialog button that removes this device and deletes the account's sync data (phi_settings_window.cc)",
    "en": "Delete All Sync Data"
@@ -10396,6 +10404,10 @@
   "sync.removal.resetConfirmTitle": {
    "comment": "Mac key (translations by key); Delete all sync data — confirmation dialog title, shown before the last device removes itself and deletes the account's sync data (phi_settings_window.cc)",
    "en": "Delete all sync data for this account?"
+  },
+  "sync.removal.resetOffer": {
+   "comment": "Mac key (translations by key); sync setup — destructive button shown on the account's last device that removes it and deletes all of the account's sync data; opens a confirmation (phi_sync_setup_window.cc)",
+   "en": "Remove this device and delete all sync data…"
   },
   "sync.removal.resetRefusedNotLastDevice.windows": {
    "comment": "Windows wording of Mac key sync.removal.resetRefusedNotLastDevice (the Mac says “this Mac”); Reset sync — error shown when the server refused the reset because another device joined the account in the meantime (phi_settings_window.cc).",

@@ -17533,6 +17533,17 @@
    "zh-Hans": "运行中",
    "zh-Hant": "執行中"
   },
+  "sync.pairing.removeThisDevice": {
+   "de": "Dieses Gerät aus der Synchronisierung entfernen…",
+   "en": "Remove this device from sync…",
+   "es": "Eliminar este dispositivo de la sincronización…",
+   "fr": "Supprimer cet appareil de la synchronisation…",
+   "ja": "このデバイスを同期から削除…",
+   "ko": "동기화에서 이 기기 제거…",
+   "nl": "Verwijder dit apparaat uit synchronisatie…",
+   "zh-Hans": "将此设备从同步中移除…",
+   "zh-Hant": "從同步中移除此裝置…"
+  },
   "sync.reconfigure.confirmation.windows": {
    "de": "Dadurch werden die Synchronisierungseinrichtung und die Zuordnungsinformationen dieses PCs gelöscht, danach kannst du die Synchronisierung erneut einrichten. Deine lokalen Browserdaten und die synchronisierten Daten deines Accounts bleiben erhalten.",
    "en": "This will clear this PC’s sync setup and matching information, then let you set up sync again. Your local browsing data and account’s synced data will be kept.",
@@ -17676,6 +17687,17 @@
    "zh-Hans": "此恢复代码只会显示一次。请将它保存在安全的地方。在下一个屏幕上，输入该代码以确认你已保存，然后再继续设置同步。",
    "zh-Hant": "此復原代碼只會顯示一次。請將它儲存在安全的地方。在下一個畫面中，請先輸入此代碼以確認你已儲存，再繼續設定同步。"
   },
+  "sync.removal.lastDeviceResetOffer": {
+   "de": "Dies ist das letzte für die Synchronisierung eingerichtete Gerät. Du kannst es entfernen und alle für diesen Account gespeicherten Synchronisierungsdaten löschen oder zuerst die Synchronisierung auf einem anderen Gerät einrichten.",
+   "en": "This is the last device set up for sync. You can remove it and delete all sync data stored for this account, or set up sync on another device first.",
+   "es": "Este es el último dispositivo configurado para la sincronización. Puedes eliminarlo junto con todos los datos de sincronización almacenados para esta cuenta, o configurar primero la sincronización en otro dispositivo.",
+   "fr": "Ceci est le dernier appareil configuré pour la synchronisation. Vous pouvez le supprimer ainsi que toutes les données de synchronisation stockées pour ce compte, ou configurer d'abord la synchronisation sur un autre appareil.",
+   "ja": "同期が設定されている最後のデバイスです。このデバイスを削除してこのアカウントの同期データをすべて削除することも、先に別のデバイスで同期を設定することもできます。",
+   "ko": "이 기기는 동기화가 설정된 마지막 기기예요. 이 기기를 제거하고 이 계정에 저장된 모든 동기화 데이터를 삭제하거나, 먼저 다른 기기에서 동기화를 설정할 수 있어요.",
+   "nl": "Dit is het laatste apparaat dat is ingesteld voor synchronisatie. Je kunt het verwijderen, samen met alle synchronisatiegegevens die voor dit account zijn opgeslagen, of eerst synchronisatie op een ander apparaat instellen.",
+   "zh-Hans": "这是最后一台设置了同步的设备。你可以将其移除并删除为此账户存储的所有同步数据，或者先在另一台设备上设置同步。",
+   "zh-Hant": "這是最後一部設定了同步的裝置。你可以移除它並刪除為此帳號儲存的所有同步資料，或先在另一部裝置上設定同步。"
+  },
   "sync.removal.resetConfirmAction": {
    "de": "Alle Synchronisierungsdaten löschen",
    "en": "Delete All Sync Data",
@@ -17708,6 +17730,17 @@
    "nl": "Alle synchronisatiegegevens voor dit account verwijderen?",
    "zh-Hans": "要删除此账户的所有同步数据吗？",
    "zh-Hant": "要刪除此帳號的所有同步資料嗎？"
+  },
+  "sync.removal.resetOffer": {
+   "de": "Dieses Gerät entfernen und alle Synchronisierungsdaten löschen…",
+   "en": "Remove this device and delete all sync data…",
+   "es": "Eliminar este dispositivo y todos los datos de sincronización…",
+   "fr": "Supprimer cet appareil et toutes les données de synchronisation…",
+   "ja": "このデバイスを削除して同期データをすべて削除…",
+   "ko": "이 기기 제거 및 모든 동기화 데이터 삭제…",
+   "nl": "Verwijder dit apparaat en alle synchronisatiegegevens…",
+   "zh-Hans": "移除此设备并删除所有同步数据…",
+   "zh-Hant": "移除此裝置並刪除所有同步資料…"
   },
   "sync.removal.resetRefusedNotLastDevice.windows": {
    "de": "Inzwischen ist ein anderes Gerät diesem Account beigetreten, daher wurde nichts gelöscht. Du kannst stattdessen diesen PC aus der Synchronisierung entfernen.",

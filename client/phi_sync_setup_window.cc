@@ -23,6 +23,7 @@
 #include "client/phi_i18n.h"
 #include "client/phi_menu_paint.h"
 #include "client/phi_popup_chrome.h"
+#include "client/phi_prompt.h"
 #include "client/phi_sync_key_service.h"
 #include "client/phi_uia.h"
 
@@ -31,6 +32,8 @@ namespace phi_client {
 namespace {
 
 constexpr wchar_t kClassName[] = L"PhiSyncSetupWindow";
+// Drive() presses a removal button after its reply: wparam = the hit key.
+constexpr UINT kMsgActivate = WM_APP + 0x51;
 // The Mac's setup window: 720x560, also its minimum.
 constexpr int kWidthDip = 720;
 constexpr int kHeightDip = 560;
@@ -211,7 +214,110 @@ void PhiSyncSetupWindow::OnColorsChanged() {
 bool PhiSyncSetupWindow::CanClose() const {
   // The Mac's deferSetup: nothing while an operation that must finish runs,
   // and never while the recovery code awaits its acknowledgement.
-  return !busy_ && page_ != Page::kShowingCode && page_ != Page::kSubmitting;
+  return !busy_ && !leaving_ && page_ != Page::kShowingCode &&
+         page_ != Page::kSubmitting;
+}
+
+bool PhiSyncSetupWindow::ShowsRemoval() const {
+  return pairing_ && (page_ == Page::kWorking || page_ == Page::kProfiles ||
+                      page_ == Page::kSubmitting || page_ == Page::kError);
+}
+
+bool PhiSyncSetupWindow::RemovalEnabled() const {
+  // The Mac disables it while the wizard loads or applies (isPreparing,
+  // isApplying) and while a removal runs (isLeaving).
+  return ShowsRemoval() && !leaving_ && !busy_ &&
+         (page_ == Page::kProfiles || page_ == Page::kError);
+}
+
+void PhiSyncSetupWindow::RemoveThisDevice() {
+  PhiSyncKeyService* keys = host_->SyncKeys();
+  if (!keys || !RemovalEnabled() || remove_blocked_) {
+    return;
+  }
+  // The confirmation is modal: the window can go (an account change) while
+  // it is up, so `this` is checked through the token afterwards. The same
+  // dialog as Settings ▸ Sync's removal (the Mac shares SelfRevokeStrings).
+  std::weak_ptr<int> alive = alive_;
+  const bool confirmed =
+      PhiConfirm(hwnd(), PhiStr("settings.sync.remove.title"),
+                 PhiStr("settings.sync.remove.body"),
+                 PhiStr("settings.sync.remove.confirm"));
+  if (alive.expired() || !confirmed || !RemovalEnabled() || remove_blocked_) {
+    return;
+  }
+  remove_error_.clear();
+  leaving_ = true;
+  Layout();
+  Invalidate();
+  keys->RemoveThisDevice([this, alive](keys::KeyStatus status) {
+    if (alive.expired()) {
+      return;
+    }
+    leaving_ = false;
+    if (status.ok()) {
+      Destroy();  // Removed: nothing is left to set up.
+      return;
+    }
+    if (status.kind == keys::KeyErrorKind::kLastActiveDevice) {
+      // The server decides last_device under its lock; the row offers the
+      // account reset instead.
+      remove_blocked_ = true;
+    } else {
+      LOG(WARNING) << "[SyncSetup] removal failed: "
+                   << keys::KeyStatusName(status);
+      remove_error_ = PhiStr("settings.sync.remove.unavailable");
+    }
+    Layout();
+    Invalidate();
+  });
+}
+
+void PhiSyncSetupWindow::ResetSync() {
+  PhiSyncKeyService* keys = host_->SyncKeys();
+  if (!keys || !RemovalEnabled() || !remove_blocked_) {
+    return;
+  }
+  // The account reset's own confirmation (the Mac's confirmReset), the one
+  // Settings ▸ Sync shows; destructive, so Return does not confirm it.
+  std::weak_ptr<int> alive = alive_;
+  const bool confirmed =
+      PhiConfirm(hwnd(), PhiStr("sync.removal.resetConfirmTitle"),
+                 PhiStr("sync.removal.resetConfirmBody.windows"),
+                 PhiStr("sync.removal.resetConfirmAction"));
+  if (alive.expired() || !confirmed || !RemovalEnabled() || !remove_blocked_) {
+    return;
+  }
+  remove_error_.clear();
+  leaving_ = true;
+  Layout();
+  Invalidate();
+  keys->ResetSyncAndRemoveThisDevice([this, alive](keys::KeyStatus status) {
+    if (alive.expired()) {
+      return;
+    }
+    leaving_ = false;
+    if (status.ok()) {
+      Destroy();
+      return;
+    }
+    if (status.kind == keys::KeyErrorKind::kNotLastDevice ||
+        status.kind == keys::KeyErrorKind::kDeviceNotFound) {
+      // Refused, nothing deleted: another device joined, or this one is no
+      // longer enrolled. The ordinary removal is the next step again.
+      remove_blocked_ = false;
+      remove_error_ =
+          status.kind == keys::KeyErrorKind::kNotLastDevice
+              ? PhiStr("sync.removal.resetRefusedNotLastDevice.windows")
+              : PhiStr("settings.sync.remove.unavailable");
+    } else {
+      LOG(WARNING) << "[SyncSetup] account reset failed: "
+                   << keys::KeyStatusName(status);
+      remove_error_ = PhiStr("settings.sync.remove.unavailable");
+    }
+    Layout();
+    Invalidate();
+  });
 }
 
 void PhiSyncSetupWindow::FinishLater() {
@@ -230,6 +336,10 @@ LRESULT PhiSyncSetupWindow::OnWindowMessage(UINT message,
     case WM_CLOSE:
       *handled = true;
       FinishLater();
+      return 0;
+    case kMsgActivate:
+      *handled = true;
+      Activate(static_cast<int>(wparam));
       return 0;
     case WM_SIZE:
       if (alive()) {
@@ -434,6 +544,7 @@ void PhiSyncSetupWindow::BeginSetup() {
     Destroy();
     return;
   }
+  pairing_ = false;  // Until the route says this device is enrolled.
   ShowPage(Page::kWorking);
   const int generation = generation_;
   std::weak_ptr<int> alive = alive_;
@@ -651,6 +762,8 @@ void PhiSyncSetupWindow::LoadPairing() {
     Destroy();
     return;
   }
+  // Joined (or already enrolled): from here every page offers the removal.
+  pairing_ = true;
   ShowPage(Page::kWorking);
   const int generation = generation_;
   std::weak_ptr<int> alive = alive_;
@@ -1228,8 +1341,10 @@ void PhiSyncSetupWindow::Layout() {
   rows_.clear();
   remote_header_index_ = -1;
   title_rect_ = body_rect_ = code_rect_ = note_rect_ = error_rect_ =
-      section_rect_ = back_hint_rect_ = warning_rect_ = RECT{};
+      section_rect_ = back_hint_rect_ = warning_rect_ = remove_note_rect_ =
+          RECT{};
   note_text_.clear();
+  remove_note_.clear();
   const RECT content = ContentRect();
   const int pad = Scaled(kPadDip);
   const int left = content.left + pad;
@@ -1477,6 +1592,52 @@ void PhiSyncSetupWindow::Layout() {
     }
   }
 
+  if (ShowsRemoval()) {
+    // The Mac's footer: the removal under the page's own buttons, on every
+    // pairing page; disabled while the page loads or applies. Here it sits
+    // leading in the button row, the page's buttons trailing. After a
+    // last_device refusal it becomes the account reset, with the note
+    // above it saying why (Settings ▸ Sync's row flips the same way).
+    Button remove;
+    remove.control =
+        remove_blocked_ ? Control::kResetSync : Control::kRemoveDevice;
+    remove.text = remove_blocked_ ? PhiStr("sync.removal.resetOffer")
+                                  : PhiStr("sync.pairing.removeThisDevice");
+    remove.role = static_cast<int>(remove_blocked_
+                                       ? PhiPopupButtonRole::kDestructive
+                                       : PhiPopupButtonRole::kSecondary);
+    remove.enabled = RemovalEnabled();
+    HDC dc = ::GetDC(hwnd());
+    HGDIOBJ old = ::SelectObject(dc, BodyFont());
+    SIZE size = {};
+    ::GetTextExtentPoint32W(dc, remove.text.c_str(),
+                            static_cast<int>(remove.text.size()), &size);
+    ::SelectObject(dc, old);
+    ::ReleaseDC(hwnd(), dc);
+    const int remove_w = std::max<int>(Scaled(100), size.cx + Scaled(32));
+    remove.rect = {left, bottom - Scaled(kButtonHeightDip), left + remove_w,
+                   bottom};
+    buttons_.push_back(std::move(remove));
+    if (remove_blocked_) {
+      remove_note_ = PhiStr("sync.removal.lastDeviceResetOffer");
+    }
+    if (!remove_error_.empty()) {
+      remove_note_ += (remove_note_.empty() ? L"" : L"\n") + remove_error_;
+    }
+    if (!remove_note_.empty()) {
+      const int note_bottom = bottom - Scaled(kButtonHeightDip + 10);
+      remove_note_rect_ = {
+          left, note_bottom - MeasureHeight(SmallFont(), remove_note_, width),
+          left + width, note_bottom};
+    }
+  }
+  if (leaving_) {
+    // Leaving and setting up exclude each other (the Mac's isLeaving).
+    for (Button& b : buttons_) {
+      b.enabled = false;
+    }
+  }
+
   // Hits, in reading order for Tab and screen readers: the pickers, then the
   // buttons below them.
   ClearHits();
@@ -1535,6 +1696,8 @@ void PhiSyncSetupWindow::Paint(HDC dc, const RECT&) {
   }
   text(SmallFont(), c.secondary, note_text_, note_rect_, DT_SINGLELINE);
   text(BodyFont(), c.error, input_error_, error_rect_, DT_WORDBREAK);
+  text(SmallFont(), c.secondary, remove_note_, remove_note_rect_,
+       DT_WORDBREAK);
   if (page_ == Page::kConfirmCode && !recovery_code_.empty()) {
     text(SmallFont(), c.secondary, PhiStr("sync.recovery.entry.backHint"),
          back_hint_rect_, DT_WORDBREAK);
@@ -1669,6 +1832,12 @@ void PhiSyncSetupWindow::Activate(int key) {
       break;
     case Control::kRemotePick:
       PickRemote(row);
+      break;
+    case Control::kRemoveDevice:
+      RemoveThisDevice();
+      break;
+    case Control::kResetSync:
+      ResetSync();
       break;
     case Control::kNone:
       break;
@@ -1868,6 +2037,16 @@ std::string PhiSyncSetupWindow::StateJson() const {
   if (page_ == Page::kConfirmCode) {
     out.Set("canGoBack", !recovery_code_.empty());
   }
+  if (ShowsRemoval()) {
+    base::DictValue removal;
+    removal.Set("action", remove_blocked_ ? "resetSync" : "removeDevice");
+    removal.Set("enabled", RemovalEnabled());
+    removal.Set("leaving", leaving_);
+    if (!remove_note_.empty()) {
+      removal.Set("note", base::WideToUTF8(remove_note_));
+    }
+    out.Set("removal", std::move(removal));
+  }
   if (!input_error_.empty()) {
     out.Set("inputError", base::WideToUTF8(input_error_));
   }
@@ -1998,6 +2177,21 @@ std::string PhiSyncSetupWindow::Drive(const std::string& action,
       return "undecided";
     }
     ContinueProfiles();
+  } else if (action == "removeDevice" || action == "resetSync") {
+    const bool reset = action == "resetSync";
+    if (!ShowsRemoval() || remove_blocked_ != reset) {
+      return "wrong_page";
+    }
+    if (!RemovalEnabled()) {
+      return "busy";
+    }
+    // Posted: the confirmation is modal and must not hold the reply.
+    ::PostMessageW(hwnd(), kMsgActivate,
+                   static_cast<WPARAM>(
+                       static_cast<int>(reset ? Control::kResetSync
+                                              : Control::kRemoveDevice) *
+                       kKeyStride),
+                   0);
   } else if (action == "finishLater") {
     if (!CanClose()) {
       return "busy";
