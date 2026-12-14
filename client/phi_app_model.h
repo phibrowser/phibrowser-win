@@ -421,15 +421,19 @@ struct PhiSpacesModel {
   bool operator==(const PhiSpacesModel&) const = default;
 };
 
-// --- PhiRestore.json (schema 1) ---------------------------------------------
+// --- PhiRestore.json (schema 2) ---------------------------------------------
 //
-// TRUTH OWNER: client Restore (PhiSessionRestore). RULES: the Space-to-
-// window binding is written ONLY from an explicit attach with a Space or a
-// RestoredFromWindowId match — never from "the first shell is the default
-// Space"; DeleteSpace erases the record and drops the ghost; the last
-// active Space is written on every switch (coalesced) and is the cold
-// start's eager input. The parked set is the framework receipt's — it is
-// REPLACED from every receipt, so what is stored here is advisory only.
+// TRUTH OWNER: client Restore (PhiSessionRestore). The Mac's per-window-
+// group record (SpaceManager.SlotRestoreEntry, persistSlotsSnapshot): one
+// RestoreGroup per user window, REBUILT from the live windows on every
+// write — the Space browsers the window holds, the Space on screen, and
+// the parked windows of the group it came back as. A write with no live
+// window (the last one closing, Exit) is refused, which freezes the
+// record as the windows left it. There is no per-Space row: a window
+// closed by hand while another stays simply drops out of the next write.
+// DeleteSpace erases a Space's windows from every group and drops its
+// ghosts. The parked set is the framework receipt's — REPLACED from every
+// receipt, so what is stored here is advisory only.
 struct RememberedWindow {
   std::string space_id;
   std::string profile;  // On-disk basename, the ghost store's key.
@@ -439,20 +443,35 @@ struct RememberedWindow {
   bool operator==(const RememberedWindow&) const = default;
 };
 
+// One user window (a shell and every Space browser it holds). The next
+// cold start rebuilds the window of `active_space_id` (the Mac's
+// everyOnScreenEntry landing) and parks the others behind the group, to
+// come back when that window switches to their Space.
+struct RestoreGroup {
+  std::string active_space_id;
+  std::vector<RememberedWindow> windows;
+  bool operator==(const RestoreGroup&) const = default;
+};
+
 struct PhiRestoreModel {
-  std::vector<RememberedWindow> remembered;
+  // The key window's group first.
+  std::vector<RestoreGroup> groups;
   // Profile basename -> parked window ids, as of the last receipt.
   std::map<std::string, std::vector<int64_t>> parked;
   std::string last_active_space_id;  // Empty = the default Space.
-  // PHI-2317: the Space each user window was showing when the app quit
-  // (Exit, the updater's quit), the last-active one included. The next cold
-  // start brings each back as a window of its own, the Mac's cold-start
-  // RestoreLandingMode (every group on screen lands on its own active
-  // Space). Empty after a quit by closing the last window by hand, which
-  // restores that window only. Consumed by the cold start that reads it.
-  std::vector<std::string> landing_space_ids;
   bool operator==(const PhiRestoreModel&) const = default;
 };
+
+// Schema 1 -> 2: the per-Space rows ({spaceId, profile, windowId}, a
+// Space's first row its "primary", later ones "secondary") and the PHI-2317
+// landing Spaces, as groups that bring back what that file would have: the
+// last-active Space's primary lands and every other primary parks behind
+// it; each landing Space's primary and each secondary row lands as a
+// window of its own. Pure (host-tested).
+std::vector<RestoreGroup> RestoreGroupsFromRows(
+    const std::vector<RememberedWindow>& rows,
+    const std::string& last_active_space_id,
+    const std::vector<std::string>& landing_space_ids);
 
 // --- PhiConsent.json (schema 1, DPAPI + HMAC) ------------------------------
 //
@@ -603,7 +622,8 @@ struct PhiStoreTraits<model::PhiSettings> {
 
 template <>
 struct PhiStoreTraits<model::PhiRestoreModel> {
-  static constexpr int kSchema = 1;
+  // 2: per-window groups (PHI-2444); 1 held per-Space rows.
+  static constexpr int kSchema = 2;
   static constexpr const wchar_t* kFile = L"PhiRestore.json";
   static constexpr bool kProtected = false;
   static base::DictValue Encode(const model::PhiRestoreModel& value);

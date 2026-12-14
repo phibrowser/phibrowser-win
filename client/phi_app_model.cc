@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cwctype>
 #include <optional>
+#include <set>
 #include <utility>
 
 #include "base/json/json_reader.h"
@@ -540,24 +541,93 @@ bool PhiStoreTraits<PhiSettings>::Import(const std::wstring& /*dir*/,
 }
 
 // =============================================================================
-// PhiRestore.json (schema 1)
+// PhiRestore.json (schema 2)
 // =============================================================================
 
-// static
-base::DictValue PhiStoreTraits<PhiRestoreModel>::Encode(
-    const PhiRestoreModel& value) {
-  base::DictValue root;
-  base::ListValue remembered;
-  for (const model::RememberedWindow& row : value.remembered) {
+namespace {
+
+base::ListValue EncodeWindows(const std::vector<model::RememberedWindow>& rows) {
+  base::ListValue list;
+  for (const model::RememberedWindow& row : rows) {
     base::DictValue d;
     d.Set("spaceId", row.space_id);
     d.Set("profile", row.profile);
     // SessionIDs are 32-bit on the framework side; the ghost store wrote
     // them as int too.
     d.Set("windowId", static_cast<int>(row.window_id));
-    remembered.Append(std::move(d));
+    list.Append(std::move(d));
   }
-  root.Set("remembered", std::move(remembered));
+  return list;
+}
+
+}  // namespace
+
+namespace model {
+
+std::vector<RestoreGroup> RestoreGroupsFromRows(
+    const std::vector<RememberedWindow>& rows,
+    const std::string& last_active_space_id,
+    const std::vector<std::string>& landing_space_ids) {
+  // A Space's first row was its primary; every later row a secondary,
+  // which the old cold start rebuilt as a window of its own.
+  std::vector<RememberedWindow> primaries;
+  std::vector<RememberedWindow> secondaries;
+  std::set<std::string> seen;
+  for (const RememberedWindow& row : rows) {
+    if (row.window_id <= 0 || row.space_id.empty()) {
+      continue;
+    }
+    (seen.insert(row.space_id).second ? primaries : secondaries)
+        .push_back(row);
+  }
+  const auto landing = [&](const std::string& space_id) {
+    return space_id != last_active_space_id &&
+           std::find(landing_space_ids.begin(), landing_space_ids.end(),
+                     space_id) != landing_space_ids.end();
+  };
+  std::vector<RestoreGroup> groups;
+  // The key group: the last-active Space lands, every other primary parks
+  // behind it (the old "switch materializes the primary").
+  RestoreGroup key{last_active_space_id, {}};
+  for (const RememberedWindow& row : primaries) {
+    if (!landing(row.space_id)) {
+      key.windows.push_back(row);
+    }
+  }
+  if (!key.windows.empty()) {
+    groups.push_back(std::move(key));
+  }
+  for (const RememberedWindow& row : primaries) {
+    if (landing(row.space_id)) {
+      groups.push_back(RestoreGroup{row.space_id, {row}});
+    }
+  }
+  for (const RememberedWindow& row : secondaries) {
+    groups.push_back(RestoreGroup{row.space_id, {row}});
+  }
+  return groups;
+}
+
+}  // namespace model
+
+// static
+base::DictValue PhiStoreTraits<PhiRestoreModel>::Encode(
+    const PhiRestoreModel& value) {
+  base::DictValue root;
+  base::ListValue groups;
+  for (const model::RestoreGroup& group : value.groups) {
+    base::DictValue d;
+    d.Set("activeSpaceId", group.active_space_id);
+    d.Set("windows", EncodeWindows(group.windows));
+    groups.Append(std::move(d));
+  }
+  root.Set("groups", std::move(groups));
+  // Schema 1's keys, emptied: a migrated file must not keep them (the store
+  // carries unknown keys along), and a build from before groups then reads
+  // "nothing remembered" and replays unfiltered rather than acting on rows
+  // that stopped being kept.
+  root.Set("remembered", base::ListValue());
+  root.Set("landingSpaceIds", base::ListValue());
   base::DictValue parked;
   for (const auto& [profile, ids] : value.parked) {
     base::ListValue list;
@@ -568,21 +638,13 @@ base::DictValue PhiStoreTraits<PhiRestoreModel>::Encode(
   }
   root.Set("parked", std::move(parked));
   root.Set("lastActiveSpaceId", value.last_active_space_id);
-  base::ListValue landing;
-  for (const std::string& space_id : value.landing_space_ids) {
-    landing.Append(space_id);
-  }
-  root.Set("landingSpaceIds", std::move(landing));
   return root;
 }
 
 // static
 bool PhiStoreTraits<PhiRestoreModel>::Decode(const base::DictValue& dict,
-                                             int /*schema*/,
+                                             int schema,
                                              PhiRestoreModel* out) {
-  if (const base::ListValue* list = dict.FindList("remembered")) {
-    DecodeRememberedList(*list, &out->remembered);
-  }
   if (const base::DictValue* parked = dict.FindDict("parked")) {
     for (const auto [profile, value] : *parked) {
       const base::ListValue* ids = value.GetIfList();
@@ -600,12 +662,39 @@ bool PhiStoreTraits<PhiRestoreModel>::Decode(const base::DictValue& dict,
   if (const std::string* last = dict.FindString("lastActiveSpaceId")) {
     out->last_active_space_id = *last;
   }
-  if (const base::ListValue* landing = dict.FindList("landingSpaceIds")) {
-    for (const base::Value& id : *landing) {
-      if (id.is_string() && !id.GetString().empty()) {
-        out->landing_space_ids.push_back(id.GetString());
+  if (const base::ListValue* groups = dict.FindList("groups")) {
+    for (const base::Value& v : *groups) {
+      const base::DictValue* d = v.GetIfDict();
+      const base::ListValue* windows = d ? d->FindList("windows") : nullptr;
+      if (!windows) {
+        continue;
+      }
+      model::RestoreGroup group;
+      if (const std::string* active = d->FindString("activeSpaceId")) {
+        group.active_space_id = *active;
+      }
+      DecodeRememberedList(*windows, &group.windows);
+      if (!group.windows.empty()) {
+        out->groups.push_back(std::move(group));
       }
     }
+  }
+  if (schema < 2 && out->groups.empty()) {
+    // Schema 1: per-Space rows and the PHI-2317 landing Spaces.
+    std::vector<model::RememberedWindow> rows;
+    if (const base::ListValue* list = dict.FindList("remembered")) {
+      DecodeRememberedList(*list, &rows);
+    }
+    std::vector<std::string> landing;
+    if (const base::ListValue* ids = dict.FindList("landingSpaceIds")) {
+      for (const base::Value& id : *ids) {
+        if (id.is_string() && !id.GetString().empty()) {
+          landing.push_back(id.GetString());
+        }
+      }
+    }
+    out->groups = model::RestoreGroupsFromRows(
+        rows, out->last_active_space_id, landing);
   }
   return true;
 }
@@ -615,9 +704,10 @@ bool PhiStoreTraits<PhiRestoreModel>::Import(const std::wstring& dir,
                                              PhiRestoreModel* out) {
   bool imported = false;
   base::DictValue dict;
+  std::vector<model::RememberedWindow> rows;
   if (ReadLegacy(dir, kLegacyGhosts, &dict) == PhiJsonFileStatus::kOk) {
-    if (const base::ListValue* rows = dict.FindList("spaces")) {
-      DecodeRememberedList(*rows, &out->remembered);
+    if (const base::ListValue* list = dict.FindList("spaces")) {
+      DecodeRememberedList(*list, &rows);
     }
     MarkImported(dir, kLegacyGhosts);
     imported = true;
@@ -627,6 +717,10 @@ bool PhiStoreTraits<PhiRestoreModel>::Import(const std::wstring& dir,
     LOG(INFO) << "[PhiStore] imported lastActiveSpaceId from "
               << base::WideToUTF8(kLegacyPrefs);
     imported = true;
+  }
+  if (!rows.empty() && out->groups.empty()) {
+    out->groups =
+        model::RestoreGroupsFromRows(rows, out->last_active_space_id, {});
   }
   return imported;
 }

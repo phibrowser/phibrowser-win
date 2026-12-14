@@ -1076,14 +1076,37 @@ PhiVerbResult PhiControlDispatcher::VerbLazyRestoreGhosts(
   // and the rebuild failures the framework reported this run.
   PhiSessionRestore& restore = coordinator_->session_restore();
   base::ListValue awaiting;
-  for (const auto& [space_id, record] : restore.AwaitingRebuilds()) {
+  for (const PhiGhostSpaces::Ghost& record : restore.AwaitingRebuilds()) {
     base::DictValue row;
-    row.Set("spaceId", space_id);
-    row.Set("profile", record.profile);
-    row.Set("windowId", static_cast<double>(record.window_id.value));
+    row.Set("spaceId", record.space_id);
+    row.Set("profile", record.window.profile);
+    row.Set("windowId", static_cast<double>(record.window.window_id.value));
+    row.Set("group", record.group);
     awaiting.Append(std::move(row));
   }
   out.Set("awaitingRebuild", std::move(awaiting));
+  // PHI-2444: the restore record (one group per window, the key window's
+  // first) and the saved groups this run's replay was read against.
+  const auto groups_value = [](const std::vector<model::RestoreGroup>& groups) {
+    base::ListValue list;
+    for (const model::RestoreGroup& group : groups) {
+      base::ListValue windows;
+      for (const model::RememberedWindow& w : group.windows) {
+        base::DictValue row;
+        row.Set("spaceId", w.space_id);
+        row.Set("profile", w.profile);
+        row.Set("windowId", static_cast<double>(w.window_id));
+        windows.Append(std::move(row));
+      }
+      base::DictValue d;
+      d.Set("activeSpaceId", group.active_space_id);
+      d.Set("windows", std::move(windows));
+      list.Append(std::move(d));
+    }
+    return list;
+  };
+  out.Set("groups", groups_value(restore.record().groups));
+  out.Set("savedGroups", groups_value(restore.saved_groups()));
   base::ListValue failures;
   for (const PhiSessionRestore::RebuildFailure& f :
        restore.rebuild_failures()) {

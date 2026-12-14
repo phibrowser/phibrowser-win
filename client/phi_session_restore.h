@@ -5,6 +5,7 @@
 #define PHIBROWSER_WIN_CLIENT_PHI_SESSION_RESTORE_H_
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -29,22 +30,36 @@ template <typename T>
 class PhiStore;
 
 // Lazy Space restore (docs/architecture-review.md §3.4, lane 1 §1.2 cluster
-// 11): the ghost Spaces (windows the last session parked), the cold-start
-// plan, the reopen receipt and the last-active Space — one model, one file
-// (PhiRestore.json).
+// 11): the saved window groups, the windows the last session parked, the
+// cold-start plan, the reopen receipt and the last-active Space — one model,
+// one file (PhiRestore.json).
 //
-// Invariants (§3.4): a Space↔window record is written only from an explicit
-// attach or a restore match; deleting a Space erases its record and drops
-// the parked window on the session side too; parked windows no Space claims
-// are dropped once the restore settles, or the next unfiltered replay would
-// bring them back as loose windows — but a parked window a Space's
-// SECONDARY row claims (its second window, release review B6) is re-hosted
-// as a shell of its own, never dropped.
+// PHI-2444 (GitHub #39): the record is the Mac's, one entry per WINDOW
+// GROUP (SpaceManager.SlotRestoreEntry), rebuilt from the live windows on
+// every write (persistSlotsSnapshot) — never a per-Space "primary" row that
+// outlives the window it named. A window closed by hand while another stays
+// drops out of the next write; Exit and the last window's close freeze the
+// record as the windows left it. Each group lands its own active Space at
+// the next cold start and parks its other Space browsers behind it; a
+// window switched to one of those Spaces materializes its OWN group's
+// parked window (ParkedFor).
+//
+// Invariants (§3.4): deleting a Space erases its windows from the record and
+// drops its parked windows on the session side too; parked windows no saved
+// group claims are dropped once the restore settles, or the next unfiltered
+// replay would bring them back as loose windows.
 //
 // The app phases are NOT this service's: it reports the milestones it
 // reaches through Host and the coordinator owns the ladder.
 class PhiSessionRestore {
  public:
+  // One live user window, as the record keeps it.
+  struct LiveGroup {
+    SlotId slot;
+    std::string active_space_id;
+    std::vector<model::RememberedWindow> windows;  // This run's ids.
+  };
+
   class Host {
    public:
     virtual ~Host() = default;
@@ -71,6 +86,11 @@ class PhiSessionRestore {
     // True once the restore's verdict is in (the coordinator's kSettled).
     virtual bool RestoreSettled() const = 0;
     virtual void OnRestoreSettled(const char* reason) = 0;
+    // The live user windows as restore groups (this run's window ids), the
+    // key window's first — or false when the record must not be rewritten
+    // now: the app is quitting or closing, or no regular user window is up
+    // (the last one closing freezes what it left; the Mac's write refusal).
+    virtual bool CollectRestoreGroups(std::vector<LiveGroup>* out) = 0;
   };
 
   // How long the cold-start rescue waits for the replay to have its say,
@@ -91,10 +111,19 @@ class PhiSessionRestore {
   // Binds and loads PhiRestore.json (a missing file imports what it
   // replaces; a corrupt one is quarantined and defaults stand).
   void Load(const std::wstring& user_data_dir);
+  // Rebuilds the groups from the live windows (Refresh), then writes.
   void Save();
   // The shutdown pass: the last-active Space is re-derived from the live
   // window before the file is written.
   void PrepareForShutdown();
+  // Rebuilds the record's groups from the live windows (the Mac's
+  // persistSlotsSnapshot): each live user window, with the parked windows
+  // of the saved group it came back as that are still parked or still on
+  // their way; then each saved group no live window speaks for and that
+  // was not closed this run, with what it still has parked. A no-op while
+  // Host::CollectRestoreGroups refuses (the record stays frozen). Marks the
+  // model dirty when it changed.
+  void Refresh();
 
   // --- The last-active Space ----------------------------------------------
   // A live slot's current Space when there is one (a reopen mid-run); at
@@ -104,13 +133,6 @@ class PhiSessionRestore {
   // Notes the Space the user is in — on every switch; written by the
   // coalesced save. Empty and unchanged ids are no-ops.
   void NoteActiveSpace(const std::string& space_id);
-  // PHI-2317: the app is quitting whole (Exit, the updater's quit), and
-  // these are the Spaces its user windows show; the next cold start lands a
-  // window on each. ClearQuitLanding takes them back when the quit was
-  // abandoned (a page's beforeunload kept a window open).
-  void NoteQuitLanding(std::vector<std::string> space_ids);
-  void ClearQuitLanding();
-
   // --- The framework's restore callbacks ----------------------------------
   void OnColdStartRestorePlan(phi_framework::ColdStartPlan* plan, bool* armed);
   void OnColdStartParkedWindows(const char* parked_json,
@@ -150,46 +172,49 @@ class PhiSessionRestore {
   // A user window exists: the fallback has nothing to rescue.
   void NoteUserWindowUp();
 
-  // --- The ghost records ---------------------------------------------------
-  // The Space a materialized window belonged to, or null. `secondary`
-  // (optional) says the window was one of the Space's secondary windows.
-  const std::string* SpaceForWindowId(BrowserId window_id,
-                                      bool* secondary = nullptr) const;
-  // The Space's primary remembered window, if any.
-  std::optional<PhiGhostSpaces::Remembered> PrimaryWindow(
-      const std::string& space_id) const;
-  // True while the Space's primary row still names a window of the LAST
-  // run that may yet come back this run: in the cold start's eager set and
-  // not announced, or of a profile whose cold start has not reported what
-  // it parked (the report lands after that profile's eager windows are
-  // built). Such a row must not be overwritten by a sibling window.
-  bool PrimaryAwaited(const std::string& space_id) const;
-  // Whether `window_id` is one of the Space's secondary windows.
-  bool HasSecondaryWindow(const std::string& space_id,
-                          BrowserId window_id) const;
-  // A restored window (previous-session id) was announced.
+  // --- The window groups and their parked windows ------------------------
+  // The saved group and Space a previous-session window id belongs to.
+  std::optional<PhiGhostSpaces::Ghost> SavedWindow(BrowserId window_id) const {
+    return ghosts_.SavedWindow(window_id);
+  }
+  // A restored window (previous-session id) was announced: it is live now,
+  // neither awaited nor parked.
   void NoteRestoredWindowArrived(BrowserId restored_from);
-  // The parked record for `space_id`, or null when it has none.
-  const PhiGhostSpaces::Remembered* Parked(const std::string& space_id) const;
-  // The Space's window is live now (an attach or a restore match).
-  void NoteLiveWindow(const std::string& space_id,
-                      const std::string& profile,
-                      BrowserId window_id);
-  // A second live window of a Space whose primary still stands (see
-  // KeepsPrimary): remembered beside it so it comes back as a shell of its
-  // own (PhiGhostSpaces::NoteSecondaryWindow).
-  void NoteSecondaryWindow(const std::string& space_id,
-                           const std::string& profile,
-                           BrowserId window_id);
-  // The secondary window closed for good, or is re-keyed under this run's
-  // id.
-  void ForgetSecondaryWindow(const std::string& space_id, BrowserId window_id);
-  // The parked window was materialized, refused for good, or belongs to a
-  // profile the Space no longer lives in: stop offering it.
-  void ClearParked(const std::string& space_id);
+  // `slot` is the window saved group `group` came back as (the Mac's
+  // restoredSlotsByIndex): its parked windows are this window's to
+  // materialize and its still-parked windows ride in this window's group.
+  // Ignored when another live window already speaks for the group, or
+  // `slot` already speaks for one.
+  void LinkSlot(SlotId slot, int group);
+  // `slot` is gone. `closed_by_hand` (another user window stays up, no quit
+  // running): its saved group is closed for good — its parked windows are
+  // offered to no other window and leave the record, and the next cold
+  // start drops them (the Mac's closed-group retirement).
+  void NoteSlotGone(SlotId slot, bool closed_by_hand);
+  // The parked window a switch of `slot` to `space_id` materializes, or
+  // null: the one of the slot's own saved group; failing that, one of a
+  // saved group no live window speaks for and not closed this run (a group
+  // whose own window did not come back — a blank startup window or the
+  // repair takes it over, as dev did); otherwise none (fresh).
+  const PhiGhostSpaces::Ghost* ParkedFor(SlotId slot,
+                                         const std::string& space_id) const;
+  // The parked record for a previous-session id, or null.
+  const PhiGhostSpaces::Ghost* ParkedWindow(BrowserId window_id) const {
+    return ghosts_.ParkedWindow(window_id);
+  }
+  bool AnyParked(const std::string& space_id) const {
+    return ghosts_.AnyParked(space_id);
+  }
+  // The parked window was materialized or refused for good: stop offering
+  // it. ClearParkedSpace: every parked window of a Space that moved to
+  // another profile.
+  void ClearParked(BrowserId window_id) { ghosts_.ClearParked(window_id); }
+  void ClearParkedSpace(const std::string& space_id) {
+    ghosts_.ClearParkedSpace(space_id);
+  }
   // MaterializeGhostWindow answered 0: the record is held, not dropped,
   // until the window arrives or OnGhostWindowRebuildFailed settles it.
-  void AwaitRebuild(const std::string& space_id);
+  void AwaitRebuild(BrowserId window_id) { ghosts_.AwaitRebuild(window_id); }
   // ABI 13: the deferred rebuild of `window_id` did not happen. The Mac's
   // three outcomes: kProfileNotLoaded and kRefusedForNow keep the record
   // (parked again), kNoSuchGhost drops it. Returns the Space it belonged
@@ -199,8 +224,7 @@ class PhiSessionRestore {
       int32_t window_id,
       phi_framework::GhostRebuildFailure reason);
   // The held records (lazyRestore.ghosts).
-  std::vector<std::pair<std::string, PhiGhostSpaces::Remembered>>
-  AwaitingRebuilds() const {
+  std::vector<PhiGhostSpaces::Ghost> AwaitingRebuilds() const {
     return ghosts_.AwaitingRebuilds();
   }
   // The rebuild failures reported this run, oldest first (capped), for the
@@ -215,22 +239,35 @@ class PhiSessionRestore {
   const std::vector<RebuildFailure>& rebuild_failures() const {
     return rebuild_failures_;
   }
-  // The Space is gone: erase its record, and when it existed only as a
-  // PARKED window from the last session drop that window on the session
-  // side too — the next unfiltered restore would otherwise replay it as a
-  // loose window of a Space that no longer exists.
+  // The Space is gone: erase its windows from every group, and drop its
+  // PARKED windows on the session side too — the next unfiltered restore
+  // would otherwise replay them as loose windows of a Space that no longer
+  // exists.
   void ForgetSpace(const std::string& space_id);
 
   // --- The harness surface (agentSpace.lazyRestore.*) ---------------------
   // The last lazy-restore receipt, verbatim.
   const std::string& last_receipt() const { return last_receipt_; }
   void ClearLastReceipt() { last_receipt_.clear(); }
+  // The record as it stands (lazyRestore.ghosts `record`), and the saved
+  // groups the current replay is read against.
+  const model::PhiRestoreModel& record() const { return model_; }
+  const std::vector<model::RestoreGroup>& saved_groups() const {
+    return ghosts_.saved_groups();
+  }
+  // The saved group `slot` speaks for, or -1.
+  int GroupOfSlot(SlotId slot) const;
 
  private:
-  // Drops (framework side) and forgets the parked windows no Space claims,
-  // and re-hosts the parked secondary windows of Spaces that still exist —
-  // a window holding a live Space's tabs is never dropped.
+  // Drops (framework side) and forgets the parked windows no saved group
+  // claims.
   void DropOrphanGhosts();
+  // Whether a saved window may still come back this run: not arrived, and
+  // parked, rebuilding, still eager-awaited, or of a profile whose cold
+  // start has not reported what it parked. Such a window stays in its
+  // group's record (persistedWindowMap's "unclaimed").
+  bool WindowPending(const model::RememberedWindow& window) const;
+  bool GroupLinked(int group) const;
 
   // The framework command interface; handed over at construction and never
   // null (across a module boundary, so not a raw_ptr).
@@ -243,9 +280,15 @@ class PhiSessionRestore {
   // stays host-clean.
   model::PhiRestoreModel model_;
   std::unique_ptr<PhiStore<model::PhiRestoreModel>> store_;
-  // Which Spaces exist only as a parked window, and the window each Space
-  // had last run — a view over `model_` (declared above, so it outlives it).
+  // The saved groups and the windows they left parked — a view over
+  // `model_` (declared above, so it outlives it).
   PhiGhostSpaces ghosts_{&model_};
+  // Live slot -> the saved group it came back as.
+  std::map<int64_t, int> slot_groups_;
+  // Saved groups whose window was closed by hand this run.
+  std::set<int> closed_groups_;
+  // Previous-session ids that arrived this run.
+  std::set<int64_t> arrived_;
   // The last lazy-restore receipt, verbatim (the lazyRestore.* harness verbs
   // read it and clear it before a replay).
   std::string last_receipt_;
@@ -260,7 +303,7 @@ class PhiSessionRestore {
   // receipt or the fallback settle (SettleLiftsGuards), never by the first
   // user shell's snapshot, which a report can trail.
   std::set<std::string> unreported_profiles_;
-  // The armed cold start's last-active Space and its primary window (the
+  // The armed cold start's last-active Space and its landing window (the
   // eager id a repair is judged on), and every previous-session id a
   // cold-start report named, parked or replayed: one seen anywhere is held
   // by some profile, so it is never repaired over (the Mac's double guard).
@@ -268,11 +311,6 @@ class PhiSessionRestore {
   PhiGhostSpaces::Remembered cold_start_primary_;
   std::set<int64_t> cold_start_reported_ids_;
   std::string cold_start_repair_space_;
-  // The quit's landing Spaces, taken out of the file by the launch's first
-  // cold-start plan (a later quit by hand must not reopen them) and kept
-  // here for the further profiles' plans.
-  std::vector<std::string> cold_start_landing_;
-  bool cold_start_landing_taken_ = false;
   std::vector<RebuildFailure> rebuild_failures_;
 
  public:
@@ -304,31 +342,13 @@ class PhiSessionRestore {
   }
   // Whether a settle with this reason is a verdict on the replay — a
   // receipt ("receipt", "matchednothing", "nothingrestored") or the cold
-  // start's fallback timer ("fallback") — and so lifts the PrimaryAwaited
-  // guards. The first user shell's snapshot ("window") is not one: a
-  // profile's park report may still land after it, and a row unguarded
-  // before then is overwritten by a fresh window of its Space, leaving the
-  // parked window to the orphan drop (2026-10-14 review H3).
+  // start's fallback timer ("fallback") — and so ends the wait for the
+  // eager windows and the unreported profiles (WindowPending). The first
+  // user shell's snapshot ("window") is not one: a profile's park report
+  // may still land after it, and a window it parks must still be in its
+  // group's record when it does (2026-10-14 review H3).
   static bool SettleLiftsGuards(const char* reason) {
     return reason && std::string_view(reason) != "window";
-  }
-  // Release review B6: whether a Space's newly noted window must stand
-  // BESIDE the Space's remembered primary (a secondary row) rather than
-  // replace it. It must while that primary still holds tabs the user can
-  // get back — parked, on its way from the cold start's eager set, or live
-  // as the Space's browser in another shell. Overwriting it then left the
-  // primary unclaimed and the settle pass orphan-dropped it, deleting its
-  // tabs (a second window via Ctrl+N / tear-off, or a restored window
-  // hosted on the default Space).
-  static bool KeepsPrimary(bool has_primary,
-                           bool primary_is_this_window,
-                           bool primary_parked,
-                           bool primary_awaited,
-                           bool primary_live_elsewhere) {
-    if (!has_primary || primary_is_this_window) {
-      return false;
-    }
-    return primary_parked || primary_awaited || primary_live_elsewhere;
   }
   // The last-active Space, given what the live window says and what the
   // file remembers. The live window always wins; a remembered id that no

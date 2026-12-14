@@ -1530,6 +1530,11 @@ class PhiCoordinator : public SidebarHost,
   void NoteRestoring() override;
   bool RestoreSettled() const override;
   void OnRestoreSettled(const char* reason) override;
+  bool CollectRestoreGroups(
+      std::vector<PhiSessionRestore::LiveGroup>* out) override;
+  // Rebuilds the restore record's window groups from the live windows
+  // (PHI-2444; a no-op while the record is frozen).
+  void RefreshRestoreRecord();
   // Which Space the cold start should rebuild eagerly: the one that was
   // active when the last run ended.
   std::string LastActiveSpaceId() const;

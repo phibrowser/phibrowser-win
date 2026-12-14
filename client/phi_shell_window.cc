@@ -1870,8 +1870,8 @@ PhiShellWindow::PhiShellWindow(SlotId slot,
     // too, and noting it made the Space's remembered window THE AGENT'S —
     // an agent alive at quit then put the agent window (omitted from the
     // session) in the cold-start eager set and PARKED the user's real one.
-    // A second window of a Space (Ctrl+N, a tear-off) is remembered BESIDE
-    // the Space's window, never over it (PhiCoordinator::NoteSpaceWindow).
+    // A second window of a Space (Ctrl+N, a tear-off) is one more window
+    // group of the restore record (PhiCoordinator::NoteSpaceWindow).
     services_.spaces->NoteSpaceWindow(default_space, browser.value);
   }
   if (framework_ && !incognito_ && !agent_) {

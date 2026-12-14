@@ -2662,6 +2662,7 @@ void PhiCoordinator::NoteActiveSpace(const std::string& space_id) {
   }
   session_restore_->NoteActiveSpace(space_id);
   RememberStartupProfile();
+  RefreshRestoreRecord();  // The window's landing Space.
 }
 
 // The live user window's Space, for the restore service's LastActiveSpaceId.
@@ -3531,48 +3532,82 @@ TabId PhiCoordinator::ActiveTabId(BrowserId browser) const {
 
 void PhiCoordinator::NoteSlotActiveSpace(const std::string& space_id) {
   NoteActiveSpace(space_id);
+  // Also the last word before a window closes whole (RequestClose): the
+  // record holds the window as it stood, so the last window's close (which
+  // freezes the record) keeps all of it.
+  RefreshRestoreRecord();
 }
 
 void PhiCoordinator::NoteSpaceWindow(const std::string& space_id,
                                      int64_t browser_window_id) {
-  if (model::IsIncognitoSpaceId(space_id)) {
+  // PHI-2444: no per-Space row to keep or overwrite (release review B6's
+  // primary/secondary rows): the record is rebuilt from what each window
+  // holds, so a second window of a Space is simply one more window of its
+  // own group.
+  if (model::IsIncognitoSpaceId(space_id) || browser_window_id <= 0) {
     return;  // Off the record: never a window a later run rebuilds.
   }
-  std::string profile = "Default";
-  if (const Space* space = space_manager_->Find(space_id)) {
-    profile = space->profile_id;
+  RefreshRestoreRecord();
+}
+
+void PhiCoordinator::RefreshRestoreRecord() {
+  if (session_restore_) {
+    session_restore_->Refresh();
   }
-  const BrowserId browser{browser_window_id};
-  // Release review B6: a second window of the Space (Ctrl+N, a tear-off,
-  // a switch in another shell, a sibling restored first) must not take the
-  // Space's remembered row while the window it names still holds tabs —
-  // the overwritten window was orphan-dropped on the next restore. It is
-  // remembered beside it instead and comes back as a shell of its own. A
-  // window already remembered that way stays so.
-  if (session_restore_->HasSecondaryWindow(space_id, browser)) {
-    session_restore_->NoteSecondaryWindow(space_id, profile, browser);
-    return;
+}
+
+bool PhiCoordinator::CollectRestoreGroups(
+    std::vector<PhiSessionRestore::LiveGroup>* out) {
+  if (closing_all_windows_ || phase_ >= AppPhase::kClosing) {
+    return false;  // Exit or the last window: the record stays as it was.
   }
-  const std::optional<PhiGhostSpaces::Remembered> primary =
-      session_restore_->PrimaryWindow(space_id);
-  bool primary_live_elsewhere = false;
-  if (primary && primary->window_id != browser) {
-    for (PhiShellWindow* controller : registry_.UserControllers()) {
-      if (controller->BrowserIdForSpace(space_id) == primary->window_id) {
-        primary_live_elsewhere = true;
-        break;
-      }
+  // The key window first: its group is the one a cold start lands first.
+  std::vector<PhiShellWindow*> controllers = registry_.UserControllers();
+  if (PhiShellWindow* focused = FocusedUserController()) {
+    auto it = std::find(controllers.begin(), controllers.end(), focused);
+    if (it != controllers.end()) {
+      std::rotate(controllers.begin(), it, it + 1);
     }
   }
-  if (PhiSessionRestore::KeepsPrimary(
-          primary.has_value(), primary && primary->window_id == browser,
-          session_restore_->Parked(space_id) != nullptr,
-          session_restore_->PrimaryAwaited(space_id),
-          primary_live_elsewhere)) {
-    session_restore_->NoteSecondaryWindow(space_id, profile, browser);
-    return;
+  for (PhiShellWindow* controller : controllers) {
+    if (controller->is_incognito() || controller->is_agent() ||
+        controller->closing()) {
+      continue;  // A window closing whole is closed: not written.
+    }
+    PhiSessionRestore::LiveGroup group;
+    group.slot = controller->slot();
+    for (const std::string& space_id : controller->space_order()) {
+      if (PhiIsAgentSpaceId(space_id) || model::IsIncognitoSpaceId(space_id)) {
+        continue;  // Agent and Incognito Spaces are not in the saved session.
+      }
+      const BrowserId browser = controller->BrowserIdForSpace(space_id);
+      const Space* space = space_manager_->Find(space_id);
+      if (!browser.valid() || !space) {
+        continue;
+      }
+      group.windows.push_back({space_id, space->profile_id, browser.value});
+    }
+    if (group.windows.empty()) {
+      continue;
+    }
+    // The Space on screen; an ephemeral one retreats to the window's last
+    // regular Space (the Mac's persistableLandingSpaceId).
+    const auto held = [&](const std::string& space_id) {
+      return std::any_of(group.windows.begin(), group.windows.end(),
+                         [&](const model::RememberedWindow& w) {
+                           return w.space_id == space_id;
+                         });
+    };
+    if (held(controller->active_space())) {
+      group.active_space_id = controller->active_space();
+    } else if (held(controller->last_regular_space())) {
+      group.active_space_id = controller->last_regular_space();
+    } else {
+      group.active_space_id = group.windows.front().space_id;
+    }
+    out->push_back(std::move(group));
   }
-  session_restore_->NoteLiveWindow(space_id, profile, browser);
+  return !out->empty();
 }
 
 void PhiCoordinator::RecordAnalyticsEvent(const char* module,
@@ -5018,7 +5053,7 @@ void PhiCoordinator::RehomeSpaceData(const std::string& space_id,
   tab_store_.RehomeSpace(space_id, profile_id);
   // Any parked window from the previous session belongs to the OLD profile;
   // materializing it now would reopen the Space where it no longer lives.
-  session_restore_->ClearParked(space_id);
+  session_restore_->ClearParkedSpace(space_id);
 }
 
 bool PhiCoordinator::DeleteProfileById(const std::string& profile_id) {
@@ -7512,12 +7547,11 @@ bool PhiCoordinator::AdoptUndoClosedWindow(
   // A parked Space the closed Window took along: this side's parked record
   // goes, and the window is the Space's own (as AttachRestoredGhost notes a
   // materialized one) before it is hosted.
-  if (const PhiGhostSpaces::Remembered* ghost =
-          session_restore_->Parked(space_id);
+  if (const PhiGhostSpaces::Ghost* ghost = session_restore_->ParkedWindow(
+          BrowserId{creation.restored_closed_window_id});
       ghost && creation.restored_closed_window_id != 0 &&
-      ghost->window_id.value == creation.restored_closed_window_id) {
-    session_restore_->ClearParked(space_id);
-    session_restore_->NoteLiveWindow(space_id, space->profile_id, browser);
+      ghost->space_id == space_id) {
+    session_restore_->ClearParked(ghost->window.window_id);
   }
   LOG(INFO) << "[PhiClient] Undo Close window " << browser.value
             << " on Space " << space_id << " close='" << close_id
@@ -7555,10 +7589,12 @@ void PhiCoordinator::NoteWindowClosing(const std::vector<int64_t>& window_ids,
     return;
   }
   // The Spaces still parked from the last run (lazy restore) go with the
-  // Window too, as the Mac's windowCloseGhosts(for:) does for its slot. A
-  // Windows slot does not own a parked Space -- any window materializes it
-  // on a switch -- so every parked one goes with the window that closes.
-  // The strings stay alive in `parked_spaces` for the call.
+  // Window too, as the Mac's windowCloseGhosts(for:) does for its slot:
+  // each one a switch of THIS window would have materialized (its own
+  // saved group's, or an unclaimed group's; PHI-2444). The strings stay
+  // alive in `parked_spaces` for the call.
+  const std::optional<SlotId> closing_slot =
+      registry_.SlotFor(BrowserId{front_window_id});
   struct ParkedSpace {
     int32_t window_id;
     std::string space_id;
@@ -7569,8 +7605,10 @@ void PhiCoordinator::NoteWindowClosing(const std::vector<int64_t>& window_ids,
     if (PhiIsAgentSpaceId(space.id) || model::IsIncognitoSpaceId(space.id)) {
       continue;
     }
-    const PhiGhostSpaces::Remembered* parked =
-        session_restore_->Parked(space.id);
+    const PhiGhostSpaces::Ghost* ghost =
+        closing_slot ? session_restore_->ParkedFor(*closing_slot, space.id)
+                     : nullptr;
+    const PhiGhostSpaces::Remembered* parked = ghost ? &ghost->window : nullptr;
     if (!parked || parked->profile.empty() ||
         parked->profile != space.profile_id) {
       continue;
@@ -7627,8 +7665,9 @@ void PhiCoordinator::TryAdoptParkedWindow() {
   }
   const std::string space_id = shell->SpaceForBrowser(blank);
   const Space* space = space_manager_->Find(space_id);
-  const PhiGhostSpaces::Remembered* ghost =
-      space ? session_restore_->Parked(space_id) : nullptr;
+  const PhiGhostSpaces::Ghost* parked =
+      space ? session_restore_->ParkedFor(shell->slot(), space_id) : nullptr;
+  const PhiGhostSpaces::Remembered* ghost = parked ? &parked->window : nullptr;
   if (!ghost || ghost->profile != space->profile_id) {
     return;
   }
@@ -7668,11 +7707,11 @@ void PhiCoordinator::TryAdoptParkedWindow() {
     case 0:  // Arrives via AttachRestoredGhost, which retires the blank one.
       // Held, not dropped: a deferred rebuild can still fail
       // (OnGhostWindowRebuildFailed).
-      session_restore_->AwaitRebuild(space_id);
+      session_restore_->AwaitRebuild(window_id);
       return;
     case 2:  // No such ghost: the blank window stays the Space's.
       registry_.TakePendingGhost(window_id);
-      session_restore_->ClearParked(space_id);
+      session_restore_->ClearParked(window_id);
       UpdateSweepTimer();
       return;
     default:  // Refused for now: a replay of the profile is running.
@@ -7707,7 +7746,7 @@ void PhiCoordinator::OnGhostWindowRebuildFailed(
   if (reason == phi_framework::GhostRebuildFailure::kNoSuchGhost && space &&
       space->profile_id == pending->profile_id &&
       !pending->replaces.valid() && phase_ < AppPhase::kClosing &&
-      !session_restore_->Parked(pending->space_id)) {
+      !session_restore_->ParkedFor(pending->slot, pending->space_id)) {
     // Nothing will ever rebuild it: as the immediate answer 2 does, the
     // switch goes on with a fresh browser for the Space.
     LOG(INFO) << "[PhiClient] Space " << pending->space_id
@@ -8133,40 +8172,26 @@ bool PhiCoordinator::AttachRestoredGhost(BrowserId browser,
   UpdateSweepTimer();
   session_restore_->NoteRestoredWindowArrived(restored_from);
   if (!pending) {
-    bool secondary = false;
-    const std::string* remembered =
-        session_restore_->SpaceForWindowId(restored_from, &secondary);
-    if (!remembered) {
-      return false;  // No Space claims it: a user window of its profile.
+    const std::optional<PhiGhostSpaces::Ghost> saved =
+        session_restore_->SavedWindow(restored_from);
+    if (!saved) {
+      return false;  // No saved group claims it: a user window of its profile.
     }
-    const std::string space_id = *remembered;
+    const std::string space_id = saved->space_id;
     const Space* space = space_manager_->Find(space_id);
     if (!space || (!profile_id.empty() && space->profile_id != profile_id)) {
       // Its Space is gone, or moved to another profile since (its pages
       // would run in the wrong one): the caller hosts it as a user window
-      // of its own profile, where the shell's note files it afresh.
-      if (secondary) {
-        session_restore_->ForgetSecondaryWindow(space_id, restored_from);
-      }
+      // of its own profile (the Mac's fail-eager window).
       return false;
     }
-    if (secondary) {
-      // One of the Space's further windows: re-keyed under this run's id
-      // BEFORE the shell exists, so its note keeps it beside the Space's
-      // own window (still parked, or on its way) instead of over it.
-      session_restore_->ForgetSecondaryWindow(space_id, restored_from);
-      session_restore_->NoteSecondaryWindow(space_id, space->profile_id,
-                                            browser);
-    } else {
-      // The Space's own window: its primary under this run's id.
-      session_restore_->NoteLiveWindow(space_id, space->profile_id, browser);
-    }
-    // Release review B6: a shell of its own bound to THIS Space. With no
-    // slot to join (the cold start's first window) this used to fall
-    // through to the default Space: it overwrote the default Space's
-    // remembered window, and the settle pass dropped the real one, deleting
-    // its tabs.
+    // A saved group's landing window: the window it was, a shell of its own
+    // bound to THIS Space (release review B6: never the default Space's),
+    // and that shell is the group — its other Spaces' parked windows are
+    // the ones its switches materialize (PHI-2444).
     HostUserShell(browser, hwnd, /*incognito=*/false, space_id);
+    session_restore_->LinkSlot(SlotId::OpenedBy(browser), saved->group);
+    RefreshRestoreRecord();
     return true;
   }
   const std::string space_id = pending->space_id;
@@ -8181,18 +8206,17 @@ bool PhiCoordinator::AttachRestoredGhost(BrowserId browser,
     }
     return true;
   }
-  // The Space's parked window, materialized: its primary under this run's
-  // id — before it is hosted (the materialization may announce before the
-  // caller has cleared the parked record, and the host's own note would
-  // then keep the old row).
-  session_restore_->ClearParked(space_id);
-  session_restore_->NoteLiveWindow(space_id, space->profile_id, browser);
+  // The parked window, materialized (NoteRestoredWindowArrived cleared its
+  // parked record). A window that speaks for no saved group yet (a blank
+  // startup window, a fresh one) takes over the group whose window this
+  // was, so that group's other parked windows are its own next.
+  const std::optional<PhiGhostSpaces::Ghost> saved =
+      session_restore_->SavedWindow(restored_from);
   if (target && pending->replaces.valid() &&
       target->BrowserIdForSpace(space_id) == pending->replaces) {
     // Taking the Space over from the blank startup browser: that one stays
     // on screen, retired, until this attaches, then closes (the slot's
-    // deferred close), and its restore row goes with it.
-    session_restore_->ForgetSecondaryWindow(space_id, pending->replaces);
+    // deferred close); the record is rebuilt from what the window holds.
     target->RetireAndUnmapSpaceBrowser(space_id);
   }
   if (!target || target->HasSpace(space_id)) {
@@ -8200,7 +8224,14 @@ bool PhiCoordinator::AttachRestoredGhost(BrowserId browser,
     // that asked closed (or got the Space another way) meanwhile: the
     // rebuilt window is a shell of its own, as a fresh one would have been.
     HostRequestedSpaceShell(browser, hwnd, *pending);
+    if (saved && registry_.Get(SlotId::OpenedBy(browser))) {
+      session_restore_->LinkSlot(SlotId::OpenedBy(browser), saved->group);
+    }
+    RefreshRestoreRecord();
     return true;
+  }
+  if (saved) {
+    session_restore_->LinkSlot(slot, saved->group);
   }
   target->AttachSpaceBrowser(space_id, browser, hwnd);
   registry_.Bind(browser, slot);
@@ -8595,56 +8626,15 @@ void PhiCoordinator::QuitApp(const char* reason) {
   if (focused) {
     NoteActiveSpace(focused->active_space());
   }
-  // Every other user window comes back on its own Space next launch (the
-  // Mac's cold start lands each window group on its active Space). Agent
-  // and Incognito Spaces are not in the saved session.
-  std::vector<std::string> landing;
-  for (PhiShellWindow* controller : registry_.UserControllers()) {
-    const std::string& space_id = controller->active_space();
-    if (controller == focused || controller->is_incognito() ||
-        space_id.empty() || PhiIsAgentSpaceId(space_id) ||
-        model::IsIncognitoSpaceId(space_id) ||
-        std::find(landing.begin(), landing.end(), space_id) !=
-            landing.end()) {
-      continue;
-    }
-    landing.push_back(space_id);
-  }
-  session_restore_->NoteQuitLanding(std::move(landing));
-  // A window's HIDDEN Space browser that is a Space's secondary row (a
-  // Ctrl+N window opens on the current Space, then switches to another) is
-  // re-hosted as a window of its own by the next cold start, since a
-  // secondary row cannot park behind its Space. Holding nothing but New Tab
-  // pages, it would come back as an empty extra window: its row goes now,
-  // and the settle pass drops the parked window. One with real tabs stays
-  // and comes back (the owner's call on PHI-2317, 2026-12-03: no tab loss).
-  for (PhiShellWindow* controller : registry_.UserControllers()) {
-    for (const std::string& space_id : controller->space_order()) {
-      if (space_id == controller->active_space()) {
-        continue;  // On screen: the window the user had, blank or not.
-      }
-      const BrowserId browser = controller->BrowserIdForSpace(space_id);
-      if (!browser.valid() ||
-          !session_restore_->HasSecondaryWindow(space_id, browser)) {
-        continue;
-      }
-      const PhiWindowModel::Snapshot* snapshot = window_model_.Get(browser);
-      const bool only_new_tabs =
-          snapshot &&
-          std::all_of(snapshot->tabs.begin(), snapshot->tabs.end(),
-                      [](const PhiWindowModel::Tab& tab) {
-                        return tab.url.empty() ||
-                               PhiNewTabPage::IsNewTabUrl(tab.url);
-                      });
-      if (only_new_tabs) {
-        LOG(INFO) << "[PhiClient] quit: hidden window " << browser.value
-                  << " of Space " << space_id
-                  << " holds only New Tab pages; not restored";
-        session_restore_->ForgetSecondaryWindow(space_id, browser);
-      }
-    }
-  }
-  closing_all_windows_ = true;  // A quit: every window's restore rows stay.
+  // Every user window comes back on its own Space next launch (the Mac's
+  // cold start lands each window group on its active Space): the record is
+  // rebuilt from the windows as they stand, then frozen — the windows
+  // closing one by one below never rewrite it (CollectRestoreGroups). A
+  // hidden Space browser stays parked behind its window, so it is never an
+  // extra window (PHI-2444; PHI-2317 used to forget the New-Tab-only ones
+  // here, which a "Stay" prompt could not undo).
+  RefreshRestoreRecord();
+  closing_all_windows_ = true;  // A quit: the record stays as it is now.
   for (PhiShellWindow* controller : registry_.Controllers()) {
     ::PostMessageW(controller->shell_hwnd(), WM_CLOSE, 0, 0);
   }
@@ -8671,15 +8661,16 @@ void PhiCoordinator::OnQuitAbandonTimer() {
     return;  // The quit went through, or is still unwinding its last window.
   }
   // A window refused to close (beforeunload "Stay"): Chrome clears its
-  // trying-to-quit state then, and so does this. Windows closed by hand from
-  // now on are closed for good again, and the next launch restores per the
-  // usual rules unless another quit notes a new landing set.
+  // trying-to-quit state then, and so does this. The record was only
+  // frozen, never edited, by the quit: it is rebuilt from the windows still
+  // open (those the quit did close are gone, as in Chrome), and windows
+  // closed by hand from now on are closed for good again.
   LOG(INFO) << "[PhiClient] quit abandoned: a window stayed open";
   closing_all_windows_ = false;
-  session_restore_->ClearQuitLanding();
   if (PhiShellWindow* focused = FocusedUserController()) {
     NoteActiveSpace(focused->active_space());
   }
+  RefreshRestoreRecord();
 }
 
 void PhiCoordinator::MaybeEnterClosing() {
@@ -8698,6 +8689,9 @@ void PhiCoordinator::MaybeEnterClosing() {
 
 void PhiCoordinator::RemoveSlot(SlotId slot) {
   window_undo_.erase(slot.value);  // Closing a window drops its history.
+  if (session_restore_) {
+    session_restore_->NoteSlotGone(slot, /*closed_by_hand=*/false);
+  }
   std::optional<PhiWindowRegistry::Slot> taken = registry_.Take(slot);
   if (!taken || !taken->controller) {
     return;
@@ -8836,22 +8830,34 @@ void PhiCoordinator::RetireClosingBrowser(BrowserId browser) {
     NoteActiveSpace(shell->active_space());
   }
   const std::string closed_space = shell->SpaceForBrowser(browser);
-  if (!shell->is_incognito() && !closing_all_windows_ &&
-      phase_ < AppPhase::kClosing) {
-    // A window of a Space's SECONDARY row closed by hand while other user
-    // windows stay up is closed for good: forget the row, or the next run
-    // would re-host it (the session keeps every close pending). The last
-    // window's close is the quit, and keeps everything.
-    for (PhiShellWindow* controller : registry_.UserControllers()) {
-      if (controller->slot() != *slot) {
-        session_restore_->ForgetSecondaryWindow(closed_space, browser);
-        break;
-      }
-    }
-  }
+  const bool user_window = !shell->is_incognito() && !shell->is_agent();
   // The slot survives while any Space browser remains.
   if (!shell->ForgetBrowser(browser)) {
+    // PHI-2444 (GitHub #39): a window closed by hand while another regular
+    // window stays up is closed for good — the Mac's closed group. It
+    // leaves the record now (written at once), and the windows its group
+    // still had parked are offered to no other window; the next launch
+    // drops them. The last window's close, and Exit, freeze the record
+    // instead (CollectRestoreGroups refuses), so they keep everything.
+    bool closed_by_hand = false;
+    if (user_window && !closing_all_windows_ &&
+        phase_ < AppPhase::kClosing) {
+      for (PhiShellWindow* controller : registry_.UserControllers()) {
+        if (controller->slot() != *slot && !controller->is_incognito() &&
+            !controller->is_agent() && !controller->closing()) {
+          closed_by_hand = true;
+          break;
+        }
+      }
+    }
+    session_restore_->NoteSlotGone(*slot, closed_by_hand);
     RemoveSlot(*slot);
+    if (closed_by_hand) {
+      RefreshRestoreRecord();
+      SaveNow(StoreDomain::kRestore);
+    }
+  } else if (user_window) {
+    RefreshRestoreRecord();  // The window holds one Space browser fewer.
   }
   // An Incognito Space whose last browser went another way than its own
   // close (a script's window.close(), Chromium closing it) goes with it —
@@ -8959,10 +8965,12 @@ bool PhiCoordinator::RequestSpaceBrowser(PendingCreation creation,
   // stand beside it as a doubled Space. A materialized window is announced
   // with the PREVIOUS session's id rather than a token, so that id keys the
   // pending record — filed BEFORE the call, which may announce inside it.
-  if (const PhiGhostSpaces::Remembered* ghost =
-          session_restore_->Parked(space_id)) {
-    const std::string profile = ghost->profile;
-    const BrowserId window_id = ghost->window_id;
+  if (const PhiGhostSpaces::Ghost* parked =
+          session_restore_->ParkedFor(creation.slot, space_id)) {
+    // This window's own parked window of the Space (its saved group's),
+    // else an unclaimed group's (PhiSessionRestore::ParkedFor).
+    const std::string profile = parked->window.profile;
+    const BrowserId window_id = parked->window.window_id;
     creation.profile_id = profile;
     creation.deadline_tick = ::GetTickCount64() + kCreateTimeoutMs;
     creation.materialized_ghost = true;
@@ -8976,14 +8984,14 @@ bool PhiCoordinator::RequestSpaceBrowser(PendingCreation creation,
         // not loaded the rebuild comes later and can still fail
         // (OnGhostWindowRebuildFailed), and a dropped record would make the
         // next switch open a fresh window beside the parked one.
-        session_restore_->AwaitRebuild(space_id);
+        session_restore_->AwaitRebuild(window_id);
         return true;
       case 2:
         // No such ghost — nothing will ever satisfy this. DROP the record,
         // or the Space stays pinned on a materialization that cannot
         // succeed, and fall through to spawning it fresh.
         registry_.TakePendingGhost(window_id);
-        session_restore_->ClearParked(space_id);
+        session_restore_->ClearParked(window_id);
         break;
       default:
         // Refused FOR NOW (profile still loading, a replay in flight). KEEP
