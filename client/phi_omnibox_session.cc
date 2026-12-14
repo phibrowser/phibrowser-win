@@ -399,7 +399,13 @@ void PhiOmniboxSession::ShowFieldMenu(HWND edit, POINT screen) {
     }
     SetFieldText(edit, text, text.size(), text.size());
     ClosePopup(/*stop_query=*/false);
-    Commit(edit);
+    if (keyword_mode() && edit == keyword_field_) {
+      // The search engine chip is up: the clipboard is its query, searched
+      // with the chip's engine as Enter would (PHI-2376).
+      CommitKeyword(edit);
+    } else {
+      Commit(edit);
+    }
   }
 }
 
