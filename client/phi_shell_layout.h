@@ -223,7 +223,8 @@ struct ShellLayoutInputs {
   // layouts drop the Space row (the app header remains), comfortable
   // drops the compact pip.
   bool spaces_switch = true;
-  // The floating panel keeps a Space row even with a single Space.
+  // The floating (hidden-sidebar) panel is being laid out. Its rows follow
+  // the docked sidebar's, Space row included (PHI-2403).
   bool floating_panel = false;
   // Appearance ▸ "Sidebar Space switcher" = Bottom (the Mac's
   // sidebarSpaceStripPosition): the header drops its Space row and the

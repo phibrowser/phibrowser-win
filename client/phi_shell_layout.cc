@@ -253,10 +253,12 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     return SidebarRect{left, mid - pill_h / 2, left + scaled(in.update_dip),
                        mid + pill_h / 2};
   };
-  // The sidebar header's Space row: with more than one Space (or always on
-  // the floating panel), unless the switcher sits at the bottom.
-  const bool header_row =
-      !in.spaces_bottom && (in.spaces_switch || in.floating_panel);
+  // The sidebar header's Space row: with more than one Space, unless the
+  // switcher sits at the bottom. The floating panel follows the docked
+  // sidebar: with a single Space it has no pips to show either, and the row
+  // it kept for its old pin button stood empty between the nav buttons and
+  // the address field (PHI-2403, GitHub #41).
+  const bool header_row = !in.spaces_bottom && in.spaces_switch;
   // The Space pips in a header band: 28 dip, 4 apart, from the band's
   // edge inset, the "+" trailing them.
   const auto place_spaces = [&](int left, int right, int top, int height) {
@@ -266,12 +268,6 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     out.chips_left = left + scaled(kSpacesStripPad);
     out.chips_top = chip_top;
     int trailing = right - scaled(kSpacesStripPad);
-    if (!in.spaces_switch) {
-      // The panel's row with a single Space: no pips (the tucked edge
-      // docks the sidebar; the panel carries no pin button).
-      out.chips_limit = out.chips_left;
-      return;
-    }
     out.add_space = {trailing - pip, chip_top, trailing, chip_top + pip};
     out.chips_limit = out.add_space.left - scaled(kSpaceChipGap);
   };
