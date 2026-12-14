@@ -923,8 +923,13 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
   in.field_ext_count = field_ext_count_;
   in.ext_pinned_count = ext_pinned_count_;
   // No tab (the placeholder): the Mac's shelf hides (PinnedTabViewController
-  // gates it on isInPlaceholderMode).
-  in.ext_shelf_hidden = browsers_->ActiveBrowserPlaceholding();
+  // gates it on isInPlaceholderMode). Nor is there one off the record: the
+  // Mac's incognito sidebar never mounts the pinned band the shelf lives in
+  // (SidebarSpacePageViewController), while the address bar still gives its
+  // icons up to it once they would squeeze the text, so a narrow incognito
+  // sidebar shows them only in the Extensions popover (PHI-2357).
+  in.ext_shelf_hidden =
+      browsers_->ActiveBrowserPlaceholding() || ShowsIncognito();
   in.pinned_row_count = pinned_row_count_;
   in.bookmark_row_count = bookmark_row_count_;
   in.pinned_drop_zone = pinned_drop_zone_;
