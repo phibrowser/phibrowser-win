@@ -14040,6 +14040,16 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         const BrowserId browser = self->active_browser_id();
         if (self->framework_ && browser.valid()) {
           self->framework_->FocusBrowserWindow(browser.value);
+          if (msg == WM_ACTIVATE && LOWORD(wparam) == WA_ACTIVE) {
+            // Back by keyboard or program (Alt+Tab, a launcher such as
+            // Raycast hiding its palette and pasting): the aura activation
+            // above does not give the page its focus back — the hosted
+            // widget never hears of it (as for a Peek, PHI-2139) — so the
+            // page kept the blur of the deactivation and every key, the
+            // launcher's Ctrl+V included, went nowhere until a click
+            // (PHI-2402, PHI-2443). A click activation is the click's.
+            self->framework_->FocusActivePage(browser.value);
+          }
         }
       }
       return 0;
