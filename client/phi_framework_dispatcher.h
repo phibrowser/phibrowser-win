@@ -67,6 +67,10 @@ class PhiFrameworkDispatcher : public phi_framework::PhiFrameworkDelegate {
   void OnRouteURLToSpace(const char* space_id,
                          const char* url,
                          int64_t source_window_id) override;
+  void OnExternalUrls(const char* const* urls,
+                      int count,
+                      bool cold_start,
+                      bool* taken) override;
   void OnTargetURLChanged(int64_t window_id, const char* url) override;
   void OnOmniboxResults(int64_t window_id, const char* json) override;
   void OnImportCompleted(const char* source, bool success) override;

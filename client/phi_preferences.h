@@ -234,6 +234,10 @@ class PhiPreferences : public ChromePrefsHost {
     return settings_.open_kiosk_on_ctrl_alt_click;
   }
   void SetOpenKioskOnCtrlAltClick(bool enabled);
+  bool OpenExternalLinksInKiosk() const {
+    return settings_.open_external_links_in_kiosk;
+  }
+  void SetOpenExternalLinksInKiosk(bool enabled);
   // Navigations ▸ Kiosk ▸ auto archive (PHI-2287): minutes, 0 = Off.
   // Turning it on stamps the enable time `now_ms`; Off clears it.
   int KioskAutoArchiveInterval() const {

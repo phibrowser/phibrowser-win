@@ -7520,6 +7520,14 @@
     "zh-Hant": "按住 Ctrl+Alt 並點按連結時開啟 Kiosk"
    }
   },
+  "settings.navigations.kiosk.externalLinks.description": {
+   "comment": "Mac key (translations by key); Settings ▸ Navigations ▸ Kiosk (phi_settings_window.cc) — description under the external-links Kiosk switch",
+   "en": "Links opened from other apps use a focused, single-page Kiosk window."
+  },
+  "settings.navigations.kiosk.externalLinks.title": {
+   "comment": "Mac key (translations by key); Settings ▸ Navigations ▸ Kiosk (phi_settings_window.cc) — switch: links opened from other applications open in a Kiosk window (PHI-2362)",
+   "en": "Open external links in Kiosk"
+  },
   "settings.navigations.kiosk.otherEntryPoints": {
    "comment": "settings — Settings window (phi_settings_window.cc): Navigation ▸ Kiosk footnote",
    "en": "Kiosk also opens from a link's context menu and from URL rules.",

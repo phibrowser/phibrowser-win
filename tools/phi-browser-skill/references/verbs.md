@@ -101,7 +101,7 @@ These are what protocol 1 puts in `error`; protocol 2 reports the code beside th
 
 ## Verbs
 
-177 rows, 173 distinct names.
+178 rows, 174 distinct names.
 
 ### The agent-Space lifecycle
 
@@ -2234,6 +2234,7 @@ Changes app settings. developerMode / allowAgentUserSpaces / testRig / analytics
 | `autoPeekSameSiteLinksEnabled` | boolean | no | — | Automatic peek for same-site links too. |
 | `peekPanelSize` | string | no | — | Peek panel width: large, medium or small. |
 | `openKioskOnCtrlAltClick` | boolean | no | — | Ctrl+Alt-click a link opens a Kiosk. |
+| `openExternalLinksInKiosk` | boolean | no | — | Links from other applications open in a Kiosk. |
 | `newTabBehavior` | string | no | — | omnibox or newTabPage. |
 | `newTabsAtTop` | boolean | no | — | Open new tabs at the top of the list (not in Comfortable). |
 | `developerMode` | boolean | no | — | Never agent-settable. |
@@ -2340,6 +2341,16 @@ Abandons the sign-in in flight.
 #### `agentSpace.account.signOut`
 
 Signs out without the pane's confirmation.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`
+
+*No payload fields.*
+
+#### `agentSpace.kiosk.list`
+
+The open Kiosk windows: window id, preferred Space and the Space their Open in offers.
 
 - **Capabilities**: `host`
 - **Scope**: app-wide.

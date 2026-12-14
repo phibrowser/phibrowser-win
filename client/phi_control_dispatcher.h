@@ -575,6 +575,7 @@ class PhiControlDispatcher : public PhiControlDelegate {
   PhiVerbResult VerbAccountCancelSignIn(const PhiVerbContext& ctx);
   PhiVerbResult VerbAccountSignOut(const PhiVerbContext& ctx);
   PhiVerbResult VerbOnboardingStatus(const PhiVerbContext& ctx);
+  PhiVerbResult VerbKioskList(const PhiVerbContext& ctx);
   PhiVerbResult VerbOnboardingDrive(const PhiVerbContext& ctx);
   PhiVerbResult VerbSyncStatus(const PhiVerbContext& ctx);
   PhiVerbResult VerbSyncSetProfileKey(const PhiVerbContext& ctx);

@@ -277,6 +277,10 @@ class PhiSettingsHost {
   // Ctrl+Alt held opens in a Kiosk window. Pushed into the framework too —
   // Browser::OpenURLFromTab is where the click is remapped.
   virtual void SetOpenKioskOnCtrlAltClick(bool enabled) = 0;
+  // The Mac's openExternalLinksInKiosk (PHI-2362): links from other
+  // applications open in a Kiosk window unless a URL rule sends them to a
+  // Space.
+  virtual void SetOpenExternalLinksInKiosk(bool enabled) = 0;
 
   // --- Folio (docs/folio-port.md) -------------------------------------------
   // The global folder, a profile's override (empty path clears it), and the

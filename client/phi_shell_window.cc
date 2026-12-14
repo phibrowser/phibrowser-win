@@ -256,6 +256,11 @@ constexpr UINT kRevealSettleMs = 250;
 // How long the Sidecar pane drag's cover stays up after the release
 // (PhiShellWindow::EndSidecarPaneResize).
 constexpr UINT_PTR kSidecarCoverTimer = 0x52D;
+// Polls a whole-window close for a beforeunload veto (PHI-2388): the Mac's
+// cascadeVetoRecoveryDelay, 2 s, re-armed while any browser is still
+// deciding.
+constexpr UINT_PTR kCloseVetoTimer = 0x52E;
+constexpr UINT kCloseVetoPollMs = 2000;
 constexpr UINT kSidecarCoverMs = 250;
 
 // The Sidecar pane drag's cover: paints its bitmap, takes no input.
@@ -7559,6 +7564,13 @@ void PhiShellWindow::RequestClose() {
     }
     return;
   }
+  // A beforeunload prompt can keep the close from happening ("Stay"): the
+  // poll then finds the browsers alive and not closing and takes the close
+  // back (CheckCloseVeto). Armed before the closes, which may destroy
+  // `this` (and the timer with the window).
+  if (shell && ::IsWindow(shell)) {
+    ::SetTimer(shell, kCloseVetoTimer, kCloseVetoPollMs, nullptr);
+  }
   if (services_.spaces && !agent_ && !incognito_) {
     // Every Space of the window closes as one: Undo Close brings them back
     // together, the one on screen in front (PHI-2287, mac ADR 0013).
@@ -7571,6 +7583,44 @@ void PhiShellWindow::RequestClose() {
   for (BrowserId browser_id : browsers) {
     framework->CloseBrowserWindow(browser_id.value);
   }
+}
+
+void PhiShellWindow::CheckCloseVeto() {
+  if (!closing_ || !framework_ || !shell_hwnd_) {
+    return;
+  }
+  // The Mac's scheduleCascadeVetoRecovery: only when every browser the slot
+  // still holds reports kNotAttempting (alive, its beforeunload flag
+  // cleared: the user kept it) was the close vetoed. A prompt still up, a
+  // close unwinding after "Leave" (kAttemptingClose, kUnloading) or a browser
+  // mid-teardown (kGone, it leaves the slot on its own) re-arms, with no cap:
+  // a prompt can stay up for as long as the user takes to answer it.
+  int waiting = 0;
+  std::vector<int64_t> kept;
+  for (const auto& [space_id, browser_id] : browsers_->spaces().all()) {
+    switch (framework_->GetWindowCloseState(browser_id.value)) {
+      case phi_framework::WindowCloseState::kNotAttempting:
+        kept.push_back(browser_id.value);
+        break;
+      case phi_framework::WindowCloseState::kGone:
+      case phi_framework::WindowCloseState::kAttemptingClose:
+      case phi_framework::WindowCloseState::kUnloading:
+      default:
+        ++waiting;
+        break;
+    }
+  }
+  if (waiting > 0 || kept.empty()) {
+    ::SetTimer(shell_hwnd_, kCloseVetoTimer, kCloseVetoPollMs, nullptr);
+    return;
+  }
+  LOG(INFO) << "[PhiClient] window close vetoed; " << kept.size()
+            << " browser(s) stay";
+  closing_ = false;
+  if (services_.spaces && !agent_ && !incognito_) {
+    services_.spaces->NoteWindowCloseVetoed(kept, active_browser_id().value);
+  }
+  ScheduleRefresh();
 }
 
 void PhiShellWindow::PostDeferredClose() {
@@ -14684,6 +14734,13 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         ::KillTimer(hwnd, kDeferredCloseTimer);
         if (self) {
           self->RunDeferredClose();  // May destroy `self`.
+        }
+        return 0;
+      }
+      if (wparam == kCloseVetoTimer) {
+        ::KillTimer(hwnd, kCloseVetoTimer);
+        if (self) {
+          self->CheckCloseVeto();
         }
         return 0;
       }

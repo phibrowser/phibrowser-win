@@ -506,6 +506,15 @@ class PhiCoordinator : public SidebarHost,
   bool SpaceSwitcherAtBottom() const override;
   bool MicaMaterial() const override;
   void NoteSlotActiveSpace(const std::string& space_id) override;
+  void NoteWindowCloseVetoed(const std::vector<int64_t>& window_ids,
+                             int64_t front_window_id) override;
+  // Links opened from other applications (framework ABI 18, PHI-2362): the
+  // Mac's application(_:open:). The client always takes them; they wait
+  // until the URL rules are in, a user window is up and the session restore
+  // has settled (cold start), then each goes where the Mac sends it.
+  void OnExternalUrls(std::vector<std::string> urls,
+                      bool cold_start,
+                      bool* taken);
   void NoteWindowClosing(const std::vector<int64_t>& window_ids,
                          int64_t front_window_id) override;
   void NoteSpaceWindow(const std::string& space_id,
@@ -572,6 +581,7 @@ class PhiCoordinator : public SidebarHost,
   void PushPeekPreferences();
   bool OpenKioskOnCtrlAltClick() const;
   void SetOpenKioskOnCtrlAltClick(bool enabled) override;
+  void SetOpenExternalLinksInKiosk(bool enabled) override;
   void SetFolioGlobalFolder(const std::string& path) override;
   void SetFolioFolderOverride(const std::string& profile_id,
                               const std::string& path) override;
@@ -1537,6 +1547,35 @@ class PhiCoordinator : public SidebarHost,
   // Rebuilds the restore record's window groups from the live windows
   // (PHI-2444; a no-op while the record is frozen).
   void RefreshRestoreRecord();
+  // --- Links from other applications (PHI-2362) ------------------------------
+  bool ExternalOpenReady() const;
+  void DrainExternalUrls();
+  // One link: the Mac's forwardOpenURLsToChromium decision with the URL
+  // rules (`use_rules`), else straight into the key window.
+  void OpenExternalUrl(const std::string& url, bool use_rules);
+  void OpenExternalInSpace(const std::string& space_id, const std::string& url);
+  void OpenExternalInKiosk(const std::string& url,
+                           const std::string& identity_space_id);
+  // The Space the next Kiosk the client asks for should prefer (PHI-2362):
+  // OpenUrlInKiosk announces its window through OnBrowserWindowCreated,
+  // which takes it. Valid until `kiosk_preferred_space_deadline_`
+  // (GetTickCount64 ms), so a Kiosk opened later by anything else never
+  // inherits it.
+  std::string kiosk_preferred_space_;
+  uint64_t kiosk_preferred_space_deadline_ = 0;
+  void OpenExternalUnmatched(const std::string& url);
+  // The window a Space's external link goes to (the Mac's
+  // openExternalURLsPastRestoreGate): one showing the Space (the key window
+  // first), else one holding it behind another Space, else the key window;
+  // null with no user window.
+  PhiShellWindow* ExternalLinkWindowFor(const std::string& space_id);
+  std::vector<std::string> pending_external_urls_;
+  int external_open_attempts_ = 0;
+  // SetWindowClose for a slot's browsers with the slot's parked ghosts;
+  // an empty `close_id` takes a record back (PHI-2388).
+  void SendWindowCloseRecord(const std::string& close_id,
+                             const std::vector<int64_t>& window_ids,
+                             int64_t front_window_id);
   // Which Space the cold start should rebuild eagerly: the one that was
   // active when the last run ended.
   std::string LastActiveSpaceId() const;
@@ -1576,6 +1615,12 @@ class PhiCoordinator : public SidebarHost,
   // them; and the deadline for the window it opens per profile.
   static constexpr UINT_PTR kArcMigrationStepTimer = 11;
   static constexpr UINT_PTR kArcMigrationWindowTimer = 12;
+  // Links opened from other applications waiting for the app to be ready
+  // (PHI-2362, the Mac's coldOpenURLForwardDelay): retried every 0.5 s,
+  // 8 times (about 4 s), then opened without waiting any longer.
+  static constexpr UINT_PTR kExternalOpenTimer = 13;
+  static constexpr UINT kExternalOpenRetryMs = 500;
+  static constexpr int kExternalOpenMaxAttempts = 8;
   static constexpr UINT kArcMigrationWindowTimeoutMs = 30 * 1000;
   static constexpr UINT kAdoptParkedDelayMs = 250;
   static constexpr int kAdoptParkedTries = 20;

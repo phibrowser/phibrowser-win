@@ -845,6 +845,15 @@ void PhiPreferences::SetOpenKioskOnCtrlAltClick(bool enabled) {
   Notify(PreferenceChange::kKiosk);
 }
 
+void PhiPreferences::SetOpenExternalLinksInKiosk(bool enabled) {
+  if (enabled == settings_.open_external_links_in_kiosk) {
+    return;
+  }
+  settings_.open_external_links_in_kiosk = enabled;
+  MarkDirty();
+  Notify(PreferenceChange::kKiosk);
+}
+
 void PhiPreferences::SetKioskAutoArchiveInterval(int minutes,
                                                  int64_t now_ms) {
   if (minutes == settings_.kiosk_auto_archive_interval) {

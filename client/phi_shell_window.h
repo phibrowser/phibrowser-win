@@ -429,6 +429,12 @@ class SpacesHost {
   // back into one window (the Mac's sendWindowCloseRecord, ADR 0013).
   virtual void NoteWindowClosing(const std::vector<int64_t>& window_ids,
                                  int64_t front_window_id) = 0;
+  // That close was vetoed (a beforeunload prompt answered "Stay", PHI-2388):
+  // `window_ids` are the slot's browsers that stayed. The framework takes
+  // the close record back for them (a later close of one comes back on its
+  // own) and the restore record counts the window again.
+  virtual void NoteWindowCloseVetoed(const std::vector<int64_t>& window_ids,
+                                     int64_t front_window_id) = 0;
   // Moves a Space to `new_index` in the Space list (chip drag).
   virtual void ReorderSpace(const std::string& space_id, int new_index) = 0;
   // The theme THIS SLOT paints with: a Space may pin its own (the Mac's
@@ -2576,6 +2582,11 @@ class PhiShellWindow : public PhiHitSource,
   std::vector<std::string> deferred_space_closes_;
   void PostDeferredClose();
   void RunDeferredClose();
+  // A whole-window close found its browsers alive and no longer closing: a
+  // beforeunload prompt was answered "Stay" (PHI-2388). closing_ goes back
+  // off, so the window follows its Space again and counts in the restore
+  // record, and the close record is taken back.
+  void CheckCloseVeto();
   // The caption band (phi_caption_band.h): the row that replaced the OS
   // caption. It owns the menu-bar host, the measured title rects, the
   // reveal state machine, the caption buttons and the WM_NC* frame; the

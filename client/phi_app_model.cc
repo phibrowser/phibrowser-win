@@ -202,6 +202,9 @@ void DecodePreferences(const base::DictValue& dict, PhiSettings* out) {
   out->open_kiosk_on_ctrl_alt_click =
       dict.FindBool("openKioskOnCommandOptionClick")
           .value_or(out->open_kiosk_on_ctrl_alt_click);
+  out->open_external_links_in_kiosk =
+      dict.FindBool("openExternalLinksInKiosk")
+          .value_or(out->open_external_links_in_kiosk);
   out->kiosk_auto_archive_interval =
       dict.FindInt("kioskAutoArchiveInterval")
           .value_or(out->kiosk_auto_archive_interval);
@@ -459,6 +462,7 @@ base::DictValue PhiStoreTraits<PhiSettings>::Encode(const PhiSettings& value) {
   root.Set("autoPeekSameSiteLinksEnabled", value.auto_peek_same_site_links);
   root.Set("peekPanelSize", value.peek_panel_size);
   root.Set("openKioskOnCommandOptionClick", value.open_kiosk_on_ctrl_alt_click);
+  root.Set("openExternalLinksInKiosk", value.open_external_links_in_kiosk);
   if (value.kiosk_auto_archive_interval != 0) {
     root.Set("kioskAutoArchiveInterval", value.kiosk_auto_archive_interval);
     root.Set("kioskAutoArchiveEnabledAt",

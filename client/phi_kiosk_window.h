@@ -78,6 +78,14 @@ class PhiKioskWindow : public PhiSecondaryWindow {
   // The framework says this window's tab or navigation state moved: re-read
   // the title/URL/can-go-back and repaint the toolbar.
   void RefreshState();
+  // The Space a URL rule opened this Kiosk for (an external link with
+  // "Open external links in Kiosk" on, PHI-2362): its "Open in" offers that
+  // Space first for the Kiosk's whole life, whichever Space is active — the
+  // Mac's KioskBrowserState.preferredSpaceId. Window-scoped, never persisted.
+  void SetPreferredSpace(const std::string& space_id);
+  const std::string& preferred_space_id() const { return preferred_space_id_; }
+  // The Space "Open in" offers now.
+  const std::string& target_space_id() const { return target_space_id_; }
 
  private:
   // PhiSecondaryWindow.
@@ -173,6 +181,7 @@ class PhiKioskWindow : public PhiSecondaryWindow {
   };
   std::vector<SpaceRow> spaces_;
   std::string target_space_id_;
+  std::string preferred_space_id_;
   const SpaceRow* TargetSpace() const;
 
   // The copy button wears a checkmark for a second after a copy; the id

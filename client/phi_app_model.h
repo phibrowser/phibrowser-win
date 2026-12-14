@@ -302,6 +302,10 @@ struct PhiSettings {
   // with Ctrl+Alt held (the Mac's Cmd+Opt) opens in a Kiosk window. On by
   // default, as on Mac.
   bool open_kiosk_on_ctrl_alt_click = true;
+  // The Mac's GeneralSettings.openExternalLinksInKiosk: links opened from
+  // other applications use a Kiosk window, unless a URL rule sends them to a
+  // Space (PHI-2362, ExternalKioskURLRuleResolver). Off by default, as on Mac.
+  bool open_external_links_in_kiosk = false;
   // The Mac's kioskAutoArchiveInterval / kioskAutoArchiveEnabledAt
   // (PHI-2287, 52a6f6e2): Navigations ▸ Kiosk ▸ "Archive inactive Kiosk
   // windows after", in minutes (0 = Off), app-wide; turning it on starts

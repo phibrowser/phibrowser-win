@@ -426,6 +426,10 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
       case kAdoptParkedTimer:
         self->TryAdoptParkedWindow();
         return 0;
+      case kExternalOpenTimer:
+        ::KillTimer(hwnd, kExternalOpenTimer);
+        self->DrainExternalUrls();
+        return 0;
       case kParkedControllersTimer:
         self->ReleaseParkedControllers();
         return 0;
@@ -4864,6 +4868,10 @@ void PhiCoordinator::SetOpenKioskOnCtrlAltClick(bool enabled) {
   preferences_.SetOpenKioskOnCtrlAltClick(enabled);
 }
 
+void PhiCoordinator::SetOpenExternalLinksInKiosk(bool enabled) {
+  preferences_.SetOpenExternalLinksInKiosk(enabled);
+}
+
 void PhiCoordinator::PushKioskPreferences() {
   if (framework_) {
     framework_->SetKioskPreferences(preferences_.OpenKioskOnCtrlAltClick());
@@ -7434,6 +7442,17 @@ void PhiCoordinator::AdoptCreatedWindow(
                                       browser.value, hwnd, framework_,
                                       &window_model_, this,
                                       creation.incognito));
+      if (!kiosk_preferred_space_.empty()) {
+        if (::GetTickCount64() <= kiosk_preferred_space_deadline_) {
+          for (PhiKioskWindow* kiosk : registry_.Kiosks()) {
+            if (kiosk->window_id() == browser.value) {
+              kiosk->SetPreferredSpace(kiosk_preferred_space_);
+            }
+          }
+        }
+        kiosk_preferred_space_.clear();
+        kiosk_preferred_space_deadline_ = 0;
+      }
       // The Mac's kiosk_opened (its window is up with its one tab; this
       // client has no profile-replacement Kiosk to exclude).
       CaptureAnalytics(kAnalyticsModuleKiosk, kEventKioskOpened,
@@ -7597,6 +7616,287 @@ void PhiCoordinator::OnWindowCloseSetSettled(const std::string& close_id) {
 
 void PhiCoordinator::NoteWindowClosing(const std::vector<int64_t>& window_ids,
                                        int64_t front_window_id) {
+  SendWindowCloseRecord(
+      base::Uuid::GenerateRandomV4().AsLowercaseString(), window_ids,
+      front_window_id);
+}
+
+void PhiCoordinator::NoteWindowCloseVetoed(
+    const std::vector<int64_t>& window_ids,
+    int64_t front_window_id) {
+  // The Mac's recoverFromVetoedCascade: the survivors no longer close with
+  // the window that was announced, so the record is taken back (an empty
+  // close id, the same parked ghosts), and the window is a live one again
+  // for the restore record (CollectRestoreGroups skipped it while closing).
+  SendWindowCloseRecord(std::string(), window_ids, front_window_id);
+  RefreshRestoreRecord();
+}
+
+// --- Links from other applications (PHI-2362) --------------------------------
+
+void PhiCoordinator::OnExternalUrls(std::vector<std::string> urls,
+                                    bool cold_start,
+                                    bool* taken) {
+  if (urls.empty() || !msg_hwnd_) {
+    return;  // Chromium opens them as it always has.
+  }
+  // Taken, always (the Mac's AppController owns every external open). They
+  // open from the message loop: this call is inside Chromium's command-line
+  // processing, no place to create windows in.
+  *taken = true;
+  LOG(INFO) << "[ExternalLinks] " << urls.size() << " link(s) from another "
+            << "application" << (cold_start ? " at cold start" : "");
+  for (std::string& url : urls) {
+    pending_external_urls_.push_back(std::move(url));
+  }
+  if (cold_start) {
+    external_open_attempts_ = 0;
+  }
+  ::SetTimer(msg_hwnd_, kExternalOpenTimer,
+             cold_start ? kExternalOpenRetryMs : 1, nullptr);
+}
+
+bool PhiCoordinator::ExternalOpenReady() const {
+  // The Mac's isReadyToForwardOpenURLs: the rules are in (the stores are
+  // loaded and the routing table is pushed below), a regular window exists
+  // to own or precede the open, and no cold-start restore is still placing
+  // windows.
+  if (phase_ < AppPhase::kSettled || !CanUseBrowser()) {
+    return false;
+  }
+  for (PhiShellWindow* controller : registry_.UserControllers()) {
+    if (controller->active_browser_id().valid()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void PhiCoordinator::DrainExternalUrls() {
+  if (pending_external_urls_.empty() || !framework_) {
+    return;
+  }
+  const bool ready = ExternalOpenReady();
+  if (!ready && external_open_attempts_ < kExternalOpenMaxAttempts) {
+    ++external_open_attempts_;
+    ::SetTimer(msg_hwnd_, kExternalOpenTimer, kExternalOpenRetryMs, nullptr);
+    return;
+  }
+  // Ready, or out of patience (about 4 s): the Mac then forwards without
+  // the rules ("last resort"). Rules apply only when the stores are in.
+  const bool use_rules = phase_ >= AppPhase::kStoresLoaded && space_manager_;
+  LOG(INFO) << "[ExternalLinks] opening " << pending_external_urls_.size()
+            << " link(s)" << (ready ? "" : " without waiting longer")
+            << (use_rules ? "" : ", URL rules not loaded");
+  std::vector<std::string> urls;
+  urls.swap(pending_external_urls_);
+  external_open_attempts_ = kExternalOpenMaxAttempts;  // Later ones: at once.
+  if (use_rules) {
+    // The table the decision reads must be the current one.
+    url_router_->PushRoutingTableNow();
+  }
+  // With no regular window up (only a Kiosk, or none), the session is
+  // restored first, the Mac's runAfterWindowlessRestore.
+  RunAfterWindowlessRestore("external link", [this, urls, use_rules]() {
+    for (const std::string& url : urls) {
+      OpenExternalUrl(url, use_rules);
+    }
+  });
+}
+
+void PhiCoordinator::OpenExternalUrl(const std::string& url, bool use_rules) {
+  if (!use_rules) {
+    OpenExternalUnmatched(url);
+    return;
+  }
+  // The routing table's decision, the matcher the navigation throttle uses.
+  // App rules ("app:<bundle id>") never match here: a Windows launch names
+  // no sending application, and the rules carry Mac bundle ids.
+  std::string kind = "none";
+  std::string space_id;
+  int64_t window_id = 0;
+  if (std::optional<base::Value> v = base::JSONReader::Read(
+          framework_->ResolveSpaceRouteJson(url.c_str()),
+          base::JSON_PARSE_RFC);
+      v && v->is_dict()) {
+    if (const std::string* k = v->GetDict().FindString("kind")) {
+      kind = *k;
+    }
+    if (const std::string* s = v->GetDict().FindString("spaceId")) {
+      space_id = *s;
+    }
+    window_id = static_cast<int64_t>(
+        v->GetDict().FindDouble("windowId").value_or(0));
+  }
+  const bool kiosk_preference = preferences_.OpenExternalLinksInKiosk();
+  LOG(INFO) << "[ExternalLinks] decision=" << kind
+            << (space_id.empty() ? "" : ":" + space_id)
+            << " kioskPreference=" << kiosk_preference;
+  PhiShellWindow* key = FocusedUserController();
+  const BrowserId key_browser =
+      key ? key->active_browser_id() : BrowserId{};
+  if (kind == "ask") {
+    // "Ask every time" wins over every target and over the Kiosk preference
+    // (ExternalKioskURLRuleResolver); the chooser runs over the key window,
+    // whose Space is the "keep here" choice.
+    url_router_->OnAskSpaceForURL(url.c_str(), space_id.c_str(),
+                                  key_browser.value,
+                                  /*source_is_new_tab=*/false);
+    return;
+  }
+  if (kind == "kiosk") {
+    OpenExternalInKiosk(url, std::string());
+    return;
+  }
+  if (kind == "window") {
+    // Only the generic Incognito target is listed with a window (an
+    // Incognito Space on screen): it opens there, whatever the preference.
+    framework_->OpenTabBypassingSpaceRouting(window_id, url.c_str());
+    if (PhiShellWindow* shell =
+            registry_.ControllerForBrowser(BrowserId{window_id})) {
+      shell->ScheduleRefresh();
+      if (shell->shell_hwnd()) {
+        ::SetForegroundWindow(shell->shell_hwnd());
+      }
+    }
+    return;
+  }
+  if (kind == "space" && !space_id.empty()) {
+    if (kiosk_preference && !UrlRuleTargetIsIncognito(space_id) &&
+        !model::IsIncognitoSpaceId(space_id)) {
+      // A user-Space rule gives the Kiosk its identity (profile), the Mac's
+      // useKioskWithSpaceIdentity.
+      OpenExternalInKiosk(url, space_id);
+      return;
+    }
+    OpenExternalInSpace(space_id, url);
+    return;
+  }
+  // No rule matched.
+  if (kiosk_preference) {
+    OpenExternalInKiosk(url, std::string());
+    return;
+  }
+  OpenExternalUnmatched(url);
+}
+
+PhiShellWindow* PhiCoordinator::ExternalLinkWindowFor(
+    const std::string& space_id) {
+  std::vector<PhiShellWindow*> controllers = registry_.UserControllers();
+  PhiShellWindow* key = FocusedUserController();
+  if (key) {
+    auto it = std::find(controllers.begin(), controllers.end(), key);
+    if (it != controllers.end()) {
+      std::rotate(controllers.begin(), it, it + 1);
+    }
+  }
+  for (PhiShellWindow* controller : controllers) {
+    if (!controller->closing() && controller->active_space() == space_id) {
+      return controller;
+    }
+  }
+  for (PhiShellWindow* controller : controllers) {
+    if (!controller->closing() && controller->HasSpace(space_id)) {
+      return controller;
+    }
+  }
+  return key;
+}
+
+void PhiCoordinator::OpenExternalInSpace(const std::string& space_id,
+                                         const std::string& url) {
+  // A link from another application has no source window: it goes where the
+  // target Space already is (ExternalLinkWindowFor), else the key window
+  // brings it up; with no user window the router asks for a window of its
+  // own. The open bypasses routing, so the rule cannot match it again.
+  PhiShellWindow* window = UrlRuleTargetIsIncognito(space_id)
+                               ? FocusedUserController()
+                               : ExternalLinkWindowFor(space_id);
+  url_router_->RouteUrlToSpace(
+      space_id, url, window ? window->active_browser_id() : BrowserId{});
+}
+
+void PhiCoordinator::OpenExternalInKiosk(const std::string& url,
+                                         const std::string& identity_space_id) {
+  // A Kiosk takes the profile of the browser it is opened from. With a
+  // Space's identity: a browser of that Space, else any regular browser of
+  // its profile; otherwise (and as a last resort) the key window's, the
+  // last-used profile.
+  BrowserId source;
+  if (!identity_space_id.empty()) {
+    const model::Space* space = space_manager_->Find(identity_space_id);
+    for (PhiShellWindow* controller : registry_.UserControllers()) {
+      const BrowserId b = controller->BrowserIdForSpace(identity_space_id);
+      if (b.valid()) {
+        source = b;
+        break;
+      }
+    }
+    if (!source.valid() && space) {
+      for (PhiShellWindow* controller : registry_.UserControllers()) {
+        for (const std::string& other : controller->space_order()) {
+          const model::Space* s = space_manager_->Find(other);
+          const BrowserId b = controller->BrowserIdForSpace(other);
+          if (s && b.valid() && s->profile_id == space->profile_id) {
+            source = b;
+            break;
+          }
+        }
+        if (source.valid()) {
+          break;
+        }
+      }
+    }
+  }
+  if (!source.valid()) {
+    if (PhiShellWindow* key = FocusedUserController()) {
+      source = key->active_browser_id();
+    }
+  }
+  // A Space's identity is also the Kiosk's "Open in" target (the Mac's
+  // openNewKioskWindow(preferredSpaceId:)), taken when its window is
+  // announced: inside this call, or soon after.
+  kiosk_preferred_space_ = identity_space_id;
+  kiosk_preferred_space_deadline_ =
+      identity_space_id.empty() ? 0 : ::GetTickCount64() + 5000;
+  if (!source.valid() || !framework_->OpenUrlInKiosk(source.value, url.c_str())) {
+    kiosk_preferred_space_.clear();
+    kiosk_preferred_space_deadline_ = 0;
+    // The Mac's spawn-failure fallback: never dropped.
+    LOG(WARNING) << "[ExternalLinks] Kiosk open failed; opening normally";
+    if (!identity_space_id.empty()) {
+      OpenExternalInSpace(identity_space_id, url);
+    } else {
+      OpenExternalUnmatched(url);
+    }
+  }
+}
+
+void PhiCoordinator::OpenExternalUnmatched(const std::string& url) {
+  // No rule: a new foreground tab in the key regular window (the last-used
+  // profile's), never an incognito or agent window. With no regular window,
+  // the last active Space opens in a window of its own.
+  PhiShellWindow* key = FocusedUserController();
+  const BrowserId browser = key ? key->active_browser_id() : BrowserId{};
+  if (!key || !browser.valid()) {
+    const std::string space_id = LastActiveSpaceId();
+    if (!space_id.empty()) {
+      url_router_->RouteUrlToSpace(space_id, url, BrowserId{});
+    }
+    return;
+  }
+  framework_->OpenTabBypassingSpaceRouting(browser.value, url.c_str());
+  key->PlaceKioskArrival(browser);
+  key->ScheduleRefresh();
+  if (key->shell_hwnd()) {
+    ::SetForegroundWindow(key->shell_hwnd());
+  }
+}
+
+void PhiCoordinator::SendWindowCloseRecord(
+    const std::string& close_id,
+    const std::vector<int64_t>& window_ids,
+    int64_t front_window_id) {
   if (!framework_ || window_ids.empty()) {
     return;
   }
@@ -7639,8 +7939,10 @@ void PhiCoordinator::NoteWindowClosing(const std::vector<int64_t>& window_ids,
     ghosts.push_back(ghost);
     parked_log += " " + parked.space_id + "@" + std::to_string(parked.window_id);
   }
-  const std::string close_id = base::Uuid::GenerateRandomV4().AsLowercaseString();
-  LOG(INFO) << "[PhiClient] window close " << close_id << ": "
+  LOG(INFO) << "[PhiClient] window close "
+            << (close_id.empty() ? std::string("record taken back (vetoed)")
+                                 : close_id)
+            << ": "
             << window_ids.size() << " window(s), front " << front_window_id
             << ", parked" << (parked_log.empty() ? " none" : parked_log);
   framework_->SetWindowClose(close_id.c_str(), window_ids.data(),

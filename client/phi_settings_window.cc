@@ -2854,16 +2854,20 @@ void PhiSettingsWindow::AddSpacesUrlRow(int* y) {
 // controls, collected out of General and Spaces. Peek, the Ctrl+Alt-click
 // Kiosk switch and URL Rules are real.
 //
-// The Mac's EXTERNAL-LINKS Kiosk switch is left out: the client has no
-// external-link entry point yet. It comes back as a live row once one
-// exists, the way the Ctrl+Alt row did when the framework took the Mac's
-// Cmd+Opt remap (Browser::OpenURLFromTab) for Windows.
+// The Mac's external-links Kiosk switch leads the section, as there
+// (NavigationsSettingsView): links opened from other applications reach the
+// client before Chromium opens them (framework ABI 18, OnExternalUrls;
+// PHI-2362).
 void PhiSettingsWindow::BuildNavigation(int* y) {
   AddSectionHeading(y, PhiStr("settings.navigations.kiosk.sectionTitle"),
                     PhiStr("settings.navigations.kiosk.sectionDescription"));
   BeginSection(y, nullptr);
-  // The Mac's "Open external links in Kiosk" switch is not drawn until the
-  // client has an external-link entry point for it to steer.
+  AddToggleRow(y, PhiStr("settings.navigations.kiosk.externalLinks.title"),
+               prefs_->OpenExternalLinksInKiosk(), /*enabled=*/true,
+               "kioskexternal",
+               PhiStr("settings.navigations.kiosk.externalLinks.description"),
+               kChipIndent, 0xE8A7);
+  AddDividerRow(y);
   AddToggleRow(y, PhiStr("settings.navigations.kiosk.ctrlAlt.title"),
                prefs_->OpenKioskOnCtrlAltClick(), /*enabled=*/true,
                "kioskctrlalt",
@@ -7347,6 +7351,8 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
     host_->CaptureAnalytics(kAnalyticsModulePeek, kEventPeekAutoSettingChanged,
                             PhiFlagProperties("enabled", !item.on));
     host_->SetAutoPeekViewEnabled(!item.on);
+  } else if (item.action == "kioskexternal") {
+    host_->SetOpenExternalLinksInKiosk(!item.on);
   } else if (item.action == "kioskctrlalt") {
     host_->SetOpenKioskOnCtrlAltClick(!item.on);  // The Mac reports nothing.
   } else if (item.action == "devmode") {

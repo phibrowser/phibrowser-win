@@ -345,6 +345,23 @@ enum class WindowChangeReason : uint8_t {
 // keeps its record on the first two and drops it on the third
 // (SpaceManager.swift materializeParkedGhost: ensureProfileLoaded's failure
 // and PhiGhostMaterializeOutcome).
+// Where a window is in Browser's two-phase close (browser.h), as
+// PhiFramework::GetWindowCloseState reports it (ABI 18). The Mac bridge's
+// PhiWindowCloseState, value for value.
+enum class WindowCloseState : uint8_t {
+  // No such browser, or its deletion is scheduled: it is going on its own.
+  kGone = 0,
+  // The beforeunload phase is in flight: a prompt is up, or the close is
+  // unwinding after the user chose to leave.
+  kAttemptingClose = 1,
+  // Alive, not closing: the user kept the window (a beforeunload veto), or
+  // nobody asked it to close.
+  kNotAttempting = 2,
+  // Past beforeunload: every tab agreed and the unload handlers run. Nothing
+  // waits on the user any more.
+  kUnloading = 3,
+};
+
 enum class GhostRebuildFailure : uint8_t {
   kProfileNotLoaded = 1,  // the profile failed to load; keep the record
   kRefusedForNow = 2,     // loaded, then refused for now; keep the record
@@ -845,6 +862,24 @@ class PHI_ABI_INTERFACE PhiFrameworkDelegate {
   virtual void OnGhostWindowRebuildFailed(const char* profile_basename,
                                           int32_t window_id,
                                           GhostRebuildFailure reason) {}
+
+  // --- Links opened from other applications (ABI 18) ------------------------
+  // The URLs of a launch command line, before Chromium opens any tab for
+  // them: Phi set as the default browser and a link clicked in another
+  // application, `start https://…`, a shortcut. Both a cold start (no window
+  // yet; the call comes before the session is restored) and a second
+  // Phi.exe handing its command line to the running one. `*taken` = true
+  // makes the client their owner (the Mac's application(_:open:), which runs
+  // the URL rules, the external-links Kiosk preference and the cold-start
+  // wait before anything opens): Chromium then opens none of them, and a
+  // cold start goes on as if the command line had named no URL. Left false,
+  // Chromium opens them as it always has. `urls` and its strings are valid
+  // for the call only. Synchronous, from inside command-line processing: do
+  // not create or close windows in it (post a task).
+  virtual void OnExternalUrls(const char* const* urls,
+                              int count,
+                              bool cold_start,
+                              bool* taken) {}
 };
 
 // Client → framework. Implemented by the framework and handed to the client
@@ -2289,6 +2324,27 @@ class PHI_ABI_INTERFACE PhiFramework {
   // their history service starts. Negative values are ignored.
   virtual int GetHistoryRetentionDays() = 0;
   virtual void SetHistoryRetentionDays(int days) = 0;
+
+  // --- Window close state (ABI 18, the Mac's windowCloseStateForWindowId:) --
+  // Where `window_id` is in its close (WindowCloseState). After asking a
+  // window to close (CloseBrowserWindow), kNotAttempting means its
+  // beforeunload prompt was answered "Stay": the close was vetoed and the
+  // window stays.
+  virtual WindowCloseState GetWindowCloseState(int64_t window_id) = 0;
+
+  // --- URL rules for an external link (ABI 18) -------------------------------
+  // The routing table's decision for `url` with no source window (the
+  // table SetSpaceRoutingTable pushed, the matcher the navigation throttle
+  // uses), as JSON:
+  //   {"kind":"none"}                      no rule matched
+  //   {"kind":"ask","spaceId":"<default>"} an "ask every time" rule
+  //   {"kind":"kiosk"}                     a rule targeting Kiosk
+  //   {"kind":"space","spaceId":"<id>"}    a rule targeting a Space whose
+  //                                        window the table does not list
+  //   {"kind":"window","windowId":<id>}    a rule whose target the table
+  //                                        lists a window for
+  // Valid until the next call on this interface.
+  virtual const char* ResolveSpaceRouteJson(const char* url) = 0;
 };
 
 // --- In-process DevTools transport (docs/architecture-review.md §3.7) ----
@@ -2359,7 +2415,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 17;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 18;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework

@@ -170,6 +170,19 @@ void PhiFrameworkDispatcher::OnRouteURLToSpace(const char* space_id,
   coordinator_.url_router().OnRouteURLToSpace(space_id, url, source_window_id);
 }
 
+void PhiFrameworkDispatcher::OnExternalUrls(const char* const* urls,
+                                            int count,
+                                            bool cold_start,
+                                            bool* taken) {
+  std::vector<std::string> list;
+  for (int i = 0; urls && i < count; ++i) {
+    if (urls[i] && *urls[i]) {
+      list.emplace_back(urls[i]);
+    }
+  }
+  coordinator_.OnExternalUrls(std::move(list), cold_start, taken);
+}
+
 void PhiFrameworkDispatcher::OnAuthCallbackUrl(const char* url,
                                                bool* taken) {
   // Inside a navigation throttle: the account service checks the URL and

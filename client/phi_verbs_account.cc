@@ -21,6 +21,7 @@
 #include "client/phi_migration_window.h"
 #include "client/phi_sync_setup_window.h"
 #include "client/phi_control_dispatcher.h"
+#include "client/phi_kiosk_window.h"
 #include "client/phi_coordinator.h"
 #include "client/phi_onboarding_window.h"
 #include "client/phi_window_registry.h"
@@ -87,6 +88,21 @@ PhiVerbResult PhiControlDispatcher::VerbAccountSignOut(
   coordinator_->RequestSignOut();  // Re-arms the onboarding gate too.
   base::DictValue out;
   out.Set("signedIn", coordinator_->auth().signed_in());
+  return PhiVerbResult::Ok(std::move(out));
+}
+
+PhiVerbResult PhiControlDispatcher::VerbKioskList(const PhiVerbContext& ctx) {
+  // The Kiosk windows and their Open in target, for the box (PHI-2362).
+  base::ListValue rows;
+  for (PhiKioskWindow* kiosk : coordinator_->registry().Kiosks()) {
+    base::DictValue row;
+    row.Set("windowId", static_cast<double>(kiosk->window_id()));
+    row.Set("preferredSpaceId", kiosk->preferred_space_id());
+    row.Set("targetSpaceId", kiosk->target_space_id());
+    rows.Append(std::move(row));
+  }
+  base::DictValue out;
+  out.Set("kiosks", std::move(rows));
   return PhiVerbResult::Ok(std::move(out));
 }
 

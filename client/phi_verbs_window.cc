@@ -1231,6 +1231,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsGet(
   out.Set("peekPanelSize", coordinator_->settings().peek_panel_size);
   out.Set("openKioskOnCtrlAltClick",
           coordinator_->settings().open_kiosk_on_ctrl_alt_click);
+  out.Set("openExternalLinksInKiosk",
+          coordinator_->settings().open_external_links_in_kiosk);
   out.Set("newTabsAtTop", coordinator_->NewTabsAtTop());
   out.Set("pinScope", PhiPinScopeName(coordinator_->tab_store().pin_scope()));
   // With a profileId, the per-profile browsing settings too.
@@ -1394,6 +1396,11 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
     coordinator_->SetOpenKioskOnCtrlAltClick(*kiosk);
     ok = true;
   }
+  if (std::optional<bool> external =
+          ctx.params.FindBool("openExternalLinksInKiosk")) {
+    coordinator_->SetOpenExternalLinksInKiosk(*external);
+    ok = true;
+  }
   if (std::optional<bool> at_top = ctx.params.FindBool("newTabsAtTop")) {
     coordinator_->SetNewTabsAtTop(*at_top);
     ok = true;
@@ -1470,6 +1477,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
   out.Set("peekPanelSize", coordinator_->settings().peek_panel_size);
   out.Set("openKioskOnCtrlAltClick",
           coordinator_->settings().open_kiosk_on_ctrl_alt_click);
+  out.Set("openExternalLinksInKiosk",
+          coordinator_->settings().open_external_links_in_kiosk);
   out.Set("newTabsAtTop", coordinator_->NewTabsAtTop());
   out.Set("newTabBehavior",
           coordinator_->NewTabBehavior() == PhiNewTabBehavior::kOmnibox

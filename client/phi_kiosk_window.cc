@@ -394,6 +394,17 @@ void PhiKioskWindow::RefreshProfile() {
   }
 }
 
+void PhiKioskWindow::SetPreferredSpace(const std::string& space_id) {
+  if (incognito_ || preferred_space_id_ == space_id) {
+    return;  // An off-the-record Kiosk offers Incognito Spaces only.
+  }
+  preferred_space_id_ = space_id;
+  LOG(INFO) << "[PhiKiosk] window " << window_id_.value
+            << " prefers Space '" << space_id << "'";
+  RefreshSpaces();
+  ::InvalidateRect(hwnd(), nullptr, FALSE);
+}
+
 void PhiKioskWindow::RefreshSpaces() {
   spaces_.clear();
   target_space_id_.clear();
@@ -411,6 +422,14 @@ void PhiKioskWindow::RefreshSpaces() {
     spaces_.push_back(std::move(row));
   }
   if (!incognito_) {
+    // The Mac's KioskSpaceMenuTargetResolver.primarySpace: the preferred
+    // Space while it still exists, else the usual target (active, default).
+    for (const SpaceRow& row : spaces_) {
+      if (!preferred_space_id_.empty() && row.id == preferred_space_id_) {
+        target_space_id_ = row.id;
+        return;
+      }
+    }
     target_space_id_ = coordinator_->KioskTargetSpaceId();
     return;
   }
