@@ -709,6 +709,13 @@ void PhiAppMenu::RefreshHistory() {
   const PhiAppMenuNavState nav = services_->MenuNavState();
   SetEnabled(history_, kCmdBack, nav.can_go_back);
   SetEnabled(history_, kCmdForward, nav.can_go_forward);
+  // Show Full History is URL-driven (OnCommand) since the native History
+  // page, with no Chromium command route to enable it: it is always on, as
+  // Ctrl+H is (off the record the page says History is unavailable there).
+  // The row is created greyed out, so it has to be switched on here
+  // (PHI-2361).
+  SetEnabled(history_, kCmdShowFullHistory,
+             services_->MenuFramework() != nullptr);
   // No archive off the record (the Mac's viewArchive validation).
   SetEnabled(history_, kCmdViewArchive, !services_->MenuIncognito());
 }
