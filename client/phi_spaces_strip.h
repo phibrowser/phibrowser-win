@@ -242,7 +242,9 @@ class PhiSpacesStrip {
   // --- The create-Space form ----------------------------------------------
   void ShowCreateForm();
   void CommitCreateForm(const PhiNewSpaceSpec& spec);
-  void CancelCreateForm();
+  // Cancel / Esc. A Space switch while the form is up cancels it too, at
+  // once (`animated` false), before the switch reads the leaving palette.
+  void CancelCreateForm(bool animated = true);
   void PreviewTheme(const std::string& theme_id, int saturation);
   void PreviewPalette(const std::string& theme_id,
                       const PhiThemePalette& palette);

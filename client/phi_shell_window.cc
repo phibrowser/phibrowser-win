@@ -3083,6 +3083,16 @@ void PhiShellWindow::BrowserHostBeginSpaceSwap(
   // A switch whose band landed but whose page has not flipped yet settles
   // first, as an in-flight one does (CancelSwap).
   spaces_->RunLandedReveal();
+  // The pips, swipes and the mouse side buttons are read-only under the
+  // create form, but the menus, Ctrl+1..9 and Next / Previous Space still
+  // switch, as on the Mac. The form belongs to the Space it was opened
+  // from: cancel it at once, which also puts that Space's theme back
+  // before the switch takes it as the leaving palette (the Mac's d8413034,
+  // dismissCreateSpaceOverlay(animated: false) before the band slide saves
+  // the outgoing theme).
+  if (spaces_->creating() && space_id != active_space()) {
+    spaces_->CancelCreateForm(/*animated=*/false);
+  }
   if (layout_mode_ == PhiLayoutMode::kComfortable) {
     // No band to push in: the whole client area slides (phi_content_slide.h).
     // The content host defers the page exactly as for the band slide

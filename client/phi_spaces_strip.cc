@@ -943,7 +943,7 @@ void PhiSpacesStrip::CommitCreateForm(const PhiNewSpaceSpec& spec) {
   shell_->SpacesScheduleRefresh();  // The placeholder pip leaves the strip.
 }
 
-void PhiSpacesStrip::CancelCreateForm() {
+void PhiSpacesStrip::CancelCreateForm(bool animated) {
   if (!creating_) {
     return;
   }
@@ -951,7 +951,7 @@ void PhiSpacesStrip::CancelCreateForm() {
   creating_icon_.clear();
   creating_source_.clear();
   if (form_) {
-    form_->Hide(/*animated=*/true);
+    form_->Hide(animated);
   }
   shell_->SpacesSetCoveredContentSuppressed(false);
   EndPreview();
