@@ -128,6 +128,8 @@ class PhiHistoryPage : public PhiPanel {
   // Starts the query for the current filter from the first page.
   void Reload();
   void LoadMore();
+  // Days the "All dates" range of a grouped query covers.
+  int RetentionHorizonDays() const;
   void OnVisitsPage(uint64_t generation, const PhiHistoryResults& page);
   void LoadArchives();
   void ExpandGroup(const std::string& group_id);

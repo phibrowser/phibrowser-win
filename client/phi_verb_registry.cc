@@ -1013,6 +1013,9 @@ constexpr PhiParamField kSettingsSet[] = {
     {"windowMaterial", kParamString, kOptional, "",
      "The window backdrop: acrylic or mica."},
     {"restoreLastSession", kParamBool, kOptional, "", "Session restore."},
+    {"historyRetentionDays", kParamInt, kOptional, "",
+     "Days of browsing history kept: 30, 90, 360 or 0 (Forever). Test rig "
+     "only: a shorter retention deletes history."},
     {"peekViewEnabled", kParamBool, kOptional, "", "Peek's master switch."},
     {"autoPeekViewEnabled", kParamBool, kOptional, "", "Automatic peek."},
     {"autoPeekSameSiteLinksEnabled", kParamBool, kOptional, "",

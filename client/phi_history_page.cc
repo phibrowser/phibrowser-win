@@ -51,8 +51,10 @@ constexpr int kPageLimit = 100;
 constexpr int kContextLimit = 20;
 constexpr size_t kMaxSelection = 500;
 constexpr size_t kMaxOpen = 50;
-// The Mac's HistoryRetention: a grouped query over all dates spans 90 days.
-constexpr int kRetentionDays = 90;
+// The Mac's HistoryRetention.queryHorizonDays: a grouped query over all
+// dates spans the "Keep browsing history" setting, or for Forever ten years,
+// which stays within the 4000 local days a Chromium groups query accepts.
+constexpr int kForeverHorizonDays = 3650;
 constexpr UINT kFilterDelayMs = 350;
 
 const wchar_t kClassName[] = L"PhiHistoryPage";
@@ -953,7 +955,7 @@ void PhiHistoryPage::Reload() {
     return;
   }
   if (grouped_ && begin == 0) {
-    begin = AddDays(DayStart(end), -(kRetentionDays - 1));
+    begin = AddDays(DayStart(end), -(RetentionHorizonDays() - 1));
   }
   query_begin_ = begin;
   query_end_ = end;
@@ -1209,6 +1211,14 @@ void PhiHistoryPage::SelectAll() {
   LayoutChrome();
   LayoutRows();
   Invalidate();
+}
+
+int PhiHistoryPage::RetentionHorizonDays() const {
+  phi_framework::PhiFramework* framework =
+      controller_ ? controller_->framework() : nullptr;
+  // Without a framework, the Windows default: Forever.
+  const int days = framework ? framework->GetHistoryRetentionDays() : 0;
+  return days > 0 ? days : kForeverHorizonDays;
 }
 
 void PhiHistoryPage::OpenUrl(const std::string& url, bool new_tab) {
@@ -2409,6 +2419,9 @@ base::DictValue PhiHistoryPage::StateForTest() const {
   out.Set("loading", loading_);
   out.Set("loadFailed", load_failed_);
   out.Set("nextCursor", next_cursor_);
+  // The range the last query asked for (seconds since 1970).
+  out.Set("queryBegin", query_begin_);
+  out.Set("queryEnd", query_end_);
   out.Set("message", base::WideToUTF8(message_));
   out.Set("newActivity", new_activity_);
   base::ListValue rows;

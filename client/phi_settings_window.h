@@ -322,6 +322,11 @@ class PhiSettingsHost {
   virtual bool MV2SupportEnabled() const = 0;
   virtual bool MV2SupportInEffect() const = 0;
   virtual void SetMV2SupportEnabled(bool enabled) = 0;
+  // Advanced ▸ "Keep browsing history" (the Mac's HistoryRetentionPreference):
+  // days of browsing history every profile keeps, 0 for Forever (the
+  // Windows default). Setting it applies to every open profile at once.
+  virtual int HistoryRetentionDays() const = 0;
+  virtual void SetHistoryRetentionDays(int days) = 0;
   // Developer ▸ "Profiles agents can use": which profiles an agent may
   // bind a NEW agent Space to. Turning one off stops the next
   // agentSpace.create against it; Spaces already open are untouched.

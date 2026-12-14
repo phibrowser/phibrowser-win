@@ -2228,6 +2228,7 @@ Changes app settings. developerMode / allowAgentUserSpaces / testRig / analytics
 | `sidebarSpaceStripPosition` | string | no | — | The sidebar Space switcher: top or bottom. |
 | `windowMaterial` | string | no | — | The window backdrop: acrylic or mica. |
 | `restoreLastSession` | boolean | no | — | Session restore. |
+| `historyRetentionDays` | integer | no | — | Days of browsing history kept: 30, 90, 360 or 0 (Forever). Test rig only: a shorter retention deletes history. |
 | `peekViewEnabled` | boolean | no | — | Peek's master switch. |
 | `autoPeekViewEnabled` | boolean | no | — | Automatic peek. |
 | `autoPeekSameSiteLinksEnabled` | boolean | no | — | Automatic peek for same-site links too. |

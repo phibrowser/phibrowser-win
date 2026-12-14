@@ -1220,6 +1220,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsGet(
           coordinator_->settings().space_switcher_bottom ? "bottom" : "top");
   out.Set("windowMaterial", coordinator_->settings().window_material);
   out.Set("restoreLastSession", coordinator_->settings().restore_last_session);
+  // Advanced ▸ "Keep browsing history": days, 0 for Forever.
+  out.Set("historyRetentionDays", coordinator_->HistoryRetentionDays());
   out.Set("analyticsEnabled", coordinator_->settings().analytics_enabled);
   out.Set("peekViewEnabled", coordinator_->settings().peek_view_enabled);
   out.Set("autoPeekViewEnabled",
@@ -1354,6 +1356,18 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
     coordinator_->SetRestoreLastSession(*restore);
     ok = true;
   }
+  if (std::optional<int> days = ctx.params.FindInt("historyRetentionDays")) {
+    // A shorter retention deletes history, so over the pipe only the test
+    // rig may change it.
+    if (ctx.caller == ControlCaller::kPipe && !(ctx.principal.caps & kHost)) {
+      return PhiVerbResult::Fail(PhiErrorCode::kTestRigOnly);
+    }
+    if (*days != 0 && *days != 30 && *days != 90 && *days != 360) {
+      return PhiVerbOk(false);
+    }
+    coordinator_->SetHistoryRetentionDays(*days);
+    ok = true;
+  }
   // Peek's master first: turning it off drags the sub-switch down with it,
   // so a payload carrying both still ends where it asked to.
   if (std::optional<bool> peek = ctx.params.FindBool("peekViewEnabled")) {
@@ -1446,6 +1460,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
           coordinator_->settings().space_switcher_bottom ? "bottom" : "top");
   out.Set("windowMaterial", coordinator_->settings().window_material);
   out.Set("restoreLastSession", coordinator_->settings().restore_last_session);
+  // Advanced ▸ "Keep browsing history": days, 0 for Forever.
+  out.Set("historyRetentionDays", coordinator_->HistoryRetentionDays());
   out.Set("peekViewEnabled", coordinator_->settings().peek_view_enabled);
   out.Set("autoPeekViewEnabled",
           coordinator_->settings().auto_peek_view_enabled);

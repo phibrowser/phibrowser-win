@@ -6186,6 +6186,111 @@
     "zh-Hant": "AI 代理存取與權限都在「開發者」分頁中。"
    }
   },
+  "settings.advanced.historyRetention.foreverHint": {
+   "comment": "Mac key (translations by key); settings — Advanced ▸ Keep browsing history, phi_settings_window.cc: hint under the row when Forever is chosen",
+   "en": "Phi keeps your browsing history until you delete it.",
+   "interim": {
+    "de": "Phi behält deinen Browserverlauf, bis du ihn löschst.",
+    "es": "Phi conserva tu historial de navegación hasta que lo elimines.",
+    "fr": "Phi conserve votre historique de navigation jusqu'à ce que vous le supprimiez.",
+    "ja": "Phiは削除するまで閲覧履歴を保持します。",
+    "ko": "Phi는 직접 삭제할 때까지 방문 기록을 보관해요.",
+    "nl": "Phi bewaart je browsegeschiedenis totdat je die verwijdert.",
+    "pt-BR": "O Phi mantém seu histórico de navegação até que você o exclua.",
+    "zh-Hans": "Phi 会一直保留你的浏览历史记录，直到你将其删除。",
+    "zh-Hant": "Phi 會保留你的瀏覽記錄，直到你將其刪除。"
+   }
+  },
+  "settings.advanced.historyRetention.limitedHint": {
+   "comment": "Mac key (translations by key); settings — Advanced ▸ Keep browsing history, phi_settings_window.cc: hint under the row when a number of days is chosen; older history is deleted automatically in every profile",
+   "en": "Phi deletes browsing history older than this from every profile.",
+   "interim": {
+    "de": "Phi löscht älteren Browserverlauf aus allen Profilen.",
+    "es": "Phi elimina de todos los perfiles el historial de navegación anterior a este plazo.",
+    "fr": "Phi supprime de tous les profils l'historique de navigation antérieur à cette durée.",
+    "ja": "Phiはこれより古い閲覧履歴をすべてのプロファイルから削除します。",
+    "ko": "Phi는 이보다 오래된 방문 기록을 모든 프로필에서 삭제해요.",
+    "nl": "Phi verwijdert oudere browsegeschiedenis uit elk profiel.",
+    "pt-BR": "O Phi exclui de todos os perfis o histórico de navegação mais antigo que isso.",
+    "zh-Hans": "Phi 会从所有个人资料中删除早于此期限的浏览历史记录。",
+    "zh-Hant": "Phi 會從所有設定檔中刪除早於此期限的瀏覽記錄。"
+   }
+  },
+  "settings.advanced.historyRetention.option.30Days": {
+   "comment": "Mac key (translations by key); settings — Advanced ▸ Keep browsing history, phi_settings_window.cc: menu option: history older than 30 days is deleted",
+   "en": "30 days",
+   "interim": {
+    "de": "30 Tage",
+    "es": "30 días",
+    "fr": "30 jours",
+    "ja": "30日",
+    "ko": "30일",
+    "nl": "30 dagen",
+    "pt-BR": "30 dias",
+    "zh-Hans": "30 天",
+    "zh-Hant": "30 天"
+   }
+  },
+  "settings.advanced.historyRetention.option.360Days": {
+   "comment": "Mac key (translations by key); settings — Advanced ▸ Keep browsing history, phi_settings_window.cc: menu option: history older than 360 days is deleted",
+   "en": "360 days",
+   "interim": {
+    "de": "360 Tage",
+    "es": "360 días",
+    "fr": "360 jours",
+    "ja": "360日",
+    "ko": "360일",
+    "nl": "360 dagen",
+    "pt-BR": "360 dias",
+    "zh-Hans": "360 天",
+    "zh-Hant": "360 天"
+   }
+  },
+  "settings.advanced.historyRetention.option.90Days": {
+   "comment": "Mac key (translations by key); settings — Advanced ▸ Keep browsing history, phi_settings_window.cc: menu option: history older than 90 days is deleted",
+   "en": "90 days",
+   "interim": {
+    "de": "90 Tage",
+    "es": "90 días",
+    "fr": "90 jours",
+    "ja": "90日",
+    "ko": "90일",
+    "nl": "90 dagen",
+    "pt-BR": "90 dias",
+    "zh-Hans": "90 天",
+    "zh-Hant": "90 天"
+   }
+  },
+  "settings.advanced.historyRetention.option.forever": {
+   "comment": "Mac key (translations by key); settings — Advanced ▸ Keep browsing history, phi_settings_window.cc: menu option: history is never deleted automatically (the Windows default)",
+   "en": "Forever",
+   "interim": {
+    "de": "Unbegrenzt",
+    "es": "Siempre",
+    "fr": "Toujours",
+    "ja": "無期限",
+    "ko": "영구 보관",
+    "nl": "Altijd",
+    "pt-BR": "Para sempre",
+    "zh-Hans": "永久",
+    "zh-Hant": "永久"
+   }
+  },
+  "settings.advanced.historyRetention.title": {
+   "comment": "Mac key (translations by key); settings — Advanced ▸ Keep browsing history, phi_settings_window.cc: row title; a menu for how long Phi keeps browsing history before deleting it automatically",
+   "en": "Keep browsing history",
+   "interim": {
+    "de": "Browserverlauf behalten",
+    "es": "Conservar historial de navegación",
+    "fr": "Conserver l'historique de navigation",
+    "ja": "閲覧履歴の保存期間",
+    "ko": "방문 기록 보관",
+    "nl": "Browsegeschiedenis bewaren",
+    "pt-BR": "Manter histórico de navegação",
+    "zh-Hans": "保留浏览历史记录",
+    "zh-Hant": "保留瀏覽記錄"
+   }
+  },
   "settings.advanced.openTabIndicators.showToggle": {
    "comment": "Mac key (translations by key); settings — Settings window (phi_settings_window.cc) (Appearance ▸ Tabs)",
    "en": "Show open tab indicators"

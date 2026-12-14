@@ -69,6 +69,34 @@ namespace phi_client {
 
 namespace {
 
+// The Mac's HistoryRetention cases, in its menu order: days kept, 0 for
+// Forever.
+constexpr std::array<int, 4> kHistoryRetentionOptions = {30, 90, 360, 0};
+
+// The stored retention as a menu option. Like the Mac, a value the menu
+// does not offer shows as the default, which is Forever on Windows.
+int HistoryRetentionOption(int days) {
+  for (int option : kHistoryRetentionOptions) {
+    if (option == days) {
+      return days;
+    }
+  }
+  return 0;
+}
+
+const char* HistoryRetentionLabel(int days) {
+  switch (HistoryRetentionOption(days)) {
+    case 30:
+      return "settings.advanced.historyRetention.option.30Days";
+    case 90:
+      return "settings.advanced.historyRetention.option.90Days";
+    case 360:
+      return "settings.advanced.historyRetention.option.360Days";
+    default:
+      return "settings.advanced.historyRetention.option.forever";
+  }
+}
+
 // The Mac's TabArchivePreference.Interval and KioskArchivePreference.Interval
 // labels (minutes; negative = seconds, a developer value with no label).
 std::wstring TabArchiveIntervalLabel(int minutes) {
@@ -1953,6 +1981,22 @@ void PhiSettingsWindow::BuildAdvanced(int* y) {
                /*enabled=*/true, "keeppinnedloaded",
                PhiStr("settings.advanced.keepPinnedTabsLoaded.description"),
                kChipIndent, 0xE718);
+  EndSection(y);
+
+  // The Mac's browsing card holds "Restore last session" and, under it,
+  // "Keep browsing history" (18a6cb27). Restore is a General row on
+  // Windows, so the history row gets its own card here, in the Mac's place
+  // after the tab card.
+  BeginSection(y, nullptr);
+  {
+    const int days = HistoryRetentionOption(host_->HistoryRetentionDays());
+    AddPopupRow(y, PhiStr("settings.advanced.historyRetention.title"),
+                PhiStr(HistoryRetentionLabel(days)), "historyretention",
+                PhiStr(days == 0
+                           ? "settings.advanced.historyRetention.foreverHint"
+                           : "settings.advanced.historyRetention.limitedHint"),
+                kChipIndent, 0xE81C);  // History.
+  }
   EndSection(y);
 
   // The Mac's "Shorten links to selected text" row is not drawn: "Copy
@@ -7720,6 +7764,27 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
     ::DestroyMenu(menu);
     if (chosen >= 1 && chosen <= 3) {
       host_->SetPeekPanelSize(sizes[chosen - 1]);
+      ScheduleRebuild();
+    }
+  } else if (item.action == "historyretention") {
+    HMENU menu = ::CreatePopupMenu();
+    if (!menu) {
+      return;
+    }
+    const int current = HistoryRetentionOption(host_->HistoryRetentionDays());
+    for (UINT i = 0; i < kHistoryRetentionOptions.size(); ++i) {
+      const int days = kHistoryRetentionOptions[i];
+      ::AppendMenuW(menu, MF_STRING | (current == days ? MF_CHECKED : 0),
+                    i + 1, PhiStr(HistoryRetentionLabel(days)));
+    }
+    POINT anchor = {item.bounds.left, item.bounds.bottom};
+    ::ClientToScreen(hwnd(), &anchor);
+    const UINT chosen = static_cast<UINT>(PhiTrackPopupMenu(
+        menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, anchor.x,
+        anchor.y, 0, hwnd(), nullptr));
+    ::DestroyMenu(menu);
+    if (chosen >= 1 && chosen <= kHistoryRetentionOptions.size()) {
+      host_->SetHistoryRetentionDays(kHistoryRetentionOptions[chosen - 1]);
       ScheduleRebuild();
     }
   } else if (item.action == "autopip") {

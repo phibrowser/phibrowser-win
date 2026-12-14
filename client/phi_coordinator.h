@@ -655,6 +655,8 @@ class PhiCoordinator : public SidebarHost,
   bool MV2SupportEnabled() const override;
   bool MV2SupportInEffect() const override;
   void SetMV2SupportEnabled(bool enabled) override;
+  int HistoryRetentionDays() const override;
+  void SetHistoryRetentionDays(int days) override;
   void SetAgentProfileAllowed(const std::string& profile_id,
                               bool allowed) override;
   void OpenBrowserSettings() override;

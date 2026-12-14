@@ -2279,6 +2279,16 @@ class PHI_ABI_INTERFACE PhiFramework {
   virtual bool GoToNavigationHistoryEntry(int64_t window_id,
                                           int entry_id,
                                           int disposition) = 0;
+
+  // --- History retention (ABI 17, the Mac's historyRetentionDays) -----------
+  // How many days of browsing history every profile keeps before Chromium
+  // deletes it, held in Local State (phi.history_retention_days); 0 keeps
+  // history forever, which is what an absent key means on Windows (90 days on
+  // Mac). SetHistoryRetentionDays writes the setting and applies it at once to
+  // every loaded profile's history service; profiles loaded later read it when
+  // their history service starts. Negative values are ignored.
+  virtual int GetHistoryRetentionDays() = 0;
+  virtual void SetHistoryRetentionDays(int days) = 0;
 };
 
 // --- In-process DevTools transport (docs/architecture-review.md §3.7) ----
@@ -2349,7 +2359,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 16;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 17;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework

@@ -5404,6 +5404,18 @@ void PhiCoordinator::SetMV2SupportEnabled(bool enabled) {
   }
 }
 
+int PhiCoordinator::HistoryRetentionDays() const {
+  // Without a framework (or before it is up) show the Windows default:
+  // Forever.
+  return framework_ ? framework_->GetHistoryRetentionDays() : 0;
+}
+
+void PhiCoordinator::SetHistoryRetentionDays(int days) {
+  if (framework_) {
+    framework_->SetHistoryRetentionDays(days);
+  }
+}
+
 void PhiCoordinator::SetAllowAgentUserSpaces(bool enabled) {
   preferences_.SetAllowAgentUserSpaces(enabled);
 }
