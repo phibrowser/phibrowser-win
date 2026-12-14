@@ -235,7 +235,8 @@ struct PhiAccountProfileService::Job {
   RAW_PTR_EXCLUSION PhiAuth* auth = nullptr;  // Outlives every job.
   uint32_t generation = 0;
   std::string expected_sub;
-  std::string fallback_picture;  // Fetched when the profile GET fails.
+  std::string fallback_picture;  // The cached profile's; fetched when the
+                                 // profile GET fails.
   std::string cached_avatar_url;  // Skip the download when unchanged and
   std::string name;               // the cache has bytes (see below).
   bool have_cached_avatar = false;
@@ -293,10 +294,8 @@ void PhiAccountProfileService::BindSubject(const std::string& sub) {
   }
 }
 
-void PhiAccountProfileService::SyncWithSession(
-    PhiAuth* auth,
-    const std::string& sub,
-    const std::string& fallback_picture) {
+void PhiAccountProfileService::SyncWithSession(PhiAuth* auth,
+                                               const std::string& sub) {
   if (sub.empty()) {
     if (!synced_sub_.empty()) {
       synced_sub_.clear();
@@ -317,7 +316,8 @@ void PhiAccountProfileService::SyncWithSession(
     job->kind = Job::Kind::kFetch;
     job->auth = auth;
     job->expected_sub = sub;
-    job->fallback_picture = fallback_picture;
+    // The cached Core profile's picture, never the id_token's.
+    job->fallback_picture = profile_ ? profile_->picture : std::string();
     StartJob(std::move(job));
   }
 }

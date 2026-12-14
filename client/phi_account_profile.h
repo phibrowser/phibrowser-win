@@ -60,12 +60,13 @@ class PhiAccountProfileService {
   // The session moved: `sub` is the signed-in subject (empty when signed
   // out or reauthentication is required — no token, so no fetch). A cache
   // for another subject is dropped; a live session with no fresh profile
-  // starts a fetch. `fallback_picture` is the id_token's picture claim,
-  // fetched when the profile GET fails so an offline launch still has a
-  // face. UI thread.
-  void SyncWithSession(PhiAuth* auth,
-                       const std::string& sub,
-                       const std::string& fallback_picture);
+  // starts a fetch. Core is the only source of the avatar: when the GET
+  // fails, the account's cached profile picture is re-fetched (and the
+  // cached avatar bytes stay); with no cache the UI shows the default
+  // avatar. The id_token's picture claim is never used, because Auth0 can
+  // still hold an avatar URL Core no longer serves (the Mac's #448).
+  // UI thread.
+  void SyncWithSession(PhiAuth* auth, const std::string& sub);
   // Re-fetches the profile (and then the avatar) unless one is in flight or
   // the last fetch was recent (`force` ignores the interval) — the settings
   // window coming back to the front after the avatar editor. UI thread.

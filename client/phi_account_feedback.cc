@@ -66,7 +66,7 @@ void PhiAccountAndFeedback::Init(phi_framework::PhiFramework* framework,
   // profile behind it.
   auth_.Load(user_data_dir, notify_hwnd, notify_msg);
   profile_.Load(user_data_dir, notify_hwnd, notify_msg);
-  profile_.SyncWithSession(&auth_, ProfileSubject(), auth_.user().picture);
+  profile_.SyncWithSession(&auth_, ProfileSubject());
   // The feedback outbox: reports queued by earlier runs resume uploading
   // once the account is known (the Mac's FeedbackOutboxUploader.start).
   PhiFeedbackOutbox::Get().Start(user_data_dir, &auth_);
@@ -86,7 +86,7 @@ void PhiAccountAndFeedback::OnAuthChanged() {
                              base::DictValue());
     }
   }
-  profile_.SyncWithSession(&auth_, ProfileSubject(), auth_.user().picture);
+  profile_.SyncWithSession(&auth_, ProfileSubject());
   profile_.ApplyPending();
   host_.NoteAccountChanged();
   SyncFeedbackAccount();
