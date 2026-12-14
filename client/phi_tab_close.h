@@ -198,6 +198,8 @@ struct PhiClearedTabsBatch {
     std::string url;
     std::string title;
     std::string group_id;
+    // Pinned or bookmark-bound: such a row stays in the sidebar.
+    std::string tag;
   };
   uint64_t serial = 0;
   // A tab multi-selection's Close Tabs / Ctrl+W / Close Other Tabs (the
@@ -318,7 +320,8 @@ inline PhiClearedTabsBatch PhiCaptureClearedTabs(
   for (const TabSnapshot& tab : snapshot.tabs) {
     batch.order.push_back(tab.id.value);
     if (batch.pending.count(tab.id.value)) {
-      batch.pages.push_back({tab.id.value, tab.url, tab.title, tab.group_id});
+      batch.pages.push_back(
+          {tab.id.value, tab.url, tab.title, tab.group_id, tab.tag});
       group_ids.insert(tab.group_id);
     }
   }

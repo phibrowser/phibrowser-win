@@ -33,6 +33,7 @@
 #include "client/phi_about_window.h"
 #include "client/phi_agent_handoff_prompt.h"
 #include "client/phi_agent_overlay.h"
+#include "client/phi_agent_spaces.h"
 #include "client/phi_client_analytics.h"
 #include "client/phi_control_dispatcher.h"
 #include "client/phi_create_space_window.h"
@@ -3290,6 +3291,22 @@ void PhiCoordinator::NoteClearedTabs(
     live.insert(tab.id.value);
   }
   const uint64_t serial = history.NoteRemovals(live);
+  // A batch's pages can go over several snapshots: each confirmed one is
+  // archived as it goes, whether or not it is the batch's first.
+  for (const PhiClearedTabsBatch& batch : history.batches) {
+    ArchiveClosedPages(snapshot.window, batch);
+  }
+  // A batch out of every window's history (evicted, its window gone) can
+  // no longer be undone: its entries stay archived, the bookkeeping goes.
+  std::set<uint64_t> held;
+  for (const auto& [window_id, window_history] : clear_tabs_) {
+    for (const PhiClearedTabsBatch& batch : window_history.batches) {
+      held.insert(batch.serial);
+    }
+  }
+  std::erase_if(closed_archives_, [&](const auto& entry) {
+    return held.count(entry.first) == 0;
+  });
   if (serial == 0) {
     return;
   }
@@ -3325,10 +3342,111 @@ void PhiCoordinator::NoteClearedTabs(
   }
 }
 
+void PhiCoordinator::ArchiveClosedPages(BrowserId browser,
+                                        const PhiClearedTabsBatch& batch) {
+  if (batch.closed.empty() || !tab_archive_) {
+    return;
+  }
+  ClosedArchive& state = closed_archives_[batch.serial];
+  // The Space this window shows, through its own controller (a Space can
+  // be open in several windows): none for a Kiosk window. Incognito and
+  // agent Spaces keep no archive, as Auto Archive.
+  const PhiShellWindow* window = registry_.ControllerForBrowser(browser);
+  const std::string space_id =
+      window ? window->SpaceForBrowser(browser) : std::string();
+  const model::Space* space = nullptr;
+  for (const model::Space& candidate : space_manager().spaces()) {
+    if (!space_id.empty() && candidate.id == space_id) {
+      space = &candidate;
+      break;
+    }
+  }
+  if (!space || model::IsIncognitoSpaceId(space->id) ||
+      PhiIsAgentSpaceId(space->id)) {
+    state.done.insert(batch.closed.begin(), batch.closed.end());
+    return;
+  }
+  std::map<int, const PhiClearedTabsBatch::Page*> pages;
+  for (const PhiClearedTabsBatch::Page& page : batch.pages) {
+    pages[page.id] = &page;
+  }
+  const auto draft = [&] {
+    PhiTabArchiveRecord record;
+    record.source_profile_id = space->profile_id;
+    record.source_space_id = space->id;
+    record.source_space_name = space->name;
+    return record;
+  };
+  std::vector<PhiTabArchiveRecord> drafts;
+  // A split whose panes are all gone is one entry. A pane closed while its
+  // partners stay (closed on its own, or a partner refused its unload) is a
+  // page of its own below.
+  std::set<int> in_split;
+  for (const SplitSnapshot& split : batch.splits) {
+    const std::vector<TabId> panes = PhiSplitPanes(split);
+    bool all_closed = true;
+    bool waiting = false;
+    bool bound = false;
+    for (const TabId pane : panes) {
+      all_closed = all_closed && batch.closed.count(pane.value) > 0;
+      waiting = waiting || state.done.count(pane.value) == 0;
+      const auto page = pages.find(pane.value);
+      bound = bound || page == pages.end() || !page->second->tag.empty();
+    }
+    if (!all_closed || !waiting) {
+      continue;
+    }
+    for (const TabId pane : panes) {
+      in_split.insert(pane.value);
+      state.done.insert(pane.value);
+    }
+    if (bound) {
+      continue;
+    }
+    PhiTabArchiveRecord record = draft();
+    for (const TabId pane : panes) {
+      const PhiClearedTabsBatch::Page& page = *pages[pane.value];
+      record.members.push_back({page.url, page.title});
+    }
+    record.split_layout =
+        split.layout == phi_framework::SplitLayout::kHorizontal ? "horizontal"
+                                                                : "vertical";
+    record.split_ratio = split.ratio;
+    if (panes.size() > 2) {
+      record.split_fractions = PhiSplitFractions(split);
+    }
+    drafts.push_back(std::move(record));
+  }
+  for (const PhiClearedTabsBatch::Page& page : batch.pages) {
+    if (!batch.closed.count(page.id) || state.done.count(page.id) ||
+        in_split.count(page.id)) {
+      continue;
+    }
+    state.done.insert(page.id);
+    if (!page.tag.empty()) {
+      continue;
+    }
+    PhiTabArchiveRecord record = draft();
+    record.members.push_back({page.url, page.title});
+    drafts.push_back(std::move(record));
+  }
+  const std::vector<std::string> ids =
+      tab_archive_->SaveClosed(std::move(drafts));
+  state.ids.insert(state.ids.end(), ids.begin(), ids.end());
+}
+
 std::vector<int> PhiCoordinator::RestoreClearedTabs(
     BrowserId browser,
     const PhiClearedTabsBatch& batch,
     std::map<int, int>* new_ids) {
+  // An Undo: the close never happened, so neither did its archiving.
+  if (const auto archived = closed_archives_.find(batch.serial);
+      archived != closed_archives_.end()) {
+    if (!archived->second.ids.empty() && tab_archive_) {
+      tab_archive_->Delete(archived->second.ids);
+    }
+    closed_archives_.erase(archived);
+  }
   std::vector<int> restored;
   const phi_framework::WindowSnapshot* snapshot = window_model_.Get(browser);
   if (!framework_ || !snapshot) {
