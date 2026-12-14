@@ -12,6 +12,7 @@
 #include "base/values.h"
 #include "client/phi_client_analytics.h"
 #include "client/phi_extension_action.h"
+#include "client/phi_features.h"
 #include "client/phi_feedback_outbox.h"
 #include "client/phi_i18n.h"
 #include "client/phi_ids.h"
@@ -64,7 +65,12 @@ void PhiAccountAndFeedback::Init(phi_framework::PhiFramework* framework,
   // Restore the Auth0 session (validated in the background; the message
   // refreshes the settings pane whenever the state settles) and the cached
   // profile behind it.
-  auth_.Load(user_data_dir, notify_hwnd, notify_msg);
+  // The open-source build has no Phi account (the Mac's
+  // supportsAuthentication false): a PhiAuth.dat left by another build is
+  // never read, so no token is refreshed and no account data or sync starts.
+  if constexpr (kPhiSupportsAuthentication) {
+    auth_.Load(user_data_dir, notify_hwnd, notify_msg);
+  }
   profile_.Load(user_data_dir, notify_hwnd, notify_msg);
   profile_.SyncWithSession(&auth_, ProfileSubject());
   // The feedback outbox: reports queued by earlier runs resume uploading
@@ -151,6 +157,9 @@ const std::vector<uint8_t>& PhiAccountAndFeedback::AccountAvatarCircle(
 }
 
 void PhiAccountAndFeedback::RequestSignIn() {
+  if constexpr (!kPhiSupportsAuthentication) {
+    return;  // Guest-only: every sign-in entry point ends here.
+  }
   auth_.BeginSignIn([this](const std::string& url) {
     // The hosted login rides in the onboarding window's off-the-record
     // browser, never a browsing-profile tab (its cookies would persist

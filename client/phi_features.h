@@ -57,6 +57,24 @@ inline constexpr bool kPhiDevHooks = true;
 inline constexpr bool kPhiDevHooks = false;
 #endif
 
+// The open-source build (the Mac's PHI_OSS_BUILD, docs/open-source-build.md):
+// build-client.py --oss-build defines PHI_OSS_BUILD; official and ordinary
+// self-built clients never do. A compile-time switch, never a runtime pref.
+// Under it the client is Guest-only (no Phi account, so no sign-in, account
+// data or sync), the Phi AI surfaces stay off, Chromium's usage statistics
+// and crash reports are switched off at every launch, and the PostHog
+// pipeline and the WinSparkle updater are compiled out (build-client.py
+// stages no WinSparkle.dll and fails the build if the DLL still names
+// them). Gate with `if constexpr` so both configurations keep compiling.
+#if defined(PHI_OSS_BUILD)
+inline constexpr bool kPhiOssBuild = true;
+#else
+inline constexpr bool kPhiOssBuild = false;
+#endif
+// The Mac's PhiBuildCapabilities.
+inline constexpr bool kPhiSupportsAuthentication = !kPhiOssBuild;
+inline constexpr bool kPhiSupportsAI = !kPhiOssBuild;
+
 }  // namespace phi_client
 
 #endif  // PHIBROWSER_WIN_CLIENT_PHI_FEATURES_H_

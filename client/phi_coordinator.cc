@@ -350,6 +350,12 @@ void PhiCoordinator::OnFrameworkReady(phi_framework::PhiFramework* framework,
   // this callback).
   ResolveInitialAccess();
   SyncChromiumAccount();
+  if constexpr (kPhiOssBuild) {
+    // The Mac's OSS applicationDidFinishLaunching: Chromium's usage
+    // statistics and crash reports off at every launch, whatever a profile
+    // or the Windows user's usagestats value said.
+    framework_->SetMetricsReportingEnabled(false);
+  }
 }
 
 // static
@@ -3054,6 +3060,9 @@ bool PhiCoordinator::IsReaderActive(int tab_id, const std::string& url) const {
 }
 
 void PhiCoordinator::RequestToggleSidecar(int tab_id) {
+  if constexpr (!kPhiSupportsAI) {
+    return;  // No Chat pane in the open-source build (supportsAI false).
+  }
   surface_coordinator_.ToggleSidecar(TabId{tab_id});
 }
 
@@ -6334,6 +6343,15 @@ void PhiCoordinator::DiscardSignedOutSession() {
 // --- The onboarding gate ------------------------------------------------------
 
 void PhiCoordinator::ResolveInitialAccess() {
+  if constexpr (!kPhiSupportsAuthentication) {
+    // The open-source build is Guest-only (the Mac's
+    // resolveBrowserAccessFromAuthentication → enterGuestMode): no session
+    // was loaded, no sign-in screen, Chromium's windows show at once.
+    preferences_.SetGuestModeEnabled(true);
+    access_ = Access::kGuest;
+    LOG(INFO) << "[PhiClient] access: guest (open-source build)";
+    return;
+  }
   const bool skip =
       preferences_.SkipOnboarding() ||
       base::CommandLine::ForCurrentProcess()->HasSwitch("skip-onboarding");

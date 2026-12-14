@@ -18,6 +18,32 @@
 #include "client/phi_update_cache.h"
 #include "client/phi_version.h"
 
+#if defined(PHI_OSS_BUILD)
+
+// The open-source build has no updater (the Mac's OSS build compiles Sparkle
+// out): no feed URL, no signing key, no WinSparkle.dll is loaded or staged.
+// Every caller sees an updater that is not there, as when the DLL is absent.
+namespace phi_client {
+// static
+void PhiUpdater::Init(HWND, UINT, UINT) {}
+// static
+bool PhiUpdater::CheckForUpdateWithUi() {
+  return false;
+}
+// static
+bool PhiUpdater::Available() {
+  return false;
+}
+// static
+bool PhiUpdater::UpdateAvailable() {
+  return false;
+}
+// static
+void PhiUpdater::Shutdown() {}
+}  // namespace phi_client
+
+#else  // !defined(PHI_OSS_BUILD)
+
 namespace phi_client {
 
 namespace {
@@ -561,3 +587,5 @@ void PhiUpdater::Shutdown() {
 }
 
 }  // namespace phi_client
+
+#endif  // defined(PHI_OSS_BUILD)

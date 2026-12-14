@@ -237,6 +237,13 @@ PhiTelemetry::PhiTelemetry() {
 PhiTelemetry::~PhiTelemetry() = default;
 
 void PhiTelemetry::Start(const std::wstring& user_data_dir) {
+#if defined(PHI_OSS_BUILD)
+  // The open-source build has no product analytics (the Mac's OSS build
+  // compiles PostHog out): phi_telemetry.json is never read, so no collector
+  // is ever named and every event is dropped at RecordEvent.
+  (void)user_data_dir;
+  return;
+#else
   ::EnterCriticalSection(&lock_);
   const bool already = started_;
   started_ = true;
@@ -297,6 +304,7 @@ void PhiTelemetry::Start(const std::wstring& user_data_dir) {
   thread_ = ::CreateThread(nullptr, 0, &PhiTelemetry::UploadThread, this, 0,
                            nullptr);
   LOG(INFO) << "[telemetry] uploader started for " << endpoint;
+#endif  // defined(PHI_OSS_BUILD)
 }
 
 void PhiTelemetry::SetEnabled(bool enabled) {

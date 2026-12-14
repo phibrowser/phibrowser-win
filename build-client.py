@@ -286,6 +286,13 @@ def main():
                              "developer-only hooks (env overrides for the "
                              "appcast and vault helper, plaintext dev vault)."
                              " Never for a release build.")
+    parser.add_argument("--oss-build", action="store_true",
+                        help="define PHI_OSS_BUILD: the open-source build "
+                             "(docs/open-source-build.md). Guest-only, no "
+                             "Phi account, sync or AI, Chromium metrics off, "
+                             "no PostHog pipeline and no updater; "
+                             "WinSparkle.dll is not staged, and the build "
+                             "fails if the client still carries any of them.")
     parser.add_argument("--only", action="append", default=[],
                         metavar="STEM",
                         help="compile only these client sources (stem, e.g. "
@@ -326,6 +333,23 @@ def main():
     ]
     if args.dev_hooks:
         cpp_flags.append("-DPHI_DEV_HOOKS=1")
+    if args.oss_build:
+        cpp_flags.append("-DPHI_OSS_BUILD=1")
+    # Objects are reused by mtime; a different set of build switches in the
+    # same out dir must not link objects compiled under the other set.
+    switches = " ".join(f for f in cpp_flags if f.startswith("-DPHI_"))
+    switches_stamp = os.path.join(obj_root, "switches.txt")
+    old_switches = None
+    if os.path.exists(switches_stamp):
+        with open(switches_stamp) as f:
+            old_switches = f.read()
+    if old_switches != switches:
+        if old_switches is not None:
+            print(f"build switches changed ({old_switches!r} -> "
+                  f"{switches!r}): recompiling everything")
+        args.force = True
+        with open(switches_stamp, "w") as f:
+            f.write(switches)
 
     # What each object depends on, so an unrelated edit rebuilds nothing.
     client_headers = max(newest_mtime(CLIENT_DIR, CORE_CLIENT_DIR),
@@ -458,20 +482,61 @@ def main():
     with open(os.path.join(resources_dir, CLIENT_RESOURCES_MANIFEST),
               "w") as f:
         f.write("\n".join(sorted(RESOURCES + CLIENT_RESOURCE_TREES)) + "\n")
-    # Stage the vendored WinSparkle.dll beside the client: the updater loads
-    # it from the exe's own dir (third_party/winsparkle carries the release's
-    # x64 and arm64 builds).
-    winsparkle = os.path.join(THIRD_PARTY, "winsparkle", args.arch,
-                              "WinSparkle.dll")
-    if not os.path.exists(winsparkle):
-        sys.exit(f"no vendored WinSparkle.dll for {args.arch}: {winsparkle}")
     staged = os.path.join(out_dir, "WinSparkle.dll")
-    if (not os.path.exists(staged) or
-            os.path.getmtime(staged) < os.path.getmtime(winsparkle)):
-        shutil.copy2(winsparkle, staged)
-        print("staged WinSparkle.dll")
+    if args.oss_build:
+        # The open-source build has no updater: no WinSparkle.dll beside the
+        # client (an earlier official build's copy in this out dir goes), and
+        # the client must not carry the updater, the analytics pipeline or
+        # the account sign-in (the Mac's prune_open_source_build.sh check).
+        if os.path.exists(staged):
+            os.remove(staged)
+            print("removed WinSparkle.dll (open-source build)")
+        check_open_source_client(os.path.join(out_dir, "phi_client.dll"))
+    else:
+        # Stage the vendored WinSparkle.dll beside the client: the updater
+        # loads it from the exe's own dir (third_party/winsparkle carries
+        # the release's x64 and arm64 builds).
+        winsparkle = os.path.join(THIRD_PARTY, "winsparkle", args.arch,
+                                  "WinSparkle.dll")
+        if not os.path.exists(winsparkle):
+            sys.exit(f"no vendored WinSparkle.dll for {args.arch}: "
+                     f"{winsparkle}")
+        if (not os.path.exists(staged) or
+                os.path.getmtime(staged) < os.path.getmtime(winsparkle)):
+            shutil.copy2(winsparkle, staged)
+            print("staged WinSparkle.dll")
 
     print("CLIENT BUILD OK: " + os.path.join(out_dir, "phi_client.dll"))
+
+
+# What an open-source phi_client.dll must not contain: each is a string only
+# the compiled-out code holds (the updater's DLL, feed and entry points, the
+# analytics pipeline's config file and collector path, the Auth0 sign-in).
+OSS_FORBIDDEN = (
+    ("updater", "WinSparkle.dll"),
+    ("updater", "win_sparkle_init"),
+    ("updater", "ota.phibrowser.com"),
+    ("analytics", "phi_telemetry.json"),
+    ("analytics", "phi_telemetry_spool.json"),
+    ("sign-in", "PhiAuth.dat"),
+)
+
+
+def check_open_source_client(dll):
+    """Fails the build when an open-source client still carries a removed
+    component (narrow and UTF-16 strings both)."""
+    with open(dll, "rb") as f:
+        data = f.read()
+    found = []
+    for what, text in OSS_FORBIDDEN:
+        if (text.encode("ascii") in data or
+                text.encode("utf-16-le") in data):
+            found.append(f"{what}: {text}")
+    if found:
+        sys.exit("open-source build check FAILED, phi_client.dll still "
+                 "carries:\n  " + "\n  ".join(found))
+    print("open-source build check OK: no updater, analytics pipeline or "
+          "sign-in in phi_client.dll, no WinSparkle.dll staged")
 
 
 if __name__ == "__main__":

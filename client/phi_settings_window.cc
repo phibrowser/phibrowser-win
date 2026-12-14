@@ -849,6 +849,10 @@ bool PhiSettingsWindow::ShowSection(const std::string& name) {
     if (name == "ai" && !kPhiAiEnabled) {
       return false;
     }
+    // Sync needs a Phi account, which the open-source build never has.
+    if (name == "sync" && !kPhiSupportsAuthentication) {
+      return false;
+    }
     if (g_instance) {
       g_instance->section_ = name;
       g_instance->scroll_ = 0;
@@ -1901,6 +1905,9 @@ void PhiSettingsWindow::BuildAbout(int* y) {
                      content_left_ + Scaled(kCardPadding) + Scaled(kAboutMark),
                      area.top + Scaled(kAboutMark)};
       items_.push_back(std::move(mark));
+    }
+    // No Check for Update in the open-source build: it has no updater.
+    if (area.right > area.left && !kPhiOssBuild) {
       const int mid = (area.top + area.bottom) / 2;
       area.top = mid - Scaled(kPillHeight) / 2;
       area.bottom = area.top + Scaled(kPillHeight);
@@ -3737,7 +3744,7 @@ void PhiSettingsWindow::BuildAccount(int* y) {
   const bool reauth = account_->AccountReauthRequired();
   const bool busy = account_->AccountBusy();
   const std::string error = account_->AccountLastError();
-  const bool show_card = signed_in && !reauth;
+  const bool show_card = kPhiSupportsAuthentication && signed_in && !reauth;
   int bottom = top;
   if (show_card) {
     Item card;
@@ -3785,7 +3792,9 @@ void PhiSettingsWindow::BuildAccount(int* y) {
     items_.push_back(std::move(download));
   }
   const int right_left = show_card ? left + card_w + Scaled(16) : left;
-  {
+  // The open-source build's pane is the Default Browser section alone (the
+  // Mac's OSS AccountSettingViewController): no account row, no sign-in.
+  if constexpr (kPhiSupportsAuthentication) {
     // The account row (the Mac's 92pt AccountView): the avatar with its
     // edit badge, the name with its pencil, the email, a status line, and
     // the one action — Sign out / Reauthenticate / Cancel / Sign in.
@@ -3894,7 +3903,8 @@ void PhiSettingsWindow::BuildAccount(int* y) {
                      top + Scaled(34 + kSmallButtonHeight)};
     items_.push_back(std::move(button));
   }
-  const int section_top = top + Scaled(92) + Scaled(20);
+  const int section_top =
+      kPhiSupportsAuthentication ? top + Scaled(92) + Scaled(20) : top;
   {
     // Default Browser (the Mac's 74pt section), with a LIVE button.
     Item card;
@@ -4318,7 +4328,8 @@ void PhiSettingsWindow::Rebuild() {
   const auto unmounted = [developer](const char* id) {
     const std::string name(id);
     return (!developer && name == "developer") ||
-           (!kPhiAiEnabled && name == "ai");
+           (!kPhiAiEnabled && name == "ai") ||
+           (!kPhiSupportsAuthentication && name == "sync");
   };
   RECT client = {};
   ::GetClientRect(hwnd(), &client);
@@ -4526,7 +4537,8 @@ void PhiSettingsWindow::BuildSearchResults(int* y) {
   int total = 0;
   for (const Page& page : kPages) {
     const std::string id(page.id);
-    if ((id == "developer" && !developer) || (id == "ai" && !kPhiAiEnabled)) {
+    if ((id == "developer" && !developer) || (id == "ai" && !kPhiAiEnabled) ||
+        (id == "sync" && !kPhiSupportsAuthentication)) {
       continue;
     }
     const size_t start = items_.size();

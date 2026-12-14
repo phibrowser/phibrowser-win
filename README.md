@@ -81,6 +81,10 @@ out\Release\Phi.exe --user-data-dir=%TEMP%\phi-dev
 
 `fetch-framework.py` downloads the prebuilt framework this commit is pinned to in `framework.lock` and checks its SHA-256. `build-client.py` produces `phi_client.dll` beside it, in a few minutes the first time and seconds after an edit. It uses clang-cl if it finds one and MSVC otherwise. Use a separate `--user-data-dir` so a development build never touches an installed Phi Browser.
 
+#### The open-source build
+
+`python build-client.py --oss-build` builds the open-source configuration, off by default, the same as the Mac's `PHI_OSS_BUILD`. It is Guest-only, with no sign-in, account or sync, and the AI surfaces stay off. Chromium's usage statistics and crash reports are switched off at every launch. The analytics pipeline and the updater are compiled out, and `WinSparkle.dll` is not staged. The build fails if `phi_client.dll` still carries any of them. See [`docs/open-source-build.md`](docs/open-source-build.md) for the full list and the Mac behaviour that has no Windows counterpart.
+
 The framework is `Phi.exe`, `chrome.dll` and their runtime files. It is prebuilt because building Chromium takes hours and tens of gigabytes, and its source is not published. `client/compat` is the small layer that stands in for the parts of Chromium's `base` the client uses.
 
 <br>

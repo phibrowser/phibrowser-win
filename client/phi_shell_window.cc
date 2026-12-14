@@ -7701,8 +7701,10 @@ void PhiShellWindow::RefreshFieldExtensions() {
       for (const base::Value& value : parsed->GetList()) {
         const base::DictValue* dict = value.GetIfDict();
         const std::string* id = dict ? dict->FindString("id") : nullptr;
-        if (id && *id == kPhiSidecarExtensionId) {
-          sidecar = true;  // The Chat capsule's gate.
+        if (kPhiSupportsAI && id && *id == kPhiSidecarExtensionId) {
+          // The Chat capsule's gate; never in the open-source build, whose
+          // AI suite is off (the Mac's supportsAI false).
+          sidecar = true;
         }
         // Phi's own extensions never take a slot, whatever the profile's
         // pins say (Sidecar is the chat pane, not a toolbar icon).

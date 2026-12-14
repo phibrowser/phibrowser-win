@@ -341,9 +341,13 @@ void PhiAppMenu::BuildStatic() {
 
   // Help ▸.
   row(help_, kCmdAbout, "appMenu.about", fluent::kInfo);
-  // Live only when WinSparkle.dll is deployed beside the client.
-  row(help_, kCmdCheckUpdate, "appMenu.checkForUpdate", fluent::kSync,
-      PhiUpdater::Available());
+  // Live only when WinSparkle.dll is deployed beside the client; not there
+  // at all in the open-source build, which has no updater (the Mac's OSS
+  // menu drops Check for Update).
+  if constexpr (!kPhiOssBuild) {
+    row(help_, kCmdCheckUpdate, "appMenu.checkForUpdate", fluent::kSync,
+        PhiUpdater::Available());
+  }
   // The Windows release notes, as Settings ▸ About's row (PHI-2217). No
   // Documentation row: neither client has a page behind it.
   row(help_, kCmdWhatsNew, "appMenu.whatsNew", fluent::kLightbulb);

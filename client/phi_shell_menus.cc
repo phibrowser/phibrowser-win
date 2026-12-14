@@ -934,7 +934,7 @@ PhiMenuSpec PhiBuildProfileMenu(const PhiProfileMenuInputs& in) {
       in.new_incognito_window_chord);
   items.push_back(PhiMenuItem::Separator());
   row("profile.settings", "profile.menu.settings", in.settings_chord);
-  if (!in.signed_in) {
+  if (kPhiSupportsAuthentication && !in.signed_in) {
     // Guest Mode / signed out: the Mac's trailing Sign in (its
     // supportsAuthentication && !isAuthenticated).
     row("profile.signIn", "profile.menu.signIn", std::wstring());
