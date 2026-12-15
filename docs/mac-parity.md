@@ -7,8 +7,8 @@ either the decision to leave it out or that it still needs to be built.
 It is a list of surfaces, not of code: how a feature is implemented is in
 the owning doc each row points to.
 
-**Checked against phibrowser-mac `6a51b1a9` (2026-12-07) and
-phibrowser-win dev `0a156c3`, on 2026-12-08.**
+**Checked against phibrowser-mac `e18df43e` (2026-12-15) and
+phibrowser-win dev `bb596ac`, on 2026-12-15.**
 
 ## Legend
 
@@ -126,6 +126,14 @@ Two standing decisions cover many rows and are not repeated in full:
 | Group Overview page | yes | yes | ✅ | |
 | Tab Switcher includes all Spaces (Mac `cde2a6a1`, `c8c96bca`, 2026-11-04/05) | Settings ▸ Spaces toggle, off by default; Ctrl+Tab lists recent tabs from every Space of the window and switches Space when needed; only Spaces with the same profile and Incognito state, never agent Spaces | the same toggle in Settings ▸ Spaces (`tabSwitcherIncludesAllSpaces`); the shell stamps each tab when it takes its Space's focus and again when the window leaves that Space, and the switcher merges by stamp | ✅ | Ported 2026-11-10, checked on nuc: off stays in the Space, on reaches the other Space's last tab and switches Space. Stamps start at launch, so tabs not seen since then follow in strip order. |
 | Replace Saved URL with Current, on pins and bookmarks (Mac `0d8342c4`, 2026-11-09) | "Edit Pinned Tab ▸" and "Edit Bookmark ▸" submenus hold Edit URL and the new row; enabled when the item is open, not a split, not Incognito and its page has left the saved URL | the same two submenus and rule; it saves only, the page stays | ✅ | Ported 2026-11-10, checked on nuc on a pinned cell. The bookmark row shares the code and was not exercised. |
+| Site previews on pinned tab and bookmark hover: Gmail, Notion, Linear and Calendar cards, activity dots, Settings ▸ Advanced "Content aware tab preview" (Mac `5e2a2089` and 13 follow-ups, 2026-12-07..11) | interactive card with recent items, unread / upcoming-event dots on pins (Comfortable strip too), per-site switches | no; the pin and bookmark hover card is a snapshot, click-through, live tabs only | ❓ | 2026-12-15 (§9): client-only (the data comes from the bundled Mirage over `BroadcastToExtensions`, the profile's own web session; no fork change), but L: a preview store with polling, an interactive card, a Calendar timeline, dots, Settings rows, strings. Testing needs signed-in Gmail / Notion / Linear / Calendar accounts on a box profile. Your call: build it, and with which test accounts. |
+| Rename a tab, name a split, give a tab or split a custom icon; Advanced ▸ "Double-click to rename tabs" (Mac `d63a553b`, `d91c7f7b`, `3ecf19f3`, `1b550ea1`, `7572e282`, `37f72183`, `af07637b`, 2026-12-09..14) | double-click or menu rename, a named split drawn as one tab, icons from the Space icon picker, names in omnibox results, undo | pins, bookmarks, folders and groups rename; pins take an icon; ordinary tabs and splits neither | 🔧 | 2026-12-15 (§9): needs fork exports at a new ABI (the fork already keeps the names and icons, `c501147e8f5b`, `dd887c604f3b`): set a tab's / split's custom title and icon, carry them in the tab and split snapshots and `RestoreTabs`, and `customTitle` / `customIcon` in the omnibox results JSON. Client M–L after that. The open-tab favicon part of `37f72183` (open-tab rows in the omnibox show the page favicon instead of the globe) is client-only and S; it was written and left out of this pass because it was not checked on a box. Waiting on the decision to do the fork step. |
+| Duplicate a bookmark or folder (Mac `af7e1d2c`, 2026-12-09) | right below the original, the open page's address and title, a folder with its contents; Undo removes it | yes | ✅ | 2026-12-15: `bm.duplicate` after Edit / New Nested Folder; `PhiCoordinator::DuplicateBookmarkRow`. A split bookmark whose live split changed its pane count is copied as saved (the Mac copies the live panes). |
+| Undo hint after deleting a bookmark folder (Mac `c55d63c5`, 2026-12-09) | "Folder deleted. Use ⌘Z to undo." toast | yes, "…Use Ctrl+Z to undo." | ✅ | 2026-12-15. Top-centre, where every Windows toast stands (the Mac's is top-trailing). |
+| Shift + mouse wheel switches Spaces (Mac `cf075f87`, 2026-12-14) | over the sidebar, the floating sidebar and Comfortable's strip; one notch one Space, down = next, no wrap, notches swallowed while a switch slides | yes | ✅ | 2026-12-15: `PhiShellWindow::ShiftWheelSpace`. Windows cannot tell a touchpad's Shift+scroll from a wheel (no scroll phases), so parts of a notch add up to one step instead of being ignored. |
+| Rearrange the sidebar bottom bar by dragging, hide a button by dragging it out (Mac `7fb5f12f`, `cd041a0b`, 2026-12-14/15) | live reorder, a spacer, a one-time tip, drag-out hides | no; buttons hide from the area menu's Bottom Buttons submenu, fixed order | ❓ | 2026-12-15 (§9): client-only, L (an order pref, press-to-drag buttons, a drop preview, a drag-out without macOS's poof). Your call. |
+| Move a tab group to another Space (Mac `41d4ec3e`, 2026-12-14) | group menu ▸ Move to Space, undoable | no | ❓ | 2026-12-15 (§9): two ways. Client-only M: move each member (or reopen by URL across profiles) and regroup; weak on splits in the group and on an empty target window. Or a fork export (`MoveTabGroupToWindowById`, Chromium's detach/insert of a group, works on an empty window) at a new ABI, S on the fork side. Your call. |
+| Move a split to another Space; undo a move into another profile's Space (Mac `d06410ea`, 2026-12-15) | split menus ▸ Move to Space; Undo takes the copy back | single tabs, a selection and bookmarks move; splits do not; undo of a cross-profile move leaves the copy (`space-undo.md`) | 🔧 | 2026-12-15 (§9): client M, not built in this pass. Seen while checking: `TransferTabToSpace` appears to do nothing for a target Space of another profile that has an open window (the fork refuses a cross-profile move and the client only falls back for Incognito); needs a box check first. |
 
 ## 3. Address bar and page
 
@@ -221,7 +229,7 @@ Two standing decisions cover many rows and are not repeated in full:
 | Shadow windows, cursor / effects, captureWindow, reader verbs, user messages | yes | yes | ✅ | |
 | User-Space verbs: spaces, profiles, bookmarks, pins, groups, split, URL rules, downloads | yes | yes, plus window / menu / layout / theme / settings / feedback / account / onboarding / sync families | ✅ | Windows is a superset. |
 | `agentSpace.app.info` (which Phi build is answering) | `docs/agent-app-info.md` | `capabilities` + `ping`, no `app.info` | 🔧 | One verb; the skill should see the same reply shape on both platforms. |
-| Notification cards (`notification.show`, Run, paging) | yes, with Mute / Pop up menu | yes | ◐ | The Mute / Pop up presentation menu is deliberately absent (`analytics.md`). No agent avatar on Windows cards (the Mac loads `/api/v1/files/…` avatars through the agent transport, `d830a327`). Working cards, revoke and conversation cards (`05ea7e55`) come from the Sidecar's extension envelope, so they are ⛔ AI suite; `notification.show` stays action-only on both sides. |
+| Notification cards (`notification.show`, Run, paging) | yes, with Mute / Pop up menu | yes | ◐ | The Mute / Pop up presentation menu is deliberately absent (`analytics.md`). No agent avatar on Windows cards (the Mac loads `/api/v1/files/…` avatars through the agent transport, `d830a327`). Working cards, revoke and conversation cards (`05ea7e55`) come from the Sidecar's extension envelope, so they are ⛔ AI suite; `notification.show` stays action-only on both sides. Since Mac `62a01479` (2026-12-14) an agent session itself (a CDP principal) can show one working card and revoke cards through `notification.working` / `notification.revoke`; that path is agent automation, not the AI suite, but its user is the Folio companion app, which is ⛔ on Windows (§6). Watch: port it when an agent other than a companion needs it (client M, no fork). |
 | Credentials: `credentials.status/get/getTotp/autofill` | Bitwarden | Bitwarden helper | ✅ | UI gaps in §4. |
 | Organize tabs with AI (⌃⇧G) | yes | none | ⛔ | AI suite. |
 | Sidecar Travel Back, Live Mode setting (Mac `a6f31c0a`, 2026-10-15) | yes | none | ⛔ | AI suite. |
@@ -230,16 +238,24 @@ Two standing decisions cover many rows and are not repeated in full:
 | Folio: Save to Folio, Open Folio, auto-save on site actions, Add Note | yes; never in an incognito window or the Incognito Space (Mac `5d08a38b`, 2026-11-20) | yes, also off the record | ◐ | `folio-port.md`. Gap found 2026-11-24: `PhiFolio::CanSave` has no off-the-record check, so Save to Folio, Open Folio and auto-save run in incognito windows and the Incognito Space, keeping a durable copy of private browsing. Port proposed (§9), S, client. |
 | Folio library | Mirage `library.html` — the Mac DELETED its native library 2026-10-19 (`45a10144`; `docs/folio-native-library.md` now says the extension page is the only Folio UI) | Mirage `library.html` (`PhiFolio::OpenLibrary`) | ✅ | The 2026-10-19 "implement the native library" decision is void: both sides open `library.html`. The Library surface's Folio section (§2) hosts the same page. |
 
-## 7. Summary (2026-12-01)
+## 7. Summary (2026-12-15)
 
 | Status | Rows |
 |---|---|
-| ✅ ported | 82 |
-| ◐ partial | 35 |
+| ✅ ported | 86 |
+| ◐ partial | 37 |
 | 🔧 to implement | 24 |
 | ⛔ deliberately left | 21 |
-| ❓ needs a decision | 0 |
+| ❓ needs a decision | 3 |
 | — not applicable | 4 |
+
+Counted from the tables on 2026-12-15. They read 83 / 37 / 22 / 21 / 0 / 4 before this
+pass (the rows had moved on dev since 2026-12-01 without the counts). This pass added
+eight §2 rows: ✅ Duplicate a bookmark or folder, the folder-deleted hint, Shift + wheel;
+🔧 tab / split names and icons (fork), Move a split to Space; ❓ site previews, the bottom
+bar arrange, Move a tab group to Space.
+
+Earlier counts (2026-12-01):
 
 Counted from the tables on 2026-12-01 (PHI-2287), after the second round (below): History ◐, Auto Archive ◐, Kiosk archive ✅, Undo Close of a Window ✅, the bottom Space switcher ✅, the hover card back to ✅. First round: the "New Tab Created" toast row 🔧 → ✅ (it landed in `16cca55`, 2026-11-24, without the row), the Space hover card ✅ → ◐ (the Mac card changed), five new ✅ rows ported in this pass (drag notch, background-tab reveal and arrow, divider drag-to-collapse, agent-only profiles, the skill's resource blocking) and five new 🔧 rows waiting on decisions (native History page, Kiosk auto archive, Auto Archive, Undo Close of a Window's Spaces, the bottom Space switcher). The 2026-11-24 count: Before this pass the tables held
 72 / 28 / 24 / 22 / 0 / 4, where this summary still said 70 / 29: rows
@@ -345,6 +361,52 @@ it, pointing at the owning doc.
 ## 9. Triage log
 
 One table per pass, newest first. Commits are in Mac history order.
+
+### 2026-12-15 — phibrowser-mac `6a51b1a9` → `e18df43e` (68 commits, 4 merges)
+
+Every diff read against Windows `origin/dev` `bb596ac` (with #43 and #44). The 2026-12-14 pass
+(18a6cb27..45fd836a, the Create a Space form) was not logged here; its five commits are in this table.
+Ported the same day on dev, client only, no fork change and no ABI
+bump; built against the local ABI 18 framework. Box results: phibrowser-win-test `suite-macport1215` (one case per ported item) on gmk, fix 12/12 twice, `bb596ac` 2/12 twice (only setup and cleanup pass; each item case fails on its own behaviour); the pipe-only cases also on nuc (fix 3/3, base 0/3) with bookmarktree, agent, spaces and pinned equal on both builds (35/35). `37f72183`'s open-tab favicon is not in this pass (not checked on a box).
+New §2 rows: site previews ❓, tab / split names and icons 🔧, Duplicate ✅, the folder-deleted hint ✅,
+Shift+wheel ✅, bottom bar arrange ❓, group to Space ❓, split to Space 🔧. The three items left for a
+decision on 2026-12-08 (undo/redo, the DevTools reload menu, the early hide of a closing window) were
+decided 2026-12-09 and need nothing more.
+
+| Mac | Verdict | Windows |
+|---|---|---|
+| `46a1abab` | done | The hidden sidebar's floating panel slides in after a 150 ms dwell at the edge (was 300 ms; the Mac went 200 → 150 ms). `phi_shell_window.cc` FloatingSidebarTick. |
+| `cf075f87` (#504) | done | Shift + wheel over the docked sidebar, the floating panel or Comfortable's strip row steps one Space a notch (down = next), no wrap, swallowed while a switch slides; a bounce already running is not restarted. `ShiftWheelSpace`, `PhiSpacesStrip::BeginBounce`. |
+| `0aea36ba` | done | The top Space switcher stays still while the new active pip is whole in it, and otherwise moves only as far as revealing it needs (it re-centred); an end window's extra pip is used. `PhiSpacesStrip` Layout. |
+| `c8b8d788` | done | Bottom switcher in dots: fixed slots, the hovered / active icon replaces its dot in place, hits go to the nearest centre; nothing shifts on hover. `PhiSpacesStrip::LayoutPaged`, `ChipAt`. |
+| `c55d63c5` | done | A folder deleted from its menu shows "Folder deleted. Use Ctrl+Z to undo." (`common.bookmarkDeletion.folderDeleted`, Mac translations). The multi-selection delete asks first and shows none. |
+| `af7e1d2c` | done | Duplicate in the bookmark and folder menus: a copy right below, the open page's address and title (each pane's for an open split bookmark), a folder with its subtree; one Undo step (`spaceUndo.action.addBookmark` / `addFolder`). |
+| `9ac76ba3` | done | A middle click on a pinned split closes every open pane, over a closed pane too (since `de942533`'s port it closed the pane under the pointer). An open split bookmark already closed whole. |
+| `37f72183` | port (S) | Open-tab rows in the omnibox should show the page favicon (they have the globe): `phi_omnibox_session.cc` fetches favicons for `history` rows only; add `open-tab`. Written 2026-12-15 but not committed, as it was not checked on a box. The custom-icon half waits on tab names (§2 row). |
+| `cab2e105` | done | The agent handoff prompt in the shared alert design: 448 wide, no caption band, the title in the body (20/600), the 14 message, a footer band with two equal 32 dip buttons (Switch first, Later last, Windows' order). Still non-modal, TOPMOST, shown without activation. No hand glyph (PhiPrompt has no mark). |
+| `98224717` | done | `user_defaults_snapshot` gains `sidebar_space_switcher_position`; `full_page_screenshot_captured` / `page_area_screenshot_captured` when a capture is presented, `edited_screenshot_saved` for an export with annotations or a crop (module `screenshot`, no properties). `analytics.md`. |
+| `2bf84835` | done (part) | `kiosk_auto_archive_enabled` in the snapshot. `tab_auto_archive_enabled` is left out (per profile in the account store, not open at launch; the Mac also omits it while unknown) and the `site_previews_*` keys wait on site previews. |
+| `5e2a2089`, `d366e5a3`, `5ec7388f`, `1a03c27c`, `33898a8a`, `dabeccd6`, `cdd14ffb`, `d19373f7`, `00d5a1b6`, `255349e3`, `b02fd3d7`, `c430c78d`, `ff0e4122`, `14fce4af` | decide | Site previews (§2 row ❓): client-only through Mirage's `sitePreview.*` messages, L; needs signed-in service accounts to test. |
+| `d63a553b` (PHI-2382), `1b550ea1`, `7572e282`, `d91c7f7b`, `3ecf19f3`, `af07637b` | fork | Tab and split names and icons (§2 row 🔧): fork exports at a new ABI (setters, snapshot fields, `RestoreTabs` fields, omnibox `customTitle` / `customIcon`); the Chromium side already exists on `phi-r158`. Waiting on the decision. |
+| `f9735db9`, `71aec2a1` | done | A merged split row in a group already closes whole on a middle click, and split rows in groups share the plain rows' insets. |
+| `41d4ec3e` | decide | Move a tab group to Space (§2 row ❓): client M or a fork export. |
+| `d06410ea` | port (M) | Move to Space on split menus and undo of cross-profile moves (§2 row 🔧); not built this pass. A suspected bug to check first: Move to Space into another profile's open Space does nothing. |
+| `7fb5f12f`, `cd041a0b` | decide | Bottom bar arrange and drag-out (§2 row ❓), L. |
+| `bb840ff5`, `9642a6b2`, `6628d763` | skip | Sidebar on the right / macOS window sharing button / traffic lights: Windows has no right sidebar (§2 row waiting on a decision) and no such button. Note for that port: the bottom bar and the Comfortable top bar must follow the side. |
+| `62a01479` | watch | Agent working card and revoke (§6 notification row): its user is the Folio companion, ⛔ on Windows. |
+| `6b492df7`, `e18df43e`, `f93d1217`, `79f70a48` | done / skip | Windows alerts already use PhiAlert / PhiPromptText; the delete-confirm and focus-ring bugs are SwiftUI's; the content-blocking row sizes to its text; the theme bus has no leak. |
+| `6d3eeac3`, `a10fe0eb` | done | The Archived Tabs view offers no history refresh; Site settings already opens `siteDetails?site=` with the page origin. |
+| `1e4cec85` | skip | Mac sleep stops mach time; Windows ages tabs on wall time plus the fork's QueryPerformanceCounter elapsed time, which counts sleep. Not checked on a box. |
+| `d142aa2c` | watch | Unified omnibox (§3 row, waiting on a decision): grouped tabs keep commands, pins and bookmarks stay off. Windows' omnibox does not check groups. |
+| `d0e3d9da`, `36cab317` | skip | The About conch's Santa hat (1–26 December); Windows' About shows the app icon, no conch. |
+| `18a6cb27` | done | Keep browsing history, ported 2026-12-14 (fork `634ea96c`, ABI 17). |
+| `d8413034` | done (part) | The Create a Space form is dismissed before a Space switch (dev `67f79e7`, 2026-12-14); the capture isolation and Kiosk bookmark halves are Mac-only. |
+| `c4bc8bf4` | skip | One sidebar per window across Spaces: Mac refactor; its mid-slide turn-round was not ported on JX's word (2026-12-14). |
+| `49daae55`, `b229d150`, `23b2957f`, `f6f3e65c`, `233b7cfb` | skip | Mac refactors, a regression fix for them, an AppleScript build fix, a file move, Mac tests. |
+| `55a2dee7` | skip | AppleScript (§1 row, not applicable). |
+| `55e63040`, `f7025995`, `fb231cb7` | skip | The background import check into the Phi data core: sync and the data layer are not ported (PHI-2380). |
+| `62886216`, `857b2c29`, `0d3e2682`, `d83390f8`, `589fcc07` | done (part) | Translations: the keys of the items ported here come in through `gen-strings-catalog.py`; the rest arrive with their features. The generator still drops `spaces.closeIncognitoConfirmation.title`'s translations against today's Mac catalog; they were kept by hand. |
+| `45fd836a`, `3a026ec8`, `22991fc6`, `875af4c4` | skip | Merges. |
 
 ### 2026-12-08 — phibrowser-mac `08eb6116` → `6a51b1a9` (46 commits, 11 merges)
 

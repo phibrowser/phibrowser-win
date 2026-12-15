@@ -246,7 +246,7 @@ decisions and I will check." The box is mine for testing.
 * Floating sidebar (§4.4, D4): the panel is a persistent `WS_POPUP`
   while the sidebar is hidden — TUCKED at x = 8 − width (8 dip
   peeking), y 52 to h − 8, `CS_DROPSHADOW`, DWM-rounded, 1 px
-  `stroke_strong`; a 300 ms dwell on the peek or the frame's HTLEFT
+  `stroke_strong`; a 150 ms dwell on the peek or the frame's HTLEFT
   hover slides it in (150 ms ease-out on the tick timer); it tucks 150
   ms after the pointer leaves (min 500 ms shown), on a chrome click, on
   deactivation; it stays while a drag or a modal menu is up; it follows
