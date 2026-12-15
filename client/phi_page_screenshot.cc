@@ -32,6 +32,7 @@
 #include "client/phi_screenshot_area.h"
 #include "client/phi_screenshot_editor.h"
 #include "client/phi_screenshot_render.h"
+#include "client/phi_client_analytics.h"
 #include "client/phi_shell_window.h"
 #include "client/phi_toast.h"
 #include "client/phi_window_model.h"
@@ -661,6 +662,14 @@ class Capture : public phi_framework::PhiDevToolsClient,
       toast = PhiStr("browser.screenshot.copyFailed");
     }
     Record(true, "");
+    // The Mac's 98224717: counted when the capture is presented, whatever
+    // the clipboard did.
+    if (WindowHost* host = shell_->window_host()) {
+      host->CaptureAnalytics(kAnalyticsModuleScreenshot,
+                             area() ? kEventPageAreaScreenshotCaptured
+                                    : kEventFullPageScreenshotCaptured,
+                             base::DictValue());
+    }
     Last().width = info.width;
     Last().height = info.height;
     Last().bytes = png_.size();

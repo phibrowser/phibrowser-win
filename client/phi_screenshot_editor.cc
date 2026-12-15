@@ -30,6 +30,7 @@
 #include "client/phi_prompt.h"
 #include "client/phi_screenshot_render.h"
 #include "client/phi_shell_menus.h"
+#include "client/phi_client_analytics.h"
 #include "client/phi_shell_window.h"
 #include "client/phi_toast.h"
 
@@ -193,6 +194,8 @@ class Editor : public PhiPanel {
       : shell_(shell),
         title_(title),
         doc_(std::make_unique<PhiScreenshotDocument>(std::move(image))),
+        captured_width_(doc_->image().width),
+        captured_height_(doc_->image().height),
         unit_(PhiScreenshotStyleUnit(device_pixel_ratio)),
         stroke_(kPhiScreenshotWidths[0] * unit_),
         font_size_(kPhiScreenshotTextSizes[1] * unit_) {
@@ -264,6 +267,16 @@ class Editor : public PhiPanel {
     // the rule is the Mac's) keeps the document dirty.
     if (doc_->generation() == generation) {
       doc_->MarkSaved(generation);
+    }
+    // The Mac's 98224717: an export that carries annotations or a crop
+    // (a size other than the capture's) is an edited screenshot saved.
+    if (!doc_->annotations().empty() || flat.width != captured_width_ ||
+        flat.height != captured_height_) {
+      if (WindowHost* host = shell_->window_host()) {
+        host->CaptureAnalytics(kAnalyticsModuleScreenshot,
+                               kEventEditedScreenshotSaved,
+                               base::DictValue());
+      }
     }
     if (out) {
       out->Set("width", flat.width);
@@ -2246,6 +2259,9 @@ class Editor : public PhiPanel {
   RAW_PTR_EXCLUSION PhiShellWindow* shell_;
   std::wstring title_;
   std::unique_ptr<PhiScreenshotDocument> doc_;
+  // The capture's own size: an export at another size was cropped.
+  int captured_width_ = 0;
+  int captured_height_ = 0;
   // PhiScreenshotStyleUnit of the capture: the Mac's sizes times this.
   double unit_ = 1;
   PhiScreenshotPainter painter_;

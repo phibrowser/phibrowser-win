@@ -376,7 +376,8 @@ std::string_view PhiTelemetry::AllowedProperties(std::string_view module) {
            "developer_mode_enabled|cdp_agent_access_enabled|"
            "agent_user_spaces_enabled|always_show_bookmark_bar|"
            "open_kiosk_on_command_option_click|auto_picture_in_picture_mode|"
-           "auto_tab_groups_enabled|sync_enabled|sync_paired_device_count|sync_account_profile_count|"
+           "auto_tab_groups_enabled|sidebar_space_switcher_position|"
+           "kiosk_auto_archive_enabled|sync_enabled|sync_paired_device_count|sync_account_profile_count|"
            "sync_default_flagged_profile_count|enabled|from|to|";
   }
   if (module == "spaces") {
@@ -397,6 +398,9 @@ std::string_view PhiTelemetry::AllowedProperties(std::string_view module) {
   }
   if (module == "bookmarks") {
     return "||";  // Both events carry no properties at all.
+  }
+  if (module == "screenshot") {
+    return "||";  // The three events carry no properties.
   }
   if (module == "kiosk") {
     return "|total_spaces|";

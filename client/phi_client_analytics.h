@@ -48,6 +48,7 @@ inline constexpr char kAnalyticsModuleImport[] = "import";
 inline constexpr char kAnalyticsModuleFeature[] = "feature";
 inline constexpr char kAnalyticsModuleNotifications[] = "notifications";
 inline constexpr char kAnalyticsModuleLibrary[] = "library";
+inline constexpr char kAnalyticsModuleScreenshot[] = "screenshot";
 
 // Event names. The four capitalised ones are what the Mac PostHog SDK
 // auto-captures for the app lifecycle; matching them verbatim is what makes
@@ -79,6 +80,13 @@ inline constexpr char kEventPeekAutoSettingChanged[] =
 inline constexpr char kEventReaderOpened[] = "reader_view_opened";
 inline constexpr char kEventReaderOpenFailed[] = "reader_view_open_failed";
 inline constexpr char kEventBookmarkManagerOpened[] = "bookmark_manager_opened";
+// The Mac's 98224717: a page screenshot copied, and an edited one saved.
+inline constexpr char kEventPageAreaScreenshotCaptured[] =
+    "page_area_screenshot_captured";
+inline constexpr char kEventFullPageScreenshotCaptured[] =
+    "full_page_screenshot_captured";
+inline constexpr char kEventEditedScreenshotSaved[] =
+    "edited_screenshot_saved";
 inline constexpr char kEventBookmarkManagerEdited[] = "bookmark_manager_edited";
 inline constexpr char kEventKioskOpened[] = "kiosk_opened";
 inline constexpr char kEventKioskOpenedInSpace[] = "kiosk_opened_in_space";

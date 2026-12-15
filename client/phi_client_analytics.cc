@@ -81,6 +81,15 @@ base::DictValue PhiUserDefaultsSnapshotProperties(
             settings.auto_picture_in_picture_mode);
   // The Mac's 2f4cf3b6: "Group tabs opened from links".
   props.Set("auto_tab_groups_enabled", settings.group_tabs_opened_from_links);
+  // The Mac's 98224717: Appearance ▸ "Sidebar Space switcher".
+  props.Set("sidebar_space_switcher_position",
+            settings.space_switcher_bottom ? "bottom" : "top");
+  // The Mac's 2bf84835: Navigations ▸ Kiosk ▸ "Archive inactive Kiosk
+  // windows after" is not Off. (Its tab_auto_archive_enabled is per profile
+  // in the account's archive store, not loaded yet here: left out, as the
+  // Mac does while its mirror is unknown.)
+  props.Set("kiosk_auto_archive_enabled",
+            settings.kiosk_auto_archive_interval != 0);
   // Windows-only switches, named for what they are.
   props.Set("agent_user_spaces_enabled", settings.allow_agent_user_spaces);
   props.Set("always_show_bookmark_bar", settings.always_show_bookmark_bar);
