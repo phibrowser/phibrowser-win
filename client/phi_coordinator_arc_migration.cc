@@ -643,7 +643,8 @@ void PhiCoordinator::PollArcMigrationPersisted() {
   }
 }
 
-bool PhiCoordinator::ArcMigrationSaveJournal(const PhiArcJournal& journal) {
+bool PhiCoordinator::ArcMigrationSaveJournal(const PhiArcJournal& journal,
+                                             uint64_t seq) {
   // The run belongs to the account it started on: once the user switched,
   // the save is refused and the run stops before writing to the new one.
   if (data_account_ != arc_migration_account_) {
@@ -651,7 +652,51 @@ bool PhiCoordinator::ArcMigrationSaveJournal(const PhiArcJournal& journal) {
     return false;
   }
   const std::wstring path = ArcMigrationJournalPath();
-  return !path.empty() && PhiSaveArcJournal(path, journal);
+  if (path.empty() || !msg_hwnd_) {
+    return false;
+  }
+  // Off the UI thread (#37 review): a large journal takes tens of
+  // milliseconds to write and flush, about twice per Space.
+  if (!arc_journal_writer_) {
+    const HWND hwnd = msg_hwnd_;
+    arc_journal_writer_ = std::make_unique<PhiArcJournalWriter>([hwnd] {
+      // A full message queue is the only refusal: retried briefly, since a
+      // lost notice would leave the run waiting for good.
+      for (int i = 0; i < 50; ++i) {
+        if (::PostMessageW(hwnd, kArcJournalSavedMessage, 0, 0)) {
+          return;
+        }
+        ::Sleep(20);
+      }
+      LOG(ERROR) << "[ArcMigration] journal notice not posted";
+    });
+  }
+  arc_journal_writer_->Post(path, journal, seq);
+  ::SetTimer(msg_hwnd_, kArcJournalPollTimer, kArcJournalPollMs, nullptr);
+  return true;
+}
+
+void PhiCoordinator::TakeArcJournalResults() {
+  if (!arc_journal_writer_) {
+    return;
+  }
+  if (!arc_migration_ || !arc_migration_->running()) {
+    ::KillTimer(msg_hwnd_, kArcJournalPollTimer);
+  }
+  // What waits on these writes runs now: not once the user switched to
+  // another account (it would land there), nor once Phi is closing (after
+  // the shutdown flush, nothing it records would be written).
+  const bool go_on = data_account_ == arc_migration_account_ &&
+                     phase_ < AppPhase::kClosing;
+  if (!go_on) {
+    LOG(WARNING) << "[ArcMigration] account changed or closing: stopping";
+  }
+  for (const PhiArcJournalWriter::Result& result :
+       arc_journal_writer_->TakeResults()) {
+    if (arc_migration_) {
+      arc_migration_->OnJournalSaved(result.seq, result.ok && go_on);
+    }
+  }
 }
 
 bool PhiCoordinator::ArcMigrationCreateSpace(const std::string& space_id,

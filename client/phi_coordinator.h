@@ -1634,6 +1634,13 @@ class PhiCoordinator : public SidebarHost,
   static constexpr UINT_PTR kArcMigrationPersistTimer = 14;
   static constexpr UINT kArcMigrationPersistPollMs = 250;
   static constexpr int kArcMigrationPersistTries = 240;  // A minute.
+  // Posted by PhiArcJournalWriter's thread once a journal write landed
+  // (WM_APP + 1 to + 18 are phi_coordinator.cc's).
+  static constexpr UINT kArcJournalSavedMessage = WM_APP + 19;
+  // The same results, polled while journal writes are outstanding: a notice
+  // the writer could not post does not leave the run waiting for good.
+  static constexpr UINT_PTR kArcJournalPollTimer = 15;
+  static constexpr UINT kArcJournalPollMs = 1000;
   static constexpr UINT kAdoptParkedDelayMs = 250;
   static constexpr int kAdoptParkedTries = 20;
   // How long opens wait for a windowless session restore before they go ahead
@@ -1833,7 +1840,11 @@ class PhiCoordinator : public SidebarHost,
   bool ArcMigrationProfileHasData(const std::string& profile_id) override;
   std::vector<std::string> ArcMigrationSpacesOf(
       const std::string& profile_id) override;
-  bool ArcMigrationSaveJournal(const PhiArcJournal& journal) override;
+  bool ArcMigrationSaveJournal(const PhiArcJournal& journal,
+                               uint64_t seq) override;
+  // The journal writes that landed, handed to the run (on
+  // kArcJournalSavedMessage).
+  void TakeArcJournalResults();
   bool ArcMigrationProfilePersisted(const std::string& profile_id) override;
   void ArcMigrationAwaitPersisted(const std::string& profile_id) override;
   void PollArcMigrationPersisted();
@@ -1900,6 +1911,8 @@ class PhiCoordinator : public SidebarHost,
   int arc_migration_persist_tries_ = 0;
   base::DictValue arc_migration_report_;
   std::vector<std::function<void()>> arc_migration_steps_;
+  // Writes the journal off the UI thread; built on the first save.
+  std::unique_ptr<PhiArcJournalWriter> arc_journal_writer_;
   void OpenSpaceOnNewProfile(SlotId slot,
                              const std::string& profile_id) override;
   void NoteProfilesChanged() override;

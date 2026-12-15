@@ -5,6 +5,7 @@
 
 #include <windows.h>
 
+#include <chrono>
 #include <utility>
 
 #include "base/json/json_reader.h"
@@ -221,6 +222,73 @@ bool PhiSetArcJournalAside(const std::wstring& path) {
 bool PhiSaveArcJournal(const std::wstring& path,
                        const PhiArcJournal& journal) {
   return PhiWriteJsonFile(path, PhiArcJournalToDict(journal), kSchema);
+}
+
+PhiArcJournalWriter::PhiArcJournalWriter(std::function<void()> notify)
+    : notify_(std::move(notify)), thread_([this] { Run(); }) {}
+
+PhiArcJournalWriter::~PhiArcJournalWriter() {
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    stopping_ = true;
+  }
+  wake_.notify_all();
+  thread_.join();
+}
+
+void PhiArcJournalWriter::Post(std::wstring path,
+                               PhiArcJournal journal,
+                               uint64_t seq) {
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!jobs_.empty() && jobs_.back().path == path) {
+      jobs_.back().journal = std::move(journal);
+      jobs_.back().seq = seq;
+    } else {
+      jobs_.push_back(Job{std::move(path), std::move(journal), seq});
+    }
+  }
+  wake_.notify_one();
+}
+
+bool PhiArcJournalWriter::Flush(unsigned timeout_ms) {
+  std::unique_lock<std::mutex> lock(mutex_);
+  return idle_.wait_for(lock, std::chrono::milliseconds(timeout_ms),
+                        [this] { return jobs_.empty() && !busy_; });
+}
+
+std::vector<PhiArcJournalWriter::Result> PhiArcJournalWriter::TakeResults() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  std::vector<Result> results;
+  results.swap(results_);
+  return results;
+}
+
+void PhiArcJournalWriter::Run() {
+  std::unique_lock<std::mutex> lock(mutex_);
+  while (true) {
+    wake_.wait(lock, [this] { return stopping_ || !jobs_.empty(); });
+    if (jobs_.empty()) {
+      return;  // Stopping, with everything written.
+    }
+    Job job = std::move(jobs_.front());
+    jobs_.pop_front();
+    busy_ = true;
+    lock.unlock();
+    const bool ok = PhiSaveArcJournal(job.path, job.journal);
+    if (!ok) {
+      LOG(ERROR) << "[ArcMigration] journal write failed";
+    }
+    lock.lock();
+    busy_ = false;
+    results_.push_back(Result{job.seq, ok});
+    idle_.notify_all();
+    if (notify_) {
+      lock.unlock();
+      notify_();
+      lock.lock();
+    }
+  }
 }
 
 }  // namespace phi_client

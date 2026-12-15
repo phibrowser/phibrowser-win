@@ -313,9 +313,12 @@ class PhiArcMigration {
     // Waits until ArcMigrationProfilePersisted; answered by
     // OnProfilePersisted (false after a timeout).
     virtual void ArcMigrationAwaitPersisted(const std::string& profile_id) = 0;
-    // Writes the journal; false (a write error, or the user switched to
-    // another account since Start) stops the run.
-    virtual bool ArcMigrationSaveJournal(const PhiArcJournal& journal) = 0;
+    // Queues the journal's write, off the UI thread; answered by
+    // OnJournalSaved(seq) once it is on disk. False (the user switched to
+    // another account since Start, or nowhere to write) stops the run, as
+    // does a write that fails.
+    virtual bool ArcMigrationSaveJournal(const PhiArcJournal& journal,
+                                         uint64_t seq) = 0;
     virtual PhiTabStore& ArcMigrationTabStore() = 0;
     // Opens `space_id` (bound to `profile_id`) in a background window;
     // answered by OnWindowReady (0 when no window came).
@@ -355,6 +358,8 @@ class PhiArcMigration {
   void OnWindowReady(const std::string& space_id, int64_t window_id);
   // `started` false: the import was refused before anything ran.
   void OnDataImported(bool success, bool started = true);
+  // The journal writes up to `seq` landed (`ok`) or one of them failed.
+  void OnJournalSaved(uint64_t seq, bool ok);
   // The Space whose window the run is waiting for, or empty.
   const std::string& awaited_window_space() const {
     return stage_ == Stage::kAwaitingWindow ? data_space_ : empty_;
@@ -367,6 +372,8 @@ class PhiArcMigration {
     kAwaitingPersist,
     kAwaitingWindow,
     kAwaitingImport,
+    kAwaitingJournal,
+    kWorking,  // Between answers: landing, or about to ask.
   };
   void RequestNext();
   // The profile is known (created, found again, or adopted): land into it.
@@ -380,19 +387,40 @@ class PhiArcMigration {
   // Whether another Arc profile's record already names `profile_id`.
   bool ClaimedByAnother(const PhiArcMigrationPlan::Profile& planned,
                         const std::string& profile_id) const;
-  void BuildProfile(const PhiArcMigrationPlan::Profile& planned,
-                    ProfileOutcome* outcome);
-  void LandPins(const PhiArcMigrationPlan::Profile& planned,
-                const std::vector<std::string>& spaces,
-                ProfileOutcome* outcome);
-  // False (and the run marked to stop) when the journal can't be written.
+  // The profile's target is on disk: its Spaces, its pins, then its data.
+  void LandProfile();
+  // The Spaces landed into, in order.
+  std::vector<std::string> LandSpaces(
+      const PhiArcMigrationPlan::Profile& planned,
+      ProfileOutcome* outcome);
+  // Then `next`; the profile is finished instead when their scope can't
+  // be recorded.
+  void LandPins(const std::vector<std::string>& spaces,
+                std::function<void()> next);
+  void WritePins(const std::vector<std::string>& spaces);
+  // The browser data, through a window on the profile's first Space.
+  void StartData();
+  // Queues the journal's write; false (and the run marked to stop) when it
+  // can't be. Enough for what records a step already taken: a later run
+  // finds that again on its own.
   bool SaveJournal();
+  // For what records a step about to be taken: `next` runs once the
+  // journal is on disk, and the profile in hand is finished instead when
+  // it can't be written.
+  void SaveJournalThen(std::function<void()> next);
+  // `next` once every write queued so far has landed, `failed` instead
+  // when one of them failed.
+  void WhenJournalSaved(std::function<void()> next,
+                        std::function<void()> failed);
+  void JournalFailed();
   PhiArcJournalProfile& Recorded(const PhiArcMigrationPlan::Profile& planned) {
     return journal_.profiles[planned.source_directory];
   }
   // The profile is done: record it, move on.
   void FinishProfile();
+  // Once every journal write has landed, so the next run reads them all.
   void Finish();
+  void ReportFinished();
 
   RAW_PTR_EXCLUSION Host& host_;
   Stage stage_ = Stage::kIdle;
@@ -409,6 +437,10 @@ class PhiArcMigration {
   PhiArcJournalProfile::Data data_before_ = PhiArcJournalProfile::Data::kNone;
   Report report_;
   PhiArcJournal journal_;
+  uint64_t journal_posted_ = 0;  // The last write queued.
+  uint64_t journal_saved_ = 0;   // The last write known on disk.
+  std::function<void()> after_journal_;
+  std::function<void()> journal_failed_;
   std::set<std::string> lost_ids_;  // See Start.
   std::string persist_id_;          // The profile kAwaitingPersist waits on.
   const std::string empty_;

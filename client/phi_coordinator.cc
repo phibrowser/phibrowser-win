@@ -506,6 +506,9 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
       case kArcMigrationPersistTimer:
         self->PollArcMigrationPersisted();
         return 0;
+      case kArcJournalPollTimer:
+        self->TakeArcJournalResults();
+        return 0;
       default:
         return 0;
     }
@@ -587,6 +590,14 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
       if (std::optional<bool> stored = PhiReadStoredMetricsConsent()) {
         self->AdoptStoredMetricsConsent(*stored);
       }
+    }
+    return 0;
+  }
+  if (msg == kArcJournalSavedMessage) {
+    auto* self = reinterpret_cast<PhiCoordinator*>(
+        ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (self) {
+      self->TakeArcJournalResults();
     }
     return 0;
   }
@@ -680,6 +691,10 @@ void PhiCoordinator::FlushForShutdown() {
   metrics_consent_watch_.reset();
   PhiTelemetry::Get().Stop();
   account_.FlushForShutdown();
+  // A migration's journal is what keeps a resume from copying twice.
+  if (arc_journal_writer_ && !arc_journal_writer_->Flush(5000)) {
+    LOG(WARNING) << "[ArcMigration] journal write still pending at shutdown";
+  }
   PhiUpdater::Shutdown();
   if (phase_ < AppPhase::kFlushed) {
     Transition(AppPhase::kFlushed, "flushed");

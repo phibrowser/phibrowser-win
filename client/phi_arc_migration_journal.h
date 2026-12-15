@@ -4,9 +4,16 @@
 #ifndef PHIBROWSER_WIN_CLIENT_PHI_ARC_MIGRATION_JOURNAL_H_
 #define PHIBROWSER_WIN_CLIENT_PHI_ARC_MIGRATION_JOURNAL_H_
 
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <functional>
 #include <map>
+#include <mutex>
 #include <set>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include "base/values.h"
 
@@ -56,8 +63,7 @@ enum class PhiArcJournalLoad {
 };
 
 std::wstring PhiArcJournalPath(const std::wstring& account_dir);
-// A journal found unusable once stays refused: a `.blocked` file is left
-// beside it, and the journal itself is left in place.
+// Only reads: nothing is written, whatever the outcome.
 PhiArcJournalLoad PhiLoadArcJournal(const std::wstring& path,
                                     PhiArcJournal* out);
 bool PhiSaveArcJournal(const std::wstring& path, const PhiArcJournal& journal);
@@ -65,6 +71,51 @@ bool PhiSaveArcJournal(const std::wstring& path, const PhiArcJournal& journal);
 // accepted that a rerun may copy again what it recorded. True when `path`
 // is gone.
 bool PhiSetArcJournalAside(const std::wstring& path);
+
+// Writes journals off the UI thread, one at a time and in the order they
+// were posted. A write still queued when a newer one for the same file comes
+// in is dropped: each holds the whole journal, so the newer one covers it.
+// After each write `notify` runs on the writer's thread (the owner posts
+// itself a message from there) and TakeResults hands the outcomes over.
+class PhiArcJournalWriter {
+ public:
+  struct Result {
+    uint64_t seq = 0;  // The newest write this result covers.
+    bool ok = false;
+  };
+
+  explicit PhiArcJournalWriter(std::function<void()> notify);
+  // Writes what is still queued, then stops.
+  ~PhiArcJournalWriter();
+
+  PhiArcJournalWriter(const PhiArcJournalWriter&) = delete;
+  PhiArcJournalWriter& operator=(const PhiArcJournalWriter&) = delete;
+
+  // `seq` grows with each call.
+  void Post(std::wstring path, PhiArcJournal journal, uint64_t seq);
+  // Waits until everything posted so far is written (or failed), at most
+  // `timeout_ms`; false on timeout.
+  bool Flush(unsigned timeout_ms);
+  std::vector<Result> TakeResults();
+
+ private:
+  struct Job {
+    std::wstring path;
+    PhiArcJournal journal;
+    uint64_t seq = 0;
+  };
+  void Run();
+
+  const std::function<void()> notify_;
+  std::mutex mutex_;
+  std::condition_variable wake_;
+  std::condition_variable idle_;
+  std::deque<Job> jobs_;
+  std::vector<Result> results_;
+  bool busy_ = false;
+  bool stopping_ = false;
+  std::thread thread_;  // Last: started once the rest is set.
+};
 
 }  // namespace phi_client
 
