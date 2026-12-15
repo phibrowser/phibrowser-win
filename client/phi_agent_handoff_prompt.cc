@@ -61,13 +61,20 @@ std::string SanitizeMessage(const std::string& in, size_t cap) {
   return out;
 }
 
-// The Mac panel: 320pt wide, content-driven height, 20pt gutters.
-constexpr int kWidth = 320;
-constexpr int kPad = 20;
-constexpr int kButtonHeight = 28;
+// The shared alert design (the Mac's PhiAlert since cab2e105; on Windows
+// PhiPrompt's ContentDialog, docs/windows-native-ui.md §6): 448 wide, body
+// padding 24, the title 20/600 in the body, 12 to the 14 message, then a
+// footer band with padding 24 and two equal-width 32 dip buttons 8 apart.
+constexpr int kWidth = 448;
+constexpr int kPad = 24;
+constexpr int kContentWidth = kWidth - 2 * kPad;
+constexpr int kTitleHeight = 28;
+constexpr int kCopySpacing = 12;
+constexpr int kButtonHeight = 32;
 constexpr int kButtonGap = 8;
-constexpr int kSwitchWidth = 168;
-constexpr int kLaterWidth = 72;
+constexpr int kFooterHeight = kPad + kButtonHeight + kPad;
+constexpr int kTitleSize = 20;
+constexpr int kBodySize = 14;
 
 class Prompt : public PhiSecondaryWindow {
  public:
@@ -88,8 +95,10 @@ class Prompt : public PhiSecondaryWindow {
         host_(host) {}
 
   ~Prompt() override {
-    if (bg_brush_) {
-      ::DeleteObject(bg_brush_);
+    for (HBRUSH brush : {card_brush_, ground_brush_}) {
+      if (brush) {
+        ::DeleteObject(brush);
+      }
     }
   }
 
@@ -99,11 +108,16 @@ class Prompt : public PhiSecondaryWindow {
     ClassSpec spec;
     spec.name = L"PhiAgentHandoffPrompt";
     Options options;
-    options.caption_buttons = kPhiCaptionClose;
+    // No caption band and no mark, as PhiPrompt (§6): the title is in the
+    // body; Esc is Later, Enter the switch. Unlike PhiPrompt it is not
+    // modal: the agent waits, the user may finish what they were doing.
+    options.caption_buttons = 0;
+    options.caption_height_dip = 0;
+    options.show_mark = false;
     options.dialog_keys = kPhiDialogTab | kPhiDialogEscape | kPhiDialogEnter;
     // Created at a provisional size; the body is measured once the window
     // has its DPI, then the frame is fitted and centred.
-    const RECT bounds = {0, 0, 320, 160};
+    const RECT bounds = {0, 0, kWidth, 200};
     if (!CreateSecondary(spec, WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
                          WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN,
                          bounds, anchor, PhiStr("agent.handoffPrompt.title"),
@@ -128,10 +142,13 @@ class Prompt : public PhiSecondaryWindow {
 
  protected:
   void OnColorsChanged() override {
-    if (bg_brush_) {
-      ::DeleteObject(bg_brush_);
+    for (HBRUSH* brush : {&card_brush_, &ground_brush_}) {
+      if (*brush) {
+        ::DeleteObject(*brush);
+      }
     }
-    bg_brush_ = ::CreateSolidBrush(colors().bg);
+    card_brush_ = ::CreateSolidBrush(colors().card);
+    ground_brush_ = ::CreateSolidBrush(colors().bg);
     Invalidate();
   }
 
@@ -139,7 +156,8 @@ class Prompt : public PhiSecondaryWindow {
     PhiSecondaryWindow::OnDpiChanged(old_dpi);
     for (HWND child : {switch_, later_}) {
       ::SendMessageW(child, WM_SETFONT,
-                     reinterpret_cast<WPARAM>(fonts().Get(13, FW_NORMAL)),
+                     reinterpret_cast<WPARAM>(fonts().Get(kBodySize,
+                                                          FW_NORMAL)),
                      TRUE);
     }
     Fit();
@@ -148,14 +166,29 @@ class Prompt : public PhiSecondaryWindow {
   void Paint(HDC dc, const RECT&) override {
     RECT client = {};
     ::GetClientRect(hwnd(), &client);
-    ::FillRect(dc, &client, bg_brush_);
-    PaintBand(dc);
-    RECT body = BodyRect();
+    // The body on `card`, the footer band on the dialog-footer ground with
+    // a 1 px separator between them, as PhiPrompt paints them.
+    RECT body = {client.left, client.top, client.right, footer_top_};
+    ::FillRect(dc, &body, card_brush_);
+    RECT footer = {client.left, footer_top_, client.right, client.bottom};
+    ::FillRect(dc, &footer, ground_brush_);
+    RECT rule = {client.left, footer_top_, client.right, footer_top_ + 1};
+    HBRUSH separator = ::CreateSolidBrush(colors().separator);
+    ::FillRect(dc, &rule, separator);
+    ::DeleteObject(separator);
     ::SetBkMode(dc, TRANSPARENT);
+    HGDIOBJ previous =
+        ::SelectObject(dc, fonts().Get(kTitleSize, FW_SEMIBOLD));
+    ::SetTextColor(dc, colors().label_strong);
+    RECT title = title_;
+    PhiDrawTextAA(dc, title_text_.c_str(), -1, &title,
+                  DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+    ::SelectObject(dc, fonts().Get(kBodySize, FW_NORMAL));
     ::SetTextColor(dc, colors().label);
-    ::SelectObject(dc, fonts().Get(13, FW_NORMAL));
-    PhiDrawTextAA(dc, message_.c_str(), -1, &body,
+    RECT message = message_rc_;
+    PhiDrawTextAA(dc, message_.c_str(), -1, &message,
                   DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+    ::SelectObject(dc, previous);
   }
 
   LRESULT OnWindowMessage(UINT message,
@@ -205,7 +238,7 @@ class Prompt : public PhiSecondaryWindow {
 
  private:
   void CreateChildren() {
-    HFONT font = fonts().Get(13, FW_NORMAL);
+    HFONT font = fonts().Get(kBodySize, FW_NORMAL);
     switch_ = ::CreateWindowExW(
         0, L"BUTTON", PhiStr("agent.handoffPrompt.switchToAgentSpaceButton"),
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, 0, 0, 10, 10,
@@ -223,60 +256,59 @@ class Prompt : public PhiSecondaryWindow {
     PhiPopupStyleButton(later_, PhiPopupButtonRole::kSecondary);
   }
 
-  // The message block: the band, a gutter, the wrapped text.
-  RECT BodyRect() const {
-    RECT client = {};
-    ::GetClientRect(hwnd(), &client);
-    const int pad = Scaled(kPad);
-    return {pad, CaptionHeight() + Scaled(12), client.right - pad,
-            client.bottom - pad - Scaled(kButtonHeight) - Scaled(12)};
-  }
-
-  // Sizes the frame to the wrapped message, then places the buttons in
-  // the bottom-right (the primary rightmost, as the Mac's alert row).
+  // Measures the title and the wrapped message, sizes the frame to them
+  // and places the buttons in the footer: the switch first and Later last,
+  // each an equal share of the row (Windows' order, as PhiPrompt's).
   void Fit() {
-    const int width = Scaled(kWidth);
     const int pad = Scaled(kPad);
+    const int content_w = Scaled(kContentWidth);
     HDC dc = ::GetDC(hwnd());
-    HGDIOBJ old = ::SelectObject(dc, fonts().Get(13, FW_NORMAL));
-    RECT measure = {0, 0, width - 2 * pad, 0};
+    HGDIOBJ old = ::SelectObject(dc, fonts().Get(kTitleSize, FW_SEMIBOLD));
+    RECT measure = {0, 0, content_w, 0};
+    PhiDrawTextAA(dc, title_text_.c_str(), -1, &measure,
+                  DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+    const int title_h =
+        std::max<int>(measure.bottom, Scaled(kTitleHeight));
+    ::SelectObject(dc, fonts().Get(kBodySize, FW_NORMAL));
+    measure = {0, 0, content_w, 0};
     PhiDrawTextAA(dc, message_.c_str(), -1, &measure,
                   DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
     ::SelectObject(dc, old);
     ::ReleaseDC(hwnd(), dc);
-    const int text_height = std::max<int>(measure.bottom, Scaled(18));
-    const int client_height = CaptionHeight() + Scaled(12) + text_height +
-                              Scaled(12) + Scaled(kButtonHeight) + pad;
-    RECT frame = {0, 0, width, client_height};
-    ::AdjustWindowRectExForDpi(&frame, static_cast<DWORD>(::GetWindowLongPtrW(
-                                           hwnd(), GWL_STYLE)),
-                               FALSE,
-                               static_cast<DWORD>(::GetWindowLongPtrW(
-                                   hwnd(), GWL_EXSTYLE)),
-                               dpi());
+    int y = CaptionHeight() + pad;
+    title_ = {pad, y, pad + content_w, y + title_h};
+    y += title_h + Scaled(kCopySpacing);
+    const int text_h = std::max<int>(measure.bottom, Scaled(20));
+    message_rc_ = {pad, y, pad + content_w, y + text_h};
+    y += text_h + pad;
+    footer_top_ = y;
+    y += Scaled(kFooterHeight);
     // Never taller than the screen it is on: the buttons stay reachable
     // and the (clipped) text cannot cover the work area.
+    int content_h = ::MulDiv(y - CaptionHeight(), 96, static_cast<int>(dpi()));
     MONITORINFO monitor = {sizeof(monitor)};
     if (::GetMonitorInfoW(
             ::MonitorFromWindow(hwnd(), MONITOR_DEFAULTTONEAREST), &monitor)) {
-      const LONG work_height = monitor.rcWork.bottom - monitor.rcWork.top;
-      if (frame.bottom - frame.top > work_height) {
-        frame.bottom = frame.top + work_height;
-      }
+      const int work_dip =
+          ::MulDiv(monitor.rcWork.bottom - monitor.rcWork.top, 96,
+                   static_cast<int>(dpi()));
+      content_h = std::min(content_h, std::max(work_dip - 48, 120));
     }
-    ::SetWindowPos(hwnd(), nullptr, 0, 0, frame.right - frame.left,
-                   frame.bottom - frame.top,
+    const SIZE outer = chrome().OuterSize(kWidth, content_h);
+    ::SetWindowPos(hwnd(), nullptr, 0, 0, outer.cx, outer.cy,
                    SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     RECT client = {};
     ::GetClientRect(hwnd(), &client);
-    const int top = client.bottom - pad - Scaled(kButtonHeight);
-    const int switch_w = Scaled(kSwitchWidth);
-    const int later_w = Scaled(kLaterWidth);
-    ::MoveWindow(switch_, client.right - pad - switch_w, top, switch_w,
+    // A clipped body keeps the footer at the bottom.
+    footer_top_ = std::min<int>(footer_top_,
+                                client.bottom - Scaled(kFooterHeight));
+    message_rc_.bottom = std::min<LONG>(message_rc_.bottom, footer_top_ - pad);
+    const int top = footer_top_ + pad;
+    const int gap = Scaled(kButtonGap);
+    const int w = (content_w - gap) / 2;
+    ::MoveWindow(switch_, pad, top, w, Scaled(kButtonHeight), TRUE);
+    ::MoveWindow(later_, pad + w + gap, top, content_w - w - gap,
                  Scaled(kButtonHeight), TRUE);
-    ::MoveWindow(later_,
-                 client.right - pad - switch_w - Scaled(kButtonGap) - later_w,
-                 top, later_w, Scaled(kButtonHeight), TRUE);
     Invalidate();
   }
 
@@ -296,7 +328,12 @@ class Prompt : public PhiSecondaryWindow {
   RAW_PTR_EXCLUSION AgentHost* host_ = nullptr;
   HWND switch_ = nullptr;
   HWND later_ = nullptr;
-  HBRUSH bg_brush_ = nullptr;
+  const std::wstring title_text_ = PhiStr("agent.handoffPrompt.title");
+  RECT title_ = {};
+  RECT message_rc_ = {};
+  int footer_top_ = 0;
+  HBRUSH card_brush_ = nullptr;
+  HBRUSH ground_brush_ = nullptr;
 };
 
 Prompt* Prompt::instance = nullptr;
