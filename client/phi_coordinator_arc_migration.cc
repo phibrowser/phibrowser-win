@@ -212,15 +212,60 @@ PhiMigrationStartResult PhiCoordinator::RevalidateArcMigration(
   snapshot.taken_names = ArcMigrationTakenNames();
   snapshot.account_id = data_account_;
   // A journal this build cannot read: running anyway could land a second
-  // copy of what it records, so nothing runs.
+  // copy of what it records, so nothing runs unless the user says so.
   const std::wstring journal_path = ArcMigrationJournalPath();
   const PhiArcJournalLoad journal =
       journal_path.empty() ? PhiArcJournalLoad::kAbsent
                            : PhiLoadArcJournal(journal_path, &snapshot.journal);
-  if (journal == PhiArcJournalLoad::kInvalid) {
-    PhiNotice(invoker, title,
-              PhiStr("app.browserMigration.journal.unreadable"));
+  if (journal == PhiArcJournalLoad::kBusy) {
+    PhiNotice(invoker, title, PhiStr("app.browserMigration.journal.busy"));
     return PhiMigrationStartResult::kUnavailable;
+  }
+  if (journal == PhiArcJournalLoad::kNewer) {
+    PhiNotice(invoker, title, PhiStr("app.browserMigration.journal.newer"));
+    return PhiMigrationStartResult::kUnavailable;
+  }
+  if (journal == PhiArcJournalLoad::kUnreadable) {
+    // A copy: `account_id` may be data_account_ itself, which follows an
+    // account switch during the alert.
+    const std::string asked_account = account_id;
+    // Owned by the browser window, as the rerun confirmation is (see
+    // StartArcMigration).
+    const int choice = PhiAlert(
+        ::IsWindow(invoker) ? invoker : nullptr, title,
+        PhiStr("app.browserMigration.journal.unreadable"),
+        {{PhiStr("app.browserMigration.journal.startOverButton"),
+          PhiAlertRole::kPrimary},
+         {PhiStr("app.browserMigration.rerun.cancelButton"),
+          PhiAlertRole::kSecondary}},
+        /*default_index=*/-1, /*cancel_index=*/1);
+    if (choice != 0) {
+      return PhiMigrationStartResult::kCancelled;
+    }
+    // The alert ran a modal loop: the account, the window or a run may
+    // have changed meanwhile.
+    const PhiMigrationStartResult again =
+        RecheckArcMigrationState(asked_account, invoker);
+    if (again != PhiMigrationStartResult::kStarted) {
+      return again;
+    }
+    // Another window may have dealt with the journal meanwhile: only the
+    // file the user was told about is set aside.
+    PhiArcJournal probe;
+    if (ArcMigrationJournalPath() != journal_path ||
+        PhiLoadArcJournal(journal_path, &probe) !=
+            PhiArcJournalLoad::kUnreadable) {
+      return RevalidateArcMigration(asked_account, invoker, fresh);
+    }
+    if (!PhiSetArcJournalAside(journal_path)) {
+      PhiNotice(invoker, title, PhiStr("app.browserMigration.journal.busy"));
+      return PhiMigrationStartResult::kUnavailable;
+    }
+    LOG(INFO) << "[ArcMigration] the unreadable journal was set aside";
+    // Read everything again: Arc's files and Phi's names may have changed
+    // during the alert. Without a journal, the earlier migration is found
+    // the way a migration from before the journal is.
+    return RevalidateArcMigration(asked_account, invoker, fresh);
   }
   snapshot.has_journal = journal == PhiArcJournalLoad::kOk;
   // As the run will find it (PhiArcMigration::Start).
@@ -717,9 +762,10 @@ void PhiCoordinator::ArcMigrationImportData(
     int64_t window_id,
     const std::string& profile_id,
     const std::string& space_id,
-    const std::string& source_directory) {
+    const std::string& source_directory,
+    bool with_history) {
   PostArcMigrationStep([this, window_id, profile_id, space_id,
-                        source_directory] {
+                        source_directory, with_history] {
     if (!arc_migration_ || !arc_migration_->running()) {
       return;
     }
@@ -736,6 +782,18 @@ void PhiCoordinator::ArcMigrationImportData(
     std::vector<PhiImportDataType> types =
         PhiImportOfferedTypes(PhiImportSource::kArc);
     std::erase(types, PhiImportDataType::kBookmarks);
+    if (!with_history) {
+      std::erase(types, PhiImportDataType::kHistory);
+      if (types.empty()) {
+        // History was all there was to bring, and it is in already.
+        PostArcMigrationStep([this] {
+          if (arc_migration_) {
+            arc_migration_->OnDataImported(true);
+          }
+        });
+        return;
+      }
+    }
     request.types[PhiImportSource::kArc] = types;
     PhiArcSpace source;
     source.profile_directory = source_directory;
@@ -744,17 +802,17 @@ void PhiCoordinator::ArcMigrationImportData(
       LOG(WARNING) << "[ArcMigration] the Arc import did not start";
       PostArcMigrationStep([this] {
         if (arc_migration_) {
-          arc_migration_->OnDataImported(false);
+          arc_migration_->OnDataImported(false, /*started=*/false);
         }
       });
     }
   });
 }
 
-void PhiCoordinator::NoteArcMigrationImportDone(bool success) {
-  PostArcMigrationStep([this, success] {
+void PhiCoordinator::NoteArcMigrationImportDone(bool success, bool started) {
+  PostArcMigrationStep([this, success, started] {
     if (arc_migration_) {
-      arc_migration_->OnDataImported(success);
+      arc_migration_->OnDataImported(success, started);
     }
   });
 }

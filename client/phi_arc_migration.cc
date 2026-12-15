@@ -803,6 +803,16 @@ void PhiArcMigration::OnWindowReady(const std::string& space_id,
     return;
   }
   const PhiArcMigrationPlan::Profile& planned = plan_.profiles[next_ - 1];
+  // Requested by an earlier run that never saw it end (Phi closed or died
+  // meanwhile): its history may be in, partly or wholly, and importing it
+  // again would count every visit twice. Cookies and extensions land on
+  // what is there, so they are asked again.
+  const bool with_history =
+      Recorded(planned).data != PhiArcJournalProfile::Data::kRequested;
+  if (!with_history) {
+    LOG(INFO) << "[ArcMigration] resuming a data import: history skipped";
+  }
+  data_before_ = Recorded(planned).data;
   Recorded(planned).data = PhiArcJournalProfile::Data::kRequested;
   if (!SaveJournal()) {
     FinishProfile();
@@ -811,16 +821,22 @@ void PhiArcMigration::OnWindowReady(const std::string& space_id,
   data_window_ = window_id;
   stage_ = Stage::kAwaitingImport;
   host_.ArcMigrationImportData(window_id, current_.profile_id, data_space_,
-                               planned.source_directory);
+                               planned.source_directory, with_history);
 }
 
-void PhiArcMigration::OnDataImported(bool success) {
+void PhiArcMigration::OnDataImported(bool success, bool started) {
   if (stage_ != Stage::kAwaitingImport) {
     return;
   }
   current_.data = success ? DataOutcome::kImported : DataOutcome::kFailed;
   if (!success) {
     ++report_.problems;
+    if (!started) {
+      // Nothing was imported: a later run asks for everything again,
+      // history included.
+      Recorded(plan_.profiles[next_ - 1]).data = data_before_;
+      SaveJournal();
+    }
   } else {
     // The importer's own end: cookies and extension installs may still be
     // finishing in the window, which stays open.

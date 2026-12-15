@@ -45,11 +45,14 @@ base::DictValue PhiArcJournalToDict(const PhiArcJournal& journal);
 bool PhiArcJournalFromDict(const base::DictValue& dict, int schema,
                            PhiArcJournal* out);
 
+// No migration may run on anything but kAbsent or kOk: without the journal
+// a rerun would land a second copy of what it records.
 enum class PhiArcJournalLoad {
-  kAbsent,   // No migration recorded with a journal.
+  kAbsent,      // No migration recorded with a journal.
   kOk,
-  kInvalid,  // Unreadable or not understood: no migration may run, since
-             // without it a rerun would land a second copy.
+  kBusy,        // The file could not be opened (locked): try again later.
+  kNewer,       // Written by a newer build: updating Phi reads it again.
+  kUnreadable,  // Damaged: only PhiSetArcJournalAside() gets past it.
 };
 
 std::wstring PhiArcJournalPath(const std::wstring& account_dir);
@@ -58,6 +61,10 @@ std::wstring PhiArcJournalPath(const std::wstring& account_dir);
 PhiArcJournalLoad PhiLoadArcJournal(const std::wstring& path,
                                     PhiArcJournal* out);
 bool PhiSaveArcJournal(const std::wstring& path, const PhiArcJournal& journal);
+// Moves an unreadable journal aside (kept beside it, renamed), once the user
+// accepted that a rerun may copy again what it recorded. True when `path`
+// is gone.
+bool PhiSetArcJournalAside(const std::wstring& path);
 
 }  // namespace phi_client
 

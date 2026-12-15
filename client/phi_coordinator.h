@@ -1399,6 +1399,7 @@ class PhiCoordinator : public SidebarHost,
     // re-entering RunNextImport.
     bool dispatching = false;
     std::optional<bool> early_result;
+    bool accepted = false;  // The framework took at least one source.
   };
   std::optional<ImportRun> import_run_;
   void RunNextImport();
@@ -1842,7 +1843,8 @@ class PhiCoordinator : public SidebarHost,
   void ArcMigrationImportData(int64_t window_id,
                               const std::string& profile_id,
                               const std::string& space_id,
-                              const std::string& source_directory) override;
+                              const std::string& source_directory,
+                              bool with_history) override;
   void ArcMigrationSettleWindow(int64_t window_id) override;
   void ArcMigrationProgress(const PhiArcMigration::Progress& progress) override;
   void ArcMigrationFinished(PhiArcMigration::Report report) override;
@@ -1869,7 +1871,7 @@ class PhiCoordinator : public SidebarHost,
   // A Space window the migration asked for arrived (FinishRequestedSpaceBrowser)
   // and an import it started ended (FinishImportRun).
   void NoteArcMigrationWindow(BrowserId browser, const std::string& space_id);
-  void NoteArcMigrationImportDone(bool success);
+  void NoteArcMigrationImportDone(bool success, bool started);
   // Runs `step` on a later turn of the message loop, in order.
   void PostArcMigrationStep(std::function<void()> step);
   void RunArcMigrationSteps();

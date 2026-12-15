@@ -3,6 +3,8 @@
 
 #include "client/phi_arc_migration_journal.h"
 
+#include <windows.h>
+
 #include <utility>
 
 #include "base/json/json_reader.h"
@@ -183,34 +185,37 @@ std::wstring PhiArcJournalPath(const std::wstring& account_dir) {
 
 PhiArcJournalLoad PhiLoadArcJournal(const std::wstring& path,
                                     PhiArcJournal* out) {
-  const std::wstring blocked = path + L".blocked";
-  std::string ignored;
-  if (PhiReadFile(blocked, &ignored) != PhiReadStatus::kNotFound) {
-    return PhiArcJournalLoad::kInvalid;
-  }
   // Read by hand rather than PhiReadJsonFile, which moves a bad file aside:
-  // gone, it would read as "no migration yet" next time. The file stays
-  // where it is and the `.blocked` file keeps the refusal.
+  // gone, it would read as "no migration yet" without the user knowing.
+  // Nothing is written either: the next read decides again, so an update
+  // (kNewer) or the user's choice (kUnreadable) is the way past it.
   std::string bytes;
   switch (PhiReadFile(path, &bytes)) {
     case PhiReadStatus::kNotFound:
       return PhiArcJournalLoad::kAbsent;
     case PhiReadStatus::kError:
-      return PhiArcJournalLoad::kInvalid;  // Locked: try again later.
+      return PhiArcJournalLoad::kBusy;
     case PhiReadStatus::kOk:
       break;
   }
   std::optional<base::DictValue> dict =
       base::JSONReader::ReadDict(bytes, base::JSON_PARSE_RFC);
-  if (dict && PhiArcJournalFromDict(*dict,
-                                    dict->FindInt("schema").value_or(0), out)) {
+  const int schema = dict ? dict->FindInt("schema").value_or(0) : 0;
+  if (schema > kSchema) {
+    LOG(WARNING) << "[ArcMigration] the migration journal is schema "
+                 << schema << ", newer than this build's " << kSchema;
+    return PhiArcJournalLoad::kNewer;
+  }
+  if (dict && PhiArcJournalFromDict(*dict, schema, out)) {
     return PhiArcJournalLoad::kOk;
   }
-  LOG(ERROR) << "[ArcMigration] the migration journal is not usable; "
-                "migrating from Arc is off for this account";
-  PhiWriteFileAtomic(blocked, "The Arc migration journal beside this file "
-                              "could not be read.\n");
-  return PhiArcJournalLoad::kInvalid;
+  LOG(ERROR) << "[ArcMigration] the migration journal is not readable";
+  return PhiArcJournalLoad::kUnreadable;
+}
+
+bool PhiSetArcJournalAside(const std::wstring& path) {
+  PhiQuarantineFile(path, "unreadable Arc migration journal");
+  return ::GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES;
 }
 
 bool PhiSaveArcJournal(const std::wstring& path,

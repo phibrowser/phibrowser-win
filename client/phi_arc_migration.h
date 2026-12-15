@@ -321,13 +321,14 @@ class PhiArcMigration {
     // answered by OnWindowReady (0 when no window came).
     virtual void ArcMigrationOpenWindow(const std::string& profile_id,
                                         const std::string& space_id) = 0;
-    // Imports Arc's history, cookies and extensions from Arc's profile
-    // `source_directory` into `window_id`'s profile; answered by
-    // OnDataImported.
+    // Imports Arc's history (unless `with_history` is false), cookies and
+    // extensions from Arc's profile `source_directory` into `window_id`'s
+    // profile; answered by OnDataImported.
     virtual void ArcMigrationImportData(int64_t window_id,
                                         const std::string& profile_id,
                                         const std::string& space_id,
-                                        const std::string& source_directory) = 0;
+                                        const std::string& source_directory,
+                                        bool with_history) = 0;
     // The window ArcMigrationOpenWindow opened, once its import is done: it
     // stays open (see above); the host only settles it.
     virtual void ArcMigrationSettleWindow(int64_t window_id) = 0;
@@ -352,7 +353,8 @@ class PhiArcMigration {
                         const std::string& profile_id);
   void OnProfilePersisted(const std::string& profile_id, bool persisted);
   void OnWindowReady(const std::string& space_id, int64_t window_id);
-  void OnDataImported(bool success);
+  // `started` false: the import was refused before anything ran.
+  void OnDataImported(bool success, bool started = true);
   // The Space whose window the run is waiting for, or empty.
   const std::string& awaited_window_space() const {
     return stage_ == Stage::kAwaitingWindow ? data_space_ : empty_;
@@ -403,6 +405,8 @@ class PhiArcMigration {
   ProfileOutcome current_;
   std::string data_space_;  // The Space the data window shows.
   int64_t data_window_ = 0;
+  // The journal's data state before this run requested the import.
+  PhiArcJournalProfile::Data data_before_ = PhiArcJournalProfile::Data::kNone;
   Report report_;
   PhiArcJournal journal_;
   std::set<std::string> lost_ids_;  // See Start.

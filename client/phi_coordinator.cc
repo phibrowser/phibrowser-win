@@ -3926,6 +3926,7 @@ void PhiCoordinator::RunNextImport() {
                         window, PhiImportSourceKey(source), profile.c_str(),
                         types.c_str());
     run.dispatching = false;
+    run.accepted = run.accepted || started;
     if (started && run.early_result) {
       run.awaiting.reset();
       LOG(INFO) << "[Import] " << PhiImportSourceKey(source)
@@ -4047,7 +4048,7 @@ void PhiCoordinator::FinishImportRun() {
   registry_.InvalidateAll();
   NotifySettingsObservers(PhiSettingsChange::kProfiles);
   if (run.request.from_arc_migration) {
-    NoteArcMigrationImportDone(run.failed.empty());
+    NoteArcMigrationImportDone(run.failed.empty(), run.accepted);
     return;  // The migration reports it; the import window ran nothing.
   }
   if (PhiImportWindow* window = PhiImportWindow::Current()) {

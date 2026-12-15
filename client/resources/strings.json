@@ -19066,17 +19066,53 @@
    "zh-Hans": "纯净",
    "zh-Hant": "純淨"
   },
+  "app.browserMigration.journal.busy": {
+   "de": "Phi konnte die Aufzeichnung deiner früheren Migration aus Arc nicht öffnen. Versuche es gleich noch einmal.",
+   "en": "Phi couldn't open its record of your earlier migration from Arc. Try again in a moment.",
+   "es": "Phi no pudo abrir el registro de tu migración anterior desde Arc. Vuelve a intentarlo en un momento.",
+   "fr": "Phi n'a pas pu ouvrir l'historique de votre migration précédente depuis Arc. Réessayez dans un instant.",
+   "ja": "以前の Arc からの移行記録を開けませんでした。しばらくしてからもう一度お試しください。",
+   "ko": "이전 Arc 마이그레이션 기록을 열 수 없었어요. 잠시 후 다시 시도해 주세요.",
+   "nl": "Phi kon de registratie van je eerdere migratie vanuit Arc niet openen. Probeer het zo meteen opnieuw.",
+   "pt-BR": "O Phi não conseguiu abrir o registro da sua migração anterior do Arc. Tente de novo em instantes.",
+   "zh-Hans": "Phi 无法打开你之前从 Arc 迁移的记录。请稍后再试。",
+   "zh-Hant": "Phi 無法開啟你先前從 Arc 移轉的紀錄。請稍後再試。"
+  },
+  "app.browserMigration.journal.newer": {
+   "de": "Deine frühere Migration aus Arc wurde von einer neueren Version von Phi aufgezeichnet. Aktualisiere Phi, um erneut aus Arc zu migrieren.",
+   "en": "Your earlier migration from Arc was recorded by a newer version of Phi. Update Phi to migrate from Arc again.",
+   "es": "Tu migración anterior desde Arc la registró una versión más reciente de Phi. Actualiza Phi para volver a migrar desde Arc.",
+   "fr": "Votre migration précédente depuis Arc a été enregistrée par une version plus récente de Phi. Mettez Phi à jour pour migrer à nouveau depuis Arc.",
+   "ja": "以前の Arc からの移行は、より新しいバージョンの Phi で記録されています。Arc から再度移行するには Phi をアップデートしてください。",
+   "ko": "이전 Arc 마이그레이션은 더 최신 버전의 Phi에서 기록됐어요. Arc에서 다시 마이그레이션하려면 Phi를 업데이트해 주세요.",
+   "nl": "Je eerdere migratie vanuit Arc is vastgelegd door een nieuwere versie van Phi. Werk Phi bij om opnieuw vanuit Arc te migreren.",
+   "pt-BR": "Sua migração anterior do Arc foi registrada por uma versão mais recente do Phi. Atualize o Phi para migrar do Arc de novo.",
+   "zh-Hans": "你之前从 Arc 的迁移是由较新版本的 Phi 记录的。请更新 Phi 后再从 Arc 迁移。",
+   "zh-Hant": "你先前從 Arc 的移轉是由較新版本的 Phi 記錄的。請更新 Phi 後再從 Arc 移轉。"
+  },
+  "app.browserMigration.journal.startOverButton": {
+   "de": "Neu beginnen",
+   "en": "Start Over",
+   "es": "Empezar de nuevo",
+   "fr": "Recommencer",
+   "ja": "やり直す",
+   "ko": "다시 시작",
+   "nl": "Opnieuw beginnen",
+   "pt-BR": "Recomeçar",
+   "zh-Hans": "重新开始",
+   "zh-Hant": "重新開始"
+  },
   "app.browserMigration.journal.unreadable": {
-   "de": "Phi kann die Aufzeichnung deiner früheren Migration aus Arc nicht lesen und migriert daher nicht erneut: Sonst könnte alles ein zweites Mal kopiert werden.",
-   "en": "Phi can't read its record of your earlier migration from Arc, so it won't migrate again: that could copy everything a second time.",
-   "es": "Phi no puede leer el registro de tu migración anterior desde Arc, así que no volverá a migrar: podría copiarlo todo por segunda vez.",
-   "fr": "Phi ne peut pas lire l'historique de votre migration précédente depuis Arc : il ne migrera pas à nouveau, pour ne pas tout copier une seconde fois.",
-   "ja": "以前の Arc からの移行記録を読み取れないため、Phi は再度移行しません。すべてが二重にコピーされる可能性があります。",
-   "ko": "이전 Arc 마이그레이션 기록을 읽을 수 없어 Phi가 다시 마이그레이션하지 않습니다. 모든 항목이 두 번 복사될 수 있습니다.",
-   "nl": "Phi kan de registratie van je eerdere migratie vanuit Arc niet lezen en migreert daarom niet opnieuw: anders kan alles een tweede keer worden gekopieerd.",
-   "pt-BR": "O Phi não consegue ler o registro da sua migração anterior do Arc, então não vai migrar de novo: isso poderia copiar tudo uma segunda vez.",
-   "zh-Hans": "Phi 无法读取你之前从 Arc 迁移的记录，因此不会再次迁移：否则可能会把所有内容再复制一遍。",
-   "zh-Hant": "Phi 無法讀取你先前從 Arc 移轉的紀錄，因此不會再次移轉：否則可能會把所有內容再複製一次。"
+   "de": "Phi kann die Aufzeichnung deiner früheren Migration aus Arc nicht lesen. Phi kann sie beiseitelegen und neu beginnen, dann werden bereits migrierte Spaces aber womöglich ein zweites Mal kopiert.",
+   "en": "Phi can't read its record of your earlier migration from Arc. Phi can set that record aside and start over, but Spaces you already migrated may then be copied a second time.",
+   "es": "Phi no puede leer el registro de tu migración anterior desde Arc. Phi puede apartar ese registro y empezar de nuevo, pero los Espacios que ya migraste podrían copiarse por segunda vez.",
+   "fr": "Phi ne peut pas lire l'historique de votre migration précédente depuis Arc. Phi peut mettre cet historique de côté et recommencer, mais les Espaces déjà migrés risquent alors d'être copiés une seconde fois.",
+   "ja": "以前の Arc からの移行記録を読み取れません。Phi はこの記録を退避してやり直すことができますが、移行済みのスペースが二重にコピーされる可能性があります。",
+   "ko": "이전 Arc 마이그레이션 기록을 읽을 수 없어요. Phi가 이 기록을 따로 옮겨 두고 다시 시작할 수 있지만, 이미 마이그레이션한 스페이스가 한 번 더 복사될 수 있어요.",
+   "nl": "Phi kan de registratie van je eerdere migratie vanuit Arc niet lezen. Phi kan die registratie opzijzetten en opnieuw beginnen, maar Spaces die je al hebt gemigreerd, worden dan mogelijk een tweede keer gekopieerd.",
+   "pt-BR": "O Phi não consegue ler o registro da sua migração anterior do Arc. O Phi pode deixar esse registro de lado e recomeçar, mas os Espaços que você já migrou podem ser copiados uma segunda vez.",
+   "zh-Hans": "Phi 无法读取你之前从 Arc 迁移的记录。Phi 可以将该记录移到一旁并重新开始，但已迁移的空间可能会再复制一份。",
+   "zh-Hant": "Phi 無法讀取你先前從 Arc 移轉的紀錄。Phi 可以將該紀錄移到一旁並重新開始，但已移轉的空間可能會再複製一份。"
   },
   "app.browserMigration.preview.alreadyPresent.one": {
    "de": "Bereits migriert: {0} Space",
