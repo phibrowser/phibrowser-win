@@ -3899,11 +3899,49 @@ void PhiShellWindow::SidebarShowPinnedOverflowMenu(const RECT& button) {
 // and invokable through the same messages a mouse click sends.
 void PhiShellWindow::SidebarPublishHits(std::vector<PhiHit> hits) {
   hits_ = std::move(hits);
+  // The sidebar republishes on every rebuild, and a resize, a layout switch
+  // or a bottom-bar toggle all rebuild it: the buttons follow with it.
+  // The window's own layout, never the floating panel's (a collapsed
+  // sidebar rebuilds under floating_layout_): the panel is another window,
+  // so its buttons' bounds and clicks would land on the wrong one.
+  std::vector<PhiHit> bottom = BottomBarHits(ComputeWindowLayout());
+  hits_.insert(hits_.end(), std::make_move_iterator(bottom.begin()),
+               std::make_move_iterator(bottom.end()));
   ++hits_version_;
   // Cheap unless a provider was actually handed out: it tells a listening
   // screen reader the tab list changed shape rather than leaving it on a
   // stale tree.
   PhiUiaHitsChanged(this);
+}
+
+std::vector<PhiHit> PhiShellWindow::BottomBarHits(const Layout& layout) const {
+  std::vector<PhiHit> hits;
+  // Banded above the sidebar's own keys (phi_sidebar_view.cc PublishHits).
+  constexpr int kBottomBarKey = 0x5000;
+  // Named as their tooltips (ChromeTipAt), a menu label's "\t<chord>"
+  // dropped. Only what sits in the bottom bar: the header's Chat capsule
+  // (Balanced) is not part of it.
+  const auto add = [&](const RECT& bounds, int key, const char* label) {
+    RECT inside = {};
+    if (bounds.right <= bounds.left || bounds.bottom <= bounds.top ||
+        !::IntersectRect(&inside, &bounds, &layout.bottom_bar)) {
+      return;
+    }
+    const std::wstring text = PhiStr(label);
+    PhiHit hit;
+    hit.bounds = {bounds.left, bounds.top, bounds.right, bounds.bottom};
+    hit.key = kBottomBarKey + key;
+    hit.name = text.substr(0, text.find(L'\t'));
+    hit.role = PhiHitRole::kButton;
+    hits.push_back(std::move(hit));
+  };
+  // Paint order, leading to trailing. The memory chip has no action or
+  // tooltip of its own, so it stays out.
+  add(layout.sidebar_profile, 0, "profile.button.accessibilityLabel");
+  add(layout.sidebar_downloads, 1, "app.downloads");
+  add(layout.chat, 2, "sidebar.chat");
+  add(layout.feedback, 3, "appMenu.reportIssue");
+  return hits;
 }
 
 HWND PhiShellWindow::hwnd() const {

@@ -2829,6 +2829,11 @@ class PhiShellWindow : public PhiHitSource,
   // screen reader (see the report).
   std::vector<PhiHit> hits_;
   uint32_t hits_version_ = 0;
+  // The sidebar bottom bar's buttons, which the shell paints and clicks
+  // itself, as hits: appended to the sidebar's rows in hits_ so a screen
+  // reader reaches them too. After the rows, so the sidebar's focused-row
+  // index still points into hits_.
+  std::vector<PhiHit> BottomBarHits(const Layout& layout) const;
 
   // --- PhiSpacesStripShell: what the Spaces strip asks of its shell --------
   HWND SpacesShellWindow() const override;
