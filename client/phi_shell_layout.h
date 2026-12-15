@@ -194,6 +194,8 @@ struct ShellLayoutInputs {
   bool bottom_profile = true;
   bool bottom_downloads = true;
   bool bottom_feedback = true;
+  // The Archive button (Archived Tabs), off by default.
+  bool bottom_archive = false;
   // The Chat capsule in performance's bar (sidebarBottomBarShowsChat); the
   // other layouts keep Chat in the address row, where this does not reach.
   bool bottom_chat = true;
@@ -270,6 +272,7 @@ struct ShellLayoutInputs {
            a.bottom_profile == b.bottom_profile &&
            a.bottom_downloads == b.bottom_downloads &&
            a.bottom_feedback == b.bottom_feedback &&
+           a.bottom_archive == b.bottom_archive &&
            a.bottom_chat == b.bottom_chat &&
            a.top_bar_chat == b.top_bar_chat &&
            a.field_ext_count == b.field_ext_count &&
@@ -367,6 +370,8 @@ struct ShellLayout {
   // dip avatar disc drawn centred in it. Left-most, always present.
   SidebarRect sidebar_profile;
   SidebarRect sidebar_downloads;
+  // The Archive button: empty when hidden or when it does not fit.
+  SidebarRect sidebar_archive;
   SidebarRect memory, feedback, chat;
   SidebarRect extensions;  // The puzzle button.
   // The app menu button (⋯, docs/windows-native-ui.md §3): comfortable's

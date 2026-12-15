@@ -187,6 +187,9 @@ PhiVerbResult PhiControlDispatcher::VerbWindowLayout(
   // sidebar hidden or in comfortable.
   out.Set("profile", RectDict(shell->profile_rect()));
   out.Set("downloads", RectDict(shell->downloads_button_rect()));
+  // The bottom bar's Archive button; empty when hidden or when it does not
+  // fit.
+  out.Set("archive", RectDict(shell->archive_button_rect()));
   if (std::optional<base::Value> indicator = base::JSONReader::Read(
           shell->DownloadIndicatorJson(), base::JSON_PARSE_RFC)) {
     out.Set("downloadsIndicator", std::move(*indicator));
@@ -1211,6 +1214,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsGet(
           coordinator_->settings().bottom_bar_feedback);
   out.Set("sidebarBottomBarShowsChat",
           coordinator_->settings().bottom_bar_chat);
+  out.Set("sidebarBottomBarShowsArchive",
+          coordinator_->settings().bottom_bar_archive);
   out.Set("topBarShowsChat", coordinator_->settings().top_bar_chat);
   out.Set("sidebarTransparency",
           coordinator_->settings().sidebar_transparency);
@@ -1298,6 +1303,7 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
       {"sidebarBottomBarShowsDownloads", PhiBottomButton::kDownloads},
       {"sidebarBottomBarShowsFeedback", PhiBottomButton::kFeedback},
       {"sidebarBottomBarShowsChat", PhiBottomButton::kChat},
+      {"sidebarBottomBarShowsArchive", PhiBottomButton::kArchive},
       {"topBarShowsChat", PhiBottomButton::kTopBarChat},
   };
   for (const auto& entry : kBottomButtons) {
@@ -1458,6 +1464,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
           coordinator_->settings().bottom_bar_feedback);
   out.Set("sidebarBottomBarShowsChat",
           coordinator_->settings().bottom_bar_chat);
+  out.Set("sidebarBottomBarShowsArchive",
+          coordinator_->settings().bottom_bar_archive);
   out.Set("topBarShowsChat", coordinator_->settings().top_bar_chat);
   out.Set("sidebarTransparency",
           coordinator_->settings().sidebar_transparency);

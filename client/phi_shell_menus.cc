@@ -770,6 +770,8 @@ PhiMenuSpec PhiBuildTabAreaMenu(const PhiTabAreaMenuInputs& in) {
          in.bottom_profile, true},
         {"downloads", "common.tabAreaContextMenu.bottomButtons.downloads",
          in.bottom_downloads, true},
+        {"archive", "common.tabAreaContextMenu.bottomButtons.archive",
+         in.bottom_archive, true},
         {"feedback", "common.tabAreaContextMenu.bottomButtons.feedback",
          in.bottom_feedback, true},
         {"chat", "common.tabAreaContextMenu.bottomButtons.chat",

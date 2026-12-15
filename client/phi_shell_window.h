@@ -530,7 +530,16 @@ class SpacesHost {
 // kTopBarChat is comfortable's toolbar Chat capsule (the Mac's
 // GeneralSettings.topBarShowsChat, the tab strip menu's Toolbar Buttons): a
 // switch of its own, apart from the bar's.
-enum class PhiBottomButton { kProfile, kDownloads, kFeedback, kChat, kTopBarChat };
+// kArchive opens Archived Tabs (History > View Archive); Windows-only, off
+// by default.
+enum class PhiBottomButton {
+  kProfile,
+  kDownloads,
+  kFeedback,
+  kChat,
+  kTopBarChat,
+  kArchive,
+};
 
 // The client-wide chrome preferences: layout, palette, previews, the
 // bookmark-bar flags, the sidebar width. PhiPreferences implements it.
@@ -1070,6 +1079,8 @@ class PhiShellWindow : public PhiHitSource,
   // an Incognito Space on screen (content-level — the look, the omnibox
   // glyph, the new-tab page, the greyed bookmark and pin rows).
   bool ShowsIncognito() const;
+  // The profile that owns `space`, empty when the Space is unknown.
+  std::string ProfileIdForSpace(const std::string& space) const;
   // For satellite surfaces (search palette, popovers) that act through the
   // same seams the controller does — each takes the ONE interface its own
   // job needs, never the set (docs/architecture-review.md §3.5).
@@ -1581,6 +1592,9 @@ class PhiShellWindow : public PhiHitSource,
   // The bottom bar's Downloads button and its live state (cue, progress)
   // for agentSpace.window.layout.
   RECT downloads_button_rect();
+  // The bottom bar's Archive button; empty when hidden or when it does not
+  // fit (agentSpace.window.layout).
+  RECT archive_button_rect();
   std::string DownloadIndicatorJson() const {
     return download_indicator_.StateJson();
   }
@@ -1785,6 +1799,7 @@ class PhiShellWindow : public PhiHitSource,
     // profile menu and of the app menu, as on Mac.
     RECT sidebar_profile{};    // The Mac's ProfileButton, left-most.
     RECT sidebar_downloads{};  // The bottom bar's own Downloads button.
+    RECT sidebar_archive{};    // The bottom bar's Archive button.
     RECT memory{}, feedback{}, chat{};
     RECT extensions{};     // The puzzle button (in-field / bottom bar / header).
     // The app menu button (⋯): comfortable's toolbar trailing button, the
@@ -2319,7 +2334,7 @@ class PhiShellWindow : public PhiHitSource,
   RECT HoverRect(HoverKind kind, int index);
   void SetHover(HoverKind kind, int index);
   // The chrome buttons a kNav hover indexes, in PaintChrome's order.
-  std::array<RECT, 24> NavHoverTable(const Layout& layout) const;
+  std::array<RECT, 25> NavHoverTable(const Layout& layout) const;
   // The 12/600 face the Space chip, the agent chip and the Feedback pill
   // share; built on demand and rebuilt when the DPI moves.
   HFONT EnsureChipNameFont();

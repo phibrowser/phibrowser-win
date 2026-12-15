@@ -239,6 +239,9 @@ struct PhiSettings {
   bool bottom_bar_downloads = true;
   bool bottom_bar_feedback = true;
   bool bottom_bar_chat = true;
+  // The bottom bar's Archive button (Archived Tabs). Windows-only, so no Mac
+  // key; off by default, as Auto Archive is.
+  bool bottom_bar_archive = false;
   // The Mac's GeneralSettings.topBarShowsChat: comfortable's toolbar Chat
   // capsule (Toolbar Buttons). On by default; this device only.
   bool top_bar_chat = true;
