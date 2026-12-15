@@ -2679,6 +2679,15 @@ class PhiShellWindow : public PhiHitSource,
   // True when it was the swipe's; false leaves it to the usual scrolling.
   bool SpaceSwipeWheel(POINT client_pt, bool horizontal, int delta,
                        bool in_floating_panel);
+  // Shift and the mouse wheel over the sidebar, the floating panel or
+  // comfortable's strip row step one Space per notch: down is the next
+  // Space, no wrap (the Mac's cf075f87). True when the message was taken.
+  bool ShiftWheelSpace(POINT client_pt, int delta, bool in_floating_panel);
+  // Over the band that switches Spaces: the docked sidebar or the floating
+  // panel past the Mini Player, or comfortable's strip row past the caption
+  // buttons.
+  bool OverSpaceSwitchBand(POINT client_pt, bool in_floating_panel);
+  int shift_wheel_delta_ = 0;  // Precision-wheel remainder below a notch.
   PhiSpaceSwipe space_swipe_;
   bool InDockedSidebar(POINT client_pt);
   void MenuNewTab() override;

@@ -2554,19 +2554,13 @@ bool PhiShellWindow::SpaceSwipeWheel(POINT client_pt,
   }
   const Layout layout = ComputeLayout();
   const bool comfortable = layout_mode_ == PhiLayoutMode::kComfortable;
-  bool over = false;
+  const bool over = OverSpaceSwitchBand(client_pt, in_floating_panel);
   double width_dip = 0;
   if (comfortable) {
-    over = !in_floating_panel && ::PtInRect(&layout.title_bar, client_pt) &&
-           !::PtInRect(&layout.caption_min, client_pt) &&
-           !::PtInRect(&layout.caption_max, client_pt) &&
-           !::PtInRect(&layout.caption_close, client_pt);
     // The comfortable slide pushes the whole client area.
     width_dip = static_cast<double>(layout.client.right - layout.client.left) *
                 96.0 / static_cast<double>(dpi_ ? dpi_ : 96);
   } else {
-    over = (in_floating_panel || InDockedSidebar(client_pt)) &&
-           !::PtInRect(&layout.media_card, client_pt);
     width_dip = sidebar_dip_;
   }
   if (!over) {
@@ -2601,6 +2595,58 @@ bool PhiShellWindow::SpaceSwipeWheel(POINT client_pt,
       }
       return true;
   }
+  return true;
+}
+
+bool PhiShellWindow::OverSpaceSwitchBand(POINT client_pt,
+                                         bool in_floating_panel) {
+  const Layout layout = ComputeLayout();
+  if (layout_mode_ == PhiLayoutMode::kComfortable) {
+    return !in_floating_panel && ::PtInRect(&layout.title_bar, client_pt) &&
+           !::PtInRect(&layout.caption_min, client_pt) &&
+           !::PtInRect(&layout.caption_max, client_pt) &&
+           !::PtInRect(&layout.caption_close, client_pt);
+  }
+  return (in_floating_panel || InDockedSidebar(client_pt)) &&
+         !::PtInRect(&layout.media_card, client_pt);
+}
+
+bool PhiShellWindow::ShiftWheelSpace(POINT client_pt,
+                                     int delta,
+                                     bool in_floating_panel) {
+  // The Mac's routeShiftWheelToSpaces: Shift alone (no Ctrl, Alt or Win)
+  // and a vertical wheel, taken before the tab list or an overflowing
+  // strip can scroll; the page's wheel never reaches the shell.
+  const bool shift_only = ::GetKeyState(VK_SHIFT) < 0 &&
+                          ::GetKeyState(VK_CONTROL) >= 0 &&
+                          ::GetKeyState(VK_MENU) >= 0 &&
+                          ::GetKeyState(VK_LWIN) >= 0 &&
+                          ::GetKeyState(VK_RWIN) >= 0;
+  if (!shift_only || delta == 0 || agent_ || ShowsIncognito() ||
+      spaces_->creating() || AgentHoldsInput() ||
+      !OverSpaceSwitchBand(client_pt, in_floating_panel)) {
+    shift_wheel_delta_ = 0;
+    return false;
+  }
+  // Further notches while the switch settles are swallowed (the Mac's
+  // isSwitchAnimationInFlight).
+  if (space_switch_running()) {
+    shift_wheel_delta_ = 0;
+    return true;
+  }
+  // A notch is one step. A precision wheel or a touchpad sends parts of a
+  // notch (Windows has no scroll phases to tell them apart, as the Mac
+  // does), so they add up to a whole one first.
+  if ((shift_wheel_delta_ < 0) != (delta < 0)) {
+    shift_wheel_delta_ = 0;
+  }
+  shift_wheel_delta_ += delta;
+  if (std::abs(shift_wheel_delta_) < WHEEL_DELTA) {
+    return true;
+  }
+  const int step = shift_wheel_delta_ < 0 ? 1 : -1;  // Down: the next one.
+  shift_wheel_delta_ = 0;
+  StepSpace(step);
   return true;
 }
 
@@ -13065,8 +13111,12 @@ LRESULT CALLBACK PhiShellWindow::FloatingSidebarProc(HWND hwnd,
           POINT pt = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
           ::ScreenToClient(hwnd, &pt);
           pt.y += self->floating_offset_y_;
-          // A sideways swipe over the panel switches Space (PHI-2180).
-          if (self->SpaceSwipeWheel(pt, msg == WM_MOUSEHWHEEL,
+          // Shift and the wheel step Spaces (cf075f87); a sideways swipe
+          // over the panel switches Space (PHI-2180).
+          if ((msg == WM_MOUSEWHEEL &&
+               self->ShiftWheelSpace(pt, GET_WHEEL_DELTA_WPARAM(wparam),
+                                     /*in_floating_panel=*/true)) ||
+              self->SpaceSwipeWheel(pt, msg == WM_MOUSEHWHEEL,
                                     GET_WHEEL_DELTA_WPARAM(wparam),
                                     /*in_floating_panel=*/true) ||
               msg == WM_MOUSEHWHEEL) {
@@ -14713,6 +14763,12 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         // or over a strip with nothing to scroll, it switches Space
         // (PHI-2180).
         const int delta = GET_WHEEL_DELTA_WPARAM(wparam);
+        // Shift and the wheel step Spaces before anything scrolls
+        // (cf075f87).
+        if (msg == WM_MOUSEWHEEL &&
+            self->ShiftWheelSpace(pt, delta, /*in_floating_panel=*/false)) {
+          return 0;
+        }
         if (self->SpaceSwipeWheel(pt, msg == WM_MOUSEHWHEEL, delta,
                                   /*in_floating_panel=*/false)) {
           return 0;

@@ -1131,6 +1131,11 @@ void PhiSpacesStrip::BeginBounce(bool forward) {
   if (!shell) {
     return;
   }
+  if (bounce_anim_) {
+    // A bounce already running plays out: a burst of steps past the end (a
+    // fast wheel) does not restart it (the Mac's cf075f87).
+    return;
+  }
   ++bounces_;
   bounce_forward_ = forward;
   bounce_start_ms_ = PreciseNowMs();
