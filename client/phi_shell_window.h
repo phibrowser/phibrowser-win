@@ -334,6 +334,10 @@ class SidebarHost {
                                   const std::string& layout) = 0;
   virtual bool RenameStoredRow(const std::string& guid,
                                const std::string& name) = 0;
+  // Adds a copy of a bookmark right below it (the Mac's duplicateBookmark,
+  // af7e1d2c): an open bookmark takes each pane's current page, a folder
+  // its whole subtree as saved. No tab opens. The copy's guid, or empty.
+  virtual std::string DuplicateBookmarkRow(const std::string& guid) = 0;
   // --- Space-scoped rows, for the Library's cards (phi_library.cc) --------
   // The sidebar's PinnedRows / BookmarkRows read the SLOT's current Space;
   // the Library shows every Space at once, so these name the Space (the

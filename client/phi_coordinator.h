@@ -453,6 +453,7 @@ class PhiCoordinator : public SidebarHost,
   std::string LiveSplitLayout(BrowserId browser, TabId tab) const;
   bool RenameStoredRow(const std::string& guid,
                        const std::string& name) override;
+  std::string DuplicateBookmarkRow(const std::string& guid) override;
   void ReorderSpace(const std::string& space_id, int new_index) override;
   int SidebarWidth() const override;
   void RequestSidebarWidth(int dip) override;

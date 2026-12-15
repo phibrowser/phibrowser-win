@@ -594,6 +594,10 @@ PhiMenuSpec PhiBuildBookmarkRowMenu(const PhiBookmarkMenuInputs& in) {
     items.push_back(
         PhiMenuItem::Command("bm.newFolder", PhiStr("contextMenu.newNestedFolder")));
   }
+  // The Mac's af7e1d2c: a copy right below the row, after Edit on a
+  // bookmark and after New Nested Folder on a folder.
+  items.push_back(PhiMenuItem::Command(
+      "bm.duplicate", PhiStr("sidebar.bookmarkContextMenu.duplicateAction")));
   // Move/Clone to Space — the Mac's appendSpaceTransferMenuItems, leaf rows
   // only (a folder's subtree stays where it is).
   if (!in.folder && !in.spaces.empty()) {
@@ -1131,6 +1135,7 @@ constexpr RowDecor kRowDecor[] = {
     {"bm.rename", nullptr, false, fluent::kRename},
     {"bm.changeIcon", nullptr, false, fluent::kEmoji},
     {"bm.newFolder", nullptr, false, fluent::kFolder},
+    {"bm.duplicate", nullptr, false, fluent::kCopy},
     {"bm.remove", nullptr, true, fluent::kDelete},
     {"bar.newRootFolder", nullptr, false, fluent::kFolder},
     {"bar.open", nullptr, false, fluent::kGlobe},

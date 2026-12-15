@@ -10732,6 +10732,14 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
                         "spaceUndo.action.changeFolderIcon");
       services_.sidebar->SetStoredRowIcon(row.guid, picked);
     }
+  } else if (action.is("bm.duplicate") && !row.guid.empty() &&
+             services_.sidebar) {
+    // The copy lands right below; focus stays and no tab opens. Undo
+    // removes it (the Mac records the addition).
+    PhiUndoScope undo(services_.sidebar, slot_.value,
+                      row.folder ? "spaceUndo.action.addFolder"
+                                 : "spaceUndo.action.addBookmark");
+    services_.sidebar->DuplicateBookmarkRow(row.guid);
   } else if (action.is("bm.newFolder") && row.folder && services_.sidebar) {
     std::wstring name = PhiStr("common.bookmarkFolder.defaultName");
     if (PhiPromptText(shell_hwnd_,

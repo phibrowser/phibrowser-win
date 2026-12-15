@@ -4118,6 +4118,74 @@ bool PhiCoordinator::RenameStoredRow(const std::string& guid,
   return true;
 }
 
+std::string PhiCoordinator::DuplicateBookmarkRow(const std::string& guid) {
+  const std::optional<PhiRow> found = tab_store_.Find(guid);
+  if (!found || (found->type != PhiRowType::kBookmark &&
+                 found->type != PhiRowType::kBookmarkFolder)) {
+    return std::string();
+  }
+  PhiRow copy = *found;  // AddBookmark may reallocate the store's rows.
+  const bool folder = copy.type == PhiRowType::kBookmarkFolder;
+  if (!folder) {
+    if (copy.url.empty()) {
+      return std::string();
+    }
+    // An open bookmark is copied as its panes show now. The live panes line
+    // up with the saved ones only while the split still has the saved pane
+    // count; otherwise the saved fields stand (the Mac copies a split that
+    // gained or lost panes as it is now; the Windows row keeps its shape).
+    const size_t saved_panes =
+        copy.url_b.empty() ? 1 : 2 + copy.more.size();
+    std::vector<const phi_framework::TabSnapshot*> live(saved_panes, nullptr);
+    size_t bound_count = 0;
+    for (const BoundTab& b : TabsBoundTo(guid)) {
+      if (b.pane >= 0 && static_cast<size_t>(b.pane) < saved_panes) {
+        live[static_cast<size_t>(b.pane)] =
+            window_model_.FindTab(b.browser, b.tab);
+      }
+      ++bound_count;
+    }
+    if (bound_count == saved_panes) {
+      const auto take = [](const phi_framework::TabSnapshot* tab,
+                           std::string* url, std::string* title) {
+        if (tab && !tab->url.empty()) {
+          *url = tab->url;
+          if (!tab->title.empty()) {
+            *title = tab->title;
+          }
+        }
+      };
+      take(live[0], &copy.url, &copy.title);
+      if (saved_panes > 1) {
+        take(live[1], &copy.url_b, &copy.title_b);
+        for (size_t i = 0; i < copy.more.size(); ++i) {
+          take(live[2 + i], &copy.more[i].url, &copy.more[i].title);
+        }
+      }
+    }
+  }
+  // A folder is copied with everything in it; a bookmark carries its
+  // favicon, its other panes, their arrangement and its icon.
+  const std::string added = CloneBookmarkSubtree(copy, copy.profile_id,
+                                                 copy.space_id,
+                                                 copy.parent_guid);
+  if (added.empty()) {
+    return added;
+  }
+  // AddBookmark appends: move the copy right below the original.
+  const std::vector<PhiRow> siblings = tab_store_.BookmarksFor(
+      copy.profile_id, copy.space_id, copy.parent_guid, PhiFaviconForm::kNone);
+  for (size_t i = 0; i < siblings.size(); ++i) {
+    if (siblings[i].guid == guid) {
+      tab_store_.Move(added, copy.parent_guid, static_cast<int>(i) + 1);
+      break;
+    }
+  }
+  registry_.InvalidateAll();
+  NotifySettingsObservers(PhiSettingsChange::kStoredRows);
+  return added;
+}
+
 std::string PhiCoordinator::AddBookmarkFolder(int64_t slot,
                                               const std::string& parent_guid,
                                               const std::string& title) {

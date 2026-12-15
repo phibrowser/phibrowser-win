@@ -15531,6 +15531,17 @@
    "zh-Hans": "拷贝右侧网址",
    "zh-Hant": "拷貝右側網址"
   },
+  "sidebar.bookmarkContextMenu.duplicateAction": {
+   "de": "Duplizieren",
+   "en": "Duplicate",
+   "es": "Duplicar",
+   "fr": "Dupliquer",
+   "ja": "複製",
+   "ko": "복제",
+   "nl": "Dupliceer",
+   "zh-Hans": "复制",
+   "zh-Hant": "複製"
+  },
   "sidebar.bookmarkContextMenu.editAction": {
    "de": "Bearbeiten...",
    "en": "Edit...",

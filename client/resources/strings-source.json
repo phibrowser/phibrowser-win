@@ -9423,6 +9423,10 @@
    "comment": "bookmarkManager — used at phi_bookmark_manager.cc:757",
    "en": "Copy Right URL"
   },
+  "sidebar.bookmarkContextMenu.duplicateAction": {
+   "comment": "Mac key (translations by key); sidebar bookmark and folder context menu (phi_shell_menus.cc): adds a copy of the bookmark or folder right below it",
+   "en": "Duplicate"
+  },
   "sidebar.bookmarkContextMenu.editAction": {
    "comment": "bookmarkManager — used at phi_bookmark_manager.cc:762",
    "en": "Edit..."
