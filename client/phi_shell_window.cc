@@ -10747,8 +10747,16 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
     }
   } else if (action.is("bm.remove") && !row.guid.empty()) {
     // A folder takes its subtree.
-    sidebar_->Apply(SidebarRemoveCell{row.folder ? SidebarKey::Folder(row.guid)
-                                       : SidebarKey::Cell(row.guid)});
+    const bool removed = sidebar_->Apply(SidebarRemoveCell{
+        row.folder ? SidebarKey::Folder(row.guid)
+                   : SidebarKey::Cell(row.guid)});
+    if (removed && row.folder) {
+      // The Mac's showFolderDeletedConfirmation (c55d63c5): a deleted folder
+      // takes its contents without a question, so a toast names the Undo.
+      PhiShowToast(shell_hwnd_, CurrentPalette(),
+                   PhiStrF("common.bookmarkDeletion.folderDeleted",
+                           {L"Ctrl+Z"}));
+    }
   }
 }
 

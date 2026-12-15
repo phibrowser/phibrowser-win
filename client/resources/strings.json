@@ -4208,6 +4208,17 @@
    "zh-Hans": "删除",
    "zh-Hant": "刪除"
   },
+  "common.bookmarkDeletion.folderDeleted": {
+   "de": "Ordner gelöscht. Mit {0} widerrufen.",
+   "en": "Folder deleted. Use {0} to undo.",
+   "es": "Carpeta eliminada. Usa {0} para deshacer.",
+   "fr": "Dossier supprimé. Utilisez {0} pour annuler.",
+   "ja": "フォルダを削除しました。{0}で取り消せます。",
+   "ko": "폴더를 삭제했어요. {0} 키로 실행 취소할 수 있어요.",
+   "nl": "Map verwijderd. Gebruik {0} om dit ongedaan te maken.",
+   "zh-Hans": "已删除文件夹。按 {0} 可撤销。",
+   "zh-Hant": "已刪除資料夾。按 {0} 可復原。"
+  },
   "common.bookmarkDeletion.foldersDescription.one": {
    "de": "{0} Ordner und sein Inhalt",
    "en": "{0} folder and its contents",
@@ -12384,28 +12395,28 @@
    "zh-Hans": "按住 Ctrl+Alt 点按链接时打开 Kiosk",
    "zh-Hant": "按住 Ctrl+Alt 並點按連結時開啟 Kiosk"
   },
- "settings.navigations.kiosk.externalLinks.title": {
-  "de": "Externe Links in Kiosk öffnen",
-  "en": "Open external links in Kiosk",
-  "es": "Abrir enlaces externos en Kiosk",
-  "fr": "Ouvrir les liens externes dans Kiosk",
-  "ja": "外部リンクをKioskで開く",
-  "ko": "외부 링크를 Kiosk에서 열기",
-  "nl": "Open externe links in Kiosk",
-  "zh-Hans": "在 Kiosk 中打开外部链接",
-  "zh-Hant": "在 Kiosk 中開啟外部連結"
- },
- "settings.navigations.kiosk.externalLinks.description": {
-  "de": "Links aus anderen Apps öffnen sich in einem fokussierten Kiosk-Fenster mit nur einer Seite.",
-  "en": "Links opened from other apps use a focused, single-page Kiosk window.",
-  "es": "Los enlaces abiertos desde otras apps usan una ventana de Kiosk de una sola página y sin distracciones.",
-  "fr": "Les liens ouverts depuis d'autres apps utilisent une fenêtre Kiosk épurée, limitée à une seule page.",
-  "ja": "ほかのアプリから開いたリンクは、1ページに集中できるKioskウインドウで開きます。",
-  "ko": "다른 앱에서 연 링크는 한 페이지에 집중하는 Kiosk 윈도우에서 열려요.",
-  "nl": "Links die je vanuit andere apps opent, gebruiken een gefocust Kiosk-venster met één pagina.",
-  "zh-Hans": "从其他应用打开的链接将使用专注的单页 Kiosk 窗口。",
-  "zh-Hant": "從其他 App 開啟的連結，會使用專注的單頁式 Kiosk 視窗。"
- },
+  "settings.navigations.kiosk.externalLinks.description": {
+   "de": "Links aus anderen Apps öffnen sich in einem fokussierten Kiosk-Fenster mit nur einer Seite.",
+   "en": "Links opened from other apps use a focused, single-page Kiosk window.",
+   "es": "Los enlaces abiertos desde otras apps usan una ventana de Kiosk de una sola página y sin distracciones.",
+   "fr": "Les liens ouverts depuis d'autres apps utilisent une fenêtre Kiosk épurée, limitée à une seule page.",
+   "ja": "ほかのアプリから開いたリンクは、1ページに集中できるKioskウインドウで開きます。",
+   "ko": "다른 앱에서 연 링크는 한 페이지에 집중하는 Kiosk 윈도우에서 열려요.",
+   "nl": "Links die je vanuit andere apps opent, gebruiken een gefocust Kiosk-venster met één pagina.",
+   "zh-Hans": "从其他应用打开的链接将使用专注的单页 Kiosk 窗口。",
+   "zh-Hant": "從其他 App 開啟的連結，會使用專注的單頁式 Kiosk 視窗。"
+  },
+  "settings.navigations.kiosk.externalLinks.title": {
+   "de": "Externe Links in Kiosk öffnen",
+   "en": "Open external links in Kiosk",
+   "es": "Abrir enlaces externos en Kiosk",
+   "fr": "Ouvrir les liens externes dans Kiosk",
+   "ja": "外部リンクをKioskで開く",
+   "ko": "외부 링크를 Kiosk에서 열기",
+   "nl": "Open externe links in Kiosk",
+   "zh-Hans": "在 Kiosk 中打开外部链接",
+   "zh-Hant": "在 Kiosk 中開啟外部連結"
+  },
   "settings.navigations.kiosk.otherEntryPoints": {
    "de": "Kiosk lässt sich auch über das Kontextmenü eines Links und über URL-Regeln öffnen.",
    "en": "Kiosk also opens from a link's context menu and from URL rules.",

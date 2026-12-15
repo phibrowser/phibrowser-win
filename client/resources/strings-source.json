@@ -2229,6 +2229,10 @@
    "comment": "sidebar tab multi-selection and bookmark manager (Mac key), delete confirmation: destructive button",
    "en": "Delete"
   },
+  "common.bookmarkDeletion.folderDeleted": {
+   "comment": "Mac key (translations by key); sidebar bookmark folder Delete (phi_shell_window.cc): toast after the folder is deleted; {0} = the Undo shortcut",
+   "en": "Folder deleted. Use {0} to undo."
+  },
   "common.bookmarkDeletion.foldersDescription.one": {
    "comment": "sidebar tab multi-selection (Mac key common.bookmarkDeletion.singleFolderDescription), delete confirmation phrase: N folders and their contents, singular",
    "en": "{0} folder and its contents"
