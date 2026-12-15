@@ -390,9 +390,10 @@ void PhiSpacesStrip::Rebuild() {
       start_ = placeholder - count_mid + 1;
     }
   } else if (anchor_space_ != active || anchor_visible_ != count_mid) {
-    // ensureActivePipVisible: centre the active pip in the window, clamped
-    // at the row's ends so the first/last few pips still fill it. Wheel
-    // steps between switches are a manual peek and are left alone.
+    // ensureActivePipVisible: the row stays still while the active pip is
+    // whole in it, and otherwise moves only as far as revealing it needs
+    // (the Mac's start(revealing:) since 0aea36ba; it used to centre). A
+    // viewport the wheel scrolled is kept the same way.
     anchor_space_ = active;
     anchor_visible_ = count_mid;
     int index = 0;
@@ -402,7 +403,26 @@ void PhiSpacesStrip::Rebuild() {
         break;
       }
     }
-    start_ = std::max(0, std::min(index - count_mid / 2, max_start));
+    // The whole pips a window starting at `start` shows: the windows at
+    // the row's ends hold one more than those between.
+    const auto shows = [&](int start, int i) {
+      const int count = start == 0 || start == max_start ? count_edge
+                                                         : count_mid;
+      return i >= start && i < start + count;
+    };
+    const int current = std::max(0, std::min(start_, max_start));
+    int next = std::max(std::min(current, index), index - count_mid + 1);
+    next = std::max(0, std::min(next, max_start));
+    // An end window fits an extra whole pip: back off the steps it makes
+    // unnecessary, toward the current window.
+    while (next != current) {
+      const int closer = next + (next > current ? -1 : 1);
+      if (!shows(closer, index)) {
+        break;
+      }
+      next = closer;
+    }
+    start_ = next;
   }
   start_ = std::max(0, std::min(start_, max_start));
   const bool at_edge = start_ == 0 || start_ == max_start;
