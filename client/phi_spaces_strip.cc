@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <utility>
 
 #include "base/strings/stringprintf.h"
@@ -467,9 +468,10 @@ void PhiSpacesStrip::LayoutPaged(const PhiSpacesStripRects& rects,
                                  const std::string& hovered_id) {
   // The Mac's SidebarSpacePagination: every Space keeps a slot sized to
   // share the row. Icons once every slot fits the icon minimum (24, growing
-  // to 32); below that dots (14 to 24), one slot widened to 22 for the icon
-  // of the Space under the pointer, or the active one at rest. No "+", and
-  // no placeholder pip: the create form covers the sidebar instead.
+  // to 32); below that dots, on fixed centres at least 14 apart, where the
+  // icon of the Space under the pointer (or the active one at rest)
+  // replaces its dot. No "+", and no placeholder pip: the create form
+  // covers the sidebar instead.
   paged_ = true;
   add_slot_ = RECT{};
   const auto scaled = [this](int units) { return shell_->SpacesScaled(units); };
@@ -495,76 +497,52 @@ void PhiSpacesStrip::LayoutPaged(const PhiSpacesStripRects& rects,
   dots_ = count * scaled(kBottomSpacesMinIcon) > viewport;
   const int icon_slot =
       std::min(scaled(kBottomSpacesMaxIcon), viewport / count);
-  const auto widths_for = [&](int expanded) {
-    std::vector<double> widths(static_cast<size_t>(count));
-    if (!dots_) {
-      std::fill(widths.begin(), widths.end(), icon_slot);
-      return widths;
-    }
-    const double shared = static_cast<double>(viewport) / count;
-    const double wide = scaled(kBottomSpacesExpandedDot);
-    if (expanded < 0 || shared >= wide) {
-      std::fill(widths.begin(), widths.end(),
-                std::min<double>(std::max<double>(shared,
-                                                  scaled(kBottomSpacesMinDot)),
-                                 scaled(kBottomSpacesMinIcon)));
-      return widths;
-    }
-    const double rest = count > 1 ? (viewport - wide) / (count - 1) : 0;
-    std::fill(widths.begin(), widths.end(),
-              std::max<double>(rest, scaled(kBottomSpacesMinDot)));
-    widths[static_cast<size_t>(expanded)] = wide;
-    return widths;
-  };
-  const auto total_of = [](const std::vector<double>& widths) {
-    double total = 0;
-    for (double width : widths) {
-      total += width;
-    }
-    return total;
-  };
+  // The Mac's SidebarSpacePagination since c8b8d788: the geometry depends
+  // only on the row's width and the Space count. Every slot has the same
+  // width and a fixed centre; in dots the hovered or active Space's icon
+  // replaces its dot in place, so nothing shifts on hover or selection.
+  double slot_w = icon_slot;
+  double step = icon_slot;
+  double content = static_cast<double>(icon_slot) * count;
+  if (dots_) {
+    // Room for the icon at either end; the other centres share the rest,
+    // no closer than the dot minimum.
+    slot_w = std::max<double>(scaled(kBottomSpacesExpandedDot),
+                              static_cast<double>(viewport) / count);
+    const int gaps = count - 1;
+    content = std::max<double>(viewport,
+                               slot_w + gaps * scaled(kBottomSpacesMinDot));
+    step = gaps > 0 ? (content - slot_w) / gaps : slot_w;
+  }
+  const double leading = std::max(0.0, (viewport - content) / 2);
+  const double max_offset = std::max(0.0, content - viewport);
   // Only the active Space scrolls into view (when it, the slot count or the
-  // row's width changes); hovering never moves the row, and the wheel's
-  // scroll stands until then.
+  // row's width changes), and only as far as revealing its icon needs;
+  // hovering never moves the row, and the wheel's scroll stands until then.
   const std::string anchor = active + "|" + std::to_string(count) + "|" +
                              std::to_string(viewport);
   if (anchor != page_anchor_) {
     page_anchor_ = anchor;
-    const std::vector<double> widths = widths_for(active_index);
-    const double max_offset = std::max(0.0, total_of(widths) - viewport);
     double offset = page_scroll_;
     if (active_index >= 0) {
-      double min_x = 0;
-      for (int i = 0; i < active_index; ++i) {
-        min_x += widths[static_cast<size_t>(i)];
-      }
-      const double max_x = min_x + widths[static_cast<size_t>(active_index)];
-      if (min_x < offset) {
-        offset = min_x;
-      } else if (max_x > offset + viewport) {
-        offset = max_x - viewport;
-      }
+      const double min_x = leading + active_index * step;
+      offset = std::min(min_x, std::max(offset, min_x + slot_w - viewport));
     }
     page_scroll_ = static_cast<int>(
         std::lround(std::min(std::max(0.0, offset), max_offset)));
   }
   expanded_ = dots_ ? (hovered_index >= 0 ? hovered_index : active_index) : -1;
-  const std::vector<double> widths = widths_for(expanded_);
-  const double total = total_of(widths);
-  page_scroll_max_ =
-      static_cast<int>(std::ceil(std::max(0.0, total - viewport)));
+  page_scroll_max_ = static_cast<int>(std::ceil(max_offset));
   page_scroll_ = std::max(0, std::min(page_scroll_, page_scroll_max_));
   overflow_ = page_scroll_max_ > 0;
-  // Centred while the row fits, else shifted left by the scroll.
-  double x = overflow_ ? left - page_scroll_ : left + (viewport - total) / 2;
   const int pill_w = std::min(scaled(kPagedPillWidth), icon_slot - scaled(2));
   page_pill_ = {pill_w, std::min(scaled(kPagedPillHeight), pill_w)};
   for (int i = 0; i < count; ++i) {
     PhiSpaceChip chip = std::move(row[static_cast<size_t>(i)]);
-    const double right = x + widths[static_cast<size_t>(i)];
+    const double x = left + leading + i * step - page_scroll_;
     chip.bounds = {static_cast<LONG>(std::lround(x)), rects.strip.top,
-                   static_cast<LONG>(std::lround(right)), rects.strip.bottom};
-    x = right;
+                   static_cast<LONG>(std::lround(x + slot_w)),
+                   rects.strip.bottom};
     chips_.push_back(std::move(chip));
   }
   if (overflow_) {
@@ -574,6 +552,28 @@ void PhiSpacesStrip::LayoutPaged(const PhiSpacesStripRects& rects,
 }
 
 int PhiSpacesStrip::ChipAt(POINT client_pt) const {
+  if (paged_ && dots_) {
+    // Neighbouring dot slots overlap (each is wide enough for the icon that
+    // replaces its dot): the nearest centre takes the point, which splits
+    // the overlap at the midpoint (the Mac's index(at:)).
+    if (clip_.right > clip_.left && !::PtInRect(&clip_, client_pt)) {
+      return -1;
+    }
+    int best = -1;
+    LONG best_d = 0;
+    for (size_t i = 0; i < chips_.size(); ++i) {
+      const RECT& r = chips_[i].bounds;
+      if (!::PtInRect(&r, client_pt)) {
+        continue;
+      }
+      const LONG d = std::abs(2 * client_pt.x - (r.left + r.right));
+      if (best < 0 || d < best_d) {
+        best = static_cast<int>(i);
+        best_d = d;
+      }
+    }
+    return best;
+  }
   for (size_t i = 0; i < chips_.size(); ++i) {
     // A peeked pip is hit only on the part that shows (the Mac's
     // peekHitTarget): its full rect would leak past the clip into the
