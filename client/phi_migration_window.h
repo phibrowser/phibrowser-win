@@ -6,6 +6,7 @@
 
 #include <windows.h>
 
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
@@ -29,7 +30,8 @@ struct PhiMigrationSnapshot {
   std::string account_id;
   // The Arc Spaces an earlier migration on this account already brought
   // over. The already-migrated banner and the "Migrate Again?" question are
-  // only for a selection that ticks one of them.
+  // only for a selection that ticks one of them (never with a journal: a
+  // rerun then only adds what is missing).
   std::set<std::string> migrated_space_ids;
   bool MigratedBefore(const PhiArcMigrationSelection& selection) const {
     for (const std::string& id : selection.ticked_space_ids) {
@@ -39,6 +41,15 @@ struct PhiMigrationSnapshot {
     }
     return false;
   }
+  // What earlier runs recorded for the account (phi_arc_migration_journal.h).
+  bool has_journal = false;
+  PhiArcJournal journal;
+  // The account's profiles (id to name) and stored Space ids, read with
+  // the journal, and the Space ids bound to each profile (sync-hidden ones
+  // included).
+  std::map<std::string, std::string> existing_profiles;
+  std::set<std::string> existing_spaces;
+  std::map<std::string, std::vector<std::string>> profile_spaces;
 };
 
 enum class PhiMigrationStartResult {
@@ -147,6 +158,9 @@ class PhiMigrationWindow : public PhiSecondaryWindow {
   void SetHistoryLimit(int limit);
   PhiMigrationStartResult Start();
   bool CanStart() const;
+  // "Will create…", and the Spaces an earlier run migrated; empty when
+  // Start is off.
+  std::wstring SummaryText() const;
   // The notices under the list, in order; `second` marks the one that
   // explains why Start is disabled.
   std::vector<std::pair<std::wstring, bool>> Notices() const;

@@ -503,6 +503,12 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
         ::KillTimer(hwnd, kArcMigrationWindowTimer);
         self->OnArcMigrationWindowTimeout();
         return 0;
+      case kArcMigrationPersistTimer:
+        self->PollArcMigrationPersisted();
+        return 0;
+      case kArcJournalPollTimer:
+        self->TakeArcJournalResults();
+        return 0;
       default:
         return 0;
     }
@@ -584,6 +590,14 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
       if (std::optional<bool> stored = PhiReadStoredMetricsConsent()) {
         self->AdoptStoredMetricsConsent(*stored);
       }
+    }
+    return 0;
+  }
+  if (msg == kArcJournalSavedMessage) {
+    auto* self = reinterpret_cast<PhiCoordinator*>(
+        ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (self) {
+      self->TakeArcJournalResults();
     }
     return 0;
   }
@@ -677,6 +691,10 @@ void PhiCoordinator::FlushForShutdown() {
   metrics_consent_watch_.reset();
   PhiTelemetry::Get().Stop();
   account_.FlushForShutdown();
+  // A migration's journal is what keeps a resume from copying twice.
+  if (arc_journal_writer_ && !arc_journal_writer_->Flush(5000)) {
+    LOG(WARNING) << "[ArcMigration] journal write still pending at shutdown";
+  }
   PhiUpdater::Shutdown();
   if (phase_ < AppPhase::kFlushed) {
     Transition(AppPhase::kFlushed, "flushed");
@@ -3923,6 +3941,7 @@ void PhiCoordinator::RunNextImport() {
                         window, PhiImportSourceKey(source), profile.c_str(),
                         types.c_str());
     run.dispatching = false;
+    run.accepted = run.accepted || started;
     if (started && run.early_result) {
       run.awaiting.reset();
       LOG(INFO) << "[Import] " << PhiImportSourceKey(source)
@@ -4044,7 +4063,7 @@ void PhiCoordinator::FinishImportRun() {
   registry_.InvalidateAll();
   NotifySettingsObservers(PhiSettingsChange::kProfiles);
   if (run.request.from_arc_migration) {
-    NoteArcMigrationImportDone(run.failed.empty());
+    NoteArcMigrationImportDone(run.failed.empty(), run.accepted);
     return;  // The migration reports it; the import window ran nothing.
   }
   if (PhiImportWindow* window = PhiImportWindow::Current()) {

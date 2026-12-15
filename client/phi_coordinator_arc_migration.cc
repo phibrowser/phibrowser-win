@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/json/json_reader.h"
 #include "base/logging.h"
 #include "base/rand_util.h"
 #include "base/strings/string_util.h"
@@ -25,6 +26,8 @@
 #include "base/values.h"
 #include "client/phi_account_storage.h"
 #include "client/phi_arc_migration.h"
+#include "client/phi_arc_migration_ids.h"
+#include "client/phi_arc_migration_journal.h"
 #include "client/phi_browser_import.h"
 #include "client/phi_client_analytics.h"
 #include "client/phi_coordinator.h"
@@ -208,17 +211,121 @@ PhiMigrationStartResult PhiCoordinator::RevalidateArcMigration(
   snapshot.arc_profiles = PhiLoadChromiumProfiles(PhiImportSource::kArc);
   snapshot.taken_names = ArcMigrationTakenNames();
   snapshot.account_id = data_account_;
-  snapshot.migrated_space_ids = ArcMigratedSpaceIds(
-      snapshot.sidebar,
-      PhiPlanArcMigration(snapshot.sidebar, snapshot.arc_profiles,
-                          snapshot.taken_names));
+  // A journal this build cannot read: running anyway could land a second
+  // copy of what it records, so nothing runs unless the user says so.
+  const std::wstring journal_path = ArcMigrationJournalPath();
+  const PhiArcJournalLoad journal =
+      journal_path.empty() ? PhiArcJournalLoad::kAbsent
+                           : PhiLoadArcJournal(journal_path, &snapshot.journal);
+  if (journal == PhiArcJournalLoad::kBusy) {
+    PhiNotice(invoker, title, PhiStr("app.browserMigration.journal.busy"));
+    return PhiMigrationStartResult::kUnavailable;
+  }
+  if (journal == PhiArcJournalLoad::kNewer) {
+    PhiNotice(invoker, title, PhiStr("app.browserMigration.journal.newer"));
+    return PhiMigrationStartResult::kUnavailable;
+  }
+  if (journal == PhiArcJournalLoad::kUnreadable) {
+    // A copy: `account_id` may be data_account_ itself, which follows an
+    // account switch during the alert.
+    const std::string asked_account = account_id;
+    // Owned by the browser window, as the rerun confirmation is (see
+    // StartArcMigration).
+    const int choice = PhiAlert(
+        ::IsWindow(invoker) ? invoker : nullptr, title,
+        PhiStr("app.browserMigration.journal.unreadable"),
+        {{PhiStr("app.browserMigration.journal.startOverButton"),
+          PhiAlertRole::kPrimary},
+         {PhiStr("app.browserMigration.rerun.cancelButton"),
+          PhiAlertRole::kSecondary}},
+        /*default_index=*/-1, /*cancel_index=*/1);
+    if (choice != 0) {
+      return PhiMigrationStartResult::kCancelled;
+    }
+    // The alert ran a modal loop: the account, the window or a run may
+    // have changed meanwhile.
+    const PhiMigrationStartResult again =
+        RecheckArcMigrationState(asked_account, invoker);
+    if (again != PhiMigrationStartResult::kStarted) {
+      return again;
+    }
+    // Another window may have dealt with the journal meanwhile: only the
+    // file the user was told about is set aside.
+    PhiArcJournal probe;
+    if (ArcMigrationJournalPath() != journal_path ||
+        PhiLoadArcJournal(journal_path, &probe) !=
+            PhiArcJournalLoad::kUnreadable) {
+      return RevalidateArcMigration(asked_account, invoker, fresh);
+    }
+    if (!PhiSetArcJournalAside(journal_path)) {
+      PhiNotice(invoker, title, PhiStr("app.browserMigration.journal.busy"));
+      return PhiMigrationStartResult::kUnavailable;
+    }
+    LOG(INFO) << "[ArcMigration] the unreadable journal was set aside";
+    // Read everything again: Arc's files and Phi's names may have changed
+    // during the alert. Without a journal, the earlier migration is found
+    // the way a migration from before the journal is.
+    return RevalidateArcMigration(asked_account, invoker, fresh);
+  }
+  snapshot.has_journal = journal == PhiArcJournalLoad::kOk;
+  // As the run will find it (PhiArcMigration::Start).
+  PhiArcForgetGoneProfiles(&snapshot.journal, ArcMigrationAllProfileIds(),
+                           [this](const std::string& id) {
+                             return ArcMigrationProfileHasData(id);
+                           });
+  for (const auto& [id, name] : ArcMigrationProfiles()) {
+    snapshot.existing_profiles[id] = name;
+    snapshot.profile_spaces[id] = ArcMigrationSpacesOf(id);
+  }
+  for (const model::Space& space : space_manager_->spaces()) {
+    if (local_store_.FindSpace(space.id)) {
+      snapshot.existing_spaces.insert(space.id);
+    }
+  }
+  // No journal: a migration from before it, or none.
+  if (!snapshot.has_journal) {
+    snapshot.migrated_space_ids = ArcMigratedSpaceIds(
+        snapshot.sidebar,
+        PhiPlanArcMigration(snapshot.sidebar, snapshot.arc_profiles,
+                            snapshot.taken_names));
+  }
   *fresh = std::move(snapshot);
   return PhiMigrationStartResult::kStarted;
 }
 
 namespace {
 
-// Same profiles, names and Spaces: what the user saw is what would run.
+// Same item, same content, same children in the same order.
+bool SameTree(const PhiImportBookmark& a, const PhiImportBookmark& b) {
+  if (a.source_id != b.source_id || a.title != b.title || a.url != b.url ||
+      a.folder != b.folder || a.secondary_url != b.secondary_url ||
+      a.secondary_title != b.secondary_title || a.layout != b.layout ||
+      a.children.size() != b.children.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < a.children.size(); ++i) {
+    if (!SameTree(a.children[i], b.children[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool SameList(const std::vector<PhiImportBookmark>& a,
+              const std::vector<PhiImportBookmark>& b) {
+  if (a.size() != b.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (!SameTree(a[i], b[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Same profiles, names, Spaces and items: what the user saw is what would
+// run.
 bool SamePlan(const PhiArcMigrationPlan& a, const PhiArcMigrationPlan& b) {
   if (a.profiles.size() != b.profiles.size() ||
       a.favorite_count != b.favorite_count ||
@@ -230,12 +337,16 @@ bool SamePlan(const PhiArcMigrationPlan& a, const PhiArcMigrationPlan& b) {
     const PhiArcMigrationPlan::Profile& y = b.profiles[i];
     if (x.source_directory != y.source_directory ||
         x.display_name != y.display_name ||
-        x.spaces.size() != y.spaces.size()) {
+        x.spaces.size() != y.spaces.size() ||
+        !SameList(x.favorites, y.favorites)) {
       return false;
     }
     for (size_t j = 0; j < x.spaces.size(); ++j) {
-      if (x.spaces[j].id != y.spaces[j].id ||
-          x.spaces[j].title != y.spaces[j].title) {
+      const PhiArcSpace& s = x.spaces[j];
+      const PhiArcSpace& t = y.spaces[j];
+      if (s.id != t.id || s.title != t.title ||
+          s.icon_emoji != t.icon_emoji || s.icon_name != t.icon_name ||
+          s.color_hex != t.color_hex || !SameTree(s.root, t.root)) {
         return false;
       }
     }
@@ -283,6 +394,21 @@ PhiMigrationStartResult PhiCoordinator::StartArcMigration(
           PhiArcSelectAll(shown.sidebar).ticked_space_ids) {
     return refresh(std::move(fresh));
   }
+  // What the summary said would be created: a profile an earlier run made
+  // that changed since (now taken as another profile, or no longer) shows
+  // before running.
+  const PhiArcJournalCounts said = PhiArcCountAgainstJournal(
+      seen, shown.journal, shown.existing_profiles, shown.existing_spaces,
+      shown.profile_spaces);
+  const PhiArcJournalCounts now = PhiArcCountAgainstJournal(
+      plan, fresh.journal, fresh.existing_profiles, fresh.existing_spaces,
+      fresh.profile_spaces);
+  if (said.profiles_new != now.profiles_new ||
+      said.spaces_new != now.spaces_new ||
+      said.spaces_already != now.spaces_already) {
+    return refresh(std::move(fresh));
+  }
+  PhiArcJournal journal = std::move(fresh.journal);
   if (fresh.MigratedBefore(kept)) {
     // The Mac's rerun confirmation: a second run makes a second set of what
     // an earlier run already brought over (only asked when a ticked Space
@@ -323,7 +449,8 @@ PhiMigrationStartResult PhiCoordinator::StartArcMigration(
   if (!arc_migration_) {
     arc_migration_ = std::make_unique<PhiArcMigration>(*this);
   }
-  if (!arc_migration_->Start(std::move(plan))) {
+  arc_migration_account_ = data_account_;
+  if (!arc_migration_->Start(std::move(plan), std::move(journal))) {
     return PhiMigrationStartResult::kBusy;
   }
   arc_migration_history_limit_ = kept.history_limit;
@@ -334,6 +461,12 @@ PhiMigrationStartResult PhiCoordinator::StartArcMigration(
 
 bool PhiCoordinator::ArcMigrationRunning() const {
   return arc_migration_ && arc_migration_->running();
+}
+
+base::DictValue PhiCoordinator::ArcMigrationLastReport() const {
+  return arc_migration_report_account_ == data_account_
+             ? arc_migration_report_.Clone()
+             : base::DictValue();
 }
 
 bool PhiCoordinator::ArcMigrationAvailable() const {
@@ -389,18 +522,196 @@ void PhiCoordinator::ArcMigrationProfileCreated(const std::string& display_name,
   });
 }
 
-std::string PhiCoordinator::ArcMigrationCreateSpace(
-    const std::string& name,
-    const std::string& profile_id,
-    const std::string& icon,
-    const std::string& theme_id) {
+std::vector<std::pair<std::string, std::string>>
+PhiCoordinator::ArcMigrationProfiles() {
+  std::vector<std::pair<std::string, std::string>> out;
+  if (!profile_service_) {
+    return out;
+  }
+  for (const PhiProfileSummary& profile : profile_service_->Profiles()) {
+    if (!preferences_.IsAgentProfile(profile.id, profile.name)) {
+      out.emplace_back(profile.id, profile.name);
+    }
+  }
+  return out;
+}
+
+bool PhiCoordinator::ArcMigrationHasSpace(const std::string& space_id,
+                                          const std::string& profile_id) {
+  // In the model and in the store: a Space only in memory is not there.
+  const model::Space* space = space_manager_->Find(space_id);
+  return space && space->profile_id == profile_id &&
+         local_store_.FindSpace(space_id) != nullptr;
+}
+
+std::vector<std::string> PhiCoordinator::ArcMigrationSpacesOf(
+    const std::string& profile_id) {
+  std::vector<std::string> out;
+  for (const model::Space& space : space_manager_->spaces()) {
+    if (space.profile_id == profile_id) {
+      out.push_back(space.id);
+    }
+  }
+  for (const model::Space& space : space_manager_->hidden_spaces()) {
+    if (space.profile_id == profile_id) {
+      out.push_back(space.id);
+    }
+  }
+  return out;
+}
+
+std::set<std::string> PhiCoordinator::ArcMigrationAllProfileIds() {
+  std::set<std::string> out;
+  if (!profile_service_) {
+    return out;
+  }
+  for (const PhiProfileSummary& profile : profile_service_->AllProfiles()) {
+    out.insert(profile.id);
+  }
+  return out;
+}
+
+bool PhiCoordinator::ArcMigrationProfileHasData(
+    const std::string& profile_id) {
+  // What CleanUpOrphanedProfileData removes, or keeps on an account with
+  // sync state.
+  for (const model::Space& space : space_manager_->spaces()) {
+    if (space.profile_id == profile_id) {
+      return true;
+    }
+  }
+  for (const model::Space& space : space_manager_->hidden_spaces()) {
+    if (space.profile_id == profile_id) {
+      return true;
+    }
+  }
+  for (const auto& [guid, row] : local_store_.tabs()) {
+    if (row.profile_id == profile_id &&
+        row.type == store::RowType::kPinnedTab && !row.space_id) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool PhiCoordinator::ArcMigrationProfilePersisted(
+    const std::string& profile_id) {
+  // Chromium's list of profiles (profile.info_cache in Local State), as on
+  // disk: a profile not there yet is lost if Phi is closed now, and its id
+  // handed to the next profile created.
+  std::string bytes;
+  if (profile_id.empty() || user_data_dir_.empty() ||
+      PhiReadFile(user_data_dir_ + L"\\Local State", &bytes) !=
+          PhiReadStatus::kOk) {
+    return false;  // Also mid-replace: the next poll reads again.
+  }
+  std::optional<base::DictValue> state =
+      base::JSONReader::ReadDict(bytes, base::JSON_PARSE_RFC);
+  const base::DictValue* cache =
+      state ? state->FindDictByDottedPath("profile.info_cache") : nullptr;
+  return cache && cache->FindDict(profile_id) != nullptr;
+}
+
+void PhiCoordinator::ArcMigrationAwaitPersisted(const std::string& profile_id) {
+  arc_migration_persist_profile_ = profile_id;
+  arc_migration_persist_tries_ = 0;
+  if (!msg_hwnd_ || !::SetTimer(msg_hwnd_, kArcMigrationPersistTimer,
+                                kArcMigrationPersistPollMs, nullptr)) {
+    LOG(ERROR) << "[ArcMigration] no message window to wait on";
+    PostArcMigrationStep([this, profile_id] {
+      if (arc_migration_) {
+        arc_migration_->OnProfilePersisted(profile_id, false);
+      }
+    });
+  }
+}
+
+void PhiCoordinator::PollArcMigrationPersisted() {
+  const std::string id = arc_migration_persist_profile_;
+  const bool saved = data_account_ == arc_migration_account_ &&
+                     ArcMigrationProfilePersisted(id);
+  if (!saved && ++arc_migration_persist_tries_ < kArcMigrationPersistTries &&
+      data_account_ == arc_migration_account_) {
+    return;
+  }
+  ::KillTimer(msg_hwnd_, kArcMigrationPersistTimer);
+  arc_migration_persist_profile_.clear();
+  LOG(INFO) << "[ArcMigration] profile " << id
+            << (saved ? " saved by Chromium" : " not saved in time");
+  if (arc_migration_) {
+    arc_migration_->OnProfilePersisted(id, saved);
+  }
+}
+
+bool PhiCoordinator::ArcMigrationSaveJournal(const PhiArcJournal& journal,
+                                             uint64_t seq) {
+  // The run belongs to the account it started on: once the user switched,
+  // the save is refused and the run stops before writing to the new one.
+  if (data_account_ != arc_migration_account_) {
+    LOG(WARNING) << "[ArcMigration] the account changed: stopping";
+    return false;
+  }
+  const std::wstring path = ArcMigrationJournalPath();
+  if (path.empty() || !msg_hwnd_) {
+    return false;
+  }
+  // Off the UI thread (#37 review): a large journal takes tens of
+  // milliseconds to write and flush, about twice per Space.
+  if (!arc_journal_writer_) {
+    const HWND hwnd = msg_hwnd_;
+    arc_journal_writer_ = std::make_unique<PhiArcJournalWriter>([hwnd] {
+      // A full message queue is the only refusal: retried briefly, since a
+      // lost notice would leave the run waiting for good.
+      for (int i = 0; i < 50; ++i) {
+        if (::PostMessageW(hwnd, kArcJournalSavedMessage, 0, 0)) {
+          return;
+        }
+        ::Sleep(20);
+      }
+      LOG(ERROR) << "[ArcMigration] journal notice not posted";
+    });
+  }
+  arc_journal_writer_->Post(path, journal, seq);
+  ::SetTimer(msg_hwnd_, kArcJournalPollTimer, kArcJournalPollMs, nullptr);
+  return true;
+}
+
+void PhiCoordinator::TakeArcJournalResults() {
+  if (!arc_journal_writer_) {
+    return;
+  }
+  if (!arc_migration_ || !arc_migration_->running()) {
+    ::KillTimer(msg_hwnd_, kArcJournalPollTimer);
+  }
+  // What waits on these writes runs now: not once the user switched to
+  // another account (it would land there), nor once Phi is closing (after
+  // the shutdown flush, nothing it records would be written).
+  const bool go_on = data_account_ == arc_migration_account_ &&
+                     phase_ < AppPhase::kClosing;
+  if (!go_on) {
+    LOG(WARNING) << "[ArcMigration] account changed or closing: stopping";
+  }
+  for (const PhiArcJournalWriter::Result& result :
+       arc_journal_writer_->TakeResults()) {
+    if (arc_migration_) {
+      arc_migration_->OnJournalSaved(result.seq, result.ok && go_on);
+    }
+  }
+}
+
+bool PhiCoordinator::ArcMigrationCreateSpace(const std::string& space_id,
+                                             const std::string& name,
+                                             const std::string& profile_id,
+                                             const std::string& icon,
+                                             const std::string& theme_id) {
   // spaces.create's write (phi_verbs_spaces.cc) without its analytics: a
   // migrated Space is not one the user made in the create form.
-  if (profile_id.empty() ||
+  if (profile_id.empty() || space_id.empty() ||
+      space_manager_->Find(space_id) ||
       preferences_.IsAgentProfile(profile_id, ProfileDisplayName(profile_id))) {
-    return std::string();
+    return false;
   }
-  const std::string id = store::NewUppercaseUuid();
+  const std::string& id = space_id;
   std::string stored_icon = icon;
   if (!PhiIconIsValid(stored_icon)) {
     const auto& catalog = PhiIconCatalogAll();
@@ -417,12 +728,24 @@ std::string PhiCoordinator::ArcMigrationCreateSpace(
   spaces_model().spaces.push_back(std::move(space));
   // Now: the bookmarks and pins that follow need the Space's store row.
   SaveNow(StoreDomain::kSpaces);
+  if (!local_store_.FindSpace(id)) {
+    // Not stored: take it back out of the model, so nothing lands in it and
+    // a later run creates it again.
+    auto& spaces = spaces_model().spaces;
+    spaces.erase(std::remove_if(spaces.begin(), spaces.end(),
+                                [&id](const model::Space& s) {
+                                  return s.id == id;
+                                }),
+                 spaces.end());
+    NoteSpaceListChanged();
+    return false;
+  }
   if (!theme_id.empty()) {
     SetSpaceTheme(id, theme_id);
   }
   RebuildSpacePalettes();
   NoteSpaceListChanged();
-  return id;
+  return true;
 }
 
 // --- Browser data: a window per profile, the Arc import into it ------------------
@@ -484,9 +807,10 @@ void PhiCoordinator::ArcMigrationImportData(
     int64_t window_id,
     const std::string& profile_id,
     const std::string& space_id,
-    const std::string& source_directory) {
+    const std::string& source_directory,
+    bool with_history) {
   PostArcMigrationStep([this, window_id, profile_id, space_id,
-                        source_directory] {
+                        source_directory, with_history] {
     if (!arc_migration_ || !arc_migration_->running()) {
       return;
     }
@@ -503,6 +827,18 @@ void PhiCoordinator::ArcMigrationImportData(
     std::vector<PhiImportDataType> types =
         PhiImportOfferedTypes(PhiImportSource::kArc);
     std::erase(types, PhiImportDataType::kBookmarks);
+    if (!with_history) {
+      std::erase(types, PhiImportDataType::kHistory);
+      if (types.empty()) {
+        // History was all there was to bring, and it is in already.
+        PostArcMigrationStep([this] {
+          if (arc_migration_) {
+            arc_migration_->OnDataImported(true);
+          }
+        });
+        return;
+      }
+    }
     request.types[PhiImportSource::kArc] = types;
     PhiArcSpace source;
     source.profile_directory = source_directory;
@@ -511,17 +847,17 @@ void PhiCoordinator::ArcMigrationImportData(
       LOG(WARNING) << "[ArcMigration] the Arc import did not start";
       PostArcMigrationStep([this] {
         if (arc_migration_) {
-          arc_migration_->OnDataImported(false);
+          arc_migration_->OnDataImported(false, /*started=*/false);
         }
       });
     }
   });
 }
 
-void PhiCoordinator::NoteArcMigrationImportDone(bool success) {
-  PostArcMigrationStep([this, success] {
+void PhiCoordinator::NoteArcMigrationImportDone(bool success, bool started) {
+  PostArcMigrationStep([this, success, started] {
     if (arc_migration_) {
-      arc_migration_->OnDataImported(success);
+      arc_migration_->OnDataImported(success, started);
     }
   });
 }
@@ -570,22 +906,50 @@ void PhiCoordinator::ArcMigrationFinished(PhiArcMigration::Report report) {
   if (report.profiles_created > 0) {
     RecordArcMigration(report);
   }
+  arc_migration_report_account_ = arc_migration_account_;
+  arc_migration_report_ = base::DictValue();
+  arc_migration_report_.Set("profilesCreated", report.profiles_created);
+  arc_migration_report_.Set("spacesCreated", report.spaces_created);
+  arc_migration_report_.Set("profilesReused", report.profiles_reused);
+  arc_migration_report_.Set("spacesReused", report.spaces_reused);
+  arc_migration_report_.Set("alreadyPresent", report.already_present);
+  arc_migration_report_.Set("removedSince", report.removed_since);
+  arc_migration_report_.Set("pinScopeChanged", report.pin_scope_changed);
+  arc_migration_report_.Set("journalFailed", report.journal_failed);
+  arc_migration_report_.Set("problems", report.problems);
   registry_.InvalidateAll();
   NotifySettingsObservers(PhiSettingsChange::kProfiles);
   NotifySettingsObservers(PhiSettingsChange::kPreferences);  // Scope unlocked.
+  // The report belongs to the account the run started on: after a switch
+  // it is kept for that account's agents, not shown in another's windows.
+  if (data_account_ != arc_migration_account_) {
+    return;
+  }
   // The progress toast gives way to the finished state at once.
   if (PhiShellWindow* focused = FocusedUserController()) {
     PhiShowToast(focused->shell_hwnd(), Palette(),
                  PhiStr("app.browserMigration.report.heading"),
                  std::wstring(), kDoneToastMs);
   }
-  PostArcMigrationStep([this, report = std::move(report)] {
-    ShowArcMigrationReport(report);
+  // Compared with the account this run started on, not with a later run's.
+  PostArcMigrationStep([this, account = arc_migration_account_,
+                        report = std::move(report)] {
+    if (data_account_ == account) {
+      ShowArcMigrationReport(report);
+    }
   });
 }
 
 void PhiCoordinator::ShowArcMigrationReport(
     const PhiArcMigration::Report& report) {
+  // Bookmarks and pinned tabs this run added (a rerun adds only these).
+  int added = 0;
+  for (const PhiArcMigration::ProfileOutcome& profile : report.profiles) {
+    added += profile.pins_added;
+    for (const PhiArcMigration::SpaceOutcome& space : profile.spaces) {
+      added += space.bookmarks_saved;
+    }
+  }
   std::wstring message;
   if (report.profiles_created > 0 || report.spaces_created > 0) {
     message = PhiStrF(
@@ -594,12 +958,49 @@ void PhiCoordinator::ShowArcMigrationReport(
                  report.profiles_created),
          PhiStrN("app.browserMigration.report.spaceCount",
                  report.spaces_created)});
+  } else if (added > 0) {
+    message =
+        PhiStrN("app.browserMigration.report.summaryAddedMissing", added);
   } else {
     message = PhiStr("app.browserMigration.report.summaryNothingCreated");
   }
+  // A rerun: what was there already, what the user removed since.
+  if (report.already_present > 0) {
+    message += L"\n" + PhiStrF("app.browserMigration.report.alreadyPresent",
+                               {PhiFormatNumber(static_cast<long long>(
+                                   report.already_present))});
+  }
+  if (report.removed_since > 0) {
+    message += L"\n" + PhiStrF("app.browserMigration.report.removedSince",
+                               {PhiFormatNumber(static_cast<long long>(
+                                   report.removed_since))});
+  }
   // What did not come across, one line each (the Mac's problem card).
   std::vector<std::wstring> lines;
+  if (report.journal_failed) {
+    lines.push_back(PhiStr("app.browserMigration.report.journalFailed"));
+  }
+  if (report.pin_scope_changed) {
+    lines.push_back(PhiStr("app.browserMigration.report.pinScopeChanged"));
+  }
   for (const PhiArcMigration::ProfileOutcome& profile : report.profiles) {
+    if (profile.lost) {
+      lines.push_back(Line(W(profile.display_name),
+                           PhiStr("app.browserMigration.report.profileLost")));
+      continue;
+    }
+    if (profile.reassigned) {
+      lines.push_back(
+          Line(W(profile.display_name),
+               PhiStr("app.browserMigration.report.profileReassigned")));
+      continue;
+    }
+    if (profile.unresolved) {
+      lines.push_back(
+          Line(W(profile.display_name),
+               PhiStr("app.browserMigration.report.profileUnresolved")));
+      continue;
+    }
     if (profile.profile_id.empty()) {
       lines.push_back(
           Line(W(profile.display_name),
@@ -609,25 +1010,29 @@ void PhiCoordinator::ShowArcMigrationReport(
     for (const PhiArcMigration::SpaceOutcome& space : profile.spaces) {
       const std::wstring subject =
           Subject(profile.display_name, W(space.title));
+      if (space.removed_since) {
+        continue;
+      }
       if (space.space_id.empty()) {
         lines.push_back(Line(
             subject, PhiStr("app.browserMigration.report.spaceNotCreated")));
-      } else if (space.bookmarks_saved == 0 && space.bookmarks_in_source > 0) {
+      } else if (space.bookmarks_failed >= space.bookmarks_in_source &&
+                 space.bookmarks_failed > 0) {
         lines.push_back(Line(
             subject, PhiStr("app.browserMigration.report.bookmarksNoneSaved")));
-      } else if (space.bookmarks_saved < space.bookmarks_in_source) {
-        lines.push_back(
-            Line(subject, PhiStrN("app.browserMigration.report.bookmarkCount",
-                                  space.bookmarks_saved)));
+      } else if (space.bookmarks_failed > 0) {
+        lines.push_back(Line(
+            subject,
+            PhiStrN("app.browserMigration.report.bookmarkCount",
+                    space.bookmarks_in_source - space.bookmarks_failed)));
       }
     }
-    if (profile.pins_added < profile.pins_in_source) {
+    if (profile.pins_failed > 0) {
       lines.push_back(Line(
           Subject(profile.display_name,
                   PhiStr("app.browserMigration.report.labelPinnedTabs")),
           PhiStrF("app.browserMigration.report.pinnedTabsDropped",
-                  {PhiFormatNumber(static_cast<long long>(
-                       profile.pins_in_source - profile.pins_added)),
+                  {PhiFormatNumber(static_cast<long long>(profile.pins_failed)),
                    PhiFormatNumber(
                        static_cast<long long>(profile.pins_in_source))})));
     }
@@ -685,12 +1090,25 @@ void PhiCoordinator::ShowArcMigrationReport(
 // --- Migrated before? ----------------------------------------------------------------
 
 std::wstring PhiCoordinator::ArcMigrationMarkerPath() {
+  return ArcMigrationMarkerPath(data_account_);
+}
+
+std::wstring PhiCoordinator::ArcMigrationMarkerPath(
+    const std::string& account) {
   // Per account, as the Mac keeps its migrated-sources list.
-  std::wstring dir = PhiEnsureAccountDir(user_data_dir_, data_account_);
+  std::wstring dir = PhiEnsureAccountDir(user_data_dir_, account);
   if (dir.empty()) {
     dir = user_data_dir_;
   }
   return dir.empty() ? std::wstring() : dir + kMarkerFile;
+}
+
+std::wstring PhiCoordinator::ArcMigrationJournalPath() {
+  std::wstring dir = PhiEnsureAccountDir(user_data_dir_, data_account_);
+  if (dir.empty()) {
+    dir = user_data_dir_;
+  }
+  return dir.empty() ? std::wstring() : PhiArcJournalPath(dir);
 }
 
 std::set<std::string> PhiCoordinator::ArcMigratedSpaceIds(
@@ -772,7 +1190,8 @@ std::set<std::string> PhiCoordinator::ArcMigratedSpaceIds(
 
 void PhiCoordinator::RecordArcMigration(
     const PhiArcMigration::Report& report) {
-  const std::wstring path = ArcMigrationMarkerPath();
+  // The account the run started on, even if the user switched since.
+  const std::wstring path = ArcMigrationMarkerPath(arc_migration_account_);
   if (path.empty()) {
     return;
   }
