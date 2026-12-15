@@ -35,6 +35,10 @@ class PhiArchivePopover {
                      BrowserId browser,
                      const std::string& profile_id,
                      const std::string& space_id);
+
+  // Dismisses `owner`'s popover when the window's active Space is no
+  // longer `space_id`, the one it lists and restores into.
+  static void NoteActiveSpace(HWND owner, const std::string& space_id);
 };
 
 }  // namespace phi_client

@@ -110,6 +110,8 @@ class Popover : public PhiPopover {
 
   ~Popover() override = default;
 
+  const std::string& space_id() const { return space_id_; }
+
   bool Open(HWND owner, const RECT& anchor, const PhiPalette& colors) {
     ClassSpec spec;
     spec.name = L"PhiArchivePopover";
@@ -210,6 +212,12 @@ class Popover : public PhiPopover {
       swallow_release_ = false;
       *handled = true;
       return 0;
+    }
+    // That release may land outside the panel and never reach it: a new
+    // press, or a lost capture, ends the double-click, so the next click
+    // on a row is not swallowed in its place.
+    if (message == WM_LBUTTONDOWN || message == WM_CAPTURECHANGED) {
+      swallow_release_ = false;
     }
     return PhiPopover::OnMessage(message, wparam, lparam, handled);
   }
@@ -507,14 +515,12 @@ class Popover : public PhiPopover {
   // removes the record and notifies (Refresh() drops the row) BEFORE `done`
   // runs, and `done` may run inside Restore() itself.
   void RestoreRow(size_t index) {
+    // A double-click's second press and release never get here (see
+    // OnMessage), so the row under them is never restored by mistake.
     PhiTabArchive* archive = PhiTabArchive::Instance();
-    const uint64_t now = ::GetTickCount64();
-    if (!archive || !restoring_id_.empty() || now < quiet_until_) {
+    if (!archive || !restoring_id_.empty()) {
       return;
     }
-    // A double-click's second release lands on whatever row slid under
-    // it once the first one left the list.
-    quiet_until_ = now + ::GetDoubleClickTime();
     const std::string id = rows_[index].id;  // A copy: rows_ is rebuilt.
     restoring_id_ = id;
     error_key_.clear();
@@ -569,7 +575,6 @@ class Popover : public PhiPopover {
   Timer error_timer_;
   uint64_t generation_ = 0;
   std::string restoring_id_;   // The entry whose Restore() is in flight.
-  uint64_t quiet_until_ = 0;   // Row clicks are ignored until this tick.
   bool swallow_release_ = false;  // A double-click's second release.
   std::string error_key_;      // A history.error.* key while shown.
   int observer_ = 0;
@@ -606,6 +611,16 @@ void PhiArchivePopover::Toggle(HWND owner,
   popover->DeleteWhenDestroyed();
   if (!popover->Open(owner, anchor_screen, palette)) {
     delete popover;
+  }
+}
+
+void PhiArchivePopover::NoteActiveSpace(HWND owner,
+                                        const std::string& space_id) {
+  // Restoring into the Space that left would switch the window back to it.
+  Popover* popover = Popover::instance;
+  if (popover && popover->owner() == owner &&
+      popover->space_id() != space_id) {
+    popover->Dismiss();
   }
 }
 

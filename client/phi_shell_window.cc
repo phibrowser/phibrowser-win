@@ -925,7 +925,6 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
         services_.prefs->BottomBarShows(PhiBottomButton::kFeedback);
     in.bottom_archive =
         services_.prefs->BottomBarShows(PhiBottomButton::kArchive);
-    in.archive_disabled = ShowsIncognito();
     in.bottom_chat = services_.prefs->BottomBarShows(PhiBottomButton::kChat);
     in.top_bar_chat =
         services_.prefs->BottomBarShows(PhiBottomButton::kTopBarChat);
@@ -3152,6 +3151,8 @@ void PhiShellWindow::BrowserHostNoteActiveSpace(
   // The Library's open waited for this Space (OpenStoredRowInSpace); a
   // different Space landing in front of the user means they moved on.
   ConsumePendingStoredOpen(space_id, /*drop_on_mismatch=*/true);
+  // The Archive pop-up lists, and restores into, the Space it opened on.
+  PhiArchivePopover::NoteActiveSpace(shell_hwnd_, space_id);
   // An Incognito Space is fixed-dark whatever the app's appearance: the
   // acrylic behind the sidebar follows (DWM's dark flag), or its light
   // tint shows through under the dark palette's white text.
@@ -3926,7 +3927,8 @@ std::vector<PhiHit> PhiShellWindow::BottomBarHits(const Layout& layout) const {
   // Named as their tooltips (ChromeTipAt), a menu label's "\t<chord>"
   // dropped. Only what sits in the bottom bar: the header's Chat capsule
   // (Balanced) is not part of it.
-  const auto add = [&](const RECT& bounds, int key, const char* label) {
+  const auto add = [&](const RECT& bounds, int key, const char* label,
+                       bool enabled = true) {
     RECT inside = {};
     if (bounds.right <= bounds.left || bounds.bottom <= bounds.top ||
         !::IntersectRect(&inside, &bounds, &layout.bottom_bar)) {
@@ -3938,12 +3940,16 @@ std::vector<PhiHit> PhiShellWindow::BottomBarHits(const Layout& layout) const {
     hit.key = kBottomBarKey + key;
     hit.name = text.substr(0, text.find(L'\t'));
     hit.role = PhiHitRole::kButton;
+    hit.enabled = enabled;
     hits.push_back(std::move(hit));
   };
   // Paint order, leading to trailing. The memory chip has no action or
   // tooltip of its own, so it stays out.
   add(layout.sidebar_profile, 0, "profile.button.accessibilityLabel");
   add(layout.sidebar_downloads, 1, "app.downloads");
+  // Inert in a private window or Space, where it paints disabled.
+  add(layout.sidebar_archive, 4, "app.historyMenu.viewArchive",
+      !ShowsIncognito());
   add(layout.chat, 2, "sidebar.chat");
   add(layout.feedback, 3, "appMenu.reportIssue");
   return hits;
@@ -5676,6 +5682,7 @@ std::wstring PhiShellWindow::ChromeTipAt(POINT pt) {
     }
   }
   // A menu row's label, its "\t<chord>" dropped.
+  static constexpr const char* kArchiveTip = "app.historyMenu.viewArchive";
   const auto label = [](const char* key) {
     const std::wstring text = PhiStr(key);
     return text.substr(0, text.find(L'\t'));
@@ -5696,12 +5703,16 @@ std::wstring PhiShellWindow::ChromeTipAt(POINT pt) {
       {layout.reader, "appMenu.readerView"},
       {layout.sidebar_profile, "profile.button.accessibilityLabel"},
       {layout.sidebar_downloads, "app.downloads"},
-      {layout.sidebar_archive, "app.historyMenu.viewArchive"},
+      {layout.sidebar_archive, kArchiveTip},
       {layout.feedback, "appMenu.reportIssue"},
       {layout.chat, "sidebar.chat"},
   };
   for (const auto& tip : kTips) {
     if (tip.rect.right > tip.rect.left && ::PtInRect(&tip.rect, pt)) {
+      // The Archive button paints disabled in a private window or Space.
+      if (tip.key == kArchiveTip && ShowsIncognito()) {
+        return std::wstring();
+      }
       return label(tip.key);
     }
   }

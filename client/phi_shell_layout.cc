@@ -624,10 +624,11 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   }
   // The Archive button closes the left group, and only where it fits: at
   // the narrowest sidebar the left group would otherwise run into Chat and
-  // Feedback, which do not make room.
+  // Feedback, which do not make room. Only the bar's own Chat counts:
+  // Balanced's is the header capsule, far to the right.
   if (in.bottom_archive) {
     const int right_edge = !out.feedback.empty() ? out.feedback.left
-                           : !out.chat.empty()   ? out.chat.left
+                           : bar_chat            ? out.chat.left
                                                  : sidebar - inset;
     if (bx + btn <= right_edge - btn_gap) {
       out.sidebar_archive = {bx, bar_mid - btn / 2, bx + btn,

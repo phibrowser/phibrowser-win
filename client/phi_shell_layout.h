@@ -194,10 +194,8 @@ struct ShellLayoutInputs {
   bool bottom_profile = true;
   bool bottom_downloads = true;
   bool bottom_feedback = true;
-  // The Archive button (Archived Tabs), off by default; archive_disabled
-  // greys it where View Archive is unavailable (a private window or Space).
+  // The Archive button (Archived Tabs), off by default.
   bool bottom_archive = false;
-  bool archive_disabled = false;
   // The Chat capsule in performance's bar (sidebarBottomBarShowsChat); the
   // other layouts keep Chat in the address row, where this does not reach.
   bool bottom_chat = true;
@@ -275,7 +273,6 @@ struct ShellLayoutInputs {
            a.bottom_downloads == b.bottom_downloads &&
            a.bottom_feedback == b.bottom_feedback &&
            a.bottom_archive == b.bottom_archive &&
-           a.archive_disabled == b.archive_disabled &&
            a.bottom_chat == b.bottom_chat &&
            a.top_bar_chat == b.top_bar_chat &&
            a.field_ext_count == b.field_ext_count &&
