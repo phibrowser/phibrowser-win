@@ -12694,12 +12694,13 @@ void PhiShellWindow::FloatingSidebarTick() {
     UpdateChromeTip(std::wstring());  // A panel button's tip: no leave event.
   }
   if (!floating_expanded_) {
-    // Hidden: a 300 ms dwell at the window's edge slides the panel in.
+    // Hidden: a 150 ms dwell at the window's edge slides the panel in (the
+    // Mac's floatingSidebarRevealDelay since 46a1abab).
     if (!inside) {
       floating_hover_tick_ = 0;
     } else if (!floating_hover_tick_) {
       floating_hover_tick_ = now;
-    } else if (now - floating_hover_tick_ >= 300) {
+    } else if (now - floating_hover_tick_ >= 150) {
       SlideFloatingPanel(/*expanded=*/true);
     }
     return;

@@ -3217,7 +3217,7 @@ class PhiShellWindow : public PhiHitSource,
   // An owned flyout (WS_EX_TOOLWINDOW) that took the keyboard while the
   // floating sidebar was out: the panel is held until it closes.
   HWND floating_flyout_ = nullptr;
-  // The pointer entered the invisible edge zone (the 300 ms dwell).
+  // The pointer entered the invisible edge zone (the 150 ms dwell).
   ULONGLONG floating_hover_tick_ = 0;
   // The pointer has been on the slid-in panel's visible part since it last
   // came out: running on out of the window from there holds it.
