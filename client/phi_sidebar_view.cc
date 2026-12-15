@@ -1131,8 +1131,8 @@ bool PhiSidebarView::HandleUnitClick(SelectionUnit target, bool shift) {
 // at the root or inside a folder, holds its tab in the row itself (never in
 // the tab list), so a middle-click there does what the row's hover minus
 // does: the bound tab closes and the bookmark stays (PHI-2163; the Mac's
-// outline ignores bookmark rows). Folders, closed bookmarks and pinned
-// cells do nothing.
+// outline ignores bookmark rows). Folders, closed bookmarks and closed
+// pinned cells do nothing.
 bool PhiSidebarView::OnMiddleClick(POINT pt) {
   if (!framework_ || ActiveArrowAt(pt)) {
     return false;
@@ -1149,11 +1149,11 @@ bool PhiSidebarView::OnMiddleClick(POINT pt) {
       continue;
     }
     // An open pin's live tab closes and the pin stays (the Mac's
-    // closeOpenPinnedTab); a pinned split closes the pane under the
-    // pointer only.
+    // closeOpenPinnedTab). A pinned split closes every open pane, the
+    // pointer over a pane already closed included (the Mac's 9ac76ba3).
     int pane = -1;
     if (!agent_holds_input_ && !OpenPinAt(pt, &pane).empty()) {
-      Apply(SidebarClose{pin.key, pane});
+      Apply(SidebarClose{pin.key, -1});
     }
     return true;
   }
