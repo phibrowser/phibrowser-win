@@ -371,6 +371,46 @@ PhiMigrationStartResult PhiCoordinator::StartArcMigration(
     HWND invoker) {
   const PhiArcMigrationPlan seen = PhiPlanArcMigration(
       shown.sidebar, shown.arc_profiles, shown.taken_names, selection);
+  // A running Arc keeps each profile's cookie store locked, and the
+  // importer would leave the cookies out without a word (PHI-2466): ask to
+  // quit Arc first. Asked before the revalidation below, which reads Arc's
+  // files again after this alert's modal loop.
+  bool without_cookies = false;
+  for (;;) {
+    std::vector<std::string> locked;
+    for (const PhiArcMigrationPlan::Profile& profile : seen.profiles) {
+      if (PhiImportCookiesLocked(PhiImportSource::kArc,
+                                 profile.source_directory)) {
+        locked.push_back(profile.source_directory);
+      }
+    }
+    if (locked.empty()) {
+      break;
+    }
+    LOG(INFO) << "[ArcMigration] Arc's cookie store is locked for "
+              << locked.size() << " profile(s): asking to quit Arc";
+    const int choice = PhiAlert(
+        ::IsWindow(invoker) ? invoker : nullptr,
+        PhiStr("app.browserMigration.win.arcOpen.title"),
+        PhiStr("app.browserMigration.win.arcOpen.message"),
+        {{PhiStr("oobe.importBrowserData.windows.cookiesLocked.retryButton"),
+          PhiAlertRole::kPrimary},
+         {PhiStr("oobe.importBrowserData.windows.cookiesLocked."
+                 "withoutCookiesButton"),
+          PhiAlertRole::kSecondary},
+         {PhiStr("prompt.cancel"), PhiAlertRole::kSecondary}},
+        /*default_index=*/0, /*cancel_index=*/2);
+    if (choice == 0) {
+      continue;  // Try Again.
+    }
+    if (choice != 1) {
+      LOG(INFO) << "[ArcMigration] cancelled: Arc is still running";
+      return PhiMigrationStartResult::kCancelled;
+    }
+    LOG(INFO) << "[ArcMigration] the user chose to migrate without cookies";
+    without_cookies = true;
+    break;
+  }
   PhiMigrationSnapshot fresh;
   PhiMigrationStartResult result =
       RevalidateArcMigration(shown.account_id, invoker, &fresh);
@@ -454,6 +494,7 @@ PhiMigrationStartResult PhiCoordinator::StartArcMigration(
     return PhiMigrationStartResult::kBusy;
   }
   arc_migration_history_limit_ = kept.history_limit;
+  arc_migration_without_cookies_ = without_cookies;
   // Settings locks the pinned-tab scope while the run goes.
   NotifySettingsObservers(PhiSettingsChange::kPreferences);
   return PhiMigrationStartResult::kStarted;
@@ -827,6 +868,9 @@ void PhiCoordinator::ArcMigrationImportData(
     std::vector<PhiImportDataType> types =
         PhiImportOfferedTypes(PhiImportSource::kArc);
     std::erase(types, PhiImportDataType::kBookmarks);
+    if (arc_migration_without_cookies_) {
+      std::erase(types, PhiImportDataType::kCookies);
+    }
     if (!with_history) {
       std::erase(types, PhiImportDataType::kHistory);
       if (types.empty()) {
@@ -854,10 +898,12 @@ void PhiCoordinator::ArcMigrationImportData(
   });
 }
 
-void PhiCoordinator::NoteArcMigrationImportDone(bool success, bool started) {
-  PostArcMigrationStep([this, success, started] {
+void PhiCoordinator::NoteArcMigrationImportDone(bool success,
+                                                bool started,
+                                                bool cookies_skipped) {
+  PostArcMigrationStep([this, success, started, cookies_skipped] {
     if (arc_migration_) {
-      arc_migration_->OnDataImported(success, started);
+      arc_migration_->OnDataImported(success, started, cookies_skipped);
     }
   });
 }
@@ -1035,6 +1081,11 @@ void PhiCoordinator::ShowArcMigrationReport(
                   {PhiFormatNumber(static_cast<long long>(profile.pins_failed)),
                    PhiFormatNumber(
                        static_cast<long long>(profile.pins_in_source))})));
+    }
+    if (profile.cookies_skipped) {
+      lines.push_back(
+          Line(W(profile.display_name),
+               PhiStr("app.browserMigration.win.report.cookiesSkipped")));
     }
     if (profile.data == PhiArcMigration::DataOutcome::kFailed) {
       lines.push_back(Line(

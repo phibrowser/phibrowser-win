@@ -3929,6 +3929,45 @@ void PhiCoordinator::RunNextImport() {
         }
       }
     }
+    // A running browser keeps its cookie store locked, and the framework
+    // then leaves cookies out of the run and still reports success: take
+    // them out here, where it can be logged and said (PHI-2466).
+    if (source != PhiImportSource::kFile) {
+      const std::string cookies(
+          PhiImportDataTypeWire(PhiImportDataType::kCookies));
+      std::string kept;
+      bool had_cookies = false;
+      bool kept_data = false;  // Anything but the history_limit= entry.
+      size_t start = 0;
+      while (start <= types.size()) {
+        size_t end = types.find(',', start);
+        if (end == std::string::npos) {
+          end = types.size();
+        }
+        const std::string token = types.substr(start, end - start);
+        start = end + 1;
+        if (token.empty()) {
+          continue;
+        }
+        if (token == cookies) {
+          had_cookies = true;
+          continue;
+        }
+        kept += (kept.empty() ? "" : ",") + token;
+        kept_data = kept_data || token.rfind("history_limit=", 0) != 0;
+      }
+      if (had_cookies && PhiImportCookiesLocked(source, profile)) {
+        LOG(WARNING) << "[Import] " << PhiImportSourceKey(source)
+                     << " cookies skipped: the cookie store of profile '"
+                     << (profile.empty() ? "Default" : profile)
+                     << "' is locked (the browser is running)";
+        run.cookies_skipped.push_back(source);
+        types = kept;
+        if (!kept_data) {
+          continue;  // Cookies were all there was for Chromium to do.
+        }
+      }
+    }
     // The framework may refuse at once and say so from inside the call: the
     // source is awaited before it is dispatched.
     run.awaiting = source;
@@ -4040,7 +4079,8 @@ void PhiCoordinator::FinishImportRun() {
     run.error_code = "bookmark_persistence_failed";
   }
   LOG(INFO) << "[Import] done: " << landed << " bookmark(s) landed, "
-            << run.failed.size() << " source(s) failed";
+            << run.failed.size() << " source(s) failed, cookies skipped for "
+            << run.cookies_skipped.size() << " source(s)";
 
   std::vector<std::string> sources, failed;
   for (PhiImportSource source : run.request.sources) {
@@ -4063,11 +4103,17 @@ void PhiCoordinator::FinishImportRun() {
   registry_.InvalidateAll();
   NotifySettingsObservers(PhiSettingsChange::kProfiles);
   if (run.request.from_arc_migration) {
-    NoteArcMigrationImportDone(run.failed.empty(), run.accepted);
+    NoteArcMigrationImportDone(run.failed.empty(), run.accepted,
+                               !run.cookies_skipped.empty());
     return;  // The migration reports it; the import window ran nothing.
   }
   if (PhiImportWindow* window = PhiImportWindow::Current()) {
-    window->Finish(run.failed);
+    window->Finish(run.failed, run.cookies_skipped);
+  } else if (run.failed.empty() && !run.cookies_skipped.empty()) {
+    // The window was closed mid-run; the skipped cookies still get said.
+    PhiShellWindow* focused = FocusedUserController();
+    PhiNotice(focused ? focused->shell_hwnd() : nullptr, PhiStr("app.import"),
+              PhiImportCookiesSkippedText(run.cookies_skipped).c_str());
   } else if (!run.failed.empty()) {
     // The window was closed mid-run; the failure still gets said.
     std::wstring names;

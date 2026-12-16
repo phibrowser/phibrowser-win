@@ -898,11 +898,17 @@ void PhiArcMigration::OnWindowReady(const std::string& space_id,
   });
 }
 
-void PhiArcMigration::OnDataImported(bool success, bool started) {
+void PhiArcMigration::OnDataImported(bool success,
+                                     bool started,
+                                     bool cookies_skipped) {
   if (stage_ != Stage::kAwaitingImport) {
     return;
   }
   current_.data = success ? DataOutcome::kImported : DataOutcome::kFailed;
+  if (cookies_skipped) {
+    current_.cookies_skipped = true;
+    ++report_.problems;
+  }
   if (!success) {
     ++report_.problems;
     if (!started) {

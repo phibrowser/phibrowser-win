@@ -165,6 +165,15 @@ std::vector<PhiChromiumProfile> PhiLoadChromiumProfiles(PhiImportSource source);
 // Edge). Only the browser's own elevation service can unwrap that key, so
 // its cookies cannot be imported and the row offers no Cookies toggle.
 bool PhiImportUsesAppBoundKey(PhiImportSource source);
+// Whether the cookie store of `source`'s profile `profile_directory`
+// ("Default" when empty) is there but cannot be opened for reading. A
+// running Chromium browser (Arc, Chrome, Edge, Brave) holds its
+// Network\Cookies without sharing, and the framework's importer then drops
+// cookies from the run without reporting it (ChromiumImporterCanImport's
+// PathIsReadable probe; PHI-2466). Opens the file the same way, so true
+// means "cookies would be skipped right now". False when there is no store.
+bool PhiImportCookiesLocked(PhiImportSource source,
+                            const std::string& profile_directory);
 // PhiImportAvailableTypes for this machine's install of `source`.
 std::vector<PhiImportDataType> PhiImportOfferedTypes(PhiImportSource source);
 // Arc's Spaces sorted by title, as the Mac's picker lists them.

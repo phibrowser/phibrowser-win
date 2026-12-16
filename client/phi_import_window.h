@@ -45,6 +45,12 @@ struct PhiImportRequest {
   bool from_arc_migration = false;
 };
 
+// The line that says cookies of `sources` were skipped because the browser
+// was running (PHI-2466): the import window's end and the notice shown
+// when the window was closed mid-run.
+std::wstring PhiImportCookiesSkippedText(
+    const std::vector<PhiImportSource>& sources);
+
 // "Import from Another Browser…" — the Mac's ImportFromOtherBrowserViewController
 // in its standalone (.normal) mode: one window per app, the installed
 // sources as rows, each expanding to its data-type toggles (single-open
@@ -70,9 +76,12 @@ class PhiImportWindow : public PhiSecondaryWindow {
   static PhiImportWindow* Current();
 
   // The coordinator's progress: the status line while a run goes, then its
-  // end. `failed` names the sources that failed; empty closes the window.
+  // end. `failed` names the sources that failed; `cookies_skipped` those
+  // whose cookies were left out because the browser was running
+  // (PHI-2466). Both empty close the window.
   void SetStatus(const std::wstring& status);
-  void Finish(const std::vector<PhiImportSource>& failed);
+  void Finish(const std::vector<PhiImportSource>& failed,
+              const std::vector<PhiImportSource>& cookies_skipped = {});
 
   // The harness (agentSpace.import.*): the rows and their state, and a
   // control pressed by name — "expand" (value: source), "toggle" (value

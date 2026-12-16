@@ -1401,6 +1401,9 @@ class PhiCoordinator : public SidebarHost,
     bool dispatching = false;
     std::optional<bool> early_result;
     bool accepted = false;  // The framework took at least one source.
+    // Sources whose cookies were asked for but left out: the browser was
+    // running and its cookie store locked (PHI-2466).
+    std::vector<PhiImportSource> cookies_skipped;
   };
   std::optional<ImportRun> import_run_;
   void RunNextImport();
@@ -1883,7 +1886,9 @@ class PhiCoordinator : public SidebarHost,
   // A Space window the migration asked for arrived (FinishRequestedSpaceBrowser)
   // and an import it started ended (FinishImportRun).
   void NoteArcMigrationWindow(BrowserId browser, const std::string& space_id);
-  void NoteArcMigrationImportDone(bool success, bool started);
+  void NoteArcMigrationImportDone(bool success,
+                                  bool started,
+                                  bool cookies_skipped);
   // Runs `step` on a later turn of the message loop, in order.
   void PostArcMigrationStep(std::function<void()> step);
   void RunArcMigrationSteps();
@@ -1904,6 +1909,9 @@ class PhiCoordinator : public SidebarHost,
   std::unique_ptr<PhiArcMigration> arc_migration_;
   // The running migration's history choice (PhiArcMigrationSelection's).
   int arc_migration_history_limit_ = kPhiDefaultHistoryImportLimit;
+  // The user chose "Migrate Without Cookies" while Arc was running
+  // (PHI-2466): the run's imports leave cookies out.
+  bool arc_migration_without_cookies_ = false;
   std::string arc_migration_report_account_;
   // The account the running (or last) migration started on.
   std::string arc_migration_account_;

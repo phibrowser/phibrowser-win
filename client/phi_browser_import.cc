@@ -876,6 +876,39 @@ std::wstring PhiImportUserDataDir(PhiImportSource source) {
   return DirectoryExists(path) ? path : std::wstring();
 }
 
+bool PhiImportCookiesLocked(PhiImportSource source,
+                            const std::string& profile_directory) {
+  const std::wstring dir = PhiImportUserDataDir(source);
+  if (dir.empty()) {
+    return false;
+  }
+  const std::wstring profile =
+      dir + L"\\" +
+      base::UTF8ToWide(profile_directory.empty() ? "Default"
+                                                 : profile_directory);
+  // Where Chromium keeps it since M96, else beside the other files (the
+  // fork's ChromiumCookiesPath).
+  std::wstring path = profile + L"\\Network\\Cookies";
+  if (::GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    path = profile + L"\\Cookies";
+    if (::GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+      return false;
+    }
+  }
+  // base::PathIsReadable's open: read access, every share mode.
+  HANDLE file = ::CreateFileW(
+      path.c_str(), GENERIC_READ,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+      OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  if (file == INVALID_HANDLE_VALUE) {
+    const DWORD error = ::GetLastError();
+    return error == ERROR_SHARING_VIOLATION || error == ERROR_LOCK_VIOLATION ||
+           error == ERROR_ACCESS_DENIED;
+  }
+  ::CloseHandle(file);
+  return false;
+}
+
 std::wstring PhiArcSidebarPath() {
   const std::wstring arc = ArcDataFolder();
   return arc.empty() ? std::wstring() : arc + L"\\StorableSidebar.json";

@@ -228,6 +228,9 @@ class PhiArcMigration {
     int pins_added = 0;
     int pins_failed = 0;
     DataOutcome data = DataOutcome::kNotAttempted;
+    // Arc was running and its cookie store locked: the rest came over, the
+    // cookies did not (PHI-2466).
+    bool cookies_skipped = false;
     // A run stopped after asking for this profile, and which Phi profile
     // it made cannot be told for sure: nothing was written to any.
     bool unresolved = false;
@@ -357,7 +360,9 @@ class PhiArcMigration {
   void OnProfilePersisted(const std::string& profile_id, bool persisted);
   void OnWindowReady(const std::string& space_id, int64_t window_id);
   // `started` false: the import was refused before anything ran.
-  void OnDataImported(bool success, bool started = true);
+  void OnDataImported(bool success,
+                      bool started = true,
+                      bool cookies_skipped = false);
   // The journal writes up to `seq` landed (`ok`) or one of them failed.
   void OnJournalSaved(uint64_t seq, bool ok);
   // The Space whose window the run is waiting for, or empty.

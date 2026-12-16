@@ -24,6 +24,7 @@
 #include "client/phi_menu_paint.h"
 #include "client/phi_modal_scope.h"
 #include "client/phi_popup_chrome.h"
+#include "client/phi_prompt.h"
 
 namespace phi_client {
 
@@ -498,6 +499,50 @@ void PhiImportWindow::SetFile(const std::wstring& path) {
   Invalidate();
 }
 
+namespace {
+
+std::wstring JoinSourceNames(const std::vector<PhiImportSource>& sources) {
+  std::wstring names;
+  for (PhiImportSource source : sources) {
+    names += (names.empty() ? L"" : L", ") +
+             std::wstring(PhiImportSourceName(source));
+  }
+  return names;
+}
+
+// The configured sources whose cookies are asked for but cannot be read
+// now: the browser is running (PHI-2466).
+std::vector<PhiImportSource> CookiesLockedIn(const PhiImportRequest& request) {
+  std::vector<PhiImportSource> locked;
+  for (const auto& [source, types] : request.types) {
+    if (std::find(types.begin(), types.end(), PhiImportDataType::kCookies) ==
+        types.end()) {
+      continue;
+    }
+    std::string profile;
+    if (source == PhiImportSource::kArc) {
+      if (request.arc_space && request.arc_space->profile_directory) {
+        profile = *request.arc_space->profile_directory;
+      }
+    } else if (auto it = request.profiles.find(source);
+               it != request.profiles.end()) {
+      profile = it->second;
+    }
+    if (PhiImportCookiesLocked(source, profile)) {
+      locked.push_back(source);
+    }
+  }
+  return locked;
+}
+
+}  // namespace
+
+std::wstring PhiImportCookiesSkippedText(
+    const std::vector<PhiImportSource>& sources) {
+  return PhiStrF("oobe.importBrowserData.windows.cookiesSkipped",
+                 {JoinSourceNames(sources)});
+}
+
 void PhiImportWindow::StartImport() {
   if (phase_ != Phase::kSelecting || !AnyConfigured()) {
     return;
@@ -525,9 +570,55 @@ void PhiImportWindow::StartImport() {
           row.profiles[static_cast<size_t>(row.selected)].directory;
     }
   }
+  const PhiImportWindow* const self = this;
+  // A running browser keeps its cookie store locked and its cookies would
+  // be left out without a word (PHI-2466): ask to quit it first.
+  for (std::vector<PhiImportSource> locked = CookiesLockedIn(request);
+       !locked.empty(); locked = CookiesLockedIn(request)) {
+    const std::wstring names = JoinSourceNames(locked);
+    LOG(INFO) << "[Import] cookies locked for " << locked.size()
+              << " source(s): asking to quit the browser";
+    const int choice = PhiAlert(
+        hwnd(),
+        PhiStrF("oobe.importBrowserData.windows.cookiesLocked.title", {names})
+            .c_str(),
+        PhiStrF("oobe.importBrowserData.windows.cookiesLocked.message",
+                {names})
+            .c_str(),
+        {{PhiStr("oobe.importBrowserData.windows.cookiesLocked.retryButton"),
+          PhiAlertRole::kPrimary},
+         {PhiStr("oobe.importBrowserData.windows.cookiesLocked."
+                 "withoutCookiesButton"),
+          PhiAlertRole::kSecondary},
+         {PhiStr("prompt.cancel"), PhiAlertRole::kSecondary}},
+        /*default_index=*/0, /*cancel_index=*/2);
+    // The alert ran a modal loop: the window may have gone or moved on.
+    if (g_window != self || phase_ != Phase::kSelecting) {
+      return;
+    }
+    if (choice == 0) {
+      continue;  // Try Again: check the stores once more.
+    }
+    if (choice != 1) {
+      LOG(INFO) << "[Import] cancelled: the browser is still running";
+      return;
+    }
+    LOG(INFO) << "[Import] the user chose to import without cookies";
+    for (PhiImportSource source : locked) {
+      std::vector<PhiImportDataType>& types = request.types[source];
+      std::erase(types, PhiImportDataType::kCookies);
+      if (types.empty()) {
+        request.types.erase(source);
+        std::erase(request.sources, source);
+      }
+    }
+    break;
+  }
+  if (request.sources.empty()) {
+    return;  // Cookies were all that was asked for.
+  }
   // Collapse first: the card shrinks back under the status line.
   expanded_ = -1;
-  const PhiImportWindow* const self = this;
   if (!host_->StartBrowserImport(request)) {
     return;  // One is already running; this press is ignored.
   }
@@ -547,20 +638,24 @@ void PhiImportWindow::SetStatus(const std::wstring& status) {
   Invalidate();
 }
 
-void PhiImportWindow::Finish(const std::vector<PhiImportSource>& failed) {
-  if (failed.empty()) {
+void PhiImportWindow::Finish(const std::vector<PhiImportSource>& failed,
+                             const std::vector<PhiImportSource>& cookies_skipped) {
+  if (failed.empty() && cookies_skipped.empty()) {
     // Every source landed: the window has done its job (the Mac closes it
     // on completion).
     Destroy();
     return;
   }
-  std::wstring names;
-  for (PhiImportSource source : failed) {
-    names += (names.empty() ? L"" : L", ") +
-             std::wstring(PhiImportSourceName(source));
+  // Stays open with Done: a run that left something out says what.
+  status_.clear();
+  if (!failed.empty()) {
+    status_ = PhiStrF("oobe.importBrowserData.progress.completedWithErrors",
+                      {JoinSourceNames(failed)});
   }
-  status_ = PhiStrF("oobe.importBrowserData.progress.completedWithErrors",
-                    {names});
+  if (!cookies_skipped.empty()) {
+    status_ += (status_.empty() ? L"" : L"\n") +
+               PhiImportCookiesSkippedText(cookies_skipped);
+  }
   phase_ = Phase::kFailed;
   Layout();
   Invalidate();

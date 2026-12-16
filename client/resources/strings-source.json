@@ -5434,6 +5434,81 @@
     "zh-Hant": "請先結束 {0}，再匯入它的資料。"
    }
   },
+  "oobe.importBrowserData.windows.cookiesLocked.title": {
+   "comment": "Windows-only; PHI-2466: Arc, Chrome, Edge or Brave is still running, so its cookie store is locked and cookies cannot be imported. Title of the alert after Import is pressed in Import from Another Browser. {0} is the browser",
+   "en": "Quit {0} to import cookies",
+   "translations": {
+    "de": "{0} beenden, um Cookies zu importieren",
+    "es": "Cierra {0} para importar las cookies",
+    "fr": "Quittez {0} pour importer les cookies",
+    "ja": "Cookie をインポートするには {0} を終了してください",
+    "ko": "쿠키를 가져오려면 {0}을(를) 종료하세요",
+    "nl": "Sluit {0} af om cookies te importeren",
+    "pt-BR": "Feche o {0} para importar os cookies",
+    "zh-Hans": "请退出 {0} 以导入 Cookie",
+    "zh-Hant": "請結束 {0} 以匯入 Cookie"
+   }
+  },
+  "oobe.importBrowserData.windows.cookiesLocked.message": {
+   "comment": "Windows-only; PHI-2466: Arc, Chrome, Edge or Brave is still running, so its cookie store is locked and cookies cannot be imported. Body of that alert. {0} is the browser",
+   "en": "{0} is still open, so Phi can't read its cookies (the sites you're signed in to). Quit {0} completely, including from the system tray, then choose Try Again.\n\nYou can also import everything else now and import cookies later.",
+   "translations": {
+    "de": "{0} ist noch geöffnet, daher kann Phi die Cookies (die Websites, bei denen du angemeldet bist) nicht lesen. Beende {0} vollständig, auch im Infobereich, und wähle dann „Erneut versuchen“.\n\nDu kannst auch alles andere jetzt importieren und die Cookies später.",
+    "es": "{0} sigue abierto, así que Phi no puede leer sus cookies (los sitios en los que has iniciado sesión). Cierra {0} por completo, también desde la bandeja del sistema, y elige Reintentar.\n\nTambién puedes importar todo lo demás ahora y las cookies más tarde.",
+    "fr": "{0} est encore ouvert, Phi ne peut donc pas lire ses cookies (les sites où vous êtes connecté). Quittez complètement {0}, y compris depuis la zone de notification, puis choisissez Réessayer.\n\nVous pouvez aussi importer tout le reste maintenant et les cookies plus tard.",
+    "ja": "{0} が開いたままのため、Phi は Cookie（ログイン中のサイト）を読み取れません。通知領域も含めて {0} を完全に終了してから、「再試行」を選んでください。\n\nほかのデータを今インポートし、Cookie は後でインポートすることもできます。",
+    "ko": "{0}이(가) 아직 열려 있어 Phi가 쿠키(로그인한 사이트)를 읽을 수 없습니다. 시스템 트레이를 포함해 {0}을(를) 완전히 종료한 다음 다시 시도를 선택하세요.\n\n나머지는 지금 가져오고 쿠키는 나중에 가져올 수도 있습니다.",
+    "nl": "{0} is nog geopend, dus Phi kan de cookies (de sites waarop je bent ingelogd) niet lezen. Sluit {0} volledig af, ook in het systeemvak, en kies dan Opnieuw proberen.\n\nJe kunt ook nu al het andere importeren en de cookies later.",
+    "pt-BR": "O {0} ainda está aberto, então o Phi não consegue ler os cookies (os sites em que você está conectado). Feche o {0} por completo, inclusive na bandeja do sistema, e escolha Tentar novamente.\n\nVocê também pode importar todo o resto agora e os cookies depois.",
+    "zh-Hans": "{0} 仍在运行，Phi 无法读取它的 Cookie（你已登录的网站）。请完全退出 {0}（包括系统托盘中的图标），然后选择“重试”。\n\n也可以现在导入其他数据，稍后再导入 Cookie。",
+    "zh-Hant": "{0} 仍在執行，Phi 無法讀取它的 Cookie（你已登入的網站）。請完全結束 {0}（包括系統匣中的圖示），然後選擇「重試」。\n\n也可以現在匯入其他資料，稍後再匯入 Cookie。"
+   }
+  },
+  "oobe.importBrowserData.windows.cookiesLocked.retryButton": {
+   "comment": "Windows-only; PHI-2466: Arc, Chrome, Edge or Brave is still running, so its cookie store is locked and cookies cannot be imported. Button in that alert (and in Migrate from Arc's): check again after the user quit the browser",
+   "en": "Try Again",
+   "translations": {
+    "de": "Erneut versuchen",
+    "es": "Reintentar",
+    "fr": "Réessayer",
+    "ja": "再試行",
+    "ko": "다시 시도",
+    "nl": "Opnieuw proberen",
+    "pt-BR": "Tentar novamente",
+    "zh-Hans": "重试",
+    "zh-Hant": "重試"
+   }
+  },
+  "oobe.importBrowserData.windows.cookiesLocked.withoutCookiesButton": {
+   "comment": "Windows-only; PHI-2466: Arc, Chrome, Edge or Brave is still running, so its cookie store is locked and cookies cannot be imported. Button in that alert and in Migrate from Arc's: go on now with everything else, cookies left out. Keep it short: the alert's three buttons share one row",
+   "en": "Skip Cookies",
+   "translations": {
+    "de": "Ohne Cookies",
+    "es": "Sin cookies",
+    "fr": "Sans cookies",
+    "ja": "Cookie なし",
+    "ko": "쿠키 제외",
+    "nl": "Zonder cookies",
+    "pt-BR": "Sem cookies",
+    "zh-Hans": "跳过 Cookie",
+    "zh-Hant": "略過 Cookie"
+   }
+  },
+  "oobe.importBrowserData.windows.cookiesSkipped": {
+   "comment": "Windows-only; PHI-2466: Arc, Chrome, Edge or Brave is still running, so its cookie store is locked and cookies cannot be imported. Status line in Import from Another Browser after a run that imported everything else; the browser was opened again (or never quit) after the alert. {0} is the browser",
+   "en": "Imported, but {0}'s cookies were skipped because {0} was open. Quit {0}, then import Cookies again.",
+   "translations": {
+    "de": "Importiert, aber die Cookies von {0} wurden übersprungen, weil {0} geöffnet war. Beende {0} und importiere die Cookies erneut.",
+    "es": "Importado, pero se omitieron las cookies de {0} porque {0} estaba abierto. Cierra {0} e importa las cookies de nuevo.",
+    "fr": "Importé, mais les cookies de {0} ont été ignorés, car {0} était ouvert. Quittez {0}, puis importez à nouveau les cookies.",
+    "ja": "インポートしましたが、{0} が開いていたため {0} の Cookie はスキップされました。{0} を終了してから、Cookie をもう一度インポートしてください。",
+    "ko": "가져왔지만 {0}이(가) 열려 있어 {0}의 쿠키를 건너뛰었습니다. {0}을(를) 종료한 다음 쿠키를 다시 가져오세요.",
+    "nl": "Geïmporteerd, maar de cookies van {0} zijn overgeslagen omdat {0} geopend was. Sluit {0} af en importeer de cookies opnieuw.",
+    "pt-BR": "Importado, mas os cookies do {0} foram ignorados porque o {0} estava aberto. Feche o {0} e importe os cookies novamente.",
+    "zh-Hans": "已导入，但由于 {0} 正在运行，{0} 的 Cookie 被跳过。请退出 {0}，然后重新导入 Cookie。",
+    "zh-Hant": "已匯入，但由於 {0} 正在執行，{0} 的 Cookie 被略過。請結束 {0}，然後重新匯入 Cookie。"
+   }
+  },
   "oobe.importBrowserData.windows.historyLimit": {
    "comment": "Windows-only; \"Import from Another Browser\" window (phi_import_window.cc, under the History toggle) and the \"Migrate from Arc…\" preview (phi_migration_window.cc): label of the choice of how much browsing history to import (PHI-2374)",
    "en": "History to import",
@@ -12383,6 +12458,51 @@
     "pt-BR": "{0} abas fixadas não serão trazidas porque o perfil do Arc delas não tem Spaces ({1}).",
     "zh-Hans": "有 {0} 个固定标签页不会迁移，因为它们所属的 Arc 个人资料没有空间（{1}）。",
     "zh-Hant": "有 {0} 個固定分頁不會遷移，因為它們所屬的 Arc 設定檔沒有空間（{1}）。"
+   }
+  },
+  "app.browserMigration.win.arcOpen.title": {
+   "comment": "Windows-only; PHI-2466: Arc, Chrome, Edge or Brave is still running, so its cookie store is locked and cookies cannot be imported. Migrate from Arc: title of the alert after Start Migration is pressed while Arc runs",
+   "en": "Quit Arc to bring over cookies",
+   "translations": {
+    "de": "Arc beenden, um Cookies zu übernehmen",
+    "es": "Cierra Arc para trasladar las cookies",
+    "fr": "Quittez Arc pour transférer les cookies",
+    "ja": "Cookie を移行するには Arc を終了してください",
+    "ko": "쿠키를 가져오려면 Arc를 종료하세요",
+    "nl": "Sluit Arc af om cookies mee te nemen",
+    "pt-BR": "Feche o Arc para trazer os cookies",
+    "zh-Hans": "请退出 Arc 以迁移 Cookie",
+    "zh-Hant": "請結束 Arc 以遷移 Cookie"
+   }
+  },
+  "app.browserMigration.win.arcOpen.message": {
+   "comment": "Windows-only; PHI-2466: Arc, Chrome, Edge or Brave is still running, so its cookie store is locked and cookies cannot be imported. Migrate from Arc: body of that alert",
+   "en": "Arc is still open, so Phi can't read its cookies (the sites you're signed in to). Quit Arc completely, including from the system tray, then choose Try Again.\n\nYou can also migrate now without cookies and import them later from Import from Another Browser.",
+   "translations": {
+    "de": "Arc ist noch geöffnet, daher kann Phi die Cookies (die Websites, bei denen du angemeldet bist) nicht lesen. Beende Arc vollständig, auch im Infobereich, und wähle dann „Erneut versuchen“.\n\nDu kannst auch jetzt ohne Cookies migrieren und sie später über „Aus anderem Browser importieren“ holen.",
+    "es": "Arc sigue abierto, así que Phi no puede leer sus cookies (los sitios en los que has iniciado sesión). Cierra Arc por completo, también desde la bandeja del sistema, y elige Reintentar.\n\nTambién puedes migrar ahora sin cookies e importarlas más tarde desde Importar desde otro navegador.",
+    "fr": "Arc est encore ouvert, Phi ne peut donc pas lire ses cookies (les sites où vous êtes connecté). Quittez complètement Arc, y compris depuis la zone de notification, puis choisissez Réessayer.\n\nVous pouvez aussi migrer maintenant sans les cookies et les importer plus tard depuis Importer depuis un autre navigateur.",
+    "ja": "Arc が開いたままのため、Phi は Cookie（ログイン中のサイト）を読み取れません。通知領域も含めて Arc を完全に終了してから、「再試行」を選んでください。\n\nCookie なしで今すぐ移行し、後で「ほかのブラウザからインポート」から Cookie をインポートすることもできます。",
+    "ko": "Arc가 아직 열려 있어 Phi가 쿠키(로그인한 사이트)를 읽을 수 없습니다. 시스템 트레이를 포함해 Arc를 완전히 종료한 다음 다시 시도를 선택하세요.\n\n지금 쿠키 없이 마이그레이션하고 나중에 다른 브라우저에서 가져오기로 쿠키를 가져올 수도 있습니다.",
+    "nl": "Arc is nog geopend, dus Phi kan de cookies (de sites waarop je bent ingelogd) niet lezen. Sluit Arc volledig af, ook in het systeemvak, en kies dan Opnieuw proberen.\n\nJe kunt ook nu zonder cookies migreren en ze later importeren via Importeren uit een andere browser.",
+    "pt-BR": "O Arc ainda está aberto, então o Phi não consegue ler os cookies (os sites em que você está conectado). Feche o Arc por completo, inclusive na bandeja do sistema, e escolha Tentar novamente.\n\nVocê também pode migrar agora sem cookies e importá-los depois em Importar de outro navegador.",
+    "zh-Hans": "Arc 仍在运行，Phi 无法读取它的 Cookie（你已登录的网站）。请完全退出 Arc（包括系统托盘中的图标），然后选择“重试”。\n\n也可以现在不含 Cookie 迁移，稍后通过“从其他浏览器导入”导入 Cookie。",
+    "zh-Hant": "Arc 仍在執行，Phi 無法讀取它的 Cookie（你已登入的網站）。請完全結束 Arc（包括系統匣中的圖示），然後選擇「重試」。\n\n也可以現在不含 Cookie 遷移，稍後透過「從其他瀏覽器匯入」匯入 Cookie。"
+   }
+  },
+  "app.browserMigration.win.report.cookiesSkipped": {
+   "comment": "Windows-only; PHI-2466: Arc, Chrome, Edge or Brave is still running, so its cookie store is locked and cookies cannot be imported. Migrate from Arc: the finished report's line for an Arc Profile whose cookies were skipped (after \"<Profile name>: \")",
+   "en": "cookies not brought over because Arc was open. Quit Arc, then import them from Import from Another Browser.",
+   "translations": {
+    "de": "Cookies nicht übernommen, weil Arc geöffnet war. Beende Arc und importiere sie über „Aus anderem Browser importieren“.",
+    "es": "no se trasladaron las cookies porque Arc estaba abierto. Cierra Arc e impórtalas desde Importar desde otro navegador.",
+    "fr": "cookies non transférés, car Arc était ouvert. Quittez Arc, puis importez-les depuis Importer depuis un autre navigateur.",
+    "ja": "Arc が開いていたため Cookie は移行されませんでした。Arc を終了してから、「ほかのブラウザからインポート」でインポートしてください。",
+    "ko": "Arc가 열려 있어 쿠키를 가져오지 못했습니다. Arc를 종료한 다음 다른 브라우저에서 가져오기로 가져오세요.",
+    "nl": "cookies niet meegenomen omdat Arc geopend was. Sluit Arc af en importeer ze via Importeren uit een andere browser.",
+    "pt-BR": "os cookies não foram trazidos porque o Arc estava aberto. Feche o Arc e importe-os em Importar de outro navegador.",
+    "zh-Hans": "由于 Arc 正在运行，Cookie 未迁移。请退出 Arc，然后通过“从其他浏览器导入”导入。",
+    "zh-Hant": "由於 Arc 正在執行，Cookie 未遷移。請結束 Arc，然後透過「從其他瀏覽器匯入」匯入。"
    }
   },
   "settings.advanced.mv2Support.toggle": {
