@@ -3941,6 +3941,40 @@ void PhiSettingsWindow::BuildAccount(int* y) {
   *y = std::max(bottom, section_top + Scaled(74)) + Scaled(kSectionGap);
 }
 
+// The You page in the "Find a setting" results. Its card and account row
+// are not settings; Set as default is, and it lives only on that page (as
+// on the Mac), so a search for "default browser" has to find it there.
+// Laid out as an ordinary row, which is what the results page shows.
+void PhiSettingsWindow::BuildAccountSearchResults(int* y) {
+  if (!is_default_browser_.has_value()) {
+    is_default_browser_ = PhiThisExeIsDefaultBrowser();
+  }
+  const bool is_default = *is_default_browser_;
+  const wchar_t* status =
+      PhiStr(is_default ? "settings.account.defaultBrowser.defaultStatus"
+                        : "settings.account.defaultBrowser.notDefaultStatus");
+  const wchar_t* set_default =
+      PhiStr("settings.account.defaultBrowser.setDefaultButton");
+  if (!SearchMatches(status, set_default)) {
+    return;
+  }
+  BeginSection(y, nullptr);
+  // AddRow tests only the label; the button's own words ("Set as default")
+  // count too, so the filter is already settled here.
+  const std::wstring filter = std::move(search_filter_);
+  search_filter_.clear();
+  const RECT area = AddRow(y, status, kSmallButtonHeight, 116);
+  search_filter_ = filter;
+  Item button;
+  button.kind = ItemKind::kButton;
+  button.text = set_default;
+  button.action = "defaultbrowser";
+  button.enabled = !is_default;
+  button.bounds = area;
+  items_.push_back(std::move(button));
+  EndSection(y);
+}
+
 void PhiSettingsWindow::BuildAi(int* y) {
   AddToggleRow(y, PhiStr("settings.ai.features.enableToggle"), /*on=*/true,
                /*enabled=*/false, std::string());
@@ -4524,6 +4558,9 @@ void PhiSettingsWindow::BuildSearchResults(int* y) {
     void (PhiSettingsWindow::*build)(int*);
   };
   const Page kPages[] = {
+      // The You page (the rail's first entry) is a free layout that only
+      // runs unfiltered, so its searchable row comes from its own builder.
+      {"account", &PhiSettingsWindow::BuildAccountSearchResults},
       {"general", &PhiSettingsWindow::BuildGeneral},
       {"appearance", &PhiSettingsWindow::BuildAppearance},
       {"spaces", &PhiSettingsWindow::BuildSpaces},

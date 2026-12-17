@@ -512,6 +512,7 @@ class PhiSettingsWindow : public PhiSecondaryWindow,
   // rebuild dropped it (see the definition for when it does not).
   void RelightHover();
   void BuildAccount(int* y);
+  void BuildAccountSearchResults(int* y);
   void BuildGeneral(int* y);
   void BuildAppearance(int* y);
   void BuildAbout(int* y);
