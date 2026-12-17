@@ -552,10 +552,35 @@ std::vector<std::string> PhiTabArchiveSaveClosed(
   if (drafts.empty()) {
     return saved;
   }
+  // A split with a pane that can't be archived (a New Tab page): each of its
+  // other panes is archived as a page of its own, rather than none of them.
+  std::vector<PhiTabArchiveRecord> units;
+  for (PhiTabArchiveRecord& record : drafts) {
+    if (record.members.size() < 2 ||
+        std::all_of(record.members.begin(), record.members.end(),
+                    [](const PhiTabArchiveRecord::Member& member) {
+                      return PhiTabArchiveIsArchivableUrl(member.url);
+                    })) {
+      units.push_back(std::move(record));
+      continue;
+    }
+    for (const PhiTabArchiveRecord::Member& member : record.members) {
+      if (!PhiTabArchiveIsArchivableUrl(member.url)) {
+        continue;
+      }
+      PhiTabArchiveRecord page;
+      page.source_profile_id = record.source_profile_id;
+      page.source_space_id = record.source_space_id;
+      page.source_space_name = record.source_space_name;
+      page.from_kiosk = record.from_kiosk;
+      page.members.push_back(member);
+      units.push_back(std::move(page));
+    }
+  }
   std::vector<PhiTabArchiveRecord> records;
   const std::map<std::string, PhiTabArchivePreference> preferences =
       store.Preferences();
-  for (PhiTabArchiveRecord& record : drafts) {
+  for (PhiTabArchiveRecord& record : units) {
     const auto pref = preferences.find(record.source_profile_id);
     if (pref == preferences.end() || pref->second.idle_minutes == 0 ||
         record.members.empty() ||

@@ -3525,6 +3525,21 @@ void PhiCoordinator::ArchiveClosedPages(BrowserId browser,
     return;
   }
   ClosedArchive& state = closed_archives_[batch.serial];
+  // A page two closes of this window waited on (the first held by its
+  // beforeunload, a later one confirmed) is gone for both, in the same
+  // snapshot: the later close archives it in this same pass, with the page
+  // it showed then, and its Undo (the first one Ctrl+Z reaches) takes the
+  // entry back out. This one leaves it.
+  if (const auto history = clear_tabs_.find(browser.value);
+      history != clear_tabs_.end()) {
+    for (const int id : batch.closed) {
+      for (const PhiClearedTabsBatch& later : history->second.batches) {
+        if (later.serial > batch.serial && later.closed.count(id)) {
+          state.done.insert(id);
+        }
+      }
+    }
+  }
   // The Space this window shows, through its own controller (a Space can
   // be open in several windows): none for a Kiosk window. Incognito and
   // agent Spaces keep no archive, as Auto Archive. Nor does an incognito
@@ -3571,9 +3586,13 @@ void PhiCoordinator::ArchiveClosedPages(BrowserId browser,
     bool all_closed = true;
     bool waiting = false;
     bool bound = false;
+    std::set<int> earlier;  // Panes already handled on their own.
     for (const TabId pane : panes) {
       all_closed = all_closed && batch.closed.count(pane.value) > 0;
       waiting = waiting || state.done.count(pane.value) == 0;
+      if (state.done.count(pane.value)) {
+        earlier.insert(pane.value);
+      }
       const auto page = pages.find(pane.value);
       bound = bound || page == pages.end() || !page->second->tag.empty();
     }
@@ -3584,7 +3603,20 @@ void PhiCoordinator::ArchiveClosedPages(BrowserId browser,
       in_split.insert(pane.value);
       state.done.insert(pane.value);
     }
-    if (bound) {
+    if (bound || !earlier.empty()) {
+      // A pinned or bookmark-bound pane keeps its sidebar row, and a pane
+      // that went first was archived on its own already: each remaining
+      // pane is archived as a page of its own.
+      for (const TabId pane : panes) {
+        const auto page = pages.find(pane.value);
+        if (earlier.count(pane.value) || page == pages.end() ||
+            !page->second->tag.empty()) {
+          continue;
+        }
+        PhiTabArchiveRecord record = draft();
+        record.members.push_back({page->second->url, page->second->title});
+        drafts.push_back(std::move(record));
+      }
       continue;
     }
     PhiTabArchiveRecord record = draft();
