@@ -3366,6 +3366,13 @@ void PhiCoordinator::ArchiveClosedPages(BrowserId browser,
     return;
   }
   ClosedArchive& state = closed_archives_[batch.serial];
+  // An incognito window keeps no archive, as Auto Archive: it reports the
+  // ordinary Space it was opened from, so the Space check below misses it.
+  const phi_framework::WindowSnapshot* snapshot = window_model_.Get(browser);
+  if (!snapshot || snapshot->incognito) {
+    state.done.insert(batch.closed.begin(), batch.closed.end());
+    return;
+  }
   // The Space this window shows, through its own controller (a Space can
   // be open in several windows): none for a Kiosk window. Incognito and
   // agent Spaces keep no archive, as Auto Archive.
