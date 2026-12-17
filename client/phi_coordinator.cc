@@ -3373,8 +3373,15 @@ void PhiCoordinator::ArchiveClosedPages(BrowserId browser,
   ClosedArchive& state = closed_archives_[batch.serial];
   // The Space this window shows, through its own controller (a Space can
   // be open in several windows): none for a Kiosk window. Incognito and
-  // agent Spaces keep no archive, as Auto Archive.
+  // agent Spaces keep no archive, as Auto Archive. Nor does an incognito
+  // window, which nominally shows an ordinary Space: the framework's word
+  // (as Auto Archive's) or the shell's.
   const PhiShellWindow* window = registry_.ControllerForBrowser(browser);
+  const PhiWindowModel::Snapshot* snapshot = window_model_.Get(browser);
+  if ((snapshot && snapshot->incognito) || (window && window->is_incognito())) {
+    state.done.insert(batch.closed.begin(), batch.closed.end());
+    return;
+  }
   const std::string space_id =
       window ? window->SpaceForBrowser(browser) : std::string();
   const model::Space* space = nullptr;
