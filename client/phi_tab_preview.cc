@@ -453,6 +453,14 @@ void PhiTabPreview::Present() {
   const SIZE size = CardSize();
   const RECT target = PlacementRect(CardPlacement(), size);
 
+  // Top of the shell's owned windows, as the Mac's card floats above the
+  // sidebar. The floating sidebar is a sibling owned window that the shell
+  // raises to HWND_TOP when it slides in. A card shown without a z-order
+  // change kept whatever place it last had, often under the panel, and was
+  // cut off where a pinned cell's card overhangs it (PHI-2480).
+  ::SetWindowPos(hwnd(), HWND_TOP, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+
   if (handoff) {
     // Slide the panel to its new row instead of blinking it out and back
     // (the Mac's handoffFrameAnimationDuration), on the shared animator.
