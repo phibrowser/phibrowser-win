@@ -554,6 +554,16 @@ void PhiLivingDownloads::ArmDismiss(Item& item) {
 
 void PhiLivingDownloads::ExpireDue() {
   if (!in_card_call_) {
+    // The window goes before the object: ~PhiWindow leaves its HWND alive,
+    // and a hidden card still gets messages (the WM_MOUSELEAVE its hide
+    // posts, a theme or settings broadcast). PhiWindow::Thunk would hand
+    // those to the freed card: a CFG fail-fast, 0xc0000409 / 0xa, seen on
+    // gmk right after Dismiss and Cancel (three dumps on 2026-12-17).
+    for (auto& card : graveyard_) {
+      if (card->alive()) {
+        card->Destroy();
+      }
+    }
     graveyard_.clear();
   }
   const ULONGLONG now = ::GetTickCount64();
