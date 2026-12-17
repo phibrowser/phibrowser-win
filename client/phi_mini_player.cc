@@ -239,6 +239,18 @@ void PhiMiniPlayer::Refresh() {
     if (presented != presented_) {
       if (presented_.valid() && presented.valid()) {
         BufferLeavingSpaceSources(was_visible);
+        // As the Mac's presentationChanged: the volume row closes and the
+        // hover is forgotten, so an Auto card collapses with the Space it
+        // was opened on. Before, an open volume row kept the card expanded
+        // across every later Space until it was hovered and closed
+        // (PHI-2482); the next pointer move over the card expands it again.
+        volume_open_ = false;
+        hovering_ = false;
+        hot_ = Part::kNone;
+        StopTimer(&hover_timer_);
+        if (mode_ == Mode::kDynamic) {
+          expanded_ = false;
+        }
       }
       presented_ = presented;
     }
