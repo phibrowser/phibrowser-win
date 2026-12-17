@@ -194,6 +194,11 @@ PhiVerbResult PhiControlDispatcher::VerbWindowLayout(
           shell->DownloadIndicatorJson(), base::JSON_PARSE_RFC)) {
     out.Set("downloadsIndicator", std::move(*indicator));
   }
+  // The living downloads cards (PHI-2487), top to bottom.
+  if (std::optional<base::Value> living = base::JSONReader::Read(
+          shell->LivingDownloadsJson(), base::JSON_PARSE_RFC)) {
+    out.Set("livingDownloads", std::move(*living));
+  }
   // The Update reminder pill; empty unless an update is on offer.
   out.Set("update", RectDict(shell->update_rect()));
   // The sidebar's bottom bar (zero height with nothing to show), its

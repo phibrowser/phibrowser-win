@@ -6046,6 +6046,105 @@
    "zh-Hans": "所有下载",
    "zh-Hant": "所有下載項目"
   },
+  "downloads.livingItem.blocked.discardButtonTooltip": {
+   "de": "Verwerfen",
+   "en": "Discard",
+   "es": "Descartar",
+   "fr": "Supprimer",
+   "ja": "破棄",
+   "ko": "삭제",
+   "nl": "Gooi weg",
+   "zh-Hans": "舍弃",
+   "zh-Hant": "捨棄"
+  },
+  "downloads.livingItem.cancelled.dismissButtonTooltip": {
+   "de": "Ausblenden",
+   "en": "Dismiss",
+   "es": "Quitar",
+   "fr": "Ignorer",
+   "ja": "閉じる",
+   "ko": "닫기",
+   "nl": "Sluit",
+   "zh-Hans": "忽略",
+   "zh-Hant": "關閉"
+  },
+  "downloads.livingItem.completed.dismissButtonTooltip": {
+   "de": "Ausblenden",
+   "en": "Dismiss",
+   "es": "Quitar",
+   "fr": "Ignorer",
+   "ja": "閉じる",
+   "ko": "닫기",
+   "nl": "Sluit",
+   "zh-Hans": "忽略",
+   "zh-Hant": "關閉"
+  },
+  "downloads.livingItem.copyLinkButtonTooltip": {
+   "de": "Link kopieren",
+   "en": "Copy Link",
+   "es": "Copiar enlace",
+   "fr": "Copier le lien",
+   "ja": "リンクをコピー",
+   "ko": "링크 복사",
+   "nl": "Kopieer link",
+   "zh-Hans": "拷贝链接",
+   "zh-Hant": "拷貝連結"
+  },
+  "downloads.livingItem.interrupted.dismissButtonTooltip": {
+   "de": "Ausblenden",
+   "en": "Dismiss",
+   "es": "Quitar",
+   "fr": "Ignorer",
+   "ja": "閉じる",
+   "ko": "닫기",
+   "nl": "Sluit",
+   "zh-Hans": "忽略",
+   "zh-Hant": "關閉"
+  },
+  "downloads.livingItem.retryButtonTooltip": {
+   "de": "Erneut versuchen",
+   "en": "Retry",
+   "es": "Reintentar",
+   "fr": "Réessayer",
+   "ja": "再試行",
+   "ko": "다시 시도",
+   "nl": "Opnieuw proberen",
+   "zh-Hans": "重试",
+   "zh-Hant": "重試"
+  },
+  "downloads.livingItem.safetyScan.cancelButtonTooltip": {
+   "de": "Abbrechen",
+   "en": "Cancel",
+   "es": "Cancelar",
+   "fr": "Annuler",
+   "ja": "キャンセル",
+   "ko": "취소",
+   "nl": "Annuleer",
+   "zh-Hans": "取消",
+   "zh-Hant": "取消"
+  },
+  "downloads.livingItem.safetyWarning.discardButtonTooltip": {
+   "de": "Verwerfen",
+   "en": "Discard",
+   "es": "Descartar",
+   "fr": "Supprimer",
+   "ja": "破棄",
+   "ko": "삭제",
+   "nl": "Gooi weg",
+   "zh-Hans": "舍弃",
+   "zh-Hant": "捨棄"
+  },
+  "downloads.livingItem.safetyWarning.keepButtonTooltip": {
+   "de": "Beibehalten",
+   "en": "Keep",
+   "es": "Conservar",
+   "fr": "Conserver",
+   "ja": "保持",
+   "ko": "유지",
+   "nl": "Behoud",
+   "zh-Hans": "保留",
+   "zh-Hant": "保留"
+  },
   "downloads.mb": {
    "de": "MB",
    "en": "MB",

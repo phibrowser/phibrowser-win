@@ -3563,6 +3563,42 @@
    "comment": "downloads — used at phi_downloads_popover.cc:353",
    "en": "All Downloads"
   },
+  "downloads.livingItem.blocked.discardButtonTooltip": {
+   "comment": "Mac key (translations by key); the living downloads card (phi_living_downloads.cc, PHI-2487): a blocked download's Discard button",
+   "en": "Discard"
+  },
+  "downloads.livingItem.cancelled.dismissButtonTooltip": {
+   "comment": "Mac key (translations by key); the living downloads card (phi_living_downloads.cc, PHI-2487): a cancelled download's Dismiss button (hides the card only)",
+   "en": "Dismiss"
+  },
+  "downloads.livingItem.completed.dismissButtonTooltip": {
+   "comment": "Mac key (translations by key); the living downloads card (phi_living_downloads.cc, PHI-2487): a finished download's Dismiss button (hides the card only)",
+   "en": "Dismiss"
+  },
+  "downloads.livingItem.copyLinkButtonTooltip": {
+   "comment": "Mac key (translations by key); the living downloads card (phi_living_downloads.cc, PHI-2487): a finished download's Copy Link button",
+   "en": "Copy Link"
+  },
+  "downloads.livingItem.interrupted.dismissButtonTooltip": {
+   "comment": "Mac key (translations by key); the living downloads card (phi_living_downloads.cc, PHI-2487): a failed download's Dismiss button (hides the card only)",
+   "en": "Dismiss"
+  },
+  "downloads.livingItem.retryButtonTooltip": {
+   "comment": "Mac key (translations by key); the living downloads card (phi_living_downloads.cc, PHI-2487): a failed download's Retry button",
+   "en": "Retry"
+  },
+  "downloads.livingItem.safetyScan.cancelButtonTooltip": {
+   "comment": "Mac key (translations by key); the living downloads card (phi_living_downloads.cc, PHI-2487): the Cancel button while a download is being scanned",
+   "en": "Cancel"
+  },
+  "downloads.livingItem.safetyWarning.discardButtonTooltip": {
+   "comment": "Mac key (translations by key); the living downloads card (phi_living_downloads.cc, PHI-2487): the Discard button on a download with a safety warning",
+   "en": "Discard"
+  },
+  "downloads.livingItem.safetyWarning.keepButtonTooltip": {
+   "comment": "Mac key (translations by key); the living downloads card (phi_living_downloads.cc, PHI-2487): the Keep button on a download with a safety warning",
+   "en": "Keep"
+  },
   "downloads.mb": {
    "comment": "downloads — used in phi_downloads_popover.cc",
    "en": "MB",

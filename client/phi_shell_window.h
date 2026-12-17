@@ -22,6 +22,7 @@
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_window_snapshot.h"
 #include "client/phi_download_indicator.h"
+#include "client/phi_living_downloads.h"
 #include "client/phi_drag_image.h"
 #include "client/phi_extension_action.h"
 #include "client/phi_feedback_window.h"
@@ -1607,6 +1608,10 @@ class PhiShellWindow : public PhiHitSource,
   std::string DownloadIndicatorJson() const {
     return download_indicator_.StateJson();
   }
+  // The living downloads cards (PHI-2487), for agentSpace.window.layout.
+  std::string LivingDownloadsJson() const {
+    return living_downloads_ ? living_downloads_->StateJson() : "[]";
+  }
   // The in-field Copy link and site-menu slots, for the layout verb.
   RECT copy_link_rect();
   // The address field (a Win32 EDIT), for the test rig's readout.
@@ -2986,6 +2991,9 @@ class PhiShellWindow : public PhiHitSource,
   void ArmDownloadWatch(UINT period_ms);
   void InvalidateDownloadsButton();
   PhiDownloadIndicator download_indicator_;
+  // The Mac's living downloads: one card per download started in this
+  // window, until 3 s after it ends (PHI-2487). Made on the first watch.
+  std::unique_ptr<PhiLivingDownloads> living_downloads_;
   UINT download_watch_period_ = 0;
   ULONGLONG download_quick_until_ = 0;  // GetTickCount64; see ScheduleRefresh.
   int download_cue_animation_ = 0;

@@ -1920,6 +1920,7 @@ PhiShellWindow::~PhiShellWindow() {
   // that must do nothing but die.
   destroying_ = true;
   mini_player_.reset();  // Its timers call back into this shell.
+  living_downloads_.reset();  // So do its cards' providers.
   PhiAnimator::ForThread().Cancel(download_cue_animation_);
   PhiAnimator::ForThread().Cancel(download_fade_animation_);
   PhiAnimator::ForThread().Cancel(clear_tabs_animation_);
@@ -9367,11 +9368,27 @@ void PhiShellWindow::DownloadWatchTick() {
   const BrowserId browser = active_browser_id();
   if (destroying_ || !framework_ || !browser.valid() || !shell_hwnd_ ||
       ::IsIconic(shell_hwnd_) || !::IsWindowVisible(shell_hwnd_)) {
+    if (living_downloads_ && !destroying_) {
+      living_downloads_->HideAll();  // They come back with the window.
+    }
     return;  // A minimized window catches up on its next look.
   }
   const char* json = framework_->ListDownloadsJson(browser.value);
-  const PhiDownloadIndicator::Change change = download_indicator_.Update(
-      browser.value, PhiParseDownloadsJson(json ? json : "[]"));
+  const std::vector<PhiDownloadRow> rows =
+      PhiParseDownloadsJson(json ? json : "[]");
+  const PhiDownloadIndicator::Change change =
+      download_indicator_.Update(browser.value, rows);
+  if (!living_downloads_) {
+    living_downloads_ = std::make_unique<PhiLivingDownloads>(
+        shell_hwnd_, framework_,
+        [this] {
+          return services_.spaces
+                     ? services_.spaces->PaletteForSlot(slot_.value)
+                     : PhiPalette();
+        },
+        [this] { return LayoutToScreen(content_rect()); });
+  }
+  living_downloads_->Update(browser.value, rows);
   ArmDownloadWatch(download_indicator_.active()
                        ? PhiDownloadIndicator::kActivePollMs
                    : ::GetTickCount64() < download_quick_until_
@@ -15277,6 +15294,9 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         const base::AutoReset<bool> docked(&self->floating_layout_, false);
         self->LayoutContents();  // Re-seats the floating panel too.
         PhiNotificationCards::NoteOwnerMoved(hwnd);  // The card's corner.
+        if (self->living_downloads_) {
+          self->living_downloads_->Place();
+        }
       }
       return 0;
     case WM_MOVE:
@@ -15285,6 +15305,9 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         self->PositionFloatingPanel();  // The panel follows the shell.
         self->caption_band_->SyncIsland();  // So does the drawer.
         PhiNotificationCards::NoteOwnerMoved(hwnd);
+        if (self->living_downloads_) {
+          self->living_downloads_->Place();
+        }
         if (self->reveal_veil_) {
           self->reveal_veil_->Lift();  // An owned popup does not follow.
         }

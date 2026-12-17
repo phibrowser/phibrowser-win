@@ -168,7 +168,7 @@ Two standing decisions cover many rows and are not repeated in full:
 | Apply theme to text selection on web pages | General setting | synced, nothing reads it | ⛔ | No web-selection tint on Windows (`phi_settings_window.cc`). |
 | Extension popups / side panel / dialogs | native hosts | Chromium popovers | ✅ | `chromium-popovers.md`. |
 | Extensions popover (pin/unpin), extension action semantics | yes | yes | ✅ | |
-| Downloads: living list, pause/resume/retry, keep/discard, All Downloads | yes | yes | ✅ | |
+| Downloads: living list, pause/resume/retry, keep/discard, All Downloads | yes | yes | ✅ | The living list (LivingDownloadsListView: one card per started download in the window's bottom-trailing corner, ring + ✕ while running, Copy Link / Show / Dismiss when done, gone 3 s after the end, hover holds it) was missing until PHI-2487 (2026-12-17, `phi_living_downloads.{h,cc}`); before it, only the popover listed downloads. Differences: solid flyout ground, not glass; no open-file icon animation on double-click; every open window on the profile shows a card for a new download (the Mac's behaviour with two windows was not checked). |
 | Toasts (URL copied, saved to Folio + Undo) | yes | yes | ✅ | |
 
 ## 4. Settings
