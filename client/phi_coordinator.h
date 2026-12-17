@@ -1289,6 +1289,21 @@ class PhiCoordinator : public SidebarHost,
   // file broker and the toasts. Mirage messages reach it before the
   // surface coordinator's.
   PhiFolio folio_{this};
+  // `bridge.chunk` (Mirage src/common/app-message.ts): a payload too large
+  // for one message arrives as base64 slices; the last one dispatches the
+  // original type with the whole payload under its own request id.
+  void HandleBridgeChunk(const std::string& request_id,
+                         const std::string& sender,
+                         const std::string& payload);
+  struct ChunkedMessage {
+    std::string type;
+    std::string sender;
+    int total = 0;
+    int received = 0;
+    std::vector<std::string> parts;
+    ULONGLONG started = 0;
+  };
+  std::map<std::string, ChunkedMessage> chunked_messages_;
   // PhiFolio::Host:
   void RespondToExtension(const std::string& request_id,
                           const std::string& json) override;

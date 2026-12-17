@@ -2965,6 +2965,11 @@ void PhiCoordinator::OnExtensionMessage(const char* request_id,
   const std::string id = request_id ? request_id : "";
   const std::string sender = sender_id ? sender_id : "";
   const std::string message_type = type ? type : "";
+  if (message_type == "bridge.chunk") {
+    HandleBridgeChunk(id, sender,
+                      payload_json && *payload_json ? payload_json : "{}");
+    return;
+  }
   if (folio_.HandleExtensionMessage(
           id, sender, message_type,
           payload_json && *payload_json ? payload_json : "{}")) {
@@ -3123,6 +3128,92 @@ void PhiCoordinator::RespondToExtension(const std::string& request_id,
   if (framework_ && !request_id.empty()) {
     framework_->RespondToExtensionMessage(request_id.c_str(), json.c_str());
   }
+}
+
+void PhiCoordinator::HandleBridgeChunk(const std::string& request_id,
+                                       const std::string& sender,
+                                       const std::string& payload) {
+  // Half-delivered messages older than a minute are dropped.
+  constexpr ULONGLONG kStaleMs = 60 * 1000;
+  // The largest whole payload reassembled (the bridge caps one message at
+  // 1 MiB; a reader article with its pictures runs to several).
+  constexpr size_t kMaxBytes = 64u * 1024 * 1024;
+  const ULONGLONG now = ::GetTickCount64();
+  for (auto it = chunked_messages_.begin(); it != chunked_messages_.end();) {
+    it = now - it->second.started > kStaleMs ? chunked_messages_.erase(it)
+                                             : std::next(it);
+  }
+  const auto fail = [&](const char* error) {
+    if (framework_ && !request_id.empty()) {
+      framework_->RespondToExtensionMessage(
+          request_id.c_str(),
+          (std::string("{\"error\":\"") + error + "\"}").c_str());
+    }
+  };
+  const std::optional<base::DictValue> chunk =
+      base::JSONReader::ReadDict(payload, base::JSON_PARSE_RFC);
+  const std::string* id = chunk ? chunk->FindString("id") : nullptr;
+  const std::string* type = chunk ? chunk->FindString("type") : nullptr;
+  const std::string* data = chunk ? chunk->FindString("data") : nullptr;
+  const std::optional<int> seq = chunk ? chunk->FindInt("seq") : std::nullopt;
+  const std::optional<int> total =
+      chunk ? chunk->FindInt("total") : std::nullopt;
+  if (!id || !type || !data || !seq || !total || *total < 1 ||
+      *total > 1024 || *seq < 0 || *seq >= *total || *type == "bridge.chunk") {
+    fail("invalid");
+    return;
+  }
+  const std::string key = sender + "/" + *id;
+  ChunkedMessage& message = chunked_messages_[key];
+  if (message.total == 0) {
+    message.type = *type;
+    message.sender = sender;
+    message.total = *total;
+    message.parts.resize(static_cast<size_t>(*total));
+    message.started = now;
+  }
+  if (message.total != *total || message.type != *type) {
+    chunked_messages_.erase(key);
+    fail("invalid");
+    return;
+  }
+  std::string bytes;
+  if (!base::Base64Decode(*data, &bytes)) {
+    chunked_messages_.erase(key);
+    fail("invalid");
+    return;
+  }
+  std::string& part = message.parts[static_cast<size_t>(*seq)];
+  if (part.empty() && !bytes.empty()) {
+    ++message.received;
+  }
+  part = std::move(bytes);
+  if (message.received < message.total) {
+    if (*seq == message.total - 1) {
+      // The last slice came before an earlier one: nothing to dispatch.
+      chunked_messages_.erase(key);
+      fail("incomplete");
+      return;
+    }
+    if (framework_ && !request_id.empty()) {
+      framework_->RespondToExtensionMessage(request_id.c_str(), "{}");
+    }
+    return;
+  }
+  std::string whole;
+  for (const std::string& piece : message.parts) {
+    if (whole.size() + piece.size() > kMaxBytes) {
+      chunked_messages_.erase(key);
+      fail("tooLarge");
+      return;
+    }
+    whole += piece;
+  }
+  const std::string original = message.type;
+  chunked_messages_.erase(key);
+  // The original type's handler answers this last chunk's request.
+  OnExtensionMessage(request_id.c_str(), sender.c_str(), original.c_str(),
+                     whole.c_str());
 }
 
 bool PhiCoordinator::BroadcastToExtensions(const std::string& type,
