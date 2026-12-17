@@ -5,6 +5,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <chrono>
 #include <utility>
 
@@ -91,6 +92,12 @@ bool ReadProfile(const base::DictValue& d, PhiArcJournalProfile* p) {
       !ReadString(d, "pinScope", &p->pin_scope)) {
     return false;
   }
+  if (const base::Value* at = d.Find("historyAt")) {
+    if (!at->is_int() && !at->is_double()) {
+      return false;
+    }
+    p->history_at = at->GetDouble();
+  }
   {
     const base::Value* v = d.Find("spaces");
     const base::DictValue* spaces = v ? v->GetIfDict() : nullptr;
@@ -135,6 +142,9 @@ base::DictValue PhiArcJournalToDict(const PhiArcJournal& journal) {
     d.Set("profilesBefore", IdList(p.profiles_before));
     d.Set("data", DataName(p.data));
     d.Set("pinScope", p.pin_scope);
+    if (p.history_at > 0) {
+      d.Set("historyAt", p.history_at);
+    }
     base::DictValue spaces;
     for (const auto& [id, s] : p.spaces) {
       base::DictValue sd;
@@ -224,71 +234,102 @@ bool PhiSaveArcJournal(const std::wstring& path,
   return PhiWriteJsonFile(path, PhiArcJournalToDict(journal), kSchema);
 }
 
-PhiArcJournalWriter::PhiArcJournalWriter(std::function<void()> notify)
-    : notify_(std::move(notify)), thread_([this] { Run(); }) {}
+PhiArcJournalWriter::PhiArcJournalWriter(
+    std::function<void()> notify,
+    std::function<bool(const std::wstring&, const PhiArcJournal&)> write)
+    : state_(std::make_shared<State>()) {
+  state_->notify = std::move(notify);
+  state_->write = std::move(write);
+  thread_ = std::thread(&PhiArcJournalWriter::Run, state_);
+}
 
 PhiArcJournalWriter::~PhiArcJournalWriter() {
+  bool finished;
   {
-    std::lock_guard<std::mutex> lock(mutex_);
-    stopping_ = true;
+    std::unique_lock<std::mutex> lock(state_->mutex);
+    state_->stopping = true;
+    state_->wake.notify_all();
+    // Bounded (PHI-2465): a write stuck on the disk must not hold up exit.
+    finished = state_->idle.wait_for(
+        lock, std::chrono::milliseconds(kStopTimeoutMs),
+        [this] { return state_->finished; });
+    if (!finished) {
+      state_->jobs.clear();  // Nothing more after the stuck one.
+    }
   }
-  wake_.notify_all();
-  thread_.join();
+  if (finished) {
+    thread_.join();
+  } else {
+    LOG(WARNING) << "[ArcMigration] journal writer still busy at exit";
+    thread_.detach();  // It holds its own reference to the state.
+  }
 }
 
 void PhiArcJournalWriter::Post(std::wstring path,
                                PhiArcJournal journal,
                                uint64_t seq) {
   {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!jobs_.empty() && jobs_.back().path == path) {
-      jobs_.back().journal = std::move(journal);
-      jobs_.back().seq = seq;
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (state_->stopping) {
+      return;
+    }
+    std::deque<Job>& jobs = state_->jobs;
+    if (!jobs.empty() && jobs.back().path == path) {
+      jobs.back().journal = std::move(journal);
+      jobs.back().seq = std::max(jobs.back().seq, seq);
     } else {
-      jobs_.push_back(Job{std::move(path), std::move(journal), seq});
+      jobs.push_back(Job{std::move(path), std::move(journal), seq});
     }
   }
-  wake_.notify_one();
+  state_->wake.notify_one();
 }
 
 bool PhiArcJournalWriter::Flush(unsigned timeout_ms) {
-  std::unique_lock<std::mutex> lock(mutex_);
-  return idle_.wait_for(lock, std::chrono::milliseconds(timeout_ms),
-                        [this] { return jobs_.empty() && !busy_; });
+  std::unique_lock<std::mutex> lock(state_->mutex);
+  return state_->idle.wait_for(lock, std::chrono::milliseconds(timeout_ms),
+                               [this] {
+                                 return state_->jobs.empty() && !state_->busy;
+                               });
 }
 
 std::vector<PhiArcJournalWriter::Result> PhiArcJournalWriter::TakeResults() {
-  std::lock_guard<std::mutex> lock(mutex_);
+  std::lock_guard<std::mutex> lock(state_->mutex);
   std::vector<Result> results;
-  results.swap(results_);
+  results.swap(state_->results);
   return results;
 }
 
-void PhiArcJournalWriter::Run() {
-  std::unique_lock<std::mutex> lock(mutex_);
+// static
+void PhiArcJournalWriter::Run(std::shared_ptr<State> state) {
+  std::unique_lock<std::mutex> lock(state->mutex);
   while (true) {
-    wake_.wait(lock, [this] { return stopping_ || !jobs_.empty(); });
-    if (jobs_.empty()) {
-      return;  // Stopping, with everything written.
+    state->wake.wait(lock,
+                     [&state] { return state->stopping || !state->jobs.empty(); });
+    if (state->jobs.empty()) {
+      break;  // Stopping, with everything written.
     }
-    Job job = std::move(jobs_.front());
-    jobs_.pop_front();
-    busy_ = true;
+    Job job = std::move(state->jobs.front());
+    state->jobs.pop_front();
+    state->busy = true;
     lock.unlock();
-    const bool ok = PhiSaveArcJournal(job.path, job.journal);
+    const bool ok = state->write(job.path, job.journal);
     if (!ok) {
       LOG(ERROR) << "[ArcMigration] journal write failed";
     }
     lock.lock();
-    busy_ = false;
-    results_.push_back(Result{job.seq, ok});
-    idle_.notify_all();
-    if (notify_) {
+    state->busy = false;
+    state->results.push_back(Result{job.seq, ok});
+    state->idle.notify_all();
+    // Once stopping, nobody reads the notice: posting it to a message
+    // window that may be gone cost up to a second per write (PHI-2465).
+    if (state->notify && !state->stopping) {
       lock.unlock();
-      notify_();
+      state->notify();
       lock.lock();
     }
   }
+  state->finished = true;
+  state->idle.notify_all();
 }
 
 }  // namespace phi_client

@@ -9,6 +9,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -37,6 +38,14 @@ struct PhiArcJournalProfile {
   std::string requested_name;      // The name the profile was requested as.
   std::set<std::string> profiles_before;  // Profile ids at that request.
   Data data = Data::kNone;         // History, cookies and extensions.
+  // When this profile's history import was last asked for (seconds since
+  // 1970); 0 once its history is known to be on disk (PHI-2465). Chromium
+  // writes imported history to disk up to 10 s after the importer reports
+  // done, so a Phi killed before that has neither the history nor a way to
+  // know: a later run looks for visits older than this in the profile and
+  // imports the history again when there are none. Optional in the file
+  // (absent = 0), so an older build still reads the journal.
+  double history_at = 0;
   std::string pin_scope;           // PhiPinScopeName at the first pin write.
   std::map<std::string, PhiArcJournalSpace> spaces;  // By Arc Space id.
   // Arc ids landed as pins, by pin scope key (PhiArcPinScope).
@@ -83,9 +92,16 @@ class PhiArcJournalWriter {
     uint64_t seq = 0;  // The newest write this result covers.
     bool ok = false;
   };
+  // How long the destructor waits for what is still queued (PHI-2465).
+  static constexpr unsigned kStopTimeoutMs = 2000;
 
-  explicit PhiArcJournalWriter(std::function<void()> notify);
-  // Writes what is still queued, then stops.
+  explicit PhiArcJournalWriter(
+      std::function<void()> notify,
+      std::function<bool(const std::wstring&, const PhiArcJournal&)> write =
+          PhiSaveArcJournal);
+  // Writes what is still queued, then stops: at most kStopTimeoutMs. A
+  // write still running then (a stalled disk) is left to finish on its own
+  // and nothing is written after it; the destructor does not wait for it.
   ~PhiArcJournalWriter();
 
   PhiArcJournalWriter(const PhiArcJournalWriter&) = delete;
@@ -104,16 +120,22 @@ class PhiArcJournalWriter {
     PhiArcJournal journal;
     uint64_t seq = 0;
   };
-  void Run();
+  // Shared with the thread, which may outlive the writer (see above).
+  struct State {
+    std::function<void()> notify;
+    std::function<bool(const std::wstring&, const PhiArcJournal&)> write;
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::condition_variable idle;
+    std::deque<Job> jobs;
+    std::vector<Result> results;
+    bool busy = false;
+    bool stopping = false;
+    bool finished = false;  // Run returned.
+  };
+  static void Run(std::shared_ptr<State> state);
 
-  const std::function<void()> notify_;
-  std::mutex mutex_;
-  std::condition_variable wake_;
-  std::condition_variable idle_;
-  std::deque<Job> jobs_;
-  std::vector<Result> results_;
-  bool busy_ = false;
-  bool stopping_ = false;
+  const std::shared_ptr<State> state_;
   std::thread thread_;  // Last: started once the rest is set.
 };
 

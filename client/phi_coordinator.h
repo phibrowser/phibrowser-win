@@ -1655,6 +1655,12 @@ class PhiCoordinator : public SidebarHost,
   // the writer could not post does not leave the run waiting for good.
   static constexpr UINT_PTR kArcJournalPollTimer = 15;
   static constexpr UINT kArcJournalPollMs = 1000;
+  // The deadline for the migration's history probe (QueryHistory answers
+  // once, but nothing else would end the wait), and the wait after a run
+  // before its last imported history is recorded as on disk (PHI-2465).
+  static constexpr UINT_PTR kArcHistoryProbeTimer = 16;
+  static constexpr UINT kArcHistoryProbeTimeoutMs = 10 * 1000;
+  static constexpr UINT_PTR kArcHistorySettleTimer = 17;
   static constexpr UINT kAdoptParkedDelayMs = 250;
   static constexpr int kAdoptParkedTries = 20;
   // How long opens wait for a windowless session restore before they go ahead
@@ -1859,6 +1865,8 @@ class PhiCoordinator : public SidebarHost,
   // The journal writes that landed, handed to the run (on
   // kArcJournalSavedMessage).
   void TakeArcJournalResults();
+  // Builds arc_journal_writer_ on first use; false without a message window.
+  bool EnsureArcJournalWriter();
   bool ArcMigrationProfilePersisted(const std::string& profile_id) override;
   void ArcMigrationAwaitPersisted(const std::string& profile_id) override;
   void PollArcMigrationPersisted();
@@ -1869,7 +1877,14 @@ class PhiCoordinator : public SidebarHost,
                               const std::string& profile_id,
                               const std::string& space_id,
                               const std::string& source_directory,
-                              bool with_history) override;
+                              bool with_history,
+                              bool with_rest) override;
+  void ArcMigrationProbeHistory(const std::string& profile_id,
+                                double before) override;
+  void OnArcHistoryProbeTimeout();
+  // Records the history of the Arc profiles a finished run imported last as
+  // on disk, once Phi stayed up kPhiArcHistorySettleSeconds (PHI-2465).
+  void SettleArcMigrationHistory();
   void ArcMigrationSettleWindow(int64_t window_id) override;
   void ArcMigrationProgress(const PhiArcMigration::Progress& progress) override;
   void ArcMigrationFinished(PhiArcMigration::Report report) override;
@@ -1932,6 +1947,11 @@ class PhiCoordinator : public SidebarHost,
   std::vector<std::function<void()>> arc_migration_steps_;
   // Writes the journal off the UI thread; built on the first save.
   std::unique_ptr<PhiArcJournalWriter> arc_journal_writer_;
+  // The history probe in flight (its replies before a newer one are stale).
+  uint64_t arc_history_probe_ = 0;
+  // Report::history_unsettled of the last run, and its account.
+  std::vector<std::string> arc_history_unsettled_;
+  std::string arc_history_unsettled_account_;
   void OpenSpaceOnNewProfile(SlotId slot,
                              const std::string& profile_id) override;
   void NoteProfilesChanged() override;

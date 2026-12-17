@@ -11,6 +11,7 @@
 
 #include "base/logging.h"
 #include "base/strings/string_util.h"
+#include "base/time/time.h"
 #include "client/phi_arc_migration_ids.h"
 #include "client/phi_emoji.h"
 #include "client/phi_tab_store.h"
@@ -507,6 +508,10 @@ std::set<std::string> PhiArcForgetGoneProfiles(
   return lost;
 }
 
+double PhiArcNowSeconds() {
+  return base::Time::Now().InSecondsFSinceUnixEpoch();
+}
+
 PhiArcMigration::PhiArcMigration(Host& host) : host_(host) {}
 PhiArcMigration::~PhiArcMigration() = default;
 
@@ -539,6 +544,20 @@ bool PhiArcMigration::Start(PhiArcMigrationPlan plan, PhiArcJournal journal) {
 bool PhiArcMigration::SaveJournal() {
   if (report_.journal_failed) {
     return false;
+  }
+  // History imported earlier in this run and long enough ago to be on disk
+  // now, Phi having stayed up meanwhile: a later run need not look for it.
+  const double now = PhiArcNowSeconds();
+  for (auto it = history_done_at_.begin(); it != history_done_at_.end();) {
+    if (now - it->second >= kPhiArcHistorySettleSeconds) {
+      PhiArcJournalProfile& recorded = journal_.profiles[it->first];
+      if (recorded.data == PhiArcJournalProfile::Data::kDone) {
+        recorded.history_at = 0;
+      }
+      it = history_done_at_.erase(it);
+    } else {
+      ++it;
+    }
   }
   const uint64_t seq = journal_posted_ + 1;
   if (host_.ArcMigrationSaveJournal(journal_, seq)) {
@@ -839,8 +858,13 @@ void PhiArcMigration::LandProfile() {
 
 void PhiArcMigration::StartData() {
   const PhiArcMigrationPlan::Profile& planned = plan_.profiles[next_ - 1];
+  const PhiArcJournalProfile& recorded = Recorded(planned);
+  // Done, and its history known to be on disk: nothing to do. Done with the
+  // history not yet known on disk (PHI-2465): the window opens so the
+  // profile's history can be looked at.
   if (report_.journal_failed ||
-      Recorded(planned).data == PhiArcJournalProfile::Data::kDone) {
+      (recorded.data == PhiArcJournalProfile::Data::kDone &&
+       recorded.history_at <= 0)) {
     FinishProfile();
     return;
   }
@@ -876,25 +900,79 @@ void PhiArcMigration::OnWindowReady(const std::string& space_id,
     FinishProfile();
     return;
   }
-  const PhiArcMigrationPlan::Profile& planned = plan_.profiles[next_ - 1];
-  // Requested by an earlier run that never saw it end (Phi closed or died
-  // meanwhile): its history may be in, partly or wholly, and importing it
-  // again would count every visit twice. Cookies and extensions land on
-  // what is there, so they are asked again.
-  const bool with_history =
-      Recorded(planned).data != PhiArcJournalProfile::Data::kRequested;
+  data_window_ = window_id;
+  const PhiArcJournalProfile& recorded = Recorded(plan_.profiles[next_ - 1]);
+  if (recorded.data == PhiArcJournalProfile::Data::kNone) {
+    RequestData(/*with_history=*/true, /*with_rest=*/true);
+    return;
+  }
+  // An earlier run asked for the import and never saw it end (Phi closed or
+  // died meanwhile), or saw it end without the history being known on disk
+  // yet. Imported again, history would count every visit twice; not
+  // imported, the profile may have none at all (PHI-2465): the profile's
+  // own history decides. Visits older than the request can only be Arc's,
+  // the profile being one this migration made.
+  stage_ = Stage::kAwaitingProbe;
+  host_.ArcMigrationProbeHistory(
+      current_.profile_id,
+      recorded.history_at > 0 ? recorded.history_at : PhiArcNowSeconds());
+}
+
+void PhiArcMigration::OnHistoryProbed(HistoryProbe probe) {
+  if (stage_ != Stage::kAwaitingProbe) {
+    return;
+  }
+  stage_ = Stage::kWorking;
+  PhiArcJournalProfile& recorded = Recorded(plan_.profiles[next_ - 1]);
+  LOG(INFO) << "[ArcMigration] history probe: "
+            << (probe == HistoryProbe::kFound   ? "found"
+                : probe == HistoryProbe::kEmpty ? "empty"
+                                                : "unknown");
+  if (probe == HistoryProbe::kFound) {
+    recorded.history_at = 0;  // On disk: a later run need not look again.
+  }
+  if (recorded.data == PhiArcJournalProfile::Data::kDone) {
+    if (probe == HistoryProbe::kEmpty) {
+      LOG(INFO) << "[ArcMigration] the imported history never reached disk: "
+                   "importing it again";
+      RequestData(/*with_history=*/true, /*with_rest=*/false);
+      return;
+    }
+    if (probe == HistoryProbe::kFound) {
+      SaveJournal();
+    }
+    host_.ArcMigrationSettleWindow(data_window_);
+    data_window_ = 0;
+    FinishProfile();
+    return;
+  }
+  // kRequested: cookies and extensions land on what is there, so they are
+  // asked again; history only when the profile has none from Arc. Unknown
+  // keeps the old rule: never risk a second copy.
+  const bool with_history = probe == HistoryProbe::kEmpty;
   if (!with_history) {
     LOG(INFO) << "[ArcMigration] resuming a data import: history skipped";
   }
-  data_before_ = Recorded(planned).data;
-  Recorded(planned).data = PhiArcJournalProfile::Data::kRequested;
+  RequestData(with_history, /*with_rest=*/true);
+}
+
+void PhiArcMigration::RequestData(bool with_history, bool with_rest) {
+  const PhiArcMigrationPlan::Profile& planned = plan_.profiles[next_ - 1];
+  PhiArcJournalProfile& recorded = Recorded(planned);
+  data_before_ = recorded.data;
+  history_at_before_ = recorded.history_at;
+  recorded.data = PhiArcJournalProfile::Data::kRequested;
+  if (with_history) {
+    recorded.history_at = PhiArcNowSeconds();
+  }
+  history_done_at_.erase(planned.source_directory);
   stage_ = Stage::kWorking;
-  SaveJournalThen([this, window_id, with_history,
+  SaveJournalThen([this, with_history, with_rest,
                    source = planned.source_directory] {
-    data_window_ = window_id;
     stage_ = Stage::kAwaitingImport;
-    host_.ArcMigrationImportData(window_id, current_.profile_id, data_space_,
-                                 source, with_history);
+    host_.ArcMigrationImportData(data_window_, current_.profile_id,
+                                 data_space_, source, with_history,
+                                 with_rest);
   });
 }
 
@@ -909,19 +987,23 @@ void PhiArcMigration::OnDataImported(bool success,
     current_.cookies_skipped = true;
     ++report_.problems;
   }
+  const PhiArcMigrationPlan::Profile& planned = plan_.profiles[next_ - 1];
   if (!success) {
     ++report_.problems;
     if (!started) {
-      // Nothing was imported: a later run asks for everything again,
-      // history included.
-      Recorded(plan_.profiles[next_ - 1]).data = data_before_;
+      // Nothing was imported: back to what the journal said before.
+      Recorded(planned).data = data_before_;
+      Recorded(planned).history_at = history_at_before_;
       SaveJournal();
     }
   } else {
     // The importer's own end: cookies and extension installs may still be
-    // finishing in the window, which stays open.
-    Recorded(plan_.profiles[next_ - 1]).data =
-        PhiArcJournalProfile::Data::kDone;
+    // finishing in the window, which stays open. Its history reaches disk
+    // within Chromium's commit interval; `history_at` stays until then.
+    Recorded(planned).data = PhiArcJournalProfile::Data::kDone;
+    if (Recorded(planned).history_at > 0) {
+      history_done_at_[planned.source_directory] = PhiArcNowSeconds();
+    }
     SaveJournal();
   }
   host_.ArcMigrationSettleWindow(data_window_);
@@ -1125,6 +1207,10 @@ void PhiArcMigration::ReportFinished() {
   stage_ = Stage::kIdle;
   plan_ = PhiArcMigrationPlan();
   journal_ = PhiArcJournal();
+  for (const auto& [dir, at] : history_done_at_) {
+    report_.history_unsettled.push_back(dir);
+  }
+  history_done_at_.clear();
   Report report = std::move(report_);
   report_ = Report();
   host_.ArcMigrationFinished(std::move(report));

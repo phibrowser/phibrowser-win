@@ -510,6 +510,14 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
       case kArcJournalPollTimer:
         self->TakeArcJournalResults();
         return 0;
+      case kArcHistoryProbeTimer:
+        ::KillTimer(hwnd, kArcHistoryProbeTimer);
+        self->OnArcHistoryProbeTimeout();
+        return 0;
+      case kArcHistorySettleTimer:
+        ::KillTimer(hwnd, kArcHistorySettleTimer);
+        self->SettleArcMigrationHistory();
+        return 0;
       default:
         return 0;
     }

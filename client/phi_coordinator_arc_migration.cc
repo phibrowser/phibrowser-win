@@ -33,6 +33,7 @@
 #include "client/phi_coordinator.h"
 #include "client/phi_emoji.h"
 #include "client/phi_file_io.h"
+#include "client/phi_history_service.h"
 #include "client/phi_i18n.h"
 #include "client/phi_icons.h"
 #include "client/phi_import_window.h"
@@ -698,13 +699,31 @@ bool PhiCoordinator::ArcMigrationSaveJournal(const PhiArcJournal& journal,
   }
   // Off the UI thread (#37 review): a large journal takes tens of
   // milliseconds to write and flush, about twice per Space.
+  if (!EnsureArcJournalWriter()) {
+    return false;
+  }
+  arc_journal_writer_->Post(path, journal, seq);
+  ::SetTimer(msg_hwnd_, kArcJournalPollTimer, kArcJournalPollMs, nullptr);
+  return true;
+}
+
+bool PhiCoordinator::EnsureArcJournalWriter() {
+  if (!msg_hwnd_) {
+    return false;
+  }
   if (!arc_journal_writer_) {
     const HWND hwnd = msg_hwnd_;
     arc_journal_writer_ = std::make_unique<PhiArcJournalWriter>([hwnd] {
-      // A full message queue is the only refusal: retried briefly, since a
-      // lost notice would leave the run waiting for good.
+      // A full message queue is retried briefly, since a lost notice would
+      // leave the run waiting for good (the poll timer is the fallback). A
+      // window that is gone never takes it: no retry, so a write still
+      // queued then costs no wait (PHI-2465).
       for (int i = 0; i < 50; ++i) {
         if (::PostMessageW(hwnd, kArcJournalSavedMessage, 0, 0)) {
+          return;
+        }
+        if (::GetLastError() == ERROR_INVALID_WINDOW_HANDLE ||
+            !::IsWindow(hwnd)) {
           return;
         }
         ::Sleep(20);
@@ -712,8 +731,6 @@ bool PhiCoordinator::ArcMigrationSaveJournal(const PhiArcJournal& journal,
       LOG(ERROR) << "[ArcMigration] journal notice not posted";
     });
   }
-  arc_journal_writer_->Post(path, journal, seq);
-  ::SetTimer(msg_hwnd_, kArcJournalPollTimer, kArcJournalPollMs, nullptr);
   return true;
 }
 
@@ -734,6 +751,9 @@ void PhiCoordinator::TakeArcJournalResults() {
   }
   for (const PhiArcJournalWriter::Result& result :
        arc_journal_writer_->TakeResults()) {
+    if (result.seq == 0) {
+      continue;  // SettleArcMigrationHistory's: no run waits on it.
+    }
     if (arc_migration_) {
       arc_migration_->OnJournalSaved(result.seq, result.ok && go_on);
     }
@@ -849,9 +869,10 @@ void PhiCoordinator::ArcMigrationImportData(
     const std::string& profile_id,
     const std::string& space_id,
     const std::string& source_directory,
-    bool with_history) {
+    bool with_history,
+    bool with_rest) {
   PostArcMigrationStep([this, window_id, profile_id, space_id,
-                        source_directory, with_history] {
+                        source_directory, with_history, with_rest] {
     if (!arc_migration_ || !arc_migration_->running()) {
       return;
     }
@@ -870,6 +891,12 @@ void PhiCoordinator::ArcMigrationImportData(
     std::erase(types, PhiImportDataType::kBookmarks);
     if (arc_migration_without_cookies_) {
       std::erase(types, PhiImportDataType::kCookies);
+    }
+    if (!with_rest) {
+      // History alone: cookies and extensions came with an earlier import.
+      std::erase_if(types, [](PhiImportDataType type) {
+        return type != PhiImportDataType::kHistory;
+      });
     }
     if (!with_history) {
       std::erase(types, PhiImportDataType::kHistory);
@@ -896,6 +923,90 @@ void PhiCoordinator::ArcMigrationImportData(
       });
     }
   });
+}
+
+void PhiCoordinator::ArcMigrationProbeHistory(const std::string& profile_id,
+                                              double before) {
+  const uint64_t probe = ++arc_history_probe_;
+  if (msg_hwnd_) {
+    ::SetTimer(msg_hwnd_, kArcHistoryProbeTimer, kArcHistoryProbeTimeoutMs,
+               nullptr);
+  }
+  PhiHistoryQuery query;
+  query.kind = "visits";
+  query.begin = 0;
+  query.end = std::min(before, PhiArcNowSeconds());
+  query.limit = 1;
+  PhiHistoryService::Get().Query(
+      profile_id, query, [this, probe](const PhiHistoryResults& page) {
+        PhiArcMigration::HistoryProbe result =
+            PhiArcMigration::HistoryProbe::kUnknown;
+        if (page.status == PhiHistoryStatus::kOk) {
+          result = page.visits.empty()
+                       ? PhiArcMigration::HistoryProbe::kEmpty
+                       : PhiArcMigration::HistoryProbe::kFound;
+        } else {
+          LOG(WARNING) << "[ArcMigration] history probe status "
+                       << static_cast<int>(page.status);
+        }
+        PostArcMigrationStep([this, probe, result] {
+          if (probe != arc_history_probe_) {
+            return;  // Timed out, or a newer probe asked since.
+          }
+          ++arc_history_probe_;
+          if (msg_hwnd_) {
+            ::KillTimer(msg_hwnd_, kArcHistoryProbeTimer);
+          }
+          if (arc_migration_) {
+            arc_migration_->OnHistoryProbed(result);
+          }
+        });
+      });
+}
+
+void PhiCoordinator::OnArcHistoryProbeTimeout() {
+  ++arc_history_probe_;  // A late reply is ignored.
+  LOG(WARNING) << "[ArcMigration] the history probe never answered";
+  if (arc_migration_) {
+    arc_migration_->OnHistoryProbed(PhiArcMigration::HistoryProbe::kUnknown);
+  }
+}
+
+void PhiCoordinator::SettleArcMigrationHistory() {
+  std::vector<std::string> dirs = std::move(arc_history_unsettled_);
+  arc_history_unsettled_.clear();
+  // A run going now writes the whole journal itself (and probes what is
+  // still unsettled); another account's journal is not this one.
+  if (dirs.empty() || (arc_migration_ && arc_migration_->running()) ||
+      data_account_ != arc_history_unsettled_account_ ||
+      phase_ >= AppPhase::kClosing) {
+    return;
+  }
+  const std::wstring path = ArcMigrationJournalPath();
+  PhiArcJournal journal;
+  if (path.empty() ||
+      PhiLoadArcJournal(path, &journal) != PhiArcJournalLoad::kOk) {
+    return;
+  }
+  bool changed = false;
+  for (const std::string& dir : dirs) {
+    auto it = journal.profiles.find(dir);
+    if (it != journal.profiles.end() &&
+        it->second.data == PhiArcJournalProfile::Data::kDone &&
+        it->second.history_at > 0) {
+      it->second.history_at = 0;
+      changed = true;
+    }
+  }
+  // Only into an idle writer: queued behind a run's write for the same
+  // file, it would be merged into it.
+  if (!changed || !EnsureArcJournalWriter() ||
+      !arc_journal_writer_->Flush(0)) {
+    return;
+  }
+  LOG(INFO) << "[ArcMigration] imported history settled on disk";
+  // seq 0: no run waits on it (TakeArcJournalResults).
+  arc_journal_writer_->Post(path, std::move(journal), 0);
 }
 
 void PhiCoordinator::NoteArcMigrationImportDone(bool success,
@@ -951,6 +1062,12 @@ void PhiCoordinator::ArcMigrationFinished(PhiArcMigration::Report report) {
                    std::move(props));
   if (report.profiles_created > 0) {
     RecordArcMigration(report);
+  }
+  arc_history_unsettled_ = report.history_unsettled;
+  arc_history_unsettled_account_ = arc_migration_account_;
+  if (!arc_history_unsettled_.empty() && msg_hwnd_) {
+    ::SetTimer(msg_hwnd_, kArcHistorySettleTimer,
+               static_cast<UINT>(kPhiArcHistorySettleSeconds * 1000), nullptr);
   }
   arc_migration_report_account_ = arc_migration_account_;
   arc_migration_report_ = base::DictValue();

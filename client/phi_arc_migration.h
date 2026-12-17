@@ -202,6 +202,13 @@ std::string PhiArcSpaceIconStorage(const PhiArcSpace& space);
 // recorded none (the Space then follows the app-wide theme).
 std::string PhiArcSpaceThemeId(const PhiArcSpace& space);
 
+// Seconds since 1970, the clock PhiArcJournalProfile::history_at uses.
+double PhiArcNowSeconds();
+// How long after the importer's done a profile's history is taken to be on
+// disk, Phi having stayed up: Chromium commits history at most 10 s after
+// a write (HistoryBackend's kCommitIntervalSeconds), with a margin.
+inline constexpr double kPhiArcHistorySettleSeconds = 15;
+
 // The run: profiles one at a time (creation is asynchronous). For each:
 // the profile, its Spaces, bookmarks and pinned tabs, then its browser
 // data through a window opened for it on its first new Space.
@@ -264,6 +271,16 @@ class PhiArcMigration {
     int problems = 0;
     std::string first_space_id;
     std::string first_space_title;
+    // Arc profiles (directories) whose history this run imported less than
+    // kPhiArcHistorySettleSeconds before it ended: once Phi has stayed up
+    // that long, the host records them as on disk (PHI-2465).
+    std::vector<std::string> history_unsettled;
+  };
+  // What a profile's history holds from before an import was asked for.
+  enum class HistoryProbe {
+    kEmpty,    // Nothing: the import never reached disk, or never ran.
+    kFound,
+    kUnknown,  // The history could not be read.
   };
   // Where the run is, for the progress shown while it goes.
   struct Progress {
@@ -327,14 +344,21 @@ class PhiArcMigration {
     // answered by OnWindowReady (0 when no window came).
     virtual void ArcMigrationOpenWindow(const std::string& profile_id,
                                         const std::string& space_id) = 0;
-    // Imports Arc's history (unless `with_history` is false), cookies and
-    // extensions from Arc's profile `source_directory` into `window_id`'s
-    // profile; answered by OnDataImported.
+    // Imports Arc's history (unless `with_history` is false), and its
+    // cookies and extensions (unless `with_rest` is false), from Arc's
+    // profile `source_directory` into `window_id`'s profile; answered by
+    // OnDataImported.
     virtual void ArcMigrationImportData(int64_t window_id,
                                         const std::string& profile_id,
                                         const std::string& space_id,
                                         const std::string& source_directory,
-                                        bool with_history) = 0;
+                                        bool with_history,
+                                        bool with_rest) = 0;
+    // Whether `profile_id` (loaded: its data window is open) has a history
+    // visit older than `before` (seconds since 1970); answered by
+    // OnHistoryProbed.
+    virtual void ArcMigrationProbeHistory(const std::string& profile_id,
+                                          double before) = 0;
     // The window ArcMigrationOpenWindow opened, once its import is done: it
     // stays open (see above); the host only settles it.
     virtual void ArcMigrationSettleWindow(int64_t window_id) = 0;
@@ -363,6 +387,7 @@ class PhiArcMigration {
   void OnDataImported(bool success,
                       bool started = true,
                       bool cookies_skipped = false);
+  void OnHistoryProbed(HistoryProbe probe);
   // The journal writes up to `seq` landed (`ok`) or one of them failed.
   void OnJournalSaved(uint64_t seq, bool ok);
   // The Space whose window the run is waiting for, or empty.
@@ -376,6 +401,7 @@ class PhiArcMigration {
     kAwaitingProfile,
     kAwaitingPersist,
     kAwaitingWindow,
+    kAwaitingProbe,
     kAwaitingImport,
     kAwaitingJournal,
     kWorking,  // Between answers: landing, or about to ask.
@@ -405,6 +431,8 @@ class PhiArcMigration {
   void WritePins(const std::vector<std::string>& spaces);
   // The browser data, through a window on the profile's first Space.
   void StartData();
+  // Records the import as asked for, then asks for it in data_window_.
+  void RequestData(bool with_history, bool with_rest);
   // Queues the journal's write; false (and the run marked to stop) when it
   // can't be. Enough for what records a step already taken: a later run
   // finds that again on its own.
@@ -440,6 +468,11 @@ class PhiArcMigration {
   int64_t data_window_ = 0;
   // The journal's data state before this run requested the import.
   PhiArcJournalProfile::Data data_before_ = PhiArcJournalProfile::Data::kNone;
+  double history_at_before_ = 0;
+  // When this run saw each Arc profile's history import end (by directory),
+  // until kPhiArcHistorySettleSeconds have passed and SaveJournal records
+  // the history as on disk.
+  std::map<std::string, double> history_done_at_;
   Report report_;
   PhiArcJournal journal_;
   uint64_t journal_posted_ = 0;  // The last write queued.
