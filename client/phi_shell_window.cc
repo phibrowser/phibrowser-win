@@ -2683,6 +2683,12 @@ void PhiShellWindow::MenuPlaceNewTab(BrowserId browser, TabId tab) {
   PlaceArrivalAtNewTabPosition(browser, tab);
 }
 
+void PhiShellWindow::MenuNoteReopenClosedTab(bool starting) {
+  if (services_.window) {
+    services_.window->NoteReopenClosedTab(starting);
+  }
+}
+
 bool PhiShellWindow::MenuCanRedoClearTabs() const {
   return !AgentHoldsInput() && services_.window &&
          services_.window->CanRedoClearTabs(MenuActiveBrowser());

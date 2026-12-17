@@ -1287,6 +1287,16 @@ class PhiCoordinator : public SidebarHost,
     std::vector<std::string> ids;
   };
   std::map<uint64_t, ClosedArchive> closed_archives_;
+  // Reopen Closed Tab ran: each window's tabs before it, how many reopens
+  // still await their tab, and until when a new tab is taken for one.
+  struct ReopenWatch {
+    // The most recent close when the first reopen ran.
+    uint64_t serial = 0;
+    std::map<int64_t, std::set<int>> before;
+    int pending = 0;
+    uint64_t deadline = 0;
+  };
+  std::optional<ReopenWatch> reopen_watch_;
   // The shell slots, the browser -> slot map, the kiosks and the creations
   // in flight (docs/architecture-review.md §3.4). Every "which window"
   // question goes through here.
@@ -1342,6 +1352,7 @@ class PhiCoordinator : public SidebarHost,
   bool CanRedoClearTabs(BrowserId browser) const override;
   void UndoClearTabs(BrowserId browser) override;
   void RedoClearTabs(BrowserId browser) override;
+  void NoteReopenClosedTab(bool starting) override;
   void CloseTabsUndoable(BrowserId browser,
                          const std::vector<TabId>& tabs) override;
   void RecordOpenedTab(BrowserId browser, TabId tab) override;
@@ -1404,6 +1415,9 @@ class PhiCoordinator : public SidebarHost,
   // Archives a close batch's newly confirmed pages when the window's
   // profile has Auto Archive on (GitHub issue 33).
   void ArchiveClosedPages(BrowserId browser, const PhiClearedTabsBatch& batch);
+  // While reopen_watch_ holds: a new tab in `snapshot` showing a page that
+  // the most recent close archived takes that entry out of the archive.
+  void ForgetReopenedArchives(const phi_framework::WindowSnapshot& snapshot);
   void FolioShowToast(int64_t window_id,
                       const std::wstring& title,
                       const std::wstring& message,
