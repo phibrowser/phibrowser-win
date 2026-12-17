@@ -3213,6 +3213,16 @@ void PhiShellWindow::BrowserHostNoteActiveSpace(
   // left hide, the arriving one's show again.
   if (services_.sidebar) {
     services_.sidebar->NoteContentLayoutChanged(slot_.value);
+    // That pass reaches only browsers with a surface over them, and sets
+    // the Sidecar room only for one whose active tab is on screen: a Space
+    // with no tabs, or none with a pane, kept the leaving Space's room as
+    // a blank strip right of the page (PHI-2481). The arriving browser's
+    // pane, if any, has just been shown by that pass.
+    if (sidecar_pane_shown_ &&
+        !services_.sidebar->ShownSidecarBrowser(active_browser_id().value)
+             .valid()) {
+      SetSidecarPaneShown(false);
+    }
   }
 }
 
