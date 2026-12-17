@@ -123,6 +123,11 @@ constexpr int kEmojiFont = 14;      // emojiFontSize
 constexpr int kItemRadius = 10;     // itemCornerRadius
 constexpr int kRowSpacing = 4;
 constexpr int kColumnSpacing = 2;   // reflowColumnSpacing
+// The scroll cue: a 3-wide capsule in the grid's side padding, 3 in from
+// the icon block's edge (as the extensions popover's).
+constexpr int kScrollThumbWidth = 3;
+constexpr int kScrollThumbInset = 3;
+constexpr int kScrollThumbMin = 16;
 // colorBlock: the "Color ›" row — a 32 row, 8 lead, the 11 chevron in a
 // 21 cell with 6 trailing (the Mac's HStack(spacing: 8) button).
 constexpr int kColorChevron = 11;
@@ -1119,6 +1124,26 @@ void PhiCreateSpacePanel::PaintCells(HDC dc,
     }
   }
   ::RestoreDC(dc, save);
+
+  // The grid's last visible row is cut by the block's edge and nothing else
+  // said the grid scrolls (PHI-2111): a thumb in the block's side padding,
+  // as long as the share of the grid in view and as far down as the scroll,
+  // the extensions popover's cue. The Mac shows its overlay scroller there.
+  const int grid_h = g.grid.bottom - g.grid.top;
+  const int overflow = g.grid_content_height - grid_h;
+  if (overflow > 0 && grid_h > 0) {
+    const int thumb_h = std::max(
+        Scaled(kScrollThumbMin),
+        static_cast<int>(static_cast<int64_t>(grid_h) * grid_h /
+                         g.grid_content_height));
+    const int top =
+        g.grid.top + static_cast<int>(static_cast<int64_t>(grid_h - thumb_h) *
+                                      grid_scroll_ / overflow);
+    const int right = g.icon_block.right - Scaled(kScrollThumbInset);
+    const RECT thumb = {right - Scaled(kScrollThumbWidth), top, right,
+                        top + thumb_h};
+    PhiFillCapsuleAA(dc, thumb, Blend(ink, ground, 77));  // ink 30 %
+  }
 }
 
 void PhiCreateSpacePanel::OnMouseDown(int, POINT pt) {
