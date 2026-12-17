@@ -1967,6 +1967,12 @@ PhiShellWindow::~PhiShellWindow() {
   omnibox_->HideFloating(/*focus_content=*/false);
   tab_preview_.reset();
   folder_preview_.reset();
+  site_preview_.reset();
+  if (PhiSitePreviewStore* store = PhiSitePreviewStore::Get();
+      store && site_watch_window_) {
+    store->ForgetWindow(site_watch_window_);
+    site_watch_window_ = 0;
+  }
   sidebar_.reset();
   native_pages_->Shutdown();
   spaces_->Shutdown();
@@ -3878,9 +3884,11 @@ HFONT PhiShellWindow::SidebarTextFont() const {
 PhiChromeHover PhiShellWindow::SidebarHoverKind() const {
   int index = -1;
   if (hover_kind_ == HoverKind::kNone) {
-    // The row an open folder preview hangs off stays hovered-looking while
-    // the pointer is on the preview (the Mac's isHoverPinned).
-    return FolderPreviewHoverKind(&index);
+    // The row an open folder preview or site card hangs off stays
+    // hovered-looking while the pointer is on it (the Mac's isHoverPinned
+    // and isSitePreviewPresented).
+    const HoverKind folder = FolderPreviewHoverKind(&index);
+    return folder != HoverKind::kNone ? folder : SitePreviewHoverKind(&index);
   }
   return hover_kind_;
 }
@@ -3888,7 +3896,8 @@ PhiChromeHover PhiShellWindow::SidebarHoverKind() const {
 int PhiShellWindow::SidebarHoverIndex() const {
   int index = -1;
   if (hover_kind_ == HoverKind::kNone &&
-      FolderPreviewHoverKind(&index) != HoverKind::kNone) {
+      (FolderPreviewHoverKind(&index) != HoverKind::kNone ||
+       SitePreviewHoverKind(&index) != HoverKind::kNone)) {
     return index;
   }
   return hover_index_;
@@ -5734,6 +5743,9 @@ void PhiShellWindow::DropSidebarHover() {
   if (tab_preview_) {
     tab_preview_->Dismiss();
   }
+  if (site_preview_) {
+    site_preview_->Close();
+  }
   UpdateChromeTip(std::wstring());
 }
 
@@ -6420,7 +6432,42 @@ void PhiShellWindow::UpdateTabPreview() {
     if (tab_preview_) {
       tab_preview_->PointerExited();
     }
+    if (site_preview_) {
+      site_preview_->SetHovering(nullptr);
+    }
     return;
+  }
+
+  // A pinned tab or bookmark whose saved URL a site previews gets the site
+  // card instead of the snapshot, open tab or not (the Mac's
+  // TabPreviewContentResolver.sitePreviewKey).
+  PhiSitePreviewTarget site_target;
+  if (SitePreviewTargetFor(hover_kind_, hover_index_, &site_target)) {
+    // A snapshot card already up hands over without the cold delay.
+    const bool snapshot_up = tab_preview_ && tab_preview_->visible();
+    if (tab_preview_) {
+      tab_preview_->Dismiss();
+    }
+    if (!site_preview_) {
+      site_preview_ = std::make_unique<PhiSitePreviewCard>(
+          static_cast<PhiSitePreviewHost*>(this));
+    }
+    const bool entering = !site_preview_->Covers(site_target);
+    if (snapshot_up) {
+      site_preview_->Warm();
+    }
+    site_preview_->SetHovering(&site_target);
+    // The query starts as the pointer enters, so the data is usually there
+    // by the time the show delay ends.
+    if (entering) {
+      if (PhiSitePreviewStore* store = PhiSitePreviewStore::Get()) {
+        store->RefreshIfNeeded(site_target.key, site_target.window_id);
+      }
+    }
+    return;
+  }
+  if (site_preview_) {
+    site_preview_->SetHovering(nullptr);
   }
 
   PhiTabPreview::Target target;
@@ -6699,6 +6746,228 @@ void PhiShellWindow::FolderPreviewOpen(const PhiStoredRowView& row) {
   if (sidebar_) {
     sidebar_->OpenStoredRow(row);
   }
+}
+
+std::string PhiShellWindow::SitePreviewProfile() const {
+  // Nothing persists from an incognito window, and its pins and bookmarks
+  // read greyed: no site previews there.
+  if (agent_ || ShowsIncognito()) {
+    return std::string();
+  }
+  return ProfileIdForSpace(active_space());
+}
+
+bool PhiShellWindow::SitePreviewTargetFor(HoverKind kind,
+                                          int index,
+                                          PhiSitePreviewTarget* target) {
+  if ((kind != HoverKind::kPin && kind != HoverKind::kBookmark) || !sidebar_ ||
+      sidebar_->drag_active() || sidebar_->drag_armed()) {
+    return false;
+  }
+  const std::vector<ShortcutRow>& rows =
+      kind == HoverKind::kPin ? sidebar_->pinned() : sidebar_->bookmarks();
+  if (index < 0 || index >= static_cast<int>(rows.size())) {
+    return false;
+  }
+  const ShortcutRow& row = rows[static_cast<size_t>(index)];
+  // A split keeps the split snapshot card, as on the Mac.
+  if (row.folder || !row.url_b.empty() || row.url.empty()) {
+    return false;
+  }
+  PhiSitePreviewStore* store = PhiSitePreviewStore::Get();
+  const std::string profile = SitePreviewProfile();
+  const BrowserId window = active_browser_id();
+  // The first hover asks Mirage what it previews; the answer re-runs the
+  // hover (OnSitePreviewChanged), so even that first hover gets the card.
+  if (!store || profile.empty() || !window.valid() ||
+      !store->Capability(row.url, window.value)) {
+    return false;
+  }
+  target->key = {profile, row.url};
+  target->pinned = kind == HoverKind::kPin;
+  target->guid = row.guid;
+  target->window_id = window.value;
+  target->anchor = LayoutToScreen(row.bounds);
+  target->below =
+      kind == HoverKind::kPin ||
+      (services_.prefs &&
+       services_.prefs->LayoutMode() == PhiLayoutMode::kComfortable);
+  return true;
+}
+
+void PhiShellWindow::UpdateSiteWatches() {
+  PhiSitePreviewStore* store = PhiSitePreviewStore::Get();
+  if (!store || !sidebar_) {
+    return;
+  }
+  const BrowserId browser = active_browser_id();
+  const int64_t window = browser.valid() ? browser.value : 0;
+  const std::string profile = SitePreviewProfile();
+  if (site_watch_window_ && site_watch_window_ != window) {
+    store->ForgetWindow(site_watch_window_);
+  }
+  site_watch_window_ = window;
+  if (window) {
+    // Every single pinned tab and every plain bookmark row the sidebar
+    // shows (the Mac's SitePreviewSidebarWatch on each cell); the store
+    // queries only those a site previews.
+    std::vector<PhiSitePreviewStore::Key> keys;
+    if (!profile.empty()) {
+      for (const ShortcutRow& pin : sidebar_->pinned()) {
+        if (pin.url_b.empty() && !pin.url.empty()) {
+          keys.push_back({profile, pin.url});
+        }
+      }
+      for (const ShortcutRow& bookmark : sidebar_->bookmarks()) {
+        if (!bookmark.folder && bookmark.url_b.empty() &&
+            !bookmark.url.empty()) {
+          keys.push_back({profile, bookmark.url});
+        }
+      }
+    }
+    store->SetWatched(window, keys);
+  }
+  // Leaving a Gmail, Linear or Calendar tab may have read mail or updated
+  // issues: its site's items refresh now, not at the next poll (the Mac's
+  // 00d5a1b6). An incognito window never drives the profile's queries.
+  const TabId tab = active_tab_id();
+  if (tab != site_active_tab_) {
+    if (site_active_tab_.valid() && !site_active_url_.empty() &&
+        !profile.empty()) {
+      store->RefreshWatchedLeaving(site_active_url_, profile);
+    }
+    site_active_tab_ = tab;
+  }
+  site_active_url_ = active_tab_url();
+}
+
+PhiShellWindow::HoverKind PhiShellWindow::SitePreviewHoverKind(int* index) const {
+  *index = -1;
+  if (!site_preview_ || !site_preview_->presented() || !sidebar_) {
+    return HoverKind::kNone;
+  }
+  const PhiSitePreviewTarget& target = site_preview_->target();
+  const std::vector<ShortcutRow>& rows =
+      target.pinned ? sidebar_->pinned() : sidebar_->bookmarks();
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (rows[i].guid == target.guid) {
+      *index = static_cast<int>(i);
+      return target.pinned ? HoverKind::kPin : HoverKind::kBookmark;
+    }
+  }
+  return HoverKind::kNone;
+}
+
+HWND PhiShellWindow::SitePreviewOwner() const {
+  return shell_hwnd_;
+}
+
+PhiPalette PhiShellWindow::SitePreviewPalette() const {
+  return FolderPreviewPalette();
+}
+
+bool PhiShellWindow::SitePreviewAnchor(const PhiSitePreviewTarget& target,
+                                       RECT* screen) const {
+  if (!sidebar_ || !shell_hwnd_ || !::IsWindowVisible(shell_hwnd_) ||
+      ::IsIconic(shell_hwnd_)) {
+    return false;
+  }
+  if (target.window_id != active_browser_id().value) {
+    return false;  // The Space switched under the card.
+  }
+  const std::vector<ShortcutRow>& rows =
+      target.pinned ? sidebar_->pinned() : sidebar_->bookmarks();
+  const auto row = std::find_if(rows.begin(), rows.end(),
+                                [&](const ShortcutRow& candidate) {
+                                  return candidate.guid == target.guid;
+                                });
+  if (row == rows.end() || row->bounds.right <= row->bounds.left ||
+      row->bounds.bottom <= row->bounds.top) {
+    return false;
+  }
+  if (sidebar_collapsed_) {
+    // The rows are the slid-in panel's: mapped through the panel itself,
+    // since this runs from the card's timer, outside the panel's turns.
+    if (!floating_expanded_ || !floating_sidebar_ ||
+        !::IsWindowVisible(floating_sidebar_)) {
+      return false;
+    }
+    POINT corners[2] = {{row->bounds.left, row->bounds.top - floating_offset_y_},
+                        {row->bounds.right,
+                         row->bounds.bottom - floating_offset_y_}};
+    ::MapWindowPoints(floating_sidebar_, nullptr, corners, 2);
+    *screen = {corners[0].x, corners[0].y, corners[1].x, corners[1].y};
+    return true;
+  }
+  *screen = LayoutToScreen(row->bounds);
+  return true;
+}
+
+void PhiShellWindow::SitePreviewOpen(const PhiSitePreviewTarget& target,
+                                     const std::string& url) {
+  if (!sidebar_ || target.window_id != active_browser_id().value) {
+    return;
+  }
+  if (tab_preview_) {
+    tab_preview_->Dismiss();  // The Mac's dismissAll.
+  }
+  sidebar_->OpenStoredRowAt(target.guid, url);
+}
+
+void PhiShellWindow::SitePreviewPresentationChanged() {
+  if (!shell_hwnd_) {
+    return;
+  }
+  // The anchored row keeps (or drops) its hover wash. Cheap enough to
+  // repaint the window and the floating panel: it happens once per card.
+  ::InvalidateRect(shell_hwnd_, nullptr, FALSE);
+  if (floating_sidebar_) {
+    ::InvalidateRect(floating_sidebar_, nullptr, FALSE);
+  }
+}
+
+void PhiShellWindow::OnSitePreviewChanged() {
+  if (!shell_hwnd_) {
+    return;
+  }
+  // Dots and subtitles.
+  ::InvalidateRect(shell_hwnd_, nullptr, FALSE);
+  if (floating_sidebar_) {
+    ::InvalidateRect(floating_sidebar_, nullptr, FALSE);
+  }
+  if (site_preview_) {
+    site_preview_->Refresh();
+  }
+  // A hover that waited for Mirage's services, or for the store, is looked
+  // at again. Not re-entrantly: a query that fails at once reports back
+  // from inside the hover's own refresh.
+  if (site_changing_ ||
+      (hover_kind_ != HoverKind::kPin && hover_kind_ != HoverKind::kBookmark)) {
+    return;
+  }
+  const base::AutoReset<bool> guard(&site_changing_, true);
+  UpdateTabPreview();
+}
+
+std::string PhiShellWindow::SitePreviewCardUrl() const {
+  return site_preview_ && site_preview_->presented()
+             ? site_preview_->target().key.url
+             : std::string();
+}
+
+PhiSitePreviewActivity PhiShellWindow::SidebarSiteActivity(
+    const std::string& saved_url) const {
+  PhiSitePreviewStore* store = PhiSitePreviewStore::Get();
+  const std::string profile = SitePreviewProfile();
+  if (!store || profile.empty()) {
+    return PhiSitePreviewActivity();
+  }
+  return store->ActivityFor({profile, saved_url});
+}
+
+bool PhiShellWindow::SidebarSiteDots() const {
+  PhiSitePreviewStore* store = PhiSitePreviewStore::Get();
+  return store && store->settings().shows_dot;
 }
 
 void PhiShellWindow::FolderPreviewPresentationChanged() {
@@ -8427,6 +8696,7 @@ void PhiShellWindow::RebuildTabs() {
     rows_dirty_ = false;
     sidebar_->Rebuild();
   }
+  UpdateSiteWatches();
   // Again, now that the rebuild has read the active tab: the call above ran
   // on the one from the last rebuild, and a change of focus that needs no
   // further rebuild (the focused pane leaving its split) left the chip and
@@ -8749,6 +9019,9 @@ void PhiShellWindow::OnChromeClick(int x, int y) {
   }
   if (folder_preview_) {
     folder_preview_->Cancel();  // The Mac closes it on the row's press.
+  }
+  if (site_preview_) {
+    site_preview_->Cancel();
   }
   DismissChromeTip();  // Likewise the button's tooltip.
   CloseExtensionPopup();
@@ -11408,6 +11681,9 @@ void PhiShellWindow::OnChromeContextMenu(int x, int y) {
   if (folder_preview_) {
     folder_preview_->Cancel();
   }
+  if (site_preview_) {
+    site_preview_->Cancel();
+  }
   const POINT pt = {x, y};
   const RECT toggle_rc = ComputeLayout().sidebar_toggle;
   if (::PtInRect(&toggle_rc, pt)) {
@@ -13061,9 +13337,12 @@ void PhiShellWindow::FloatingSidebarTick() {
   const bool ran_out = floating_pointer_reached_ &&
                        ::PtInRect(&shell_rc, cursor) == FALSE &&
                        ::PtInRect(&reach, cursor) != FALSE;
+  // A site card hovered from the panel holds it too (the Mac's
+  // b02fd3d7); the card closes itself 0.3 s after the pointer leaves it.
   const bool held = inside || ran_out || sidebar_->drag_armed() ||
                     PhiModalDepthFor(shell_hwnd_) > 0 ||
-                    floating_flyout_ != nullptr;
+                    floating_flyout_ != nullptr ||
+                    (site_preview_ && site_preview_->presented());
   if (held) {
     floating_outside_tick_ = 0;
     return;
@@ -14482,6 +14761,16 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
               self->framework_->FocusBrowserWindow(sidecar.value, false);
             }
           }
+        }
+      }
+      if (self && msg == WM_ACTIVATE && LOWORD(wparam) != WA_INACTIVE &&
+          !self->agent_) {
+        // A window back in front re-asks what its pins and bookmarks show,
+        // unless fetched within 30 s, and anything overdue (the Mac's
+        // refreshWatched(inWindow:) and its occlusion catch-up).
+        if (PhiSitePreviewStore* store = PhiSitePreviewStore::Get()) {
+          store->RefreshWatchedInWindow(self->site_watch_window_);
+          store->PollWatched();
         }
       }
       if (self && msg == WM_ACTIVATE && LOWORD(wparam) == WA_ACTIVE) {

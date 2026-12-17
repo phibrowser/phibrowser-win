@@ -673,6 +673,16 @@ void PhiPreferences::SetKeepPinnedTabsLoaded(bool enabled) {
   Notify(PreferenceChange::kKeepPinnedLoaded);
 }
 
+void PhiPreferences::SetSitePreviewSettings(
+    const PhiSitePreviewSettings& settings) {
+  if (settings == settings_.site_preview) {
+    return;
+  }
+  settings_.site_preview = settings;
+  MarkDirty();
+  Notify(PreferenceChange::kSitePreviews);
+}
+
 void PhiPreferences::SetBottomBarShows(PhiBottomButton button, bool shown) {
   bool* value = button == PhiBottomButton::kProfile
                     ? &settings_.bottom_bar_profile

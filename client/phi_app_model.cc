@@ -138,6 +138,16 @@ void DecodePreferences(const base::DictValue& dict, PhiSettings* out) {
                                     .value_or(out->dim_unloaded_tab_icons);
   out->keep_pinned_tabs_loaded = dict.FindBool("keepPinnedTabsLoaded")
                                      .value_or(out->keep_pinned_tabs_loaded);
+  if (const base::DictValue* site = dict.FindDict("sitePreview")) {
+    PhiSitePreviewSettings& sp = out->site_preview;
+    sp.enabled = site->FindBool("enabled").value_or(sp.enabled);
+    sp.shows_dot = site->FindBool("showsDot").value_or(sp.shows_dot);
+    sp.gmail = site->FindBool("gmail").value_or(sp.gmail);
+    sp.google_calendar =
+        site->FindBool("googleCalendar").value_or(sp.google_calendar);
+    sp.linear = site->FindBool("linear").value_or(sp.linear);
+    sp.notion = site->FindBool("notion").value_or(sp.notion);
+  }
   out->bottom_bar_profile = dict.FindBool("sidebarBottomBarShowsProfile")
                                 .value_or(out->bottom_bar_profile);
   out->bottom_bar_downloads = dict.FindBool("sidebarBottomBarShowsDownloads")
@@ -437,6 +447,16 @@ base::DictValue PhiStoreTraits<PhiSettings>::Encode(const PhiSettings& value) {
   root.Set("showOpenTabIndicators", value.show_open_tab_indicators);
   root.Set("dimUnloadedTabIcons", value.dim_unloaded_tab_icons);
   root.Set("keepPinnedTabsLoaded", value.keep_pinned_tabs_loaded);
+  {
+    base::DictValue site;
+    site.Set("enabled", value.site_preview.enabled);
+    site.Set("showsDot", value.site_preview.shows_dot);
+    site.Set("gmail", value.site_preview.gmail);
+    site.Set("googleCalendar", value.site_preview.google_calendar);
+    site.Set("linear", value.site_preview.linear);
+    site.Set("notion", value.site_preview.notion);
+    root.Set("sitePreview", std::move(site));
+  }
   root.Set("sidebarBottomBarShowsProfile", value.bottom_bar_profile);
   root.Set("sidebarBottomBarShowsDownloads", value.bottom_bar_downloads);
   root.Set("sidebarBottomBarShowsFeedback", value.bottom_bar_feedback);

@@ -10799,6 +10799,94 @@
    "zh-Hans": "在侧边栏中控制后台标签页正在播放的媒体。",
    "zh-Hant": "從側邊欄控制背景分頁中播放的媒體。"
   },
+  "settings.advanced.sitePreviews.description": {
+   "de": "Zeigt aktuelle Elemente von diesen Websites in der Seitenleiste an und in Vorschaukarten, wenn „Vorschaukarte anzeigen, wenn du den Mauszeiger über einen Tab bewegst“ aktiviert ist. Phi verwendet die Accounts, bei denen du angemeldet bist, und fragt eine deaktivierte Website niemals ab.",
+   "en": "Show recent items from these sites in the sidebar, and in preview cards when “Show a preview card when hovering over a tab” is on. Phi uses the accounts you are signed in to and never checks a site that is turned off.",
+   "es": "Muestra los elementos recientes de estos sitios en la barra lateral y, cuando la opción “Mostrar una tarjeta de vista previa al pasar el cursor sobre una pestaña” está activada, en las tarjetas de vista previa. Phi usa las cuentas en las que has iniciado sesión y nunca consulta un sitio que esté desactivado.",
+   "fr": "Affiche les éléments récents de ces sites dans la barre latérale, ainsi que dans les cartes d'aperçu lorsque l'option « Afficher une carte d'aperçu au survol d'un onglet » est activée. Phi utilise les comptes auxquels vous êtes connecté et n'interroge jamais un site désactivé.",
+   "ja": "これらのサイトの最近の項目をサイドバーに表示します。「タブにポインタを合わせたときにプレビューカードを表示」がオンの場合は、プレビューカードにも表示します。Phiはサインイン中のアカウントを使用し、オフにしたサイトには一切接続しません。",
+   "ko": "이 사이트들의 최근 항목을 사이드바에 표시하고, “탭 위에 마우스를 올리면 미리보기 카드 표시”가 켜져 있으면 미리보기 카드에도 표시해요. Phi는 로그인되어 있는 계정을 사용하며, 꺼 둔 사이트는 절대 확인하지 않아요.",
+   "nl": "Toon recente items van deze sites in de zijbalk, en in voorbeeldkaarten wanneer “Toon een voorbeeldkaart wanneer je de aanwijzer op een tabblad houdt” aanstaat. Phi gebruikt de accounts waarbij je bent ingelogd en raadpleegt nooit een site die uitstaat.",
+   "zh-Hans": "在侧边栏中显示这些网站的最近项目；开启「鼠标悬停在标签页上时显示预览卡片」后，也会在预览卡片中显示。Phi 使用你已登录的账户，绝不会访问你在此处关闭的网站。",
+   "zh-Hant": "在側邊欄顯示這些網站的最近項目；開啟「游標停留在分頁上時顯示預覽卡片」時，也會顯示在預覽卡片中。Phi 會使用你已登入的帳號，絕不會連線到你在此處關閉的網站。"
+  },
+  "settings.advanced.sitePreviews.dotDescription": {
+   "de": "Angeheftete Tabs von Gmail zeigen einen roten Punkt bei E-Mails aus der letzten Stunde, angeheftete Tabs von Google Calendar bei Terminen in der nächsten Stunde.",
+   "en": "Gmail pinned tabs show a red dot for mail from the last hour, and Google Calendar pinned tabs for events in the next hour.",
+   "es": "Las pestañas fijadas de Gmail muestran un punto rojo cuando hay correos de la última hora, y las de Google Calendar cuando hay eventos en la próxima hora.",
+   "fr": "Les onglets épinglés Gmail affichent un point rouge pour les e-mails de la dernière heure, et les onglets épinglés Google Calendar pour les événements de l'heure à venir.",
+   "ja": "Gmailの固定タブには過去1時間以内に届いたメールがあるとき、Google Calendarの固定タブには今後1時間以内に予定があるときに、赤いドットが表示されます。",
+   "ko": "Gmail 고정 탭은 지난 1시간 동안 받은 이메일이 있으면, Google Calendar 고정 탭은 앞으로 1시간 안에 일정이 있으면 빨간 점을 표시해요.",
+   "nl": "Vastgezette Gmail-tabbladen tonen een rode stip bij e-mail van het afgelopen uur, en vastgezette Google Calendar-tabbladen bij afspraken in het komende uur.",
+   "zh-Hans": "Gmail 固定标签页在有过去 1 小时内收到的邮件时显示红色圆点，Google Calendar 固定标签页在未来 1 小时内有活动时显示红色圆点。",
+   "zh-Hant": "過去 1 小時內有收到郵件時，Gmail 釘選分頁會顯示紅色小圓點；接下來 1 小時內有活動時，Google Calendar 釘選分頁也會顯示。"
+  },
+  "settings.advanced.sitePreviews.dotToggle": {
+   "de": "Aktivitätspunkte auf angehefteten Tabs anzeigen",
+   "en": "Show activity dots on pinned tabs",
+   "es": "Mostrar puntos de actividad en las pestañas fijadas",
+   "fr": "Afficher les points d'activité sur les onglets épinglés",
+   "ja": "固定タブにアクティビティのドットを表示",
+   "ko": "고정된 탭에 활동 점 표시",
+   "nl": "Toon activiteitsstippen op vastgezette tabbladen",
+   "zh-Hans": "在固定标签页上显示动态圆点",
+   "zh-Hant": "在釘選分頁上顯示新動態小圓點"
+  },
+  "settings.advanced.sitePreviews.site.gmail": {
+   "de": "Gmail",
+   "en": "Gmail",
+   "es": "Gmail",
+   "fr": "Gmail",
+   "ja": "Gmail",
+   "ko": "Gmail",
+   "nl": "Gmail",
+   "zh-Hans": "Gmail",
+   "zh-Hant": "Gmail"
+  },
+  "settings.advanced.sitePreviews.site.googleCalendar": {
+   "de": "Google Calendar",
+   "en": "Google Calendar",
+   "es": "Google Calendar",
+   "fr": "Google Calendar",
+   "ja": "Google Calendar",
+   "ko": "Google Calendar",
+   "nl": "Google Calendar",
+   "zh-Hans": "Google Calendar",
+   "zh-Hant": "Google Calendar"
+  },
+  "settings.advanced.sitePreviews.site.linear": {
+   "de": "Linear",
+   "en": "Linear",
+   "es": "Linear",
+   "fr": "Linear",
+   "ja": "Linear",
+   "ko": "Linear",
+   "nl": "Linear",
+   "zh-Hans": "Linear",
+   "zh-Hant": "Linear"
+  },
+  "settings.advanced.sitePreviews.site.notion": {
+   "de": "Notion",
+   "en": "Notion",
+   "es": "Notion",
+   "fr": "Notion",
+   "ja": "Notion",
+   "ko": "Notion",
+   "nl": "Notion",
+   "zh-Hans": "Notion",
+   "zh-Hant": "Notion"
+  },
+  "settings.advanced.sitePreviews.title": {
+   "de": "Inhaltsbasierte Tab-Vorschau",
+   "en": "Content aware tab preview",
+   "es": "Vista previa de pestañas según el contenido",
+   "fr": "Aperçu des onglets basé sur le contenu",
+   "ja": "コンテンツに応じたタブプレビュー",
+   "ko": "내용 인식 탭 미리보기",
+   "nl": "Tabbladvoorbeeld op basis van inhoud",
+   "zh-Hans": "内容感知标签页预览",
+   "zh-Hant": "內容感知分頁預覽"
+  },
   "settings.advanced.tabPreview.showToggle": {
    "de": "Vorschaukarte anzeigen, wenn du den Mauszeiger über einen Tab bewegst",
    "en": "Show a preview card when hovering over a tab",
@@ -15597,6 +15685,72 @@
    "zh-Hans": "地址：",
    "zh-Hant": "位址："
   },
+  "sidebar.bookmarkCell.siteActivity.calendar.one": {
+   "de": "{0} Termin in der nächsten Stunde",
+   "en": "{0} event in the next hour",
+   "es": "{0} evento en la próxima hora",
+   "fr": "{0} événement dans l'heure à venir",
+   "ja": "今後1時間の予定{0}件",
+   "ko": "앞으로 1시간 이내 일정 {0}개",
+   "nl": "{0} afspraak in het komende uur",
+   "zh-Hans": "未来 1 小时内有 {0} 个活动",
+   "zh-Hant": "未來 1 小時內有 {0} 個活動"
+  },
+  "sidebar.bookmarkCell.siteActivity.calendar.other": {
+   "de": "{0} Termine in der nächsten Stunde",
+   "en": "{0} events in the next hour",
+   "es": "{0} eventos en la próxima hora",
+   "fr": "{0} événements dans l'heure à venir",
+   "ja": "今後1時間の予定{0}件",
+   "ko": "앞으로 1시간 이내 일정 {0}개",
+   "nl": "{0} afspraken in het komende uur",
+   "zh-Hans": "未来 1 小时内有 {0} 个活动",
+   "zh-Hant": "未來 1 小時內有 {0} 個活動"
+  },
+  "sidebar.bookmarkCell.siteActivity.gmail": {
+   "de": "{0} ungelesen in der letzten Stunde",
+   "en": "{0} unread in the last hour",
+   "es": "{0} sin leer en la última hora",
+   "fr": "Non lus dans la dernière heure : {0}",
+   "ja": "過去1時間の未読{0}件",
+   "ko": "지난 1시간 동안 읽지 않은 이메일 {0}개",
+   "nl": "{0} ongelezen in het afgelopen uur",
+   "zh-Hans": "过去 1 小时内有 {0} 封未读",
+   "zh-Hant": "過去 1 小時內有 {0} 封未讀"
+  },
+  "sidebar.bookmarkCell.siteActivity.gmailOlder": {
+   "de": "Ungelesene E-Mails",
+   "en": "Unread Emails",
+   "es": "Correos sin leer",
+   "fr": "E-mails non lus",
+   "ja": "未読メール",
+   "ko": "읽지 않은 이메일",
+   "nl": "Ongelezen e-mails",
+   "zh-Hans": "未读邮件",
+   "zh-Hant": "未讀郵件"
+  },
+  "sidebar.bookmarkCell.siteActivity.linear.one": {
+   "de": "{0} Issue in der letzten Stunde aktualisiert",
+   "en": "{0} issue updated in the last hour",
+   "es": "{0} incidencia actualizada en la última hora",
+   "fr": "{0} ticket mis à jour dans la dernière heure",
+   "ja": "過去1時間に更新されたイシュー{0}件",
+   "ko": "지난 1시간 동안 업데이트된 이슈 {0}개",
+   "nl": "{0} issue bijgewerkt in het afgelopen uur",
+   "zh-Hans": "过去 1 小时内有 {0} 个议题更新",
+   "zh-Hant": "過去 1 小時內有 {0} 個議題更新"
+  },
+  "sidebar.bookmarkCell.siteActivity.linear.other": {
+   "de": "{0} Issues in der letzten Stunde aktualisiert",
+   "en": "{0} issues updated in the last hour",
+   "es": "{0} incidencias actualizadas en la última hora",
+   "fr": "{0} tickets mis à jour dans la dernière heure",
+   "ja": "過去1時間に更新されたイシュー{0}件",
+   "ko": "지난 1시간 동안 업데이트된 이슈 {0}개",
+   "nl": "{0} issues bijgewerkt in het afgelopen uur",
+   "zh-Hans": "过去 1 小时内有 {0} 个议题更新",
+   "zh-Hant": "過去 1 小時內有 {0} 個議題更新"
+  },
   "sidebar.bookmarkContextMenu.changeIconAction": {
    "de": "Symbol ändern...",
    "en": "Change Icon…",
@@ -17136,6 +17290,149 @@
    "nl": "worden ook verwijderd. Dit kan niet ongedaan worden gemaakt.",
    "zh-Hans": "也将被移除。此操作无法撤销。",
    "zh-Hant": "也會一併移除。此操作無法復原。"
+  },
+  "sitePreview.calendar.newEvent": {
+   "de": "Neuer Termin",
+   "en": "New Event",
+   "es": "Nuevo evento",
+   "fr": "Nouvel événement",
+   "ja": "新しい予定",
+   "ko": "새 일정",
+   "nl": "Nieuwe afspraak",
+   "zh-Hans": "新建活动",
+   "zh-Hant": "新增活動"
+  },
+  "sitePreview.calendar.noTitle": {
+   "de": "(Kein Titel)",
+   "en": "(No title)",
+   "es": "(Sin título)",
+   "fr": "(Sans titre)",
+   "ja": "(タイトルなし)",
+   "ko": "(제목 없음)",
+   "nl": "(Geen titel)",
+   "zh-Hans": "(无标题)",
+   "zh-Hant": "(無標題)"
+  },
+  "sitePreview.gmail.compose": {
+   "de": "Neue E-Mail",
+   "en": "New Email",
+   "es": "Nuevo correo",
+   "fr": "Nouvel e-mail",
+   "ja": "新しいメール",
+   "ko": "새 이메일",
+   "nl": "Nieuwe e-mail",
+   "zh-Hans": "新建邮件",
+   "zh-Hant": "新增郵件"
+  },
+  "sitePreview.gmail.empty": {
+   "de": "Keine ungelesenen E-Mails",
+   "en": "No unread mail",
+   "es": "No hay correos sin leer",
+   "fr": "Aucun e-mail non lu",
+   "ja": "未読メールはありません",
+   "ko": "읽지 않은 이메일 없음",
+   "nl": "Geen ongelezen e-mail",
+   "zh-Hans": "没有未读邮件",
+   "zh-Hant": "沒有未讀郵件"
+  },
+  "sitePreview.gmail.noSubject": {
+   "de": "(kein Betreff)",
+   "en": "(no subject)",
+   "es": "(sin asunto)",
+   "fr": "(aucun objet)",
+   "ja": "(件名なし)",
+   "ko": "(제목 없음)",
+   "nl": "(geen onderwerp)",
+   "zh-Hans": "(无主题)",
+   "zh-Hant": "(無主旨)"
+  },
+  "sitePreview.linear.assigned": {
+   "de": "Mir zugewiesen",
+   "en": "Assigned to me",
+   "es": "Asignadas a mí",
+   "fr": "Attribués à moi",
+   "ja": "自分に割り当て済み",
+   "ko": "나에게 할당됨",
+   "nl": "Aan mij toegewezen",
+   "zh-Hans": "分配给我的",
+   "zh-Hant": "指派給我"
+  },
+  "sitePreview.linear.created": {
+   "de": "Von mir erstellt",
+   "en": "Created by me",
+   "es": "Creadas por mí",
+   "fr": "Créés par moi",
+   "ja": "自分が作成",
+   "ko": "내가 생성함",
+   "nl": "Door mij aangemaakt",
+   "zh-Hans": "我创建的",
+   "zh-Hant": "由我建立"
+  },
+  "sitePreview.linear.empty": {
+   "de": "Keine offenen Issues",
+   "en": "No open issues",
+   "es": "Sin incidencias abiertas",
+   "fr": "Aucun ticket ouvert",
+   "ja": "オープンなイシューはありません",
+   "ko": "열린 이슈 없음",
+   "nl": "Geen open issues",
+   "zh-Hans": "没有未完成的议题",
+   "zh-Hant": "沒有未結案的議題"
+  },
+  "sitePreview.loadFailed": {
+   "de": "Laden fehlgeschlagen",
+   "en": "Couldn't load",
+   "es": "No se pudo cargar",
+   "fr": "Chargement impossible",
+   "ja": "読み込めませんでした",
+   "ko": "불러오지 못했어요",
+   "nl": "Kan niet laden",
+   "zh-Hans": "无法加载",
+   "zh-Hant": "無法載入"
+  },
+  "sitePreview.notion.empty": {
+   "de": "Keine kürzlich besuchten Seiten",
+   "en": "No recent pages",
+   "es": "Sin páginas recientes",
+   "fr": "Aucune page récente",
+   "ja": "最近のページはありません",
+   "ko": "최근 페이지 없음",
+   "nl": "Geen recente pagina's",
+   "zh-Hans": "没有最近的页面",
+   "zh-Hant": "沒有最近的頁面"
+  },
+  "sitePreview.notion.newPage": {
+   "de": "Neue Seite",
+   "en": "New Page",
+   "es": "Nueva página",
+   "fr": "Nouvelle page",
+   "ja": "新しいページ",
+   "ko": "새 페이지",
+   "nl": "Nieuwe pagina",
+   "zh-Hans": "新建页面",
+   "zh-Hant": "新增頁面"
+  },
+  "sitePreview.notion.untitled": {
+   "de": "Ohne Titel",
+   "en": "Untitled",
+   "es": "Sin título",
+   "fr": "Sans titre",
+   "ja": "無題",
+   "ko": "제목 없음",
+   "nl": "Naamloos",
+   "zh-Hans": "无标题",
+   "zh-Hant": "未命名"
+  },
+  "sitePreview.signIn": {
+   "de": "Melde dich an, um aktuelle Elemente zu sehen",
+   "en": "Sign in to see recent items",
+   "es": "Inicia sesión para ver los elementos recientes",
+   "fr": "Connectez-vous pour afficher les éléments récents",
+   "ja": "最近の項目を表示するにはサインインしてください",
+   "ko": "최근 항목을 보려면 로그인하세요",
+   "nl": "Log in om recente items te zien",
+   "zh-Hans": "登录以查看最近的项目",
+   "zh-Hant": "登入即可查看最近的項目"
   },
   "spaceUndo.action.addBookmark": {
    "de": "Lesezeichen hinzufügen",

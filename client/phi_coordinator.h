@@ -45,6 +45,7 @@
 #include "client/phi_onboarding_window.h"
 #include "client/phi_feedback_window.h"
 #include "client/phi_folio.h"
+#include "client/phi_site_preview_store.h"
 #include "client/phi_settings_window.h"
 #include "client/phi_url_router.h"
 #include "client/phi_app_model.h"
@@ -102,7 +103,8 @@ class PhiCoordinator : public SidebarHost,
                        public PhiMigrationWindow::Host,
                        public PhiSurfaceCoordinator::Host,
                        public PhiAgentSpaceManager::Host,
-                       public PhiFolio::Host {
+                       public PhiFolio::Host,
+                       public PhiSitePreviewStoreDelegate {
  public:
   PhiCoordinator();
   ~PhiCoordinator() override;
@@ -557,6 +559,7 @@ class PhiCoordinator : public SidebarHost,
   void SetDimUnloadedTabIcons(bool enabled) override;
   void SetDoubleClickToCloseTabs(bool enabled) override;
   void SetKeepPinnedTabsLoaded(bool enabled) override;
+  void SetSitePreviewSettings(const PhiSitePreviewSettings& settings) override;
   void SetTabSwitcherIncludesAllSpaces(bool enabled) override;
   void SetDirectionalTabClosing(bool enabled) override;
   void SetGroupTabsOpenedFromLinks(bool enabled) override;
@@ -1289,6 +1292,18 @@ class PhiCoordinator : public SidebarHost,
   // file broker and the toasts. Mirage messages reach it before the
   // surface coordinator's.
   PhiFolio folio_{this};
+  // Site previews (phi_site_preview_store.h): the process's one store.
+  std::unique_ptr<PhiSitePreviewStore> site_preview_store_;
+  // PhiSitePreviewStoreDelegate:
+  bool SitePreviewBroadcast(const std::string& type,
+                            const std::string& payload) override;
+  bool SitePreviewAnyWindowOnScreen() const override;
+  void SitePreviewChanged() override;
+  // `sitePreview.*` replies from Mirage; true when `type` was one.
+  bool HandleSitePreviewMessage(const std::string& request_id,
+                                const std::string& sender,
+                                const std::string& type,
+                                const std::string& payload);
   // `bridge.chunk` (Mirage src/common/app-message.ts): a payload too large
   // for one message arrives as base64 slices; the last one dispatches the
   // original type with the whole payload under its own request id.

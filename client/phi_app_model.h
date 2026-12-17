@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "client/phi_shell_layout.h"
+#include "client/phi_site_preview.h"
 #include "client/phi_tab_store.h"
 #include "client/phi_theme_palette.h"
 
@@ -233,6 +234,10 @@ struct PhiSettings {
   // open stays in memory instead of being unloaded to free it. On by
   // default, as on Mac; this device only.
   bool keep_pinned_tabs_loaded = true;
+  // The Mac's Content aware tab preview switches (Advanced ▸ the
+  // sitePreview.* defaults): the master switch, one per site and the pinned
+  // tab dot. All on by default; this device only.
+  PhiSitePreviewSettings site_preview;
   // The Mac's GeneralSettings.sidebarBottomBarShows*: which buttons the
   // sidebar's bottom bar shows. All on by default; this device only.
   bool bottom_bar_profile = true;

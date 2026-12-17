@@ -368,8 +368,8 @@ std::wstring IsoDate(const SYSTEMTIME& t, PhiDateStyle style) {
                ? text
                : std::wstring(width - text.size(), L'0') + text;
   };
-  if (style == PhiDateStyle::kShortTime) {
-    return pad(t.wHour, 2) + L":" + pad(t.wMinute, 2);
+  if (style == PhiDateStyle::kShortTime || style == PhiDateStyle::kHour) {
+    return pad(t.wHour, 2) + L":" + pad(style == PhiDateStyle::kHour ? 0 : t.wMinute, 2);
   }
   return pad(t.wYear, 4) + L"-" + pad(t.wMonth, 2) + L"-" + pad(t.wDay, 2);
 }
@@ -506,10 +506,11 @@ std::wstring PhiFormatDate(int64_t unix_ms, PhiDateStyle style) {
   const std::wstring locale = base::UTF8ToWide(Get().active);
   std::wstring out(96, L'\0');
   int written = 0;
-  if (style == PhiDateStyle::kShortTime) {
-    written = ::GetTimeFormatEx(locale.c_str(), TIME_NOSECONDS, &local,
-                                nullptr, out.data(),
-                                static_cast<int>(out.size()));
+  if (style == PhiDateStyle::kShortTime || style == PhiDateStyle::kHour) {
+    written = ::GetTimeFormatEx(
+        locale.c_str(),
+        style == PhiDateStyle::kHour ? TIME_NOMINUTESORSECONDS : TIME_NOSECONDS,
+        &local, nullptr, out.data(), static_cast<int>(out.size()));
   } else {
     const DWORD flags = style == PhiDateStyle::kLongDate ? DATE_LONGDATE
                                                          : DATE_SHORTDATE;

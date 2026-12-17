@@ -467,7 +467,7 @@ PhiSidebarView::~PhiSidebarView() {
     PhiAnimator::ForThread().Cancel(arrow_animation_);
     arrow_animation_ = 0;
   }
-  for (HFONT font : {chip_count_font_, chip_mosaic_font_}) {
+  for (HFONT font : {chip_count_font_, chip_mosaic_font_, subtitle_font_}) {
     if (font) {
       ::DeleteObject(font);
     }
@@ -475,7 +475,8 @@ PhiSidebarView::~PhiSidebarView() {
 }
 
 void PhiSidebarView::EnsureChipFonts() {
-  if (chip_count_font_ && chip_mosaic_font_ && chip_fonts_dpi_ == dpi()) {
+  if (chip_count_font_ && chip_mosaic_font_ && subtitle_font_ &&
+      chip_fonts_dpi_ == dpi()) {
     return;
   }
   LOGFONTW base = {};
@@ -511,6 +512,12 @@ void PhiSidebarView::EnsureChipFonts() {
       ::DeleteObject(chip_mosaic_font_);
     }
     chip_mosaic_font_ = built;
+  }
+  if (HFONT built = build(Scaled(9), FW_NORMAL)) {
+    if (subtitle_font_) {
+      ::DeleteObject(subtitle_font_);
+    }
+    subtitle_font_ = built;
   }
   chip_fonts_dpi_ = dpi();
 }
@@ -3334,6 +3341,7 @@ base::ListValue PhiSidebarView::LayoutRowsJson() const {
     extra.Set("surface", surface_name(pin.attached_surface));
     extra.Set("surfaceBox", box(pin.surface_box));
     extra.Set("tabIdB", pin.tab_id_b.value);
+    extra.Set("siteDot", PinShowsSiteDot(pin));
     audio(pin.audio.data(), nullptr, pin.audio.size(), &extra);
     emit("pinned", pin.key, pin.bounds, std::move(extra));
   }
@@ -3352,6 +3360,7 @@ base::ListValue PhiSidebarView::LayoutRowsJson() const {
     extra.Set("surface", surface_name(bookmark.attached_surface));
     extra.Set("surfaceBox", box(bookmark.surface_box));
     extra.Set("tabIdB", bookmark.tab_id_b.value);
+    extra.Set("siteActivity", base::WideToUTF8(BookmarkSiteSubtitle(bookmark)));
     audio(bookmark.audio.data(), bookmark.mute_boxes.data(),
           bookmark.audio.size(), &extra);
     emit("bookmarks", bookmark.key, bookmark.bounds, std::move(extra));
@@ -4217,6 +4226,48 @@ bool PhiSidebarView::CollapsedRowPill(bool space_root,
   return ::IntersectRect(pill, &frame, &bounds) != FALSE;
 }
 
+bool PhiSidebarView::PinShowsSiteDot(const ShortcutRow& pin) const {
+  return pin.url_b.empty() && !pin.url.empty() && shell_->SidebarSiteDots() &&
+         shell_->SidebarSiteActivity(pin.url).ShowsDot();
+}
+
+std::wstring PhiSidebarView::BookmarkSiteSubtitle(
+    const ShortcutRow& bookmark) const {
+  if (bookmark.folder || !bookmark.url_b.empty() || bookmark.active ||
+      bookmark.url.empty()) {
+    return std::wstring();
+  }
+  return PhiSitePreviewActivityText(shell_->SidebarSiteActivity(bookmark.url));
+}
+
+void PhiSidebarView::OpenStoredRowAt(const std::string& guid,
+                                     const std::string& page_url) {
+  if (!framework_ || guid.empty() || page_url.empty()) {
+    return;
+  }
+  if (sidebar_host_) {
+    sidebar_host_->NoteStoredRowSeen(guid);
+  }
+  const BrowserId browser = shell_->SidebarActiveBrowser();
+  if (!browser.valid()) {
+    return;
+  }
+  WindowSnapshot strip;
+  if (const TabSnapshot* bound =
+          shell_->SidebarPullSnapshot(browser, &strip)
+              ? PhiFindTagIn(strip, guid)
+              : nullptr) {
+    framework_->ActivateTabById(browser.value, bound->id.value);
+    framework_->NavigateTabInPlace(browser.value, bound->id.value,
+                                   page_url.c_str(), /*keep_current=*/false);
+    return;
+  }
+  const TabId created = framework_->OpenTab(browser, page_url.c_str());
+  if (created.valid()) {
+    framework_->SetTabTagById(browser.value, created.value, guid.c_str());
+  }
+}
+
 void PhiSidebarView::OpenStoredRow(const PhiStoredRowView& view) {
   if (!framework_ || view.guid.empty() || view.folder) {
     return;
@@ -5005,6 +5056,20 @@ void PhiSidebarView::PaintBand(HDC dc,
                                ? kOpenPillOpacity * kReclaimedOpacity
                                : kOpenPillOpacity));
     }
+    // A Gmail or Google Calendar pinned tab's activity dot (the Mac's
+    // SitePreviewUnreadDot): red, in the cell's bottom-trailing corner,
+    // clear of the favicon and its own badges — 6 DIP inset 6 on the
+    // sidebar's card, 4 DIP inset 3 in Comfortable's strip (cdd14ffb). A
+    // pinned split keeps that corner and shows none.
+    if (PinShowsSiteDot(pin)) {
+      const int size = Scaled(layout.horizontal_tabs ? 4 : 6);
+      const int inset = Scaled(layout.horizontal_tabs ? 3 : 6);
+      const RECT dot = {cell.right - inset - size, cell.bottom - inset - size,
+                        cell.right - inset, cell.bottom - inset};
+      PhiFillEllipseAA(dc, dot,
+                       palette.dark ? RGB(0xFF, 0x45, 0x3A)
+                                    : RGB(0xFF, 0x3B, 0x30));  // systemRed
+    }
     if (pin.attached_surface != SidebarSurface::kContent &&
         pin.surface_box.right > pin.surface_box.left) {
       RECT badge = pin.surface_box;  // Pinned to the cell's top-right.
@@ -5396,9 +5461,39 @@ void PhiSidebarView::PaintBand(HDC dc,
     if (bookmark_close) {
       text.right = bookmark.close_box.left - Scaled(4);
     }
-    PhiDrawTextAA(dc, label.c_str(), -1, &text,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
-                    DT_NOPREFIX);
+    // The site's recent activity under the title of a bookmark that is not
+    // selected (the Mac's BookmarkCellView siteActivity): unread mail,
+    // updated Linear issues, upcoming events. The title lifts 7 DIP and the
+    // 9 pt tertiary line centres 8 DIP below the row's middle.
+    const std::wstring subtitle = BookmarkSiteSubtitle(bookmark);
+    if (subtitle.empty()) {
+      PhiDrawTextAA(dc, label.c_str(), -1, &text,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
+                        DT_NOPREFIX);
+    } else {
+      RECT title_rc = text;
+      ::OffsetRect(&title_rc, 0, -Scaled(7));
+      PhiDrawTextAA(dc, label.c_str(), -1, &title_rc,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
+                        DT_NOPREFIX);
+      EnsureChipFonts();
+      HGDIOBJ previous =
+          subtitle_font_ ? ::SelectObject(dc, subtitle_font_) : nullptr;
+      TEXTMETRICW tm = {};
+      ::GetTextMetricsW(dc, &tm);
+      const int sub_mid = mid + Scaled(8);
+      RECT sub_rc = {text.left, sub_mid - tm.tmHeight / 2, text.right,
+                     sub_mid - tm.tmHeight / 2 + tm.tmHeight};
+      const COLORREF previous_ink =
+          ::SetTextColor(dc, palette.label_tertiary);
+      PhiDrawTextAA(dc, subtitle.c_str(), -1, &sub_rc,
+                    DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS |
+                        DT_NOPREFIX);
+      ::SetTextColor(dc, previous_ink);
+      if (previous) {
+        ::SelectObject(dc, previous);
+      }
+    }
     if (bookmark_attached) {
       DrawSurfaceTile(dc, bookmark_badge, bookmark.attached_surface,
                       bookmark_hovered && !bookmark_dragged &&

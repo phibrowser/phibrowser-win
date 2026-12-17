@@ -58,6 +58,7 @@ class PhiPreferences : public ChromePrefsHost {
     kLinkGroups,      // Group tabs opened from links: read at each new tab.
     kNewTabsAtTop,    // New tab placement: every sidebar moves its New Tab row.
     kKeepPinnedLoaded,  // Every sidebar pushes its pinned tabs' state again.
+    kSitePreviews,    // Content aware tab preview: the store and the sidebars.
     kBottomBar,       // A bottom-bar button came or went: every slot re-fits.
     kSpaceSwitcher,   // The Space switcher moved: every slot re-fits.
     kBookmarkRoot,    // A Space's bookmark root: every sidebar rebuilds.
@@ -209,6 +210,10 @@ class PhiPreferences : public ChromePrefsHost {
   void SetDimUnloadedTabIcons(bool enabled);
   void SetDoubleClickToCloseTabs(bool enabled);
   void SetKeepPinnedTabsLoaded(bool enabled);
+  const PhiSitePreviewSettings& SitePreviewSettings() const {
+    return settings_.site_preview;
+  }
+  void SetSitePreviewSettings(const PhiSitePreviewSettings& settings);
   void SetTabSwitcherIncludesAllSpaces(bool enabled);
   void SetDirectionalTabClosing(bool enabled);
   void SetGroupTabsOpenedFromLinks(bool enabled);

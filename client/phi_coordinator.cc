@@ -55,6 +55,7 @@
 #include "client/phi_peek_panel.h"
 #include "client/phi_popup_chrome.h"
 #include "client/phi_prompt.h"
+#include "client/phi_reader.h"
 #include "client/phi_space_theme_panel.h"
 #include "client/phi_startup_profile.h"
 #include "client/phi_sync_settings_win.h"
@@ -83,6 +84,7 @@ PhiCoordinator::PhiCoordinator() : tab_store_(local_store_) {
   // settings window) is this class's observer; the Space manager's is
   // subscribed once it exists (OnFrameworkReady).
   preferences_.AddObserver(this);
+  site_preview_store_ = std::make_unique<PhiSitePreviewStore>(this);
   // A live OS light/dark or contrast switch re-resolves every Space's
   // palette and repaints the shells, as a theme pick does (phi_theme_bus.h).
   PhiThemeBus::Get().AddObserver([this] {
@@ -100,6 +102,7 @@ PhiCoordinator::PhiCoordinator() : tab_store_(local_store_) {
 }
 
 PhiCoordinator::~PhiCoordinator() {
+  site_preview_store_.reset();
   if (mouse_hook_) {
     ::UnhookWindowsHookEx(mouse_hook_);
   }
@@ -2970,6 +2973,11 @@ void PhiCoordinator::OnExtensionMessage(const char* request_id,
                       payload_json && *payload_json ? payload_json : "{}");
     return;
   }
+  if (HandleSitePreviewMessage(
+          id, sender, message_type,
+          payload_json && *payload_json ? payload_json : "{}")) {
+    return;
+  }
   if (folio_.HandleExtensionMessage(
           id, sender, message_type,
           payload_json && *payload_json ? payload_json : "{}")) {
@@ -3130,6 +3138,31 @@ void PhiCoordinator::RespondToExtension(const std::string& request_id,
   }
 }
 
+// Site Preview replies are correlated by requestId and acked at once (the
+// Mac's ExtensionMessageRouter). Only Mirage speaks for site previews.
+bool PhiCoordinator::HandleSitePreviewMessage(const std::string& request_id,
+                                              const std::string& sender,
+                                              const std::string& type,
+                                              const std::string& payload) {
+  const bool describe = type == PhiSitePreviewStore::kDescribeResultType;
+  if (!describe && type != PhiSitePreviewStore::kQueryResultType) {
+    return false;
+  }
+  if (sender == PhiReaderBridge::extension_id() && site_preview_store_) {
+    if (describe) {
+      site_preview_store_->HandleDescribeResult(payload);
+    } else {
+      site_preview_store_->HandleQueryResult(payload);
+    }
+  } else {
+    LOG(WARNING) << "[SitePreview] " << type << " refused from " << sender;
+  }
+  if (framework_ && !request_id.empty()) {
+    framework_->RespondToExtensionMessage(request_id.c_str(), "{}");
+  }
+  return true;
+}
+
 void PhiCoordinator::HandleBridgeChunk(const std::string& request_id,
                                        const std::string& sender,
                                        const std::string& payload) {
@@ -3214,6 +3247,27 @@ void PhiCoordinator::HandleBridgeChunk(const std::string& request_id,
   // The original type's handler answers this last chunk's request.
   OnExtensionMessage(request_id.c_str(), sender.c_str(), original.c_str(),
                      whole.c_str());
+}
+
+bool PhiCoordinator::SitePreviewBroadcast(const std::string& type,
+                                          const std::string& payload) {
+  return BroadcastToExtensions(type, payload);
+}
+
+bool PhiCoordinator::SitePreviewAnyWindowOnScreen() const {
+  for (PhiShellWindow* controller : registry_.Controllers()) {
+    const HWND shell = controller->shell_hwnd();
+    if (shell && ::IsWindowVisible(shell) && !::IsIconic(shell)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void PhiCoordinator::SitePreviewChanged() {
+  for (PhiShellWindow* controller : registry_.Controllers()) {
+    controller->OnSitePreviewChanged();
+  }
 }
 
 bool PhiCoordinator::BroadcastToExtensions(const std::string& type,
@@ -4704,6 +4758,7 @@ void PhiCoordinator::LoadStores(const std::wstring& user_data_dir) {
   // preferences apply the display language and resolve the palette as they
   // load; the Space palettes follow once both are in.
   preferences_.Load(user_data_dir);
+  site_preview_store_->SetSettings(preferences_.SitePreviewSettings());
   // The account's own data (docs/user-data-parity.md): its LocalStore
   // (Spaces, rules, pins, bookmarks) and defaults, and its restore file —
   // the account the session and the Guest choice resolve to.
@@ -5157,6 +5212,11 @@ void PhiCoordinator::SetDoubleClickToCloseTabs(bool enabled) {
 
 bool PhiCoordinator::KeepPinnedTabsLoaded() const {
   return preferences_.KeepPinnedTabsLoaded();
+}
+
+void PhiCoordinator::SetSitePreviewSettings(
+    const PhiSitePreviewSettings& settings) {
+  preferences_.SetSitePreviewSettings(settings);
 }
 
 void PhiCoordinator::SetKeepPinnedTabsLoaded(bool enabled) {
@@ -6161,6 +6221,13 @@ void PhiCoordinator::OnPreferencesChanged(
       break;  // Read at the double-click and when a menu opens.
     case PreferenceChange::kLinkGroups:
       break;  // Read as each link tab arrives.
+    case PreferenceChange::kSitePreviews:
+      // The store drops what turned-off sites fetched and tells every
+      // window (dots, subtitles, an open card).
+      if (site_preview_store_) {
+        site_preview_store_->SetSettings(preferences_.SitePreviewSettings());
+      }
+      break;
     case PreferenceChange::kKeepPinnedLoaded:
       // Each sidebar pushes its pinned tabs' state on its next rebuild.
     case PreferenceChange::kBookmarkRoot:

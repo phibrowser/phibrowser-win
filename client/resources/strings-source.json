@@ -6562,6 +6562,38 @@
    "comment": "Mac key (translations by key); settings — Settings window (phi_settings_window.cc) (General ▸ Browsing)",
    "en": "Phi starts with a new window. Closing a window may sign you out of some sites."
   },
+  "settings.advanced.sitePreviews.description": {
+   "comment": "Mac key (translations by key); Settings > Advanced, Content aware tab preview card (phi_settings_window.cc): explanation under the master switch",
+   "en": "Show recent items from these sites in the sidebar, and in preview cards when “Show a preview card when hovering over a tab” is on. Phi uses the accounts you are signed in to and never checks a site that is turned off."
+  },
+  "settings.advanced.sitePreviews.dotDescription": {
+   "comment": "Mac key (translations by key); Settings > Advanced, Content aware tab preview card (phi_settings_window.cc): explains when the red activity dot shows",
+   "en": "Gmail pinned tabs show a red dot for mail from the last hour, and Google Calendar pinned tabs for events in the next hour."
+  },
+  "settings.advanced.sitePreviews.dotToggle": {
+   "comment": "Mac key (translations by key); Settings > Advanced, Content aware tab preview card (phi_settings_window.cc): switch for the red dot on Gmail and Google Calendar pinned tabs",
+   "en": "Show activity dots on pinned tabs"
+  },
+  "settings.advanced.sitePreviews.site.gmail": {
+   "comment": "Mac key (translations by key); Settings > Advanced, Content aware tab preview card (phi_settings_window.cc): site switch title",
+   "en": "Gmail"
+  },
+  "settings.advanced.sitePreviews.site.googleCalendar": {
+   "comment": "Mac key (translations by key); Settings > Advanced, Content aware tab preview card (phi_settings_window.cc): site switch title",
+   "en": "Google Calendar"
+  },
+  "settings.advanced.sitePreviews.site.linear": {
+   "comment": "Mac key (translations by key); Settings > Advanced, Content aware tab preview card (phi_settings_window.cc): site switch title",
+   "en": "Linear"
+  },
+  "settings.advanced.sitePreviews.site.notion": {
+   "comment": "Mac key (translations by key); Settings > Advanced, Content aware tab preview card (phi_settings_window.cc): site switch title",
+   "en": "Notion"
+  },
+  "settings.advanced.sitePreviews.title": {
+   "comment": "Mac key (translations by key); Settings > Advanced, Content aware tab preview card (phi_settings_window.cc): master switch; when on, the per-site switches (Gmail, Google Calendar, Linear, Notion) appear below it",
+   "en": "Content aware tab preview"
+  },
   "settings.advanced.tabPreview.showToggle": {
    "comment": "Mac key (translations by key); settings — Settings window (phi_settings_window.cc) (Appearance ▸ Tabs)",
    "en": "Show a preview card when hovering over a tab"
@@ -9514,6 +9546,54 @@
     "zh-Hant": "位址："
    }
   },
+  "sidebar.bookmarkCell.siteActivity.calendar.one": {
+   "comment": "Mac key (translations by key); sidebar bookmark subtitle (phi_sidebar_view.cc), bookmark not selected; Google Calendar; {0} is the number of events starting in the next hour, singular",
+   "en": "{0} event in the next hour",
+   "interim": {
+    "ja": "今後1時間の予定{0}件",
+    "ko": "앞으로 1시간 이내 일정 {0}개",
+    "zh-Hans": "未来 1 小时内有 {0} 个活动",
+    "zh-Hant": "未來 1 小時內有 {0} 個活動"
+   }
+  },
+  "sidebar.bookmarkCell.siteActivity.calendar.other": {
+   "comment": "Mac key (translations by key); sidebar bookmark subtitle (phi_sidebar_view.cc), bookmark not selected; Google Calendar; {0} is the number of events starting in the next hour, plural",
+   "en": "{0} events in the next hour",
+   "interim": {
+    "ja": "今後1時間の予定{0}件",
+    "ko": "앞으로 1시간 이내 일정 {0}개",
+    "zh-Hans": "未来 1 小时内有 {0} 个活动",
+    "zh-Hant": "未來 1 小時內有 {0} 個活動"
+   }
+  },
+  "sidebar.bookmarkCell.siteActivity.gmail": {
+   "comment": "Mac key (translations by key); sidebar bookmark subtitle (phi_sidebar_view.cc), bookmark not selected; Gmail; {0} is the number of unread emails received in the last hour",
+   "en": "{0} unread in the last hour"
+  },
+  "sidebar.bookmarkCell.siteActivity.gmailOlder": {
+   "comment": "Mac key (translations by key); sidebar bookmark subtitle (phi_sidebar_view.cc), bookmark not selected; Gmail with unread emails, none of them received in the last hour",
+   "en": "Unread Emails"
+  },
+  "sidebar.bookmarkCell.siteActivity.linear.one": {
+   "comment": "Mac key (translations by key); sidebar bookmark subtitle (phi_sidebar_view.cc), bookmark not selected; Linear; {0} is the number of the user's open issues updated in the last hour, singular",
+   "en": "{0} issue updated in the last hour",
+   "interim": {
+    "ja": "過去1時間に更新されたイシュー{0}件",
+    "ko": "지난 1시간 동안 업데이트된 이슈 {0}개",
+    "zh-Hans": "过去 1 小时内有 {0} 个议题更新",
+    "zh-Hant": "過去 1 小時內有 {0} 個議題更新"
+   }
+  },
+  "sidebar.bookmarkCell.siteActivity.linear.other": {
+   "comment": "Mac key (translations by key); sidebar bookmark subtitle (phi_sidebar_view.cc), bookmark not selected; Linear; {0} is the number of the user's open issues updated in the last hour, plural",
+   "en": "{0} issues updated in the last hour",
+   "interim": {
+    "ja": "過去1時間に更新されたイシュー{0}件",
+    "ko": "지난 1시간 동안 업데이트된 이슈 {0}개",
+    "zh-Hans": "过去 1 小时内有 {0} 个议题更新",
+    "zh-Hant": "過去 1 小時內有 {0} 個議題更新"
+   }
+  },
   "sidebar.bookmarkContextMenu.changeIconAction": {
    "comment": "sidebar — used at phi_shell_window.cc:6354",
    "en": "Change Icon…"
@@ -10274,6 +10354,58 @@
     "zh-Hans": "也将被移除。此操作无法撤销。",
     "zh-Hant": "也會一併移除。此操作無法復原。"
    }
+  },
+  "sitePreview.calendar.newEvent": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): tooltip of the + button that creates a Google Calendar event",
+   "en": "New Event"
+  },
+  "sitePreview.calendar.noTitle": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): Google Calendar event without a title",
+   "en": "(No title)"
+  },
+  "sitePreview.gmail.compose": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): tooltip of the + button that starts a new Gmail email",
+   "en": "New Email"
+  },
+  "sitePreview.gmail.empty": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): Gmail account with no unread emails",
+   "en": "No unread mail"
+  },
+  "sitePreview.gmail.noSubject": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): Gmail email without a subject",
+   "en": "(no subject)"
+  },
+  "sitePreview.linear.assigned": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): Linear list of open issues assigned to the user",
+   "en": "Assigned to me"
+  },
+  "sitePreview.linear.created": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): Linear list of open issues the user created",
+   "en": "Created by me"
+  },
+  "sitePreview.linear.empty": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): Linear list with no open issues",
+   "en": "No open issues"
+  },
+  "sitePreview.loadFailed": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): shown when a site's data failed to load",
+   "en": "Couldn't load"
+  },
+  "sitePreview.notion.empty": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): Notion workspace with no recently visited pages",
+   "en": "No recent pages"
+  },
+  "sitePreview.notion.newPage": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): tooltip of the + button that creates a Notion page",
+   "en": "New Page"
+  },
+  "sitePreview.notion.untitled": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): Notion page without a title",
+   "en": "Untitled"
+  },
+  "sitePreview.signIn": {
+   "comment": "Mac key (translations by key); site preview hover card (phi_site_preview_card.cc): row shown when the profile is signed out of the site; opens its sign-in page",
+   "en": "Sign in to see recent items"
   },
   "spaceUndo.action.addBookmark": {
    "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",

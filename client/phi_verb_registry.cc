@@ -1197,6 +1197,25 @@ constexpr PhiParamField kScreenshotExport[] = {
     {"format", kParamString, kRequired, "", "png, jpg or pdf."},
     {"path", kParamString, kRequired, "", "Where to write (no dialog)."},
 };
+constexpr PhiParamField kSitePreviewState[] = {
+    {"windowId", kParamInt, kOptional, "",
+     "A window: adds its profile and the card it shows."},
+};
+constexpr PhiParamField kSitePreviewInject[] = {
+    {"windowId", kParamInt, kRequired, "",
+     "The window whose profile the result belongs to."},
+    {"url", kParamString, kRequired, "", "The saved URL of a pin or bookmark."},
+    {"preview", kParamObject, kOptional, "",
+     "A Site Preview protocol `preview` object; absent = the query failed."},
+};
+constexpr PhiParamField kSitePreviewSettings[] = {
+    {"enabled", kParamBool, kOptional, "", "Content aware tab preview."},
+    {"gmail", kParamBool, kOptional, "", "The Gmail switch."},
+    {"googleCalendar", kParamBool, kOptional, "", "The Google Calendar switch."},
+    {"linear", kParamBool, kOptional, "", "The Linear switch."},
+    {"notion", kParamBool, kOptional, "", "The Notion switch."},
+    {"showsDot", kParamBool, kOptional, "", "Activity dots on pinned tabs."},
+};
 constexpr PhiParamField kScreenshotClose[] = {
     {"discard", kParamBool, kOptional, "",
      "Close without the unsaved-edits prompt."},
@@ -1481,6 +1500,21 @@ base::span<const PhiVerbSpec> PhiControlDispatcher::Registry() {
        &Call<&PhiControlDispatcher::VerbScreenshotExport>,
        "test_rig_only invalid_payload",
        "Exports the screenshot editor's document without the dialog."},
+      {"agentSpace.sitePreview.state", "", kScopeNone, kHost, kVerbPlain,
+       kSitePreviewState, false, false,
+       &Call<&PhiControlDispatcher::VerbSitePreviewState>,
+       "test_rig_only window_not_open not_ready",
+       "The site preview store: Mirage's services, entries, watches."},
+      {"agentSpace.sitePreview.inject", "", kScopeNone, kHost, kVerbPlain,
+       kSitePreviewInject, false, false,
+       &Call<&PhiControlDispatcher::VerbSitePreviewInject>,
+       "test_rig_only window_not_open invalid_payload not_ready",
+       "Lands a canned site preview result as Mirage's reply would."},
+      {"agentSpace.sitePreview.setSettings", "", kScopeNone, kHost,
+       kVerbPlain, kSitePreviewSettings, false, false,
+       &Call<&PhiControlDispatcher::VerbSitePreviewSetSettings>,
+       "test_rig_only",
+       "Sets the Content aware tab preview switches, as stored."},
       {"agentSpace.screenshot.close", "", kScopeNone, kHost, kVerbPlain,
        kScreenshotClose, false, false,
        &Call<&PhiControlDispatcher::VerbScreenshotClose>, "test_rig_only",

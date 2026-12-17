@@ -90,6 +90,20 @@ base::DictValue PhiUserDefaultsSnapshotProperties(
   // Mac does while its mirror is unknown.)
   props.Set("kiosk_auto_archive_enabled",
             settings.kiosk_auto_archive_interval != 0);
+  // The Mac's 2bf84835, its Site previews half: Advanced ▸ Content aware
+  // tab preview, its dot switch, and whether each site is queried (on and
+  // the master switch on).
+  props.Set("site_previews_enabled", settings.site_preview.enabled);
+  props.Set("site_previews_dot_enabled", settings.site_preview.shows_dot);
+  props.Set("site_previews_gmail_enabled",
+            settings.site_preview.Fetches(PhiSitePreviewService::kGmail));
+  props.Set("site_previews_google_calendar_enabled",
+            settings.site_preview.Fetches(
+                PhiSitePreviewService::kGoogleCalendar));
+  props.Set("site_previews_linear_enabled",
+            settings.site_preview.Fetches(PhiSitePreviewService::kLinear));
+  props.Set("site_previews_notion_enabled",
+            settings.site_preview.Fetches(PhiSitePreviewService::kNotion));
   // Windows-only switches, named for what they are.
   props.Set("agent_user_spaces_enabled", settings.allow_agent_user_spaces);
   props.Set("always_show_bookmark_bar", settings.always_show_bookmark_bar);

@@ -21,6 +21,7 @@
 #include "client/phi_holographic_card.h"
 #include "client/phi_secondary_window.h"
 #include "client/phi_settings_types.h"
+#include "client/phi_site_preview.h"
 #include "client/phi_sync_keys.h"
 #include "client/phi_tab_store.h"
 #include "client/phi_theme.h"
@@ -169,6 +170,8 @@ class PhiSettingsHost {
   virtual void SetDoubleClickToCloseTabs(bool enabled) = 0;
   // GeneralSettings.keepPinnedTabsLoaded (Advanced ▸ Tabs). On by default.
   virtual void SetKeepPinnedTabsLoaded(bool enabled) = 0;
+  // The Content aware tab preview switches (Advanced ▸ its own card).
+  virtual void SetSitePreviewSettings(const PhiSitePreviewSettings& settings) = 0;
   // GeneralSettings.tabSwitcherIncludesAllSpaces (Spaces ▸ its own card).
   virtual void SetTabSwitcherIncludesAllSpaces(bool enabled) = 0;
   virtual void SetDirectionalTabClosing(bool enabled) = 0;

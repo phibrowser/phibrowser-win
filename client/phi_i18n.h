@@ -110,7 +110,9 @@ std::wstring PhiFormatNumber(double value, int decimals);
 //   kLongDate   August 29, 2026  29. August 2026   2026年8月29日
 //   kShortTime  2:41 PM          14:41
 // Never hand-roll one of these with wcsftime: "%b %d, %Y" is English.
-enum class PhiDateStyle { kShortDate, kLongDate, kShortTime };
+// kHour: the hour alone in the locale's clock ("9 AM", "09"), the Calendar
+// card's hour labels (the Mac's Date.FormatStyle.hour()).
+enum class PhiDateStyle { kShortDate, kLongDate, kShortTime, kHour };
 std::wstring PhiFormatDate(int64_t unix_ms, PhiDateStyle style);
 
 }  // namespace phi_client

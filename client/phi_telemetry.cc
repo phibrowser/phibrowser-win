@@ -377,7 +377,11 @@ std::string_view PhiTelemetry::AllowedProperties(std::string_view module) {
            "agent_user_spaces_enabled|always_show_bookmark_bar|"
            "open_kiosk_on_command_option_click|auto_picture_in_picture_mode|"
            "auto_tab_groups_enabled|sidebar_space_switcher_position|"
-           "kiosk_auto_archive_enabled|sync_enabled|sync_paired_device_count|sync_account_profile_count|"
+           "kiosk_auto_archive_enabled|site_previews_enabled|"
+           "site_previews_dot_enabled|site_previews_gmail_enabled|"
+           "site_previews_google_calendar_enabled|site_previews_linear_enabled|"
+           "site_previews_notion_enabled|"
+           "sync_enabled|sync_paired_device_count|sync_account_profile_count|"
            "sync_default_flagged_profile_count|enabled|from|to|";
   }
   if (module == "spaces") {

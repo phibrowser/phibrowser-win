@@ -1957,6 +1957,46 @@ void PhiSettingsWindow::BuildAbout(int* y) {
 }
 
 void PhiSettingsWindow::BuildAdvanced(int* y) {
+  // The Mac's Content aware tab preview card (SitePreviewSectionView, Mac
+  // 255349e3 and ff0e4122), first on the page there too after its page
+  // card: the master switch, then one row per site and the pinned-tab dot
+  // while it is on.
+  {
+    const PhiSitePreviewSettings& site = prefs_->SitePreviewSettings();
+    BeginSection(y, nullptr);
+    AddToggleRow(y, PhiStr("settings.advanced.sitePreviews.title"),
+                 site.enabled, /*enabled=*/true, "sitepreviews",
+                 PhiStr("settings.advanced.sitePreviews.description"),
+                 kChipIndent, 0xE8A1);  // Preview.
+    if (site.enabled) {
+      static constexpr struct {
+        PhiSitePreviewService service;
+        const char* key;
+      } kSites[] = {
+          {PhiSitePreviewService::kGmail,
+           "settings.advanced.sitePreviews.site.gmail"},
+          {PhiSitePreviewService::kGoogleCalendar,
+           "settings.advanced.sitePreviews.site.googleCalendar"},
+          {PhiSitePreviewService::kLinear,
+           "settings.advanced.sitePreviews.site.linear"},
+          {PhiSitePreviewService::kNotion,
+           "settings.advanced.sitePreviews.site.notion"},
+      };
+      for (const auto& entry : kSites) {
+        AddDividerRow(y);
+        AddToggleRow(y, PhiStr(entry.key), site.SiteOn(entry.service),
+                     /*enabled=*/true, "sitepreviewsite", nullptr,
+                     kChipIndent);
+        items_.back().payload = PhiSitePreviewServiceName(entry.service);
+      }
+      AddDividerRow(y);
+      AddToggleRow(y, PhiStr("settings.advanced.sitePreviews.dotToggle"),
+                   site.shows_dot, /*enabled=*/true, "sitepreviewdot",
+                   PhiStr("settings.advanced.sitePreviews.dotDescription"),
+                   kChipIndent, 0xEA8F);  // Ringer: activity.
+    }
+    EndSection(y);
+  }
   // The Mac's untitled tab actions card. Both switches apply at once.
   BeginSection(y, nullptr);
   AddToggleRow(y, PhiStr("settings.advanced.tabs.doubleClickToCloseToggle"),
@@ -7314,6 +7354,47 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
     host_->SetTabSwitcherIncludesAllSpaces(!item.on);
   } else if (item.action == "keeppinnedloaded") {
     host_->SetKeepPinnedTabsLoaded(!item.on);
+  } else if (item.action == "sitepreviews") {
+    // Turning the master switch on while every site is off turns them all
+    // on, so it does not switch itself off again (the Mac's
+    // syncSitesAfterMasterChange).
+    PhiSitePreviewSettings site = prefs_->SitePreviewSettings();
+    site.enabled = !item.on;
+    if (site.enabled && site.AllSitesOff()) {
+      site.gmail = site.google_calendar = site.linear = site.notion = true;
+    }
+    host_->SetSitePreviewSettings(site);
+  } else if (item.action == "sitepreviewsite") {
+    // Turning every site off turns the master switch off too
+    // (syncMasterSwitchAfterSiteChange).
+    PhiSitePreviewSettings site = prefs_->SitePreviewSettings();
+    const std::optional<PhiSitePreviewService> service =
+        PhiSitePreviewServiceFromName(item.payload);
+    if (service) {
+      const bool on = !item.on;
+      switch (*service) {
+        case PhiSitePreviewService::kGmail:
+          site.gmail = on;
+          break;
+        case PhiSitePreviewService::kGoogleCalendar:
+          site.google_calendar = on;
+          break;
+        case PhiSitePreviewService::kLinear:
+          site.linear = on;
+          break;
+        case PhiSitePreviewService::kNotion:
+          site.notion = on;
+          break;
+      }
+      if (site.AllSitesOff()) {
+        site.enabled = false;
+      }
+      host_->SetSitePreviewSettings(site);
+    }
+  } else if (item.action == "sitepreviewdot") {
+    PhiSitePreviewSettings site = prefs_->SitePreviewSettings();
+    site.shows_dot = !item.on;
+    host_->SetSitePreviewSettings(site);
   } else if (item.action == "doubleclickclose") {
     host_->SetDoubleClickToCloseTabs(!item.on);
   } else if (item.action == "directionalclose") {

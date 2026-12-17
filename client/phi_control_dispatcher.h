@@ -555,6 +555,9 @@ class PhiControlDispatcher : public PhiControlDelegate {
   // Page screenshots (docs/page-screenshots.md), test rig only.
   PhiVerbResult VerbScreenshotCapture(const PhiVerbContext& ctx);
   PhiVerbResult VerbScreenshotState(const PhiVerbContext& ctx);
+  PhiVerbResult VerbSitePreviewState(const PhiVerbContext& ctx);
+  PhiVerbResult VerbSitePreviewInject(const PhiVerbContext& ctx);
+  PhiVerbResult VerbSitePreviewSetSettings(const PhiVerbContext& ctx);
   PhiVerbResult VerbScreenshotExport(const PhiVerbContext& ctx);
   PhiVerbResult VerbScreenshotClose(const PhiVerbContext& ctx);
   // Content blocking (phi_verbs_content_blocking.cc), test rig only.

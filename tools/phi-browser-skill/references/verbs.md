@@ -101,7 +101,7 @@ These are what protocol 1 puts in `error`; protocol 2 reports the code beside th
 
 ## Verbs
 
-178 rows, 174 distinct names.
+181 rows, 177 distinct names.
 
 ### The agent-Space lifecycle
 
@@ -748,6 +748,49 @@ Exports the screenshot editor's document without the dialog.
 | --- | --- | --- | --- | --- |
 | `format` | string | yes | — | png, jpg or pdf. |
 | `path` | string | yes | — | Where to write (no dialog). |
+
+#### `agentSpace.sitePreview.state`
+
+The site preview store: Mirage's services, entries, watches.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`, `window_not_open`, `not_ready`
+
+| field | type | required | also accepts | meaning |
+| --- | --- | --- | --- | --- |
+| `windowId` | integer | no | — | A window: adds its profile and the card it shows. |
+
+#### `agentSpace.sitePreview.inject`
+
+Lands a canned site preview result as Mirage's reply would.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`, `window_not_open`, `invalid_payload`, `not_ready`
+
+| field | type | required | also accepts | meaning |
+| --- | --- | --- | --- | --- |
+| `windowId` | integer | yes | — | The window whose profile the result belongs to. |
+| `url` | string | yes | — | The saved URL of a pin or bookmark. |
+| `preview` | object | no | — | A Site Preview protocol `preview` object; absent = the query failed. |
+
+#### `agentSpace.sitePreview.setSettings`
+
+Sets the Content aware tab preview switches, as stored.
+
+- **Capabilities**: `host`
+- **Scope**: app-wide.
+- **Errors**: `test_rig_only`
+
+| field | type | required | also accepts | meaning |
+| --- | --- | --- | --- | --- |
+| `enabled` | boolean | no | — | Content aware tab preview. |
+| `gmail` | boolean | no | — | The Gmail switch. |
+| `googleCalendar` | boolean | no | — | The Google Calendar switch. |
+| `linear` | boolean | no | — | The Linear switch. |
+| `notion` | boolean | no | — | The Notion switch. |
+| `showsDot` | boolean | no | — | Activity dots on pinned tabs. |
 
 #### `agentSpace.screenshot.close`
 

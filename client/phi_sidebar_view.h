@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "client/phi_site_preview.h"
 #include "client/phi_ids.h"
 #include "client/phi_sidebar_model.h"
 
@@ -690,6 +691,13 @@ class PhiSidebarShell {
   // §5.8: the pointer is over the hovered row's surface TILE (the tile
   // alone swaps to its close ✕; the row's hover no longer flips it).
   virtual bool SidebarSurfaceTileHovered() const = 0;
+  // Site previews (phi_site_preview_store.h): what this window's profile
+  // knows about `saved_url`'s site now — a Gmail or Calendar pinned tab's
+  // dot, a bookmark's subtitle. kNone for any other URL.
+  virtual PhiSitePreviewActivity SidebarSiteActivity(
+      const std::string& saved_url) const = 0;
+  // Settings ▸ Advanced "Show activity dots on pinned tabs".
+  virtual bool SidebarSiteDots() const = 0;
   // The favicon of the surface attached to `origin_tab_id` — the peeked
   // page's, the origin's for a reader — at its native size.
   virtual bool SidebarSurfaceFavicon(TabId origin_tab_id,
@@ -813,6 +821,16 @@ class PhiSidebarView {
   // including one inside a collapsed folder (the folder preview's rows):
   // notes it seen, binds a split bookmark's panes.
   void OpenStoredRow(const PhiStoredRowView& row);
+  // A single pinned tab or bookmark opened at `page_url` instead of its
+  // saved address (a site preview card's row): its open tab comes to the
+  // front and navigates in place, otherwise it opens bound at that page
+  // (the Mac's openOrFocusPinnedTab(_:url:) / openBookmark(_:pageURL:)).
+  void OpenStoredRowAt(const std::string& guid, const std::string& page_url);
+  // Site previews: whether a pinned cell shows its site's activity dot, and
+  // a bookmark row's activity subtitle (empty when none). Paint and the
+  // layout report both read these.
+  bool PinShowsSiteDot(const ShortcutRow& pin) const;
+  std::wstring BookmarkSiteSubtitle(const ShortcutRow& bookmark) const;
   // No bookmark in the tree at all, whatever the root is hiding.
   bool OutlineEmpty() const { return sidebar_tree_.bookmarks.empty(); }
   SidebarKey SpaceRootKey() const;
@@ -1374,6 +1392,8 @@ class PhiSidebarView {
   // The strip chips' own faces (EnsureChipFonts), rebuilt on a DPI change.
   HFONT chip_count_font_ = nullptr;
   HFONT chip_mosaic_font_ = nullptr;
+  // A bookmark's site-activity subtitle: the Mac's 9 pt hint label.
+  HFONT subtitle_font_ = nullptr;
   UINT chip_fonts_dpi_ = 0;
   // The rows as accessibility and tooltips read them.
   std::vector<PhiHit> hits_;

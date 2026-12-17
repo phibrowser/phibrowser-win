@@ -27,6 +27,7 @@
 #include "client/phi_extension_action.h"
 #include "client/phi_feedback_window.h"
 #include "client/phi_folder_preview.h"
+#include "client/phi_site_preview_card.h"
 #include "client/phi_mini_player.h"
 #include "client/phi_browser_host.h"
 #include "client/phi_caption_band.h"
@@ -931,7 +932,8 @@ class PhiShellWindow : public PhiHitSource,
                             private PhiSpacesStripShell,
                             private PhiContentSlideShell,
                             private PhiMiniPlayerHost,
-                            private PhiFolderPreviewHost {
+                            private PhiFolderPreviewHost,
+                            private PhiSitePreviewHost {
  public:
   // `agent` hosts the window as a HIDDEN agent Space: the shell is created
   // off-screen and off the taskbar (WS_EX_TOOLWINDOW), shown without
@@ -1529,6 +1531,16 @@ class PhiShellWindow : public PhiHitSource,
   void ApplyLayoutMode(PhiLayoutMode mode);
   // Repaints for a palette the host just changed.
   void ApplyPalette();
+  // The site preview store changed (phi_site_preview_store.h): the pinned
+  // dots and bookmark subtitles repaint, an open card re-lays out, and a
+  // hover that waited for Mirage's services is looked at again.
+  void OnSitePreviewChanged();
+  // The profile this window's Space belongs to, for the store's keys; empty
+  // in an incognito window, which previews nothing.
+  std::string SitePreviewProfile() const;
+  // The saved URL the site card on screen previews, empty when none (the
+  // test rig's view of it).
+  std::string SitePreviewCardUrl() const;
   // The Always Show URL Path setting changed: the field's text follows.
   void RefreshAddressField();
   // Child surfaces in the sidebar must use the same alpha contract.
@@ -2391,6 +2403,35 @@ class PhiShellWindow : public PhiHitSource,
                             int* width,
                             int* height) override;
 
+  // The site preview card (phi_site_preview_card.h, the Mac's SitePreview-
+  // View in the tab preview): a hovered pinned tab or bookmark whose saved
+  // URL Gmail, Notion, Linear or Google Calendar previews shows that site's
+  // items in place of the snapshot card.
+  std::unique_ptr<PhiSitePreviewCard> site_preview_;
+  // The window the sidebar's pins and bookmarks are watched under, and the
+  // active tab last seen (leaving a site's tab refreshes its items).
+  int64_t site_watch_window_ = 0;
+  bool site_changing_ = false;
+  TabId site_active_tab_;
+  std::string site_active_url_;
+  // The site card target for the hovered pin or bookmark row; false when
+  // the row is not one a site previews (or nothing is known yet).
+  bool SitePreviewTargetFor(HoverKind kind, int index,
+                            PhiSitePreviewTarget* target);
+  // Registers this window's pins and bookmarks with the store, and
+  // refreshes the site of a tab the user just left.
+  void UpdateSiteWatches();
+  // The row an open site card hangs off, as a hover (its wash stays).
+  HoverKind SitePreviewHoverKind(int* index) const;
+  // PhiSitePreviewHost:
+  HWND SitePreviewOwner() const override;
+  PhiPalette SitePreviewPalette() const override;
+  bool SitePreviewAnchor(const PhiSitePreviewTarget& target,
+                         RECT* screen) const override;
+  void SitePreviewOpen(const PhiSitePreviewTarget& target,
+                       const std::string& url) override;
+  void SitePreviewPresentationChanged() override;
+
   // Whether to offer the reader control for the active tab: upstream's
   // distiller verdict OR the reader extension's own probe — either alone is
   // incomplete, since the distiller misses pages a site rule rescues and the
@@ -2864,6 +2905,9 @@ class PhiShellWindow : public PhiHitSource,
   PhiChromeHover SidebarHoverKind() const override;
   int SidebarHoverIndex() const override;
   bool SidebarSurfaceTileHovered() const override;
+  PhiSitePreviewActivity SidebarSiteActivity(
+      const std::string& saved_url) const override;
+  bool SidebarSiteDots() const override;
   bool SidebarSurfaceFavicon(TabId origin_tab_id,
                              std::vector<unsigned char>* bgra,
                              int* width,
