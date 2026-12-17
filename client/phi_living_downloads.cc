@@ -11,13 +11,18 @@
 #include <utility>
 
 #include "base/auto_reset.h"
+#include "base/compiler_specific.h"
+#include "base/containers/span.h"
 #include "base/json/json_writer.h"
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
+#include "client/phi_backdrop.h"
 #include "client/phi_dwrite.h"
 #include "client/phi_i18n.h"
+#include "client/phi_legacy_acrylic.h"
+#include "client/phi_panel.h"
 #include "client/phi_popover.h"
 #include "client/phi_util.h"
 
@@ -106,6 +111,29 @@ double Progress(const PhiDownloadRow& row) {
   return row.total > 0 ? std::clamp(row.received / row.total, 0.0, 1.0) : 0.0;
 }
 
+// Settings ▸ Personalization ▸ Colors ▸ "Transparency effects". Read on
+// each look (a registry read is cheap beside the card's paint), so turning
+// it off takes the glass away within a poll without a settings broadcast.
+bool TransparencyEffectsOn() {
+  DWORD value = 1;
+  DWORD size = sizeof(value);
+  if (::RegGetValueW(
+          HKEY_CURRENT_USER,
+          L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          L"EnableTransparency", RRF_RT_REG_DWORD, nullptr, &value,
+          &size) != ERROR_SUCCESS) {
+    return true;  // Unset is Windows' default: on.
+  }
+  return value != 0;
+}
+
+// Phi has the foreground: one of this thread's windows is active.
+bool PhiInForeground() {
+  const HWND foreground = ::GetForegroundWindow();
+  return foreground && ::GetWindowThreadProcessId(foreground, nullptr) ==
+                           ::GetCurrentThreadId();
+}
+
 std::map<UINT_PTR, PhiLivingDownloads*>& Ticks() {
   static base::NoDestructor<std::map<UINT_PTR, PhiLivingDownloads*>> ticks;
   return *ticks;
@@ -186,7 +214,8 @@ class PhiLivingDownloadCard : public PhiPopover {
     return true;
   }
 
-  void Render(const PhiDownloadRow& row) {
+  void Render(const PhiDownloadRow& row, bool glass) {
+    SetGlass(glass);
     const bool relayout = row.state != row_.state ||
                           row.danger != row_.danger || row.name != row_.name ||
                           row.paused != row_.paused || hits().empty();
@@ -206,6 +235,7 @@ class PhiLivingDownloadCard : public PhiPopover {
   }
 
   SIZE size() const { return size_; }
+  bool glass() const { return glass_; }
 
   // Puts the card's top-left at `x`, `y` (screen) and shows it.
   void PlaceAt(LONG x, LONG y) {
@@ -252,7 +282,45 @@ class PhiLivingDownloadCard : public PhiPopover {
   }
 
  protected:
+  // On glass the card is painted on its opaque ground as ever, then every
+  // pixel is read back as coverage over that ground and laid, premultiplied,
+  // over the theme's tint at the backdrop's alpha (phi_backdrop.h, as the
+  // sidebar and the Create a Space form do): the acrylic accent under it
+  // shows through the ground and nothing else.
   void Paint(HDC dc, const RECT&) override {
+    RECT rc = {};
+    ::GetClientRect(hwnd(), &rc);
+    if (glass_ && rc.right > 0 && rc.bottom > 0) {
+      if (!surface_ || surface_->width() != rc.right ||
+          surface_->height() != rc.bottom) {
+        surface_ = std::make_unique<PhiLayerSurface>(rc.right, rc.bottom);
+      }
+      if (surface_->valid()) {
+        PaintCard(surface_->dc());
+        ::GdiFlush();
+        const PhiPalette& p = palette();
+        const uint32_t rgb = PhiPackedRgb(p.flyout);
+        const uint32_t tint = PhiBackdropPixel(rgb, p.dark ? 0 : 0xFFFFFF);
+        // SAFETY: PhiLayerSurface owns a top-down, tightly packed 32bpp DIB.
+        auto pixels = UNSAFE_BUFFERS(base::span<uint32_t>(
+            static_cast<uint32_t*>(surface_->bits()),
+            surface_->byte_size() / 4));
+        for (uint32_t& pixel : pixels) {
+          pixel = (pixel & 0xFFFFFF) == rgb
+                      ? tint
+                      : PhiBackdropPixelOver(pixel, rgb, tint);
+        }
+        ::BitBlt(dc, 0, 0, rc.right, rc.bottom, surface_->dc(), 0, 0,
+                 SRCCOPY);
+        return;
+      }
+    }
+    PaintCard(dc);
+  }
+
+  bool PreservePaintAlpha() const override { return glass_; }
+
+  void PaintCard(HDC dc) {
     const PhiPalette& p = palette();
     RECT rc = {};
     ::GetClientRect(hwnd(), &rc);
@@ -379,6 +447,31 @@ class PhiLivingDownloadCard : public PhiPopover {
   PhiPalette QueryPalette() const override { return manager_->Palette(); }
 
  private:
+  // LivingDownloadItemView's livingToastBackground: macOS 26's glass, or
+  // the HUD material before it, a blur of the page under the card. Windows'
+  // nearest is the acrylic accent. Not the system backdrop
+  // (DWMWA_SYSTEMBACKDROP_TYPE): DWM draws that solid on an inactive
+  // window, and the card never activates. The accent blurs whatever is
+  // behind, so the card goes solid with Phi in the background, as the
+  // Mac's material turns inactive with its window, and whenever
+  // transparency is off (see PhiLivingDownloads::WantsGlass).
+  void SetGlass(bool want) {
+    const bool dark = palette().dark;
+    if (want == glass_ && (!want || dark == glass_dark_)) {
+      return;
+    }
+    const bool set = PhiSetLegacyAcrylic(hwnd(), want, dark);
+    glass_ = want && set;
+    glass_dark_ = dark;
+    if (!glass_) {
+      surface_.reset();
+      if (want) {
+        PhiSetLegacyAcrylic(hwnd(), false, dark);
+      }
+    }
+    Invalidate();
+  }
+
   void PaintRing(HDC dc, const RECT& box, bool hot) {
     const PhiPalette& p = palette();
     const PhiColor ink = row_.paused ? kOrange : p.accent;
@@ -440,6 +533,9 @@ class PhiLivingDownloadCard : public PhiPopover {
   RECT sub_rect_ = {};
   SIZE size_ = {1, 1};
   bool pointer_in_ = false;
+  bool glass_ = false;
+  bool glass_dark_ = false;
+  std::unique_ptr<PhiLayerSurface> surface_;
   ULONGLONG last_click_ = 0;
   POINT last_click_pt_ = {};
 };
@@ -476,6 +572,13 @@ PhiPalette PhiLivingDownloads::Palette() const {
 
 void PhiLivingDownloads::Update(int64_t source,
                                 const std::vector<PhiDownloadRow>& rows) {
+  // The window was minimized or hidden, so nothing was polled (the shell's
+  // DownloadWatchTick). The Mac's overlay belongs to the window all along:
+  // every window of the profile took the .created event, started the card's
+  // 3 s when the download ended and dropped the card then, minimized or
+  // not. Catch up from the end times, so a window brought back shows only
+  // what the Mac's would still show.
+  const bool catching_up = hidden_;
   hidden_ = false;
   if (!seeded_ || source != source_) {
     // LivingDownloadsManager listens to one profile's downloads; a window
@@ -512,6 +615,10 @@ void PhiLivingDownloads::Update(int64_t source,
             });
   for (const PhiDownloadRow* row : fresh) {
     max_id_ = std::max(max_id_, row->id);
+    if (catching_up && Ends(*row) && row->danger == "normal" &&
+        EndedMsAgo(*row) >= kDismissMs) {
+      continue;  // Its card came and went while the window was away.
+    }
     Item item;
     item.row = *row;
     items_.push_back(std::move(item));
@@ -533,9 +640,35 @@ void PhiLivingDownloads::Update(int64_t source,
     return false;
   });
   for (Item& item : items_) {
+    if (catching_up && !item.dismiss_at && !item.hovered && Ends(item.row) &&
+        item.row.danger == "normal") {
+      // Ended while the window was away: the rest of its 3 s.
+      item.dismiss_at =
+          ::GetTickCount64() +
+          static_cast<ULONGLONG>(
+              std::max(0, kDismissMs - EndedMsAgo(item.row)));
+    }
     ArmDismiss(item);
   }
   ExpireDue();
+}
+
+// static
+int PhiLivingDownloads::EndedMsAgo(const PhiDownloadRow& row) {
+  if (row.end_time <= 0) {
+    return 0;
+  }
+  FILETIME ft = {};
+  ::GetSystemTimeAsFileTime(&ft);
+  const ULONGLONG ticks =
+      (static_cast<ULONGLONG>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+  // 100 ns ticks since 1601 to Unix seconds.
+  const double now = static_cast<double>(ticks) / 1e7 - 11644473600.0;
+  // endTime is whole seconds, cut down: take the shortest the age can be,
+  // so a card is never dropped or shortened early.
+  const double ms = (now - row.end_time - 1.0) * 1000.0;
+  return ms <= 0 ? 0
+                 : static_cast<int>(std::min(ms, 24.0 * 3600 * 1000));
 }
 
 // static
@@ -607,6 +740,7 @@ void PhiLivingDownloads::Present() {
   if (hidden_ || !owner_ || !::IsWindow(owner_)) {
     return;
   }
+  const bool glass = WantsGlass();
   for (Item& item : items_) {
     if (!item.card) {
       item.card = std::make_unique<PhiLivingDownloadCard>(this, item.row.id);
@@ -615,9 +749,20 @@ void PhiLivingDownloads::Present() {
         continue;
       }
     }
-    item.card->Render(item.row);
+    item.card->Render(item.row, glass);
   }
   Place();
+}
+
+// static
+bool PhiLivingDownloads::WantsGlass() {
+  HIGHCONTRASTW contrast = {sizeof(contrast)};
+  ::SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0);
+  // Appearance ▸ "Sidebar transparency" at 0 % keeps every backdrop
+  // surface opaque (the shell sets the tint's alpha from it).
+  return PhiLegacyAcrylicSupported() && TransparencyEffectsOn() &&
+         !(contrast.dwFlags & HCF_HIGHCONTRASTON) &&
+         g_phi_backdrop_tint_alpha < 255 && PhiInForeground();
 }
 
 void PhiLivingDownloads::Place() {
@@ -733,6 +878,8 @@ std::string PhiLivingDownloads::StateJson() const {
     const bool shown = item.card && item.card->alive() &&
                        ::IsWindowVisible(item.card->hwnd());
     card.Set("visible", shown);
+    // "acrylic" when the card blurs the page under it, "solid" otherwise.
+    card.Set("material", item.card && item.card->glass() ? "acrylic" : "solid");
     if (item.card && item.card->alive()) {
       card.Set("hwnd", static_cast<double>(
                            reinterpret_cast<uintptr_t>(item.card->hwnd())));

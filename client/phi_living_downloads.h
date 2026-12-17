@@ -50,6 +50,23 @@ class PhiLivingDownloadCard;
 // source, the rule PhiDownloadIndicator uses for its cue, so the downloads
 // already in history when a window opens or switches profile show no card
 // (the Mac's isNewlyCreate). UI thread only.
+//
+// WHICH WINDOWS. Every browser window of the download's profile, incognito
+// apart, as on the Mac: PhiChromiumCoordinator.downloadEventOccurred hands
+// each event to the DownloadsManager of every window whose profileId and
+// isIncognito match ("Downloads are profile-scoped, so every open window
+// needs the update"), and each window's BrowserState.livingDownloadsManager
+// adds the card, shown by that window's OverlayToastContainer (Kiosk and
+// Peek panels, isPanel, show none). Here each shell polls its own browser's
+// profile (ListDownloadsJson lists that profile's DownloadManager, and an
+// incognito window's is its own). A minimized window polls nothing; when it
+// comes back it catches up from the end times, so it shows only the cards
+// the Mac's window would still hold.
+//
+// MATERIAL. The Mac's card is glass (macOS 26) or HUD vibrancy, a blur of
+// the page under it; here the acrylic accent under a tint at the
+// backdrop's alpha, solid when transparency is off or Phi is in the
+// background (PhiLivingDownloadCard::SetGlass, WantsGlass).
 class PhiLivingDownloads {
  public:
   // The Mac's autoDismissDuration (release builds).
@@ -111,6 +128,8 @@ class PhiLivingDownloads {
 
   // Starts or stops the 3 s for `item` from its state and hover.
   static void ArmDismiss(Item& item);
+  // How long ago `row` ended, by its endTime (0 when unknown or running).
+  static int EndedMsAgo(const PhiDownloadRow& row);
   void ExpireDue();
   // Runs ExpireDue every kTickMs while a card is up (a thread timer: the
   // shell's own wndproc stays out of it).
@@ -118,6 +137,10 @@ class PhiLivingDownloads {
   static void CALLBACK TickProc(HWND, UINT, UINT_PTR id, DWORD);
   void Present();
   PhiPalette Palette() const;
+  // The cards are glass: the acrylic accent exists, Windows' transparency
+  // effects are on, no high contrast, Appearance ▸ "Sidebar transparency"
+  // above 0 % and Phi in the foreground. Otherwise they are solid.
+  static bool WantsGlass();
 
   HWND owner_;
   // Not rewritten to raw_ptr: the shell that owns this lives strictly
