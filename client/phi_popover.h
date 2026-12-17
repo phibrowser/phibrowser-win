@@ -63,6 +63,10 @@ class PhiPopover : public PhiWindow {
     bool click_through = false;
     // Take the foreground on show. False for a non-activating popover.
     bool foreground = true;
+    // An activating popover grows out of its anchor (phi_pop_animation.h).
+    // False for a panel that opens on hover, which the Mac shows at once
+    // (the sidebar folder preview).
+    bool pop_in = true;
   };
 
   // Where the popover goes. `anchor` is in SCREEN coordinates; for

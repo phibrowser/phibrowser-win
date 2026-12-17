@@ -1295,6 +1295,11 @@ std::vector<PhiStoredRowView> PhiCoordinator::BookmarkRows(
                                  PhiFaviconForm::kRaw)) {
       out.push_back(StoredRowView(row));
       UpgradeFavicon(SlotId{slot}, row.url, &out.back());
+      // The sidebar folder preview shows when each page was last opened.
+      if (const store::Tab* stored = local_store_.FindTab(row.guid);
+          stored && stored->last_seen) {
+        out.back().last_seen_ms = *stored->last_seen;
+      }
     }
   }
   return out;

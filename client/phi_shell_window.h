@@ -25,6 +25,7 @@
 #include "client/phi_drag_image.h"
 #include "client/phi_extension_action.h"
 #include "client/phi_feedback_window.h"
+#include "client/phi_folder_preview.h"
 #include "client/phi_mini_player.h"
 #include "client/phi_browser_host.h"
 #include "client/phi_caption_band.h"
@@ -78,6 +79,9 @@ struct PhiStoredRowView {
   std::string icon;
   // Split rows only: "vertical" (side-by-side) or "horizontal" (stacked).
   std::string layout;
+  // When the row was last opened from the sidebar (the Mac's lastSeen, Unix
+  // ms, device-local); 0 = never. Filled for bookmark rows (BookmarkRows).
+  int64_t last_seen_ms = 0;
 };
 
 // A Space as the chips row and menus consume it.
@@ -925,7 +929,8 @@ class PhiShellWindow : public PhiHitSource,
                             private PhiSidebarShell,
                             private PhiSpacesStripShell,
                             private PhiContentSlideShell,
-                            private PhiMiniPlayerHost {
+                            private PhiMiniPlayerHost,
+                            private PhiFolderPreviewHost {
  public:
   // `agent` hosts the window as a HIDDEN agent Space: the shell is created
   // off-screen and off the taskbar (WS_EX_TOOLWINDOW), shown without
@@ -2358,6 +2363,28 @@ class PhiShellWindow : public PhiHitSource,
   // lane 1 cluster M). Nothing else creates, shows or hides either one.
   std::unique_ptr<PhiNativePagesHost> native_pages_;
   void UpdateTabPreview();  // Re-aims the card at the hovered row.
+  // The sidebar folder preview (phi_folder_preview.h, the Mac's
+  // BookmarkFolderPreview): the hover over a collapsed bookmark folder or
+  // the collapsed Space root arms it.
+  std::unique_ptr<PhiFolderPreview> folder_preview_;
+  void UpdateFolderPreview();
+  // The row an open folder preview hangs off, as a hover: it keeps the
+  // row's wash while the pointer is on the preview. kNone when none.
+  HoverKind FolderPreviewHoverKind(int* index) const;
+  // PhiFolderPreviewHost:
+  HWND FolderPreviewOwner() const override;
+  PhiPalette FolderPreviewPalette() const override;
+  std::vector<PhiStoredRowView> FolderPreviewChildren(
+      const std::string& parent_guid) const override;
+  bool FolderPreviewAnchor(const PhiFolderPreviewSource& source,
+                           RECT* screen) const override;
+  bool FolderPreviewAllowed() const override;
+  void FolderPreviewOpen(const PhiStoredRowView& row) override;
+  void FolderPreviewPresentationChanged() override;
+  bool FolderPreviewFavicon(const std::string& url,
+                            std::vector<unsigned char>* bgra,
+                            int* width,
+                            int* height) override;
 
   // Whether to offer the reader control for the active tab: upstream's
   // distiller verdict OR the reader extension's own probe — either alone is

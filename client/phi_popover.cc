@@ -139,7 +139,8 @@ void PhiPopover::Show() {
   // the focus, is not already up, and draws itself (a per-pixel layered
   // surface has its own way in). Hover cards, toasts and HUDs keep their
   // own slides and fades.
-  if (options_.activate && !options_.layered && !::IsWindowVisible(hwnd())) {
+  if (options_.activate && options_.pop_in && !options_.layered &&
+      !::IsWindowVisible(hwnd())) {
     PhiPopIn(hwnd(), has_pop_source_ ? &pop_source_ : nullptr);
   }
   ::ShowWindow(hwnd(), options_.activate ? SW_SHOW : SW_SHOWNOACTIVATE);

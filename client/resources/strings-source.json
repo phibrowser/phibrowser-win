@@ -9668,6 +9668,62 @@
     "zh-Hant": "完成工作"
    }
   },
+  "sidebar.folderPreview.lastOpened.days.one": {
+   "comment": "Mac key (translations by key); sidebar folder preview (phi_folder_preview.cc, PHI-2468): time since a page was last opened, second line of its row; {0} is the number of calendar days, singular",
+   "en": "{0} day ago",
+   "interim": {
+    "ja": "{0}日前",
+    "ko": "{0}일 전",
+    "zh-Hans": "{0} 天前",
+    "zh-Hant": "{0} 天前"
+   }
+  },
+  "sidebar.folderPreview.lastOpened.days.other": {
+   "comment": "Mac key (translations by key); sidebar folder preview (phi_folder_preview.cc, PHI-2468): time since a page was last opened, second line of its row; {0} is the number of calendar days, plural",
+   "en": "{0} days ago",
+   "interim": {
+    "ja": "{0}日前",
+    "ko": "{0}일 전",
+    "zh-Hans": "{0} 天前",
+    "zh-Hant": "{0} 天前"
+   }
+  },
+  "sidebar.folderPreview.lastOpened.hours.one": {
+   "comment": "Mac key (translations by key); sidebar folder preview (phi_folder_preview.cc, PHI-2468): time since a page was last opened earlier today; {0} is the number of hours, singular",
+   "en": "{0} hour ago",
+   "interim": {
+    "ja": "{0}時間前",
+    "ko": "{0}시간 전",
+    "zh-Hans": "{0} 小时前",
+    "zh-Hant": "{0} 小時前"
+   }
+  },
+  "sidebar.folderPreview.lastOpened.hours.other": {
+   "comment": "Mac key (translations by key); sidebar folder preview (phi_folder_preview.cc, PHI-2468): time since a page was last opened earlier today; {0} is the number of hours, plural",
+   "en": "{0} hours ago",
+   "interim": {
+    "ja": "{0}時間前",
+    "ko": "{0}시간 전",
+    "zh-Hans": "{0} 小时前",
+    "zh-Hant": "{0} 小時前"
+   }
+  },
+  "sidebar.folderPreview.lastOpened.minutes": {
+   "comment": "Mac key (translations by key); sidebar folder preview (phi_folder_preview.cc, PHI-2468): time since a page was last opened; {0} is the number of minutes (1-59)",
+   "en": "{0} min ago"
+  },
+  "sidebar.folderPreview.lastOpened.yesterday": {
+   "comment": "Mac key (translations by key); sidebar folder preview (phi_folder_preview.cc, PHI-2468): shown under a page's title when it was last opened yesterday",
+   "en": "Yesterday"
+  },
+  "sidebar.folderPreview.noResults": {
+   "comment": "Mac key (translations by key); sidebar folder preview (phi_folder_preview.cc, PHI-2468): shown in place of the page list when no title or address matches the search",
+   "en": "No Matching Pages"
+  },
+  "sidebar.folderPreview.searchPlaceholder": {
+   "comment": "Mac key (translations by key); sidebar folder preview (phi_folder_preview.cc, PHI-2468): the search field's placeholder; searches titles and addresses in the folder or Space, subfolders included. {0} is the folder or Space name",
+   "en": "Search {0}…"
+  },
   "sidebar.groupName": {
    "comment": "sidebar — used at phi_shell_window.cc:5466",
    "en": "Group name:",

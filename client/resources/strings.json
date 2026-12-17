@@ -15806,6 +15806,94 @@
    "zh-Hans": "完成任务",
    "zh-Hant": "完成工作"
   },
+  "sidebar.folderPreview.lastOpened.days.one": {
+   "de": "vor {0} Tag",
+   "en": "{0} day ago",
+   "es": "Hace {0} día",
+   "fr": "Il y a {0} jour",
+   "ja": "{0}日前",
+   "ko": "{0}일 전",
+   "nl": "{0} dag geleden",
+   "zh-Hans": "{0} 天前",
+   "zh-Hant": "{0} 天前"
+  },
+  "sidebar.folderPreview.lastOpened.days.other": {
+   "de": "vor {0} Tagen",
+   "en": "{0} days ago",
+   "es": "Hace {0} días",
+   "fr": "Il y a {0} jours",
+   "ja": "{0}日前",
+   "ko": "{0}일 전",
+   "nl": "{0} dagen geleden",
+   "zh-Hans": "{0} 天前",
+   "zh-Hant": "{0} 天前"
+  },
+  "sidebar.folderPreview.lastOpened.hours.one": {
+   "de": "vor {0} Stunde",
+   "en": "{0} hour ago",
+   "es": "Hace {0} hora",
+   "fr": "Il y a {0} heure",
+   "ja": "{0}時間前",
+   "ko": "{0}시간 전",
+   "nl": "{0} uur geleden",
+   "zh-Hans": "{0} 小时前",
+   "zh-Hant": "{0} 小時前"
+  },
+  "sidebar.folderPreview.lastOpened.hours.other": {
+   "de": "vor {0} Stunden",
+   "en": "{0} hours ago",
+   "es": "Hace {0} horas",
+   "fr": "Il y a {0} heures",
+   "ja": "{0}時間前",
+   "ko": "{0}시간 전",
+   "nl": "{0} uur geleden",
+   "zh-Hans": "{0} 小时前",
+   "zh-Hant": "{0} 小時前"
+  },
+  "sidebar.folderPreview.lastOpened.minutes": {
+   "de": "vor {0} Min.",
+   "en": "{0} min ago",
+   "es": "Hace {0} min",
+   "fr": "Il y a {0} min",
+   "ja": "{0}分前",
+   "ko": "{0}분 전",
+   "nl": "{0} min geleden",
+   "zh-Hans": "{0} 分钟前",
+   "zh-Hant": "{0} 分鐘前"
+  },
+  "sidebar.folderPreview.lastOpened.yesterday": {
+   "de": "Gestern",
+   "en": "Yesterday",
+   "es": "Ayer",
+   "fr": "Hier",
+   "ja": "昨日",
+   "ko": "어제",
+   "nl": "Gisteren",
+   "zh-Hans": "昨天",
+   "zh-Hant": "昨天"
+  },
+  "sidebar.folderPreview.noResults": {
+   "de": "Keine passenden Seiten",
+   "en": "No Matching Pages",
+   "es": "No hay páginas que coincidan",
+   "fr": "Aucune page correspondante",
+   "ja": "一致するページがありません",
+   "ko": "일치하는 페이지 없음",
+   "nl": "Geen overeenkomende pagina’s",
+   "zh-Hans": "没有匹配的页面",
+   "zh-Hant": "沒有符合的頁面"
+  },
+  "sidebar.folderPreview.searchPlaceholder": {
+   "de": "{0} durchsuchen…",
+   "en": "Search {0}…",
+   "es": "Buscar en {0}…",
+   "fr": "Rechercher dans {0}…",
+   "ja": "{0}を検索…",
+   "ko": "{0} 검색…",
+   "nl": "Zoek in {0}…",
+   "zh-Hans": "搜索 {0}…",
+   "zh-Hant": "搜尋 {0}…"
+  },
   "sidebar.groupName": {
    "de": "Gruppenname:",
    "en": "Group name:",

@@ -18,6 +18,8 @@
 
 namespace phi_client {
 
+struct PhiStoredRowView;  // phi_shell_window.h
+
 // ---------------------------------------------------------------------------
 // THE PURE HALF — no Win32, no framework, no paint. A rule of the view
 // that is a decision rather than drawing, so it is tested on the Linux
@@ -800,6 +802,17 @@ class PhiSidebarView {
     RECT more_box{};
   };
   const SpaceRootRow& space_root() const { return space_root_; }
+  // The sidebar folder preview's anchor (PhiFolderPreview): the visible pill
+  // of the COLLAPSED folder `guid`, or of the collapsed Space root when
+  // `space_root`, in the rows' coordinates and cut to the band's viewport.
+  // False when that row is not on screen, expanded or no folder.
+  bool CollapsedRowPill(bool space_root,
+                        const std::string& guid,
+                        RECT* pill) const;
+  // Opens or focuses a stored bookmark the way a click on its row does,
+  // including one inside a collapsed folder (the folder preview's rows):
+  // notes it seen, binds a split bookmark's panes.
+  void OpenStoredRow(const PhiStoredRowView& row);
   // No bookmark in the tree at all, whatever the root is hiding.
   bool OutlineEmpty() const { return sidebar_tree_.bookmarks.empty(); }
   SidebarKey SpaceRootKey() const;

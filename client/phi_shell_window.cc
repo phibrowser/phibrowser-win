@@ -79,6 +79,7 @@
 #include "client/phi_fluent.h"
 #include "client/phi_menu_paint.h"
 #include "client/phi_modal_scope.h"
+#include "client/phi_popover.h"
 #include "client/phi_i18n.h"
 #include "client/phi_new_tab_page.h"
 #include "client/phi_notification_cards.h"
@@ -1964,6 +1965,7 @@ PhiShellWindow::~PhiShellWindow() {
   // side effect of the shell's DestroyWindow on one that is half gone.
   omnibox_->HideFloating(/*focus_content=*/false);
   tab_preview_.reset();
+  folder_preview_.reset();
   sidebar_.reset();
   native_pages_->Shutdown();
   spaces_->Shutdown();
@@ -3873,10 +3875,21 @@ HFONT PhiShellWindow::SidebarTextFont() const {
 }
 
 PhiChromeHover PhiShellWindow::SidebarHoverKind() const {
+  int index = -1;
+  if (hover_kind_ == HoverKind::kNone) {
+    // The row an open folder preview hangs off stays hovered-looking while
+    // the pointer is on the preview (the Mac's isHoverPinned).
+    return FolderPreviewHoverKind(&index);
+  }
   return hover_kind_;
 }
 
 int PhiShellWindow::SidebarHoverIndex() const {
+  int index = -1;
+  if (hover_kind_ == HoverKind::kNone &&
+      FolderPreviewHoverKind(&index) != HoverKind::kNone) {
+    return index;
+  }
   return hover_index_;
 }
 
@@ -5480,6 +5493,7 @@ void PhiShellWindow::SetHover(HoverKind kind, int index) {
   }
   spaces_->UpdateHoverCard(kind == HoverKind::kChip ? index : -1);
   UpdateTabPreview();
+  UpdateFolderPreview();
   const RECT after = HoverRect(kind, index);
   if (!shell_hwnd_) {
     return;
@@ -6511,6 +6525,234 @@ void PhiShellWindow::UpdateTabPreview() {
     tab_preview_ = std::make_unique<PhiTabPreview>(this);
   }
   tab_preview_->PointerEntered(target);
+}
+
+void PhiShellWindow::UpdateFolderPreview() {
+  if (!sidebar_ || agent_) {
+    return;
+  }
+  // The Mac's BookmarkCellView / SpaceRootCellView hover: a collapsed folder
+  // row or a collapsed Space root arms the preview; any other hover (or
+  // none) cancels a pending one. An open preview tracks the pointer itself.
+  PhiFolderPreviewSource source;
+  bool eligible = false;
+  if (!sidebar_->drag_active() && !sidebar_->drag_armed()) {
+    if (hover_kind_ == HoverKind::kBookmark) {
+      const std::vector<ShortcutRow>& rows = sidebar_->bookmarks();
+      if (hover_index_ >= 0 && hover_index_ < static_cast<int>(rows.size())) {
+        const ShortcutRow& row = rows[static_cast<size_t>(hover_index_)];
+        if (row.folder && !row.expanded) {
+          source.guid = row.guid;
+          source.title = row.title;
+          eligible = true;
+        }
+      }
+    } else if (hover_kind_ == HoverKind::kSpaceRoot) {
+      const PhiSidebarView::SpaceRootRow& root = sidebar_->space_root();
+      if (root.shown && !root.expanded) {
+        source.space_root = true;
+        source.title = root.title;
+        eligible = true;
+      }
+    }
+  }
+  if (!eligible) {
+    if (folder_preview_) {
+      folder_preview_->SetHovering(nullptr);
+    }
+    return;
+  }
+  if (!folder_preview_) {
+    folder_preview_ = std::make_unique<PhiFolderPreview>(
+        static_cast<PhiFolderPreviewHost*>(this));
+  }
+  folder_preview_->SetHovering(&source);
+}
+
+PhiChromeHover PhiShellWindow::FolderPreviewHoverKind(int* index) const {
+  *index = -1;
+  if (!folder_preview_ || !folder_preview_->presented() || !sidebar_) {
+    return HoverKind::kNone;
+  }
+  const PhiFolderPreviewSource& source = folder_preview_->source();
+  if (source.space_root) {
+    return sidebar_->space_root().shown ? HoverKind::kSpaceRoot
+                                        : HoverKind::kNone;
+  }
+  const std::vector<ShortcutRow>& rows = sidebar_->bookmarks();
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (rows[i].guid == source.guid) {
+      *index = static_cast<int>(i);
+      return HoverKind::kBookmark;
+    }
+  }
+  return HoverKind::kNone;
+}
+
+HWND PhiShellWindow::FolderPreviewOwner() const {
+  return shell_hwnd_;
+}
+
+PhiPalette PhiShellWindow::FolderPreviewPalette() const {
+  return CurrentPalette();
+}
+
+std::vector<PhiStoredRowView> PhiShellWindow::FolderPreviewChildren(
+    const std::string& parent_guid) const {
+  if (!services_.sidebar) {
+    return {};
+  }
+  return services_.sidebar->BookmarkRows(slot_.value, parent_guid);
+}
+
+bool PhiShellWindow::FolderPreviewAnchor(const PhiFolderPreviewSource& source,
+                                         RECT* screen) const {
+  if (!sidebar_ || !shell_hwnd_ || !::IsWindowVisible(shell_hwnd_) ||
+      ::IsIconic(shell_hwnd_)) {
+    return false;
+  }
+  // The rows are on screen: in the docked sidebar, or on the slid-in
+  // floating panel (whose coordinates LayoutToScreen maps).
+  if (sidebar_collapsed_ && !floating_expanded_) {
+    return false;
+  }
+  RECT pill = {};
+  if (!sidebar_->CollapsedRowPill(source.space_root, source.guid, &pill)) {
+    return false;
+  }
+  if (sidebar_collapsed_) {
+    // The rows are the slid-in panel's. LayoutToScreen maps through the
+    // panel only inside its own turns (floating_layout_); the preview asks
+    // from its timers, outside them.
+    if (!floating_sidebar_ || !::IsWindowVisible(floating_sidebar_)) {
+      return false;
+    }
+    POINT corners[2] = {{pill.left, pill.top - floating_offset_y_},
+                        {pill.right, pill.bottom - floating_offset_y_}};
+    ::MapWindowPoints(floating_sidebar_, nullptr, corners, 2);
+    *screen = {corners[0].x, corners[0].y, corners[1].x, corners[1].y};
+    return true;
+  }
+  *screen = LayoutToScreen(pill);
+  return true;
+}
+
+bool PhiShellWindow::FolderPreviewAllowed() const {
+  if (!shell_hwnd_ || !sidebar_) {
+    return false;
+  }
+  // The window is in front (the Mac's isKeyWindow): the preview takes the
+  // keyboard, which must not be pulled out of another window or app.
+  const HWND foreground = ::GetForegroundWindow();
+  if (foreground != shell_hwnd_ &&
+      (!floating_sidebar_ || foreground != floating_sidebar_)) {
+    return false;
+  }
+  // Not over native text input in progress: the address field, a rename
+  // field, a form of this window (the Mac's isEditingText).
+  if (omnibox_->FieldHasFocus()) {
+    return false;
+  }
+  if (const HWND focus = ::GetFocus();
+      focus && focus != shell_hwnd_ &&
+      ::GetAncestor(focus, GA_ROOTOWNER) == shell_hwnd_) {
+    wchar_t cls[32] = {};
+    ::GetClassNameW(focus, cls, 32);
+    if (::lstrcmpiW(cls, L"Edit") == 0 || ::wcsncmp(cls, L"RichEdit", 8) == 0) {
+      return false;
+    }
+  }
+  // No menu, modal, drag or popover up over the window (the Mac's
+  // hasPopover): taking the keyboard would close a popover such as the
+  // folder icon picker under the pointer.
+  GUITHREADINFO gui = {sizeof(gui)};
+  if (::GetGUIThreadInfo(0, &gui) &&
+      (gui.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE))) {
+    return false;
+  }
+  if (PhiModalDepthFor(shell_hwnd_) > 0 || sidebar_->drag_armed() ||
+      floating_flyout_) {
+    return false;
+  }
+  struct Probe {
+    HWND shell;
+    bool found;
+  } probe = {shell_hwnd_, false};
+  ::EnumThreadWindows(
+      ::GetCurrentThreadId(),
+      [](HWND hwnd, LPARAM lparam) -> BOOL {
+        Probe* p = reinterpret_cast<Probe*>(lparam);
+        if (!::IsWindowVisible(hwnd) || !PhiPopover::IsPopoverWindow(hwnd) ||
+            (::GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE) ||
+            ::GetAncestor(hwnd, GA_ROOTOWNER) != p->shell) {
+          return TRUE;
+        }
+        p->found = true;
+        return FALSE;
+      },
+      reinterpret_cast<LPARAM>(&probe));
+  return !probe.found;
+}
+
+void PhiShellWindow::FolderPreviewOpen(const PhiStoredRowView& row) {
+  if (sidebar_) {
+    sidebar_->OpenStoredRow(row);
+  }
+}
+
+void PhiShellWindow::FolderPreviewPresentationChanged() {
+  // The anchored row keeps (or drops) its hover wash.
+  if (!shell_hwnd_ || !sidebar_) {
+    return;
+  }
+  int index = -1;
+  HoverKind kind = FolderPreviewHoverKind(&index);
+  if (kind == HoverKind::kNone && folder_preview_) {
+    // Just closed: repaint where its row was.
+    const PhiFolderPreviewSource& source = folder_preview_->source();
+    if (source.space_root) {
+      kind = HoverKind::kSpaceRoot;
+    } else {
+      const std::vector<ShortcutRow>& rows = sidebar_->bookmarks();
+      for (size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i].guid == source.guid) {
+          kind = HoverKind::kBookmark;
+          index = static_cast<int>(i);
+          break;
+        }
+      }
+    }
+  }
+  const RECT r = HoverRect(kind, index);
+  if (r.right > r.left && r.bottom > r.top) {
+    ::InvalidateRect(shell_hwnd_, &r, FALSE);
+  }
+}
+
+bool PhiShellWindow::FolderPreviewFavicon(const std::string& url,
+                                          std::vector<unsigned char>* bgra,
+                                          int* width,
+                                          int* height) {
+  const BrowserId browser = active_browser_id();
+  if (!framework_ || !browser.valid() || url.empty()) {
+    return false;
+  }
+  int w = 0;
+  int h = 0;
+  const unsigned char* pixels =
+      framework_->FaviconForUrlBgra(browser.value, url.c_str(), &w, &h);
+  if (!pixels || w <= 0 || h <= 0) {
+    return false;
+  }
+  const size_t bytes = static_cast<size_t>(w) * h * 4;
+  // SAFETY: FaviconForUrlBgra reports the dimensions of the buffer it just
+  // returned (scratch, valid until its next call: copied here).
+  const auto span =
+      UNSAFE_BUFFERS(base::span<const unsigned char>(pixels, bytes));
+  bgra->assign(span.begin(), span.end());
+  *width = w;
+  *height = h;
+  return true;
 }
 
 void PhiShellWindow::SetAgentVisible(bool visible,
@@ -8503,6 +8745,9 @@ void PhiShellWindow::OnChromeClick(int x, int y) {
   // stays down until the pointer leaves the row it was pressed on.
   if (tab_preview_) {
     tab_preview_->Cancel();
+  }
+  if (folder_preview_) {
+    folder_preview_->Cancel();  // The Mac closes it on the row's press.
   }
   DismissChromeTip();  // Likewise the button's tooltip.
   CloseExtensionPopup();
@@ -11143,6 +11388,9 @@ void PhiShellWindow::OnChromeContextMenu(int x, int y) {
   }
   DismissChromeTip();
   CloseExtensionPopup();
+  if (folder_preview_) {
+    folder_preview_->Cancel();
+  }
   const POINT pt = {x, y};
   const RECT toggle_rc = ComputeLayout().sidebar_toggle;
   if (::PtInRect(&toggle_rc, pt)) {

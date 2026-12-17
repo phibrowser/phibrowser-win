@@ -4181,6 +4181,67 @@ void PhiSidebarView::OpenOrFocusPinned(const std::string& guid,
   }
 }
 
+bool PhiSidebarView::CollapsedRowPill(bool space_root,
+                                      const std::string& guid,
+                                      RECT* pill) const {
+  RECT frame = {};
+  RECT bounds = {};
+  int depth = 0;
+  if (space_root) {
+    if (!space_root_.shown || space_root_.expanded) {
+      return false;
+    }
+    frame = space_root_.frame;
+    bounds = space_root_.bounds;
+  } else {
+    const auto row = std::find_if(
+        bookmarks_.begin(), bookmarks_.end(),
+        [&](const ShortcutRow& r) { return r.guid == guid; });
+    if (row == bookmarks_.end() || !row->folder || row->expanded) {
+      return false;
+    }
+    frame = row->frame;
+    bounds = row->bounds;
+    depth = row->depth;
+  }
+  // The pill the row paints (PaintStoredRows): inset by the row pad and,
+  // for an outline row, indented by its depth.
+  frame.top += Scaled(kRowPad);
+  frame.bottom -= Scaled(kRowPad);
+  if (!space_root) {
+    frame.left = std::min(
+        frame.left + OutlineIndentDepth(depth) * Scaled(kBookmarkIndent),
+        frame.right - Scaled(kFaviconSlot) - Scaled(12));
+  }
+  // `bounds` is the row cut to the band's viewport: empty once scrolled out.
+  return ::IntersectRect(pill, &frame, &bounds) != FALSE;
+}
+
+void PhiSidebarView::OpenStoredRow(const PhiStoredRowView& view) {
+  if (!framework_ || view.guid.empty() || view.folder) {
+    return;
+  }
+  if (view.url_b.empty()) {
+    OpenOrFocusPinned(view.guid, view.url);  // Notes it seen.
+    return;
+  }
+  if (sidebar_host_) {
+    sidebar_host_->NoteStoredRowSeen(view.guid);
+  }
+  ShortcutRow row;
+  row.guid = view.guid;
+  row.url = view.url;
+  row.url_b = view.url_b;
+  row.layout = view.layout;
+  for (const PhiStoredRowView::ExtraPane& pane : view.more) {
+    ShortcutRow::ExtraPane extra;
+    extra.url = pane.url;
+    extra.title = base::UTF8ToWide(pane.title);
+    row.more.push_back(std::move(extra));
+  }
+  OpenStoredSplit(row);
+}
+
 std::string PhiSidebarView::OpenPinAt(POINT pt, int* pane) const {
   *pane = -1;
   for (const ShortcutRow& pin : pinned_) {
