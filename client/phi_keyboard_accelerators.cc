@@ -243,6 +243,27 @@ bool PhiKeyboardAccelerators::OnUnhandledPageKey(UINT vk,
   return preferences_.IsDisplacedDefaultChord(vk, ctrl, shift, alt);
 }
 
+bool PhiKeyboardAccelerators::RunPageMenuCommand(std::string_view command) {
+  UINT id = 0;
+  if (command == "folio.save") {
+    id = kCmdSaveToFolio;
+  } else if (command == "capture.area") {
+    id = kCmdCaptureArea;
+  } else if (command == "capture.page") {
+    id = kCmdCaptureFullPage;
+  } else {
+    return false;
+  }
+  // The menu was opened on the focused window's page; the command re-checks
+  // that page (an http(s) page, not off the record for Folio) as it does for
+  // its shortcut.
+  const HWND shell = host_.FocusedShellHwnd();
+  if (!shell) {
+    return false;
+  }
+  return PhiAppMenu::PostAccelerator(shell, id, BrowserId{});
+}
+
 bool PhiKeyboardAccelerators::TakeSidebarTogglePress() {
   if (toggle_sidebar_ran_) {
     return false;

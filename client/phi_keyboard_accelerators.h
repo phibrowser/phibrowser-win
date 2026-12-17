@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "client/phi_ids.h"
@@ -142,6 +143,10 @@ class PhiKeyboardAccelerators {
   // OnUnhandledPageKey): runs the shortcut the hook let through. True when
   // the chord was one of ours, so Chromium's own accelerator stays out.
   bool OnUnhandledPageKey(UINT vk, bool ctrl, bool shift, bool alt);
+  // One of Phi's rows on the page's right-click menu (framework ABI 19,
+  // PHI-2099): runs its app-menu command in the focused window, as the
+  // command's shortcut would. True for a known command.
+  bool RunPageMenuCommand(std::string_view command);
   // What a key-down does to the Alt-solo state: VK_MENU arms it (a key
   // REPEAT is still a solo hold and leaves it as it was); any other
   // key-down ends it. Pure.

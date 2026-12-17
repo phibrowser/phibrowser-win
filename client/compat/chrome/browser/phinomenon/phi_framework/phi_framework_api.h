@@ -880,6 +880,16 @@ class PHI_ABI_INTERFACE PhiFrameworkDelegate {
                               int count,
                               bool cold_start,
                               bool* taken) {}
+
+  // --- Phi rows on the page context menu (ABI 19, PHI-2099) -----------------
+  // One of Phi's own rows on the web-content context menu was clicked on the
+  // tab `tab_id` (SESSION id) of `window_id`: "folio.save" (Save to Folio),
+  // "capture.area" (Capture area...) or "capture.page" (Capture full page).
+  // The client runs it as its app menu runs the same command. `command` is
+  // valid for the call only.
+  virtual void OnPageMenuCommand(int64_t window_id,
+                                 int64_t tab_id,
+                                 const char* command) {}
 };
 
 // Client → framework. Implemented by the framework and handed to the client
@@ -2415,7 +2425,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 18;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 19;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework

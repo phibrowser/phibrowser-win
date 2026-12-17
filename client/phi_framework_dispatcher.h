@@ -81,6 +81,9 @@ class PhiFrameworkDispatcher : public phi_framework::PhiFrameworkDelegate {
                           bool shift,
                           bool alt,
                           bool* handled) override;
+  void OnPageMenuCommand(int64_t window_id,
+                         int64_t tab_id,
+                         const char* command) override;
   void GetPhiSyncAccessToken(phi_framework::PhiStringSink* token) override;
   void GetPhiSyncAccount(int* state,
                          phi_framework::PhiStringSink* subject,

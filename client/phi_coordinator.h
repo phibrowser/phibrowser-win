@@ -14,6 +14,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -174,6 +175,11 @@ class PhiCoordinator : public SidebarHost,
   bool OnUnhandledPageKey(int vk, bool ctrl, bool shift, bool alt) {
     return accelerators_ && accelerators_->OnUnhandledPageKey(
                                 static_cast<UINT>(vk), ctrl, shift, alt);
+  }
+  // One of Phi's rows on the page's right-click menu (PHI-2099): "folio.save",
+  // "capture.area" or "capture.page". True when it was one of those.
+  bool OnPageMenuCommand(std::string_view command) {
+    return accelerators_ && accelerators_->RunPageMenuCommand(command);
   }
   bool OnHostedWindowShow(BrowserId browser, bool activate);
   bool OnHostedWindowFullscreen(BrowserId browser,

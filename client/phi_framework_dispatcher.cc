@@ -199,6 +199,16 @@ void PhiFrameworkDispatcher::OnUnhandledPageKey(int64_t window_id,
   *handled = coordinator_.OnUnhandledPageKey(vk, ctrl, shift, alt);
 }
 
+void PhiFrameworkDispatcher::OnPageMenuCommand(int64_t window_id,
+                                               int64_t tab_id,
+                                               const char* command) {
+  // Phi's own rows on the page's right-click menu (framework ABI 19,
+  // PHI-2099): run like the app-menu command of the same name.
+  LOG(INFO) << "[PhiClient] page menu " << (command ? command : "")
+            << " win=" << window_id << " tab=" << tab_id;
+  coordinator_.OnPageMenuCommand(command ? command : "");
+}
+
 // --- Phi sync (Chromium's side of it; PhiChromiumSync) --------------------
 
 namespace {
