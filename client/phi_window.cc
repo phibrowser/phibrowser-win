@@ -182,12 +182,15 @@ int PhiLerpInt(int from, int to, double t) {
 #include <dwmapi.h>
 #include <windowsx.h>
 
+#include <iterator>
 #include <map>
 #include <utility>
 
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
+#include "base/logging.h"
 #include "base/no_destructor.h"
+#include "base/strings/utf_string_conversions.h"
 #include "client/phi_animator.h"
 #include "client/phi_dwrite.h"
 #include "client/phi_theme_bus.h"
@@ -601,6 +604,26 @@ PhiWindow::PhiWindow() : fonts_(96) {
 }
 
 PhiWindow::~PhiWindow() {
+  // A surface deleted while its HWND lives on (PHI-2500): the HWND would
+  // keep this object in GWLP_USERDATA, and the next message Windows sends
+  // it — WM_ACTIVATEAPP goes to every top-level window of the thread,
+  // hidden ones too, whenever another app takes or gives the foreground —
+  // calls a virtual on freed memory. Unhook it first, then let it die.
+  // Every owner should have destroyed it already; the log names the class
+  // that did not.
+  if (hwnd_ && ::IsWindow(hwnd_)) {
+    wchar_t name[64] = {};
+    ::GetClassNameW(hwnd_, name, static_cast<int>(std::size(name)));
+    LOG(WARNING) << "[PhiWindow] deleted with its window alive: class "
+                 << base::WideToUTF8(name);
+    if (reinterpret_cast<PhiWindow*>(::GetWindowLongPtrW(
+            hwnd_, GWLP_USERDATA)) == this) {
+      ::SetWindowLongPtrW(hwnd_, GWLP_USERDATA, 0);
+    }
+    HWND hwnd = hwnd_;
+    hwnd_ = nullptr;
+    ::DestroyWindow(hwnd);  // Thunk now hands it to DefWindowProc only.
+  }
   if (theme_registered_) {
     PhiThemeBus::Get().Unregister(this);
     theme_registered_ = false;
