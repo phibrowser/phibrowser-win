@@ -87,6 +87,8 @@ class PhiTabArchiveStore {
 
   // --- Archives ---
   bool Save(const PhiTabArchiveRecord& record);
+  // Every record in one transaction: all saved, or none.
+  bool Save(const std::vector<PhiTabArchiveRecord>& records);
   bool Remove(const std::vector<std::string>& ids);
   std::optional<PhiTabArchiveRecord> Get(const std::string& id) const;
   // Newest first; `include_pending` false hides records whose close is in
@@ -123,7 +125,8 @@ class PhiTabArchiveStore {
 // and split shape; one whose profile is Off, or with a member URL that is
 // not archivable, is skipped whole. The rest are saved committed (the tabs
 // are already gone), reason "manuallyArchived", stamped `now_ms`, with ids
-// from `new_id`. Returns the ids saved, in draft order.
+// from `new_id`, in one transaction. Returns the ids saved, in draft order
+// (none if the transaction failed).
 std::vector<std::string> PhiTabArchiveSaveClosed(
     PhiTabArchiveStore& store,
     std::vector<PhiTabArchiveRecord> drafts,

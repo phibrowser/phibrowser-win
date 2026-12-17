@@ -347,6 +347,25 @@ bool PhiTabArchiveStore::Save(const PhiTabArchiveRecord& record) {
   return insert.Step() == SQLITE_DONE;
 }
 
+bool PhiTabArchiveStore::Save(const std::vector<PhiTabArchiveRecord>& records) {
+  if (!Exec("BEGIN;")) {
+    return false;
+  }
+  for (const PhiTabArchiveRecord& record : records) {
+    if (!Save(record)) {
+      Exec("ROLLBACK;");
+      return false;
+    }
+  }
+  if (Exec("COMMIT;")) {
+    return true;
+  }
+  // A failed COMMIT can leave the transaction open: end it, or the next
+  // BEGIN on this connection fails.
+  Exec("ROLLBACK;");
+  return false;
+}
+
 bool PhiTabArchiveStore::Remove(const std::vector<std::string>& ids) {
   Statement remove(db_, "DELETE FROM tabArchive WHERE id = ?;");
   if (!remove.ok() || !Exec("BEGIN;")) {
@@ -533,6 +552,7 @@ std::vector<std::string> PhiTabArchiveSaveClosed(
   if (drafts.empty()) {
     return saved;
   }
+  std::vector<PhiTabArchiveRecord> records;
   const std::map<std::string, PhiTabArchivePreference> preferences =
       store.Preferences();
   for (PhiTabArchiveRecord& record : drafts) {
@@ -551,9 +571,12 @@ std::vector<std::string> PhiTabArchiveSaveClosed(
     record.last_active_at_ms = now_ms;
     record.reason = "manuallyArchived";
     record.pending = false;
-    if (store.Save(record)) {
-      saved.push_back(record.id);
-    }
+    saved.push_back(record.id);
+    records.push_back(std::move(record));
+  }
+  // One commit for the whole close (Clear All Tabs can close many).
+  if (records.empty() || !store.Save(records)) {
+    saved.clear();
   }
   return saved;
 }
