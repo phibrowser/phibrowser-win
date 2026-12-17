@@ -8168,6 +8168,26 @@
     "zh-Hant": "AI 代理設定檔"
    }
   },
+  "settings.profiles.boundSpaceCount.one": {
+   "comment": "Mac key (translations by key); Settings ▸ Profiles (phi_settings_window.cc): the number of Spaces bound to a profile, on its collapsed row beside the Default badge; {0} is the count, singular",
+   "en": "{0} Space",
+   "interim": {
+    "ja": "{0}個のスペース",
+    "ko": "스페이스 {0}개",
+    "zh-Hans": "{0} 个空间",
+    "zh-Hant": "{0} 個空間"
+   }
+  },
+  "settings.profiles.boundSpaceCount.other": {
+   "comment": "Mac key (translations by key); Settings ▸ Profiles (phi_settings_window.cc): the number of Spaces bound to a profile, on its collapsed row beside the Default badge; {0} is the count, plural",
+   "en": "{0} Spaces",
+   "interim": {
+    "ja": "{0}個のスペース",
+    "ko": "스페이스 {0}개",
+    "zh-Hans": "{0} 个空间",
+    "zh-Hant": "{0} 個空間"
+   }
+  },
   "settings.profiles.createDialog.createButton": {
    "comment": "Mac key (translations by key); the New Profile prompt's confirming button (phi_app_menu.cc, phi_settings_window.cc, phi_create_space_panel.cc)",
    "en": "Create"
@@ -8432,34 +8452,6 @@
     "nl": "{1} · {0} Spaces",
     "zh-Hans": "{1} · {0} 个空间",
     "zh-Hant": "{1} · {0} 個空間"
-   }
-  },
-  "settings.profiles.usedByHint.one": {
-   "comment": "settings — Settings window (phi_settings_window.cc): a profile expander's hint. Plural family: {0} = the count, {1} = the Space names.",
-   "en": "Used by {1} · {0} Space",
-   "translations": {
-    "de": "Verwendet von {1} · {0} Space",
-    "es": "Usado por {1} · {0} Espacio",
-    "fr": "Utilisé par {1} · {0} Espace",
-    "ja": "{1} で使用中 · {0}個のスペース",
-    "ko": "{1}에서 사용 중 · 스페이스 {0}개",
-    "nl": "Gebruikt door {1} · {0} Space",
-    "zh-Hans": "用于 {1} · {0} 个空间",
-    "zh-Hant": "用於 {1} · {0} 個空間"
-   }
-  },
-  "settings.profiles.usedByHint.other": {
-   "comment": "settings — Settings window (phi_settings_window.cc): a profile expander's hint. Plural family: {0} = the count, {1} = the Space names.",
-   "en": "Used by {1} · {0} Spaces",
-   "translations": {
-    "de": "Verwendet von {1} · {0} Spaces",
-    "es": "Usado por {1} · {0} Espacios",
-    "fr": "Utilisé par {1} · {0} Espaces",
-    "ja": "{1} で使用中 · {0}個のスペース",
-    "ko": "{1}에서 사용 중 · 스페이스 {0}개",
-    "nl": "Gebruikt door {1} · {0} Spaces",
-    "zh-Hans": "用于 {1} · {0} 个空间",
-    "zh-Hant": "用於 {1} · {0} 個空間"
    }
   },
   "settings.profiles.usedByLabel": {

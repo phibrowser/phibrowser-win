@@ -13419,6 +13419,28 @@
    "zh-Hans": "智能体个人资料",
    "zh-Hant": "AI 代理設定檔"
   },
+  "settings.profiles.boundSpaceCount.one": {
+   "de": "{0} Space",
+   "en": "{0} Space",
+   "es": "{0} Espacio",
+   "fr": "{0} Espace",
+   "ja": "{0}個のスペース",
+   "ko": "스페이스 {0}개",
+   "nl": "{0} Space",
+   "zh-Hans": "{0} 个空间",
+   "zh-Hant": "{0} 個空間"
+  },
+  "settings.profiles.boundSpaceCount.other": {
+   "de": "{0} Spaces",
+   "en": "{0} Spaces",
+   "es": "{0} Espacios",
+   "fr": "{0} Espaces",
+   "ja": "{0}個のスペース",
+   "ko": "스페이스 {0}개",
+   "nl": "{0} Spaces",
+   "zh-Hans": "{0} 个空间",
+   "zh-Hant": "{0} 個空間"
+  },
   "settings.profiles.createDialog.createButton": {
    "de": "Erstellen",
    "en": "Create",
@@ -13814,28 +13836,6 @@
    "nl": "{1} · {0} Spaces",
    "zh-Hans": "{1} · {0} 个空间",
    "zh-Hant": "{1} · {0} 個空間"
-  },
-  "settings.profiles.usedByHint.one": {
-   "de": "Verwendet von {1} · {0} Space",
-   "en": "Used by {1} · {0} Space",
-   "es": "Usado por {1} · {0} Espacio",
-   "fr": "Utilisé par {1} · {0} Espace",
-   "ja": "{1} で使用中 · {0}個のスペース",
-   "ko": "{1}에서 사용 중 · 스페이스 {0}개",
-   "nl": "Gebruikt door {1} · {0} Space",
-   "zh-Hans": "用于 {1} · {0} 个空间",
-   "zh-Hant": "用於 {1} · {0} 個空間"
-  },
-  "settings.profiles.usedByHint.other": {
-   "de": "Verwendet von {1} · {0} Spaces",
-   "en": "Used by {1} · {0} Spaces",
-   "es": "Usado por {1} · {0} Espacios",
-   "fr": "Utilisé par {1} · {0} Espaces",
-   "ja": "{1} で使用中 · {0}個のスペース",
-   "ko": "{1}에서 사용 중 · 스페이스 {0}개",
-   "nl": "Gebruikt door {1} · {0} Spaces",
-   "zh-Hans": "用于 {1} · {0} 个空间",
-   "zh-Hant": "用於 {1} · {0} 個空間"
   },
   "settings.profiles.usedByLabel": {
    "de": "Verwendet von",

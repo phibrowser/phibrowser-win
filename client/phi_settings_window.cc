@@ -3313,10 +3313,15 @@ void PhiSettingsWindow::BuildProfiles(int* y) {
         continue;
       }
       ++filter_hits_;
-      // The count is a plural family ({0} = the count, {1} = the names).
+      // The count only, as on the Mac's row (a plural family, {0} = the
+      // count). The Space names stay out: beside the Default badge the first
+      // Space, itself called "Default", read as "Used by Default … Default".
+      // The open row's Used by line names them, and search still finds a
+      // profile by them.
       std::wstring hint =
-          bound == 0 ? std::wstring(PhiStr("settings.profiles.unusedStatus"))
-                     : PhiStrN("settings.profiles.usedByHint", bound, {used});
+          bound == 0
+              ? std::wstring(PhiStr("settings.profiles.unusedStatus"))
+              : PhiStrN("settings.profiles.boundSpaceCount", bound, {});
       if (!first) {
         Item divider;
         divider.kind = ItemKind::kDivider;
