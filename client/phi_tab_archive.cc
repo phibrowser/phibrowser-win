@@ -250,6 +250,21 @@ bool PhiTabArchive::Delete(const std::vector<std::string>& ids) {
   return ok;
 }
 
+std::vector<std::string> PhiTabArchive::SaveClosed(
+    std::vector<PhiTabArchiveRecord> drafts) {
+  if (drafts.empty() || !store_.is_open()) {
+    return {};
+  }
+  std::vector<std::string> ids =
+      PhiTabArchiveSaveClosed(store_, std::move(drafts), PhiNowUnixMs(), [] {
+        return base::Uuid::GenerateRandomV4().AsLowercaseString();
+      });
+  if (!ids.empty()) {
+    Notify();
+  }
+  return ids;
+}
+
 void PhiTabArchive::RemoveProfile(const std::string& profile_id) {
   store_.RemoveProfile(profile_id);
   Notify();

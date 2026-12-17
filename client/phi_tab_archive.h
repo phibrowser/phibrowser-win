@@ -68,6 +68,9 @@ class PhiTabArchive {
   // --- Archived Tabs (the History page) ---
   std::vector<PhiTabArchiveRecord> List(const std::string& profile_id) const;
   bool Delete(const std::vector<std::string>& ids);
+  // Tabs the user closed (PhiTabArchiveSaveClosed): the ids saved, which an
+  // Undo of the close hands to Delete.
+  std::vector<std::string> SaveClosed(std::vector<PhiTabArchiveRecord> drafts);
   // Restores entries of one profile into `space_id` (a Space of that
   // profile) in one batch; each entry whose pages all landed leaves the
   // archive. `done(restored ids, error key or "")` runs once — later when

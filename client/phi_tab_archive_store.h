@@ -5,6 +5,7 @@
 #define PHIBROWSER_WIN_CLIENT_PHI_TAB_ARCHIVE_STORE_H_
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -116,6 +117,18 @@ class PhiTabArchiveStore {
   RAW_PTR_EXCLUSION sqlite3* db_ = nullptr;
   uint64_t generation_ = 0;
 };
+
+// Tabs the user closed, archived when their profile's Auto Archive is on
+// (GitHub issue 33). Each draft carries the source profile, Space, members
+// and split shape; one whose profile is Off, or with a member URL that is
+// not archivable, is skipped whole. The rest are saved committed (the tabs
+// are already gone), reason "manuallyArchived", stamped `now_ms`, with ids
+// from `new_id`. Returns the ids saved, in draft order.
+std::vector<std::string> PhiTabArchiveSaveClosed(
+    PhiTabArchiveStore& store,
+    std::vector<PhiTabArchiveRecord> drafts,
+    int64_t now_ms,
+    const std::function<std::string()>& new_id);
 
 }  // namespace phi_client
 

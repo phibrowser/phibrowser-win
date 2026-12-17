@@ -524,4 +524,38 @@ bool PhiTabArchiveStore::PruneActivity(int64_t before_ms) {
   return prune.Step() == SQLITE_DONE;
 }
 
+std::vector<std::string> PhiTabArchiveSaveClosed(
+    PhiTabArchiveStore& store,
+    std::vector<PhiTabArchiveRecord> drafts,
+    int64_t now_ms,
+    const std::function<std::string()>& new_id) {
+  std::vector<std::string> saved;
+  if (drafts.empty()) {
+    return saved;
+  }
+  const std::map<std::string, PhiTabArchivePreference> preferences =
+      store.Preferences();
+  for (PhiTabArchiveRecord& record : drafts) {
+    const auto pref = preferences.find(record.source_profile_id);
+    if (pref == preferences.end() || pref->second.idle_minutes == 0 ||
+        record.members.empty() ||
+        !std::all_of(record.members.begin(), record.members.end(),
+                     [](const PhiTabArchiveRecord::Member& member) {
+                       return PhiTabArchiveIsArchivableUrl(member.url);
+                     })) {
+      continue;
+    }
+    record.id = new_id();
+    record.archived_at_ms = now_ms;
+    // Closed by hand: in use until that moment.
+    record.last_active_at_ms = now_ms;
+    record.reason = "manuallyArchived";
+    record.pending = false;
+    if (store.Save(record)) {
+      saved.push_back(record.id);
+    }
+  }
+  return saved;
+}
+
 }  // namespace phi_client

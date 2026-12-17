@@ -1264,6 +1264,13 @@ class PhiCoordinator : public SidebarHost,
   // Close batches started by a user close (not a Redo): each becomes a
   // history step at its first confirmed removal.
   std::set<uint64_t> close_entries_pending_;
+  // Per close batch (serial): the pages already archived and the Archived
+  // Tabs entries written for them, which an Undo of the batch deletes.
+  struct ClosedArchive {
+    std::set<int> done;
+    std::vector<std::string> ids;
+  };
+  std::map<uint64_t, ClosedArchive> closed_archives_;
   // The shell slots, the browser -> slot map, the kiosks and the creations
   // in flight (docs/architecture-review.md §3.4). Every "which window"
   // question goes through here.
@@ -1351,6 +1358,9 @@ class PhiCoordinator : public SidebarHost,
                                       const PhiClearedTabsBatch& batch,
                                       std::map<int, int>* new_ids = nullptr);
   void NoteClearedTabs(const phi_framework::WindowSnapshot& snapshot);
+  // Archives a close batch's newly confirmed pages when the window's
+  // profile has Auto Archive on (GitHub issue 33).
+  void ArchiveClosedPages(BrowserId browser, const PhiClearedTabsBatch& batch);
   void FolioShowToast(int64_t window_id,
                       const std::wstring& title,
                       const std::wstring& message,
