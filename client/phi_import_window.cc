@@ -264,6 +264,12 @@ void PhiImportWindow::LoadRows() {
     // hasChromeData); the file row always does, last.
     if (source != PhiImportSource::kFile &&
         PhiImportUserDataDir(source).empty()) {
+      if (source == PhiImportSource::kArc && PhiArcPackageInstalled()) {
+        // Installed but never run, or its data moved: the row is left out
+        // as for no Arc at all, and only the log can tell (PHI-2466).
+        LOG(WARNING) << "[Import] Arc row hidden: Arc's package is "
+                        "installed but has no User Data folder";
+      }
       continue;
     }
     Row row;

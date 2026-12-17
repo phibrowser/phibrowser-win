@@ -955,16 +955,60 @@ std::vector<PhiImportDataType> PhiImportOfferedTypes(PhiImportSource source) {
   return types;
 }
 
+bool PhiArcPackageInstalled() {
+  const std::wstring local = LocalAppData();
+  if (local.empty()) {
+    return false;
+  }
+  WIN32_FIND_DATAW found = {};
+  const std::wstring pattern = local + L"\\Packages\\TheBrowserCompany.Arc_*";
+  HANDLE find = ::FindFirstFileW(pattern.c_str(), &found);
+  if (find == INVALID_HANDLE_VALUE) {
+    return false;
+  }
+  bool installed = false;
+  do {
+    installed = installed || (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
+  } while (!installed && ::FindNextFileW(find, &found));
+  ::FindClose(find);
+  return installed;
+}
+
 std::vector<PhiArcSpace> PhiLoadArcSpaces(const std::string& untitled) {
+  // Each way out leaves the Arc row greyed, as on the Mac, with no reason
+  // on screen: the log line is what tells a feedback report which one it
+  // was (PHI-2466). WARNING, so the default log level keeps it.
   const std::wstring path = PhiArcSidebarPath();
-  std::string bytes;
-  if (path.empty() || !PhiReadFileBytes(path, &bytes)) {
+  if (path.empty()) {
+    LOG(WARNING) << "[Import] Arc row unavailable: no Arc data folder";
     return {};
+  }
+  std::string bytes;
+  switch (PhiReadFile(path, &bytes)) {
+    case PhiReadStatus::kOk:
+      break;
+    case PhiReadStatus::kNotFound:
+      LOG(WARNING) << "[Import] Arc row unavailable: StorableSidebar.json "
+                      "is missing (Arc has not saved its sidebar)";
+      return {};
+    case PhiReadStatus::kError:
+      // PhiReadFile logged the Win32 error.
+      LOG(WARNING) << "[Import] Arc row unavailable: StorableSidebar.json "
+                      "is unreadable";
+      return {};
   }
   std::optional<std::vector<PhiArcSpace>> spaces =
       PhiParseArcSidebar(bytes, untitled);
   if (!spaces) {
-    LOG(WARNING) << "[Import] StorableSidebar.json is not Arc's shape";
+    LOG(WARNING) << "[Import] Arc row unavailable: StorableSidebar.json is "
+                    "not Arc's shape ("
+                 << bytes.size() << " bytes)";
+    return {};
+  }
+  if (spaces->empty()) {
+    LOG(WARNING) << "[Import] Arc row unavailable: StorableSidebar.json "
+                    "lists no Space ("
+                 << bytes.size() << " bytes)";
     return {};
   }
   std::stable_sort(spaces->begin(), spaces->end(),

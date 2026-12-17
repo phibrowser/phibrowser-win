@@ -12,6 +12,7 @@
 #include <climits>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <string_view>
 #include <utility>
 
@@ -4266,9 +4267,11 @@ void PhiCoordinator::RunNextImport() {
     run.accepted = run.accepted || started;
     if (started && run.early_result) {
       run.awaiting.reset();
-      LOG(INFO) << "[Import] " << PhiImportSourceKey(source)
-                << (*run.early_result ? " finished" : " failed")
-                << " at once";
+      // A failure is WARNING: the default log level keeps it (PHI-2466).
+      LOG_IF(INFO, *run.early_result)
+          << "[Import] " << PhiImportSourceKey(source) << " finished at once";
+      LOG_IF(WARNING, !*run.early_result)
+          << "[Import] " << PhiImportSourceKey(source) << " failed at once";
       if (!*run.early_result) {
         run.failed.push_back(source);
         if (run.error_code.empty()) {
@@ -4298,8 +4301,10 @@ void PhiCoordinator::NoteImportSourceDone(PhiImportSource source,
                                           bool success) {
   ImportRun& run = *import_run_;
   run.awaiting.reset();
-  LOG(INFO) << "[Import] " << PhiImportSourceKey(source)
-            << (success ? " finished" : " failed");
+  LOG_IF(INFO, success) << "[Import] " << PhiImportSourceKey(source)
+                        << " finished";
+  LOG_IF(WARNING, !success) << "[Import] " << PhiImportSourceKey(source)
+                            << " failed";
   if (!success) {
     run.failed.push_back(source);
     if (run.error_code.empty()) {
@@ -4361,9 +4366,15 @@ void PhiCoordinator::FinishImportRun() {
   if (!persisted && run.error_code.empty()) {
     run.error_code = "bookmark_persistence_failed";
   }
-  LOG(INFO) << "[Import] done: " << landed << " bookmark(s) landed, "
-            << run.failed.size() << " source(s) failed, cookies skipped for "
-            << run.cookies_skipped.size() << " source(s)";
+  // A run that left something out is said at WARNING, so the log a
+  // feedback report carries holds it at the default level (PHI-2466).
+  const bool degraded = !run.failed.empty() || !run.cookies_skipped.empty();
+  std::ostringstream summary;
+  summary << "[Import] done: " << landed << " bookmark(s) landed, "
+          << run.failed.size() << " source(s) failed, cookies skipped for "
+          << run.cookies_skipped.size() << " source(s)";
+  LOG_IF(INFO, !degraded) << summary.str();
+  LOG_IF(WARNING, degraded) << summary.str();
 
   std::vector<std::string> sources, failed;
   for (PhiImportSource source : run.request.sources) {

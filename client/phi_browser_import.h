@@ -176,8 +176,13 @@ bool PhiImportCookiesLocked(PhiImportSource source,
                             const std::string& profile_directory);
 // PhiImportAvailableTypes for this machine's install of `source`.
 std::vector<PhiImportDataType> PhiImportOfferedTypes(PhiImportSource source);
-// Arc's Spaces sorted by title, as the Mac's picker lists them.
+// Arc's Spaces sorted by title, as the Mac's picker lists them. Empty (and
+// a WARNING saying why) when the sidebar is missing, unreadable, not Arc's
+// shape or lists no Space.
 std::vector<PhiArcSpace> PhiLoadArcSpaces(const std::string& untitled);
+// Whether an Arc for Windows package folder is there at all, with or
+// without a User Data folder in it.
+bool PhiArcPackageInstalled();
 // The whole sidebar for the migration, in Arc's order. kNotInstalled: no
 // Arc for Windows data folder; kUnreadable: the folder is there but
 // StorableSidebar.json is missing, unreadable or not Arc's shape.

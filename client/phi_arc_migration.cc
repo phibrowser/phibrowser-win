@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <sstream>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -1200,10 +1202,54 @@ void PhiArcMigration::Finish() {
 }
 
 void PhiArcMigration::ReportFinished() {
-  LOG(INFO) << "[ArcMigration] done: " << report_.profiles_created
-            << " profile(s), " << report_.spaces_created << " Space(s), "
-            << report_.already_present << " already there, "
-            << report_.problems << " problem(s)";
+  std::ostringstream summary;
+  summary << "[ArcMigration] done: " << report_.profiles_created
+          << " profile(s), " << report_.spaces_created << " Space(s), "
+          << report_.already_present << " already there, "
+          << report_.problems << " problem(s)";
+  if (report_.problems == 0) {
+    LOG(INFO) << summary.str();
+  } else {
+    // What needs the user's attention, at WARNING so the log a feedback
+    // report carries holds it at the default level (PHI-2466). Profiles go
+    // by their place in the run, not their names.
+    LOG(WARNING) << summary.str()
+                 << (report_.favorites_left_behind > 0
+                         ? ", Favorites left behind: " +
+                               std::to_string(report_.favorites_left_behind)
+                         : std::string())
+                 << (report_.journal_failed ? ", journal not written" : "")
+                 << (report_.pin_scope_changed ? ", pin scope changed" : "");
+    for (size_t i = 0; i < report_.profiles.size(); ++i) {
+      const ProfileOutcome& p = report_.profiles[i];
+      int bookmarks_failed = 0;
+      for (const SpaceOutcome& space : p.spaces) {
+        bookmarks_failed += space.bookmarks_failed;
+      }
+      const char* data = p.data == DataOutcome::kImported ? "imported"
+                         : p.data == DataOutcome::kFailed ? "FAILED"
+                                                          : "not attempted";
+      // "Not attempted" alone is no problem: a rerun that made no new
+      // Space opens no window for the browser data.
+      const bool troubled = p.data == DataOutcome::kFailed ||
+                            p.cookies_skipped || p.unresolved || p.lost ||
+                            p.reassigned || p.pins_failed > 0 ||
+                            bookmarks_failed > 0;
+      if (!troubled) {
+        continue;
+      }
+      LOG(WARNING) << "[ArcMigration] profile " << (i + 1) << "/"
+                   << report_.profiles.size() << ": browser data " << data
+                   << (p.cookies_skipped ? ", cookies skipped (Arc running)"
+                                         : "")
+                   << (p.unresolved ? ", unresolved" : "")
+                   << (p.lost ? ", lost" : "")
+                   << (p.reassigned ? ", reassigned" : "")
+                   << ", " << p.spaces.size() << " Space(s), "
+                   << bookmarks_failed << " bookmark(s) and " << p.pins_failed
+                   << " pin(s) not written";
+    }
+  }
   stage_ = Stage::kIdle;
   plan_ = PhiArcMigrationPlan();
   journal_ = PhiArcJournal();
