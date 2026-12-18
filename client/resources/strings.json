@@ -5562,6 +5562,31 @@
    "zh-Hans": "垂直标签页",
    "zh-Hant": "垂直分頁"
   },
+  "crashRestore.message": {
+   "en": "Your windows and tabs weren't reopened.",
+   "zh-Hans": "你的窗口和标签页没有重新打开。",
+   "zh-Hant": "你的視窗和分頁沒有重新開啟。"
+  },
+  "crashRestore.notNow": {
+   "en": "Not now",
+   "zh-Hans": "以后再说",
+   "zh-Hant": "以後再說"
+  },
+  "crashRestore.restore": {
+   "en": "Restore windows",
+   "zh-Hans": "恢复窗口",
+   "zh-Hant": "還原視窗"
+  },
+  "crashRestore.title": {
+   "en": "Phi closed unexpectedly",
+   "zh-Hans": "Phi 意外关闭",
+   "zh-Hant": "Phi 意外關閉"
+  },
+  "crashRestore.unavailable": {
+   "en": "Your previous windows can no longer be restored.",
+   "zh-Hans": "之前的窗口已无法恢复。",
+   "zh-Hant": "之前的視窗已無法還原。"
+  },
   "dialog.deleteNamedSpace.title": {
    "de": "„{0}“ löschen?",
    "en": "Delete “{0}”?",

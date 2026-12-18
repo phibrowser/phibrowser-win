@@ -41,6 +41,8 @@ constexpr int kMessageSize = 12;
 // less a margin each side) instead of stretching the toast off the window;
 // past a few lines it ends in an ellipsis.
 constexpr int kMaxWidth = 440;
+// A sticky toast carries two buttons beside its text: it may run wider.
+constexpr int kStickyMaxWidth = 720;
 constexpr int kOwnerMargin = 24;
 constexpr int kTitleMaxLines = 2;
 constexpr int kMessageMaxLines = 3;
@@ -52,6 +54,9 @@ constexpr int kActionPadX = 12;
 constexpr int kActionGap = 12;
 constexpr int kActionRadius = 6;
 constexpr int kActionKey = 1;
+constexpr int kSecondaryKey = 2;
+// A sticky toast (PhiShowStickyToast) sits over the owner's bottom edge.
+constexpr int kBottomOffset = 40;
 constexpr UINT kWrapFlags =
     DT_CENTER | DT_WORDBREAK | DT_EDITCONTROL | DT_END_ELLIPSIS | DT_NOPREFIX;
 
@@ -60,6 +65,9 @@ constexpr UINT kWrapFlags =
 // one lives at a time.
 class Toast;
 Toast* g_toast = nullptr;
+// The sticky toast lives beside the transient one: a transient toast never
+// replaces it, and a newer sticky one does.
+Toast* g_sticky = nullptr;
 
 class Toast : public PhiPopover {
  public:
@@ -78,6 +86,17 @@ class Toast : public PhiPopover {
 
   ~Toast() override = default;
 
+  // A second button left of the action (PhiShowStickyToast's "Not now").
+  void SetSecondary(std::wstring label, std::function<void()> action) {
+    secondary_label_ = std::move(label);
+    secondary_ = std::move(action);
+  }
+  // Stays until a button is clicked or PhiDismissStickyToast: no timer, not
+  // topmost (an owned window stays above its owner anyway), over the owner's
+  // bottom edge.
+  void SetSticky() { sticky_ = true; }
+  bool sticky() const { return sticky_; }
+
   bool Open(HWND owner, int duration_ms) {
     ClassSpec spec;
     spec.name = L"PhiToast";
@@ -86,7 +105,7 @@ class Toast : public PhiPopover {
     Options options;
     options.activate = false;
     options.foreground = false;
-    options.topmost = true;
+    options.topmost = !sticky_;
     options.layered = true;
     options.dwm_round = false;  // The layer's alpha draws the corners.
     options.dismiss_on_inactive = false;
@@ -104,7 +123,8 @@ class Toast : public PhiPopover {
     if (!CreatePopover(spec, owner, probe, placement, options)) {
       return false;
     }
-    g_toast = this;  // Before Show(), so a teardown cannot leave us stale.
+    // Before Show(), so a teardown cannot leave us stale.
+    (sticky_ ? g_sticky : g_toast) = this;
     SetPalette(pending_palette_);
 
     const SIZE size = Measure();
@@ -121,7 +141,8 @@ class Toast : public PhiPopover {
         whole_toast_
             ? frame.right - Scaled(kTrailingInset) - size.cx
             : (owner_rect.left + owner_rect.right) / 2 - size.cx / 2;
-    const LONG y = owner_rect.top + Scaled(kTopOffset);
+    const LONG y = sticky_ ? frame.bottom - Scaled(kBottomOffset) - size.cy
+                           : owner_rect.top + Scaled(kTopOffset);
     placement.anchor = {x, y, x, y};
     Reposition(placement, size);
     LayoutAction();
@@ -135,8 +156,10 @@ class Toast : public PhiPopover {
     PhiAnimator::ForThread().Animate(
         hwnd(), kFadeInMs, PhiEasing::kLinear,
         [this](double t, RECT*) { SetAlpha(static_cast<BYTE>(t * 255.0)); });
-    dismiss_ = NewTimer();
-    dismiss_.Start(static_cast<UINT>(std::max(500, duration_ms)));
+    if (!sticky_) {
+      dismiss_ = NewTimer();
+      dismiss_.Start(static_cast<UINT>(std::max(500, duration_ms)));
+    }
     return true;
   }
 
@@ -160,15 +183,26 @@ class Toast : public PhiPopover {
     // A whole-toast action draws no button: the card is one (the Mac's
     // plain-style Button around the surface).
     if (has_action() && !whole_toast_) {
-      text.right = action_rect_.left - Scaled(kActionGap);
-      const bool hot = hovered() >= 0;
+      text.right = (has_secondary() ? secondary_rect_.left : action_rect_.left) -
+                   Scaled(kActionGap);
       PhiFillRoundRectAA(dc, action_rect_, Scaled(kActionRadius),
-                         hot ? colors.hover_strong : colors.hover);
+                         HitKey(hovered()) == kActionKey ? colors.hover_strong
+                                                 : colors.hover);
       ::SelectObject(dc, TitleFont());
       ::SetTextColor(dc, colors.accent);
       RECT label = action_rect_;
       ::DrawTextW(dc, action_label_.c_str(), -1, &label,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+      if (has_secondary()) {
+        if (HitKey(hovered()) == kSecondaryKey) {
+          PhiFillRoundRectAA(dc, secondary_rect_, Scaled(kActionRadius),
+                             colors.hover);
+        }
+        ::SetTextColor(dc, colors.label_dim);
+        label = secondary_rect_;
+        ::DrawTextW(dc, secondary_label_.c_str(), -1, &label,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+      }
     }
     const int block =
         title_h_ + (message_.empty() ? 0 : Scaled(kLineGap) + message_h_);
@@ -195,10 +229,14 @@ class Toast : public PhiPopover {
     if (hit < 0 || !action_ || fading_out_) {
       return;
     }
-    std::function<void()> action = std::move(action_);
+    std::function<void()> action =
+        HitKey(hit) == kSecondaryKey ? std::move(secondary_) : std::move(action_);
     action_ = nullptr;
+    secondary_ = nullptr;
     Destroy();  // First: the action may open a modal prompt.
-    action();
+    if (action) {
+      action();
+    }
   }
 
   void OnTimerFired(UINT_PTR id) override {
@@ -227,28 +265,50 @@ class Toast : public PhiPopover {
     if (g_toast == this) {
       g_toast = nullptr;
     }
+    if (g_sticky == this) {
+      g_sticky = nullptr;
+    }
   }
 
  private:
   bool has_action() const {
     return action_ && (whole_toast_ || !action_label_.empty());
   }
+  // The key of the hit at `index` (hovered() and OnClick give indices), or
+  // -1.
+  int HitKey(int index) const {
+    return index >= 0 && index < static_cast<int>(hits().size())
+               ? hits()[static_cast<size_t>(index)].key
+               : -1;
+  }
+  bool has_secondary() const {
+    return has_action() && !whole_toast_ && secondary_ &&
+           !secondary_label_.empty();
+  }
 
-  // The button's rect, measured from its label, and its one hit.
-  int ActionWidth() {
-    if (!has_action() || whole_toast_) {
-      return 0;
-    }
+  // One button's width, measured from its label.
+  int ButtonWidth(const std::wstring& text) {
     HDC probe = ::GetDC(nullptr);
     SIZE extent = {};
     if (probe) {
       HGDIOBJ prev = ::SelectObject(probe, TitleFont());
-      ::GetTextExtentPoint32W(probe, action_label_.c_str(),
-                              static_cast<int>(action_label_.size()), &extent);
+      ::GetTextExtentPoint32W(probe, text.c_str(),
+                              static_cast<int>(text.size()), &extent);
       ::SelectObject(probe, prev);
       ::ReleaseDC(nullptr, probe);
     }
     return static_cast<int>(extent.cx) + 2 * Scaled(kActionPadX);
+  }
+
+  // The buttons' width together (the action's, and the second button's with
+  // the gap before it).
+  int ActionWidth() {
+    if (!has_action() || whole_toast_) {
+      return 0;
+    }
+    secondary_width_ = has_secondary() ? ButtonWidth(secondary_label_) : 0;
+    return ButtonWidth(action_label_) +
+           (has_secondary() ? secondary_width_ + Scaled(kActionGap) / 2 : 0);
   }
 
   void LayoutAction() {
@@ -263,13 +323,23 @@ class Toast : public PhiPopover {
       AddHit(rc, kActionKey, title_, PhiHitRole::kButton);
       return;
     }
-    const int width = action_width_;
+    const int width =
+        action_width_ -
+        (has_secondary() ? secondary_width_ + Scaled(kActionGap) / 2 : 0);
     const int height = Scaled(kActionHeight);
     action_rect_ = {rc.right - Scaled(kTextInset) - width,
                     (rc.top + rc.bottom - height) / 2,
                     rc.right - Scaled(kTextInset),
                     (rc.top + rc.bottom + height) / 2};
     AddHit(action_rect_, kActionKey, action_label_, PhiHitRole::kButton);
+    if (has_secondary()) {
+      secondary_rect_ = {
+          action_rect_.left - Scaled(kActionGap) / 2 - secondary_width_,
+          action_rect_.top, action_rect_.left - Scaled(kActionGap) / 2,
+          action_rect_.bottom};
+      AddHit(secondary_rect_, kSecondaryKey, secondary_label_,
+             PhiHitRole::kButton);
+    }
   }
 
   HFONT TitleFont() { return fonts().Get(kTitleSize, FW_SEMIBOLD); }
@@ -318,7 +388,7 @@ class Toast : public PhiPopover {
 
   // The widest the text may run: kMaxWidth, and never past the owner.
   int MaxTextWidth() const {
-    int width = Scaled(kMaxWidth);
+    int width = Scaled(sticky_ ? kStickyMaxWidth : kMaxWidth);
     RECT owner_rect = {};
     if (owner() && ::GetWindowRect(owner(), &owner_rect)) {
       width = std::min(width, static_cast<int>(owner_rect.right -
@@ -394,6 +464,11 @@ class Toast : public PhiPopover {
   std::function<void()> action_;
   RECT action_rect_ = {};
   int action_width_ = 0;  // Measured with the label font (Measure).
+  std::wstring secondary_label_;
+  std::function<void()> secondary_;
+  RECT secondary_rect_ = {};
+  int secondary_width_ = 0;
+  bool sticky_ = false;
   const bool whole_toast_;  // The card is the action (no label button).
   Timer dismiss_;
   bool fading_out_ = false;
@@ -465,9 +540,10 @@ void PhiShowToast(HWND owner,
 namespace {
 
 void OpenToast(HWND owner, Toast* toast, int duration_ms) {
-  if (g_toast) {
-    g_toast->Destroy();  // Replacement, not queueing (v1).
-    g_toast = nullptr;
+  Toast*& current = toast->sticky() ? g_sticky : g_toast;
+  if (current) {
+    current->Destroy();  // Replacement, not queueing (v1).
+    current = nullptr;
   }
   toast->DeleteWhenDestroyed();
   if (!toast->Open(owner, duration_ms)) {
@@ -490,6 +566,35 @@ void PhiShowToastWithAction(HWND owner,
   OpenToast(owner,
             new Toast(title, message, palette, action_label, std::move(action)),
             duration_ms);
+}
+
+void PhiShowStickyToast(HWND owner,
+                        const PhiPalette& palette,
+                        const std::wstring& title,
+                        const std::wstring& message,
+                        const std::wstring& action_label,
+                        std::function<void()> action,
+                        const std::wstring& secondary_label,
+                        std::function<void()> secondary) {
+  if (!owner || !::IsWindow(owner) || !action || action_label.empty()) {
+    return;
+  }
+  Toast* toast =
+      new Toast(title, message, palette, action_label, std::move(action));
+  toast->SetSecondary(secondary_label, std::move(secondary));
+  toast->SetSticky();
+  OpenToast(owner, toast, 0);
+}
+
+void PhiDismissStickyToast() {
+  if (g_sticky) {
+    g_sticky->Destroy();
+    g_sticky = nullptr;
+  }
+}
+
+bool PhiStickyToastShown() {
+  return g_sticky != nullptr;
 }
 
 void PhiShowClickableToast(HWND owner,

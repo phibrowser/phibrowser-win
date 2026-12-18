@@ -84,6 +84,7 @@ class PhiFrameworkDispatcher : public phi_framework::PhiFrameworkDelegate {
   void OnPageMenuCommand(int64_t window_id,
                          int64_t tab_id,
                          const char* command) override;
+  void OnPostCrashRestoreSkipped(const char* profile_basename) override;
   void GetPhiSyncAccessToken(phi_framework::PhiStringSink* token) override;
   void GetPhiSyncAccount(int* state,
                          phi_framework::PhiStringSink* subject,

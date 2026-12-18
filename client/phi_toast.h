@@ -49,6 +49,23 @@ void PhiShowClickableToast(HWND owner,
                            int duration_ms,
                            std::function<void()> action);
 
+// A toast that stays until one of its buttons is clicked or
+// PhiDismissStickyToast takes it down (PHI-2501's restore offer): over the
+// owner's bottom edge, with `action_label` at the trailing edge and
+// `secondary_label` before it. A click runs that button's callback once and
+// dismisses the toast. One sticky toast at a time; transient toasts neither
+// replace it nor are replaced by it. It goes when its owner closes.
+void PhiShowStickyToast(HWND owner,
+                        const PhiPalette& palette,
+                        const std::wstring& title,
+                        const std::wstring& message,
+                        const std::wstring& action_label,
+                        std::function<void()> action,
+                        const std::wstring& secondary_label,
+                        std::function<void()> secondary);
+void PhiDismissStickyToast();
+bool PhiStickyToastShown();
+
 }  // namespace phi_client
 
 #endif  // PHIBROWSER_WIN_CLIENT_PHI_TOAST_H_

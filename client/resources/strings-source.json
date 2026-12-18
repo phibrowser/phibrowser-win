@@ -3275,6 +3275,46 @@
     "zh-Hant": "垂直分頁"
    }
   },
+  "crashRestore.message": {
+   "comment": "crashRestore — the offer at the bottom of the startup window when Phi did not reopen the windows of a session that ended in a crash or power cut (PHI-2501, phi_coordinator.cc)",
+   "en": "Your windows and tabs weren't reopened.",
+   "translations": {
+    "zh-Hans": "你的窗口和标签页没有重新打开。",
+    "zh-Hant": "你的視窗和分頁沒有重新開啟。"
+   }
+  },
+  "crashRestore.notNow": {
+   "comment": "crashRestore — the offer at the bottom of the startup window when Phi did not reopen the windows of a session that ended in a crash or power cut (PHI-2501, phi_coordinator.cc)",
+   "en": "Not now",
+   "translations": {
+    "zh-Hans": "以后再说",
+    "zh-Hant": "以後再說"
+   }
+  },
+  "crashRestore.restore": {
+   "comment": "crashRestore — the offer at the bottom of the startup window when Phi did not reopen the windows of a session that ended in a crash or power cut (PHI-2501, phi_coordinator.cc)",
+   "en": "Restore windows",
+   "translations": {
+    "zh-Hans": "恢复窗口",
+    "zh-Hant": "還原視窗"
+   }
+  },
+  "crashRestore.title": {
+   "comment": "crashRestore — the offer at the bottom of the startup window when Phi did not reopen the windows of a session that ended in a crash or power cut (PHI-2501, phi_coordinator.cc)",
+   "en": "Phi closed unexpectedly",
+   "translations": {
+    "zh-Hans": "Phi 意外关闭",
+    "zh-Hant": "Phi 意外關閉"
+   }
+  },
+  "crashRestore.unavailable": {
+   "comment": "crashRestore — the offer at the bottom of the startup window when Phi did not reopen the windows of a session that ended in a crash or power cut (PHI-2501, phi_coordinator.cc)",
+   "en": "Your previous windows can no longer be restored.",
+   "translations": {
+    "zh-Hans": "之前的窗口已无法恢复。",
+    "zh-Hant": "之前的視窗已無法還原。"
+   }
+  },
   "dialog.deleteNamedSpace.title": {
    "comment": "dialog — destructive confirm title naming the Space being deleted (a right-click on a Space pip that may not be the active Space). {0} is the Space name; used at phi_app_menu.cc",
    "en": "Delete “{0}”?"

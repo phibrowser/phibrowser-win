@@ -178,6 +178,12 @@ class PhiCoordinator : public SidebarHost,
     return accelerators_ && accelerators_->OnUnhandledPageKey(
                                 static_cast<UINT>(vk), ctrl, shift, alt);
   }
+  // PHI-2501 (framework ABI 20): the framework's startup guard against a
+  // crash loop skipped the restore of `profile_id` after an unclean exit, so
+  // it opened a blank window. Once the launch settles the client keeps the
+  // startup profile's blank window, closes the other profiles' blank ones,
+  // and offers "Restore windows" (OfferSkippedCrashRestore).
+  void OnPostCrashRestoreSkipped(const std::string& profile_id);
   // One of Phi's rows on the page's right-click menu (PHI-2099): "folio.save",
   // "capture.area" or "capture.page". True when it was one of those.
   bool OnPageMenuCommand(std::string_view command) {
@@ -1697,6 +1703,13 @@ class PhiCoordinator : public SidebarHost,
   static constexpr UINT_PTR kArcHistoryProbeTimer = 16;
   static constexpr UINT kArcHistoryProbeTimeoutMs = 10 * 1000;
   static constexpr UINT_PTR kArcHistorySettleTimer = 17;
+  // PHI-2501: the restore offer waits for the launch's windows to settle
+  // (re-armed by each skipped profile), and the blank windows close a beat
+  // after the restore it ran settles.
+  static constexpr UINT_PTR kCrashOfferTimer = 18;
+  static constexpr UINT kCrashOfferDelayMs = 2500;
+  static constexpr UINT_PTR kCrashRestoreDoneTimer = 19;
+  static constexpr UINT kCrashRestoreDoneDelayMs = 1000;
   static constexpr UINT kAdoptParkedDelayMs = 250;
   static constexpr int kAdoptParkedTries = 20;
   // How long opens wait for a windowless session restore before they go ahead
@@ -1743,6 +1756,20 @@ class PhiCoordinator : public SidebarHost,
   // pre-login placeholder), and the user-data-dir it lives under.
   std::string data_account_;
   std::wstring user_data_dir_;
+  // PHI-2501, the skipped post-crash restore: the profiles the framework
+  // named, whether the offer was made (once per run), the profile it
+  // restores first, the blank startup windows it keeps (closed once the
+  // restore brings windows back), and whether that restore is running.
+  std::set<std::string> crash_skipped_profiles_;
+  bool crash_offer_made_ = false;
+  bool crash_restore_in_flight_ = false;
+  std::string crash_startup_profile_;
+  std::vector<BrowserId> crash_blank_windows_;
+  void OfferSkippedCrashRestore();
+  void RestoreSkippedCrashSession();
+  void FinishSkippedCrashRestore();
+  // The window is a blank startup window: only new-tab pages, or nothing.
+  bool IsBlankStartupWindow(BrowserId browser) const;
   // What RememberStartupProfile last wrote ("" = nothing yet this run).
   std::string startup_profile_written_;
   bool orphan_profile_cleanup_ran_ = false;

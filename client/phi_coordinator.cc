@@ -522,6 +522,14 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
         ::KillTimer(hwnd, kArcHistorySettleTimer);
         self->SettleArcMigrationHistory();
         return 0;
+      case kCrashOfferTimer:
+        ::KillTimer(hwnd, kCrashOfferTimer);
+        self->OfferSkippedCrashRestore();
+        return 0;
+      case kCrashRestoreDoneTimer:
+        ::KillTimer(hwnd, kCrashRestoreDoneTimer);
+        self->FinishSkippedCrashRestore();
+        return 0;
       default:
         return 0;
     }
@@ -2819,6 +2827,12 @@ bool PhiCoordinator::RestoreSettled() const {
 }
 
 void PhiCoordinator::OnRestoreSettled(const char* reason) {
+  if (crash_restore_in_flight_ && msg_hwnd_) {
+    // The skipped crash session's replay settled: its windows are up (or
+    // none came). The blank windows go a beat later, off this callback.
+    ::SetTimer(msg_hwnd_, kCrashRestoreDoneTimer, kCrashRestoreDoneDelayMs,
+               nullptr);
+  }
   // A restore that produced no user window (the eager set matched nothing,
   // nothing restored, the cold start parked everything) leaves the process
   // alive with nothing on screen: open a default shell. A no-op when the
@@ -9387,6 +9401,16 @@ void PhiCoordinator::NoteWindowSnapshot(
   // Stored first: everything below, and every controller rebuild this
   // posts, reads the model rather than the framework.
   window_model_.Update(snapshot);
+  if (crash_offer_made_ && !crash_restore_in_flight_ &&
+      PhiStickyToastShown() && framework_ &&
+      !framework_->CanRestoreSkippedSession()) {
+    // The user acknowledged the crash (a window or tab of their own opened
+    // outside the blank startup windows): Chromium saves again and the
+    // crashed session is no longer the one a restore would bring back.
+    LOG(INFO) << "[PhiClient] crash restore: no longer restorable, offer "
+                 "withdrawn";
+    PhiDismissStickyToast();
+  }
   NoteClearedTabs(snapshot);
   NoteOpenedTabs(snapshot);
   if (PhiKioskWindow* kiosk = registry_.Kiosk(browser)) {
@@ -9919,6 +9943,184 @@ PhiShellWindow* PhiCoordinator::FocusedUserController() {
     }
   }
   return first_user;
+}
+
+}  // namespace phi_client
+
+namespace phi_client {
+
+// --- PHI-2501: the skipped post-crash restore --------------------------------
+// The framework restores the session after an unclean exit, but skips that
+// restore when an earlier run began one less than two minutes before this
+// process started (a session that crashes the browser must not be restored
+// on every launch). Each profile then opens one blank window and keeps its
+// crashed session, unacknowledged. The client cleans up the blank windows and
+// offers the restore the guard skipped; the user's choice is no crash loop.
+// macOS Phi has no counterpart: there the tabs are left in Recently Closed.
+
+void PhiCoordinator::OnPostCrashRestoreSkipped(const std::string& profile_id) {
+  LOG(INFO) << "[PhiClient] crash restore: skipped by the framework for '"
+            << profile_id << "'";
+  if (crash_offer_made_ || profile_id.empty()) {
+    return;  // Once per run; a profile opened later is not the launch's.
+  }
+  crash_skipped_profiles_.insert(profile_id);
+  if (msg_hwnd_) {
+    // Each profile's launch reports on its own; the offer waits for the last
+    // one's blank window.
+    ::SetTimer(msg_hwnd_, kCrashOfferTimer, kCrashOfferDelayMs, nullptr);
+  }
+}
+
+bool PhiCoordinator::IsBlankStartupWindow(BrowserId browser) const {
+  const phi_framework::WindowSnapshot* snapshot = window_model_.Get(browser);
+  if (!snapshot || snapshot->incognito) {
+    return false;
+  }
+  for (const phi_framework::TabSnapshot& tab : snapshot->tabs) {
+    if (!tab.url.empty() && !PhiNewTabPage::IsNewTabUrl(tab.url) &&
+        tab.url != "about:blank") {
+      return false;
+    }
+  }
+  return true;
+}
+
+void PhiCoordinator::OfferSkippedCrashRestore() {
+  if (crash_offer_made_ || crash_skipped_profiles_.empty()) {
+    return;
+  }
+  if (phase_ < AppPhase::kSettled && msg_hwnd_) {
+    // The launch is still bringing its windows up: wait for it.
+    ::SetTimer(msg_hwnd_, kCrashOfferTimer, kCrashOfferDelayMs, nullptr);
+    return;
+  }
+  crash_offer_made_ = true;
+  if (phase_ >= AppPhase::kClosing || !CanUseBrowser() || !framework_ ||
+      !framework_->CanRestoreSkippedSession()) {
+    LOG(INFO) << "[PhiClient] crash restore: nothing to offer (phase "
+              << static_cast<int>(phase_) << ", browser "
+              << CanUseBrowser() << ")";
+    return;
+  }
+  // The user's windows, the startup browser (the lowest id) first.
+  std::vector<std::pair<BrowserId, PhiShellWindow*>> windows;
+  for (PhiShellWindow* shell : registry_.UserControllers()) {
+    if (shell && shell->shell_hwnd() && shell->active_browser_id().valid()) {
+      windows.emplace_back(shell->active_browser_id(), shell);
+    }
+  }
+  std::sort(windows.begin(), windows.end(),
+            [](const auto& a, const auto& b) {
+              return a.first.value < b.first.value;
+            });
+  if (windows.empty()) {
+    return;
+  }
+  // The startup profile's window stays: the default Space's profile, which
+  // Phi starts Chromium in (phi_startup_profile.h); failing that the first
+  // window. Chromium builds the profiles' windows in last-active order, so
+  // the first window is not always that profile's. The other profiles' blank
+  // windows go: they hold nothing, and the restore brings each profile's own
+  // windows back.
+  std::string startup_profile;
+  if (const model::Space* space =
+          space_manager_->Find(space_manager_->DefaultSpaceId())) {
+    startup_profile = space->profile_id;
+  }
+  const PhiShellWindow* keep = nullptr;
+  BrowserId keep_browser;
+  for (const auto& [browser, shell] : windows) {
+    const phi_framework::WindowSnapshot* snapshot = window_model_.Get(browser);
+    if (snapshot && snapshot->profile_id == startup_profile) {
+      keep = shell;
+      keep_browser = browser;
+      break;
+    }
+  }
+  if (!keep) {
+    keep = windows.front().second;
+    keep_browser = windows.front().first;
+  }
+  const phi_framework::WindowSnapshot* kept = window_model_.Get(keep_browser);
+  crash_startup_profile_ = kept ? kept->profile_id : std::string();
+  crash_blank_windows_.clear();
+  int closed = 0;
+  for (const auto& [browser, shell] : windows) {
+    if (!IsBlankStartupWindow(browser)) {
+      continue;
+    }
+    if (shell == keep) {
+      crash_blank_windows_.push_back(browser);
+      continue;
+    }
+    const phi_framework::WindowSnapshot* snapshot = window_model_.Get(browser);
+    if (snapshot && snapshot->profile_id != crash_startup_profile_ &&
+        crash_skipped_profiles_.count(snapshot->profile_id)) {
+      LOG(INFO) << "[PhiClient] crash restore: closing the blank window "
+                << browser.value << " of '" << snapshot->profile_id << "'";
+      framework_->CloseBrowserWindow(browser.value);
+      ++closed;
+    }
+  }
+  LOG(INFO) << "[PhiClient] crash restore: offering in window "
+            << keep_browser.value << " (profile '"
+            << crash_startup_profile_ << "', " << closed
+            << " blank window(s) closed)";
+  PhiShowStickyToast(
+      keep->shell_hwnd(), keep->CurrentPalette(),
+      PhiStr("crashRestore.title"), PhiStr("crashRestore.message"),
+      PhiStr("crashRestore.restore"), [this] { RestoreSkippedCrashSession(); },
+      PhiStr("crashRestore.notNow"),
+      [] { LOG(INFO) << "[PhiClient] crash restore: declined"; });
+}
+
+void PhiCoordinator::RestoreSkippedCrashSession() {
+  if (crash_restore_in_flight_ || phase_ >= AppPhase::kClosing ||
+      !framework_ || !session_restore_) {
+    return;
+  }
+  if (!framework_->CanRestoreSkippedSession()) {
+    LOG(INFO) << "[PhiClient] crash restore: asked, no longer restorable";
+    if (PhiShellWindow* shell = FirstUserController();
+        shell && shell->shell_hwnd()) {
+      PhiShowToast(shell->shell_hwnd(), shell->CurrentPalette(),
+                   PhiStr("crashRestore.unavailable"));
+    }
+    return;
+  }
+  LOG(INFO) << "[PhiClient] crash restore: restoring";
+  crash_restore_in_flight_ = true;
+  session_restore_->BeginSkippedCrashRestore(crash_startup_profile_);
+}
+
+void PhiCoordinator::FinishSkippedCrashRestore() {
+  crash_restore_in_flight_ = false;
+  // The kept blank window goes once the restore brought another user window
+  // up; with none (nothing came back) it stays, so the app keeps a window.
+  std::vector<BrowserId> blank;
+  for (BrowserId browser : crash_blank_windows_) {
+    if (window_model_.Has(browser) && IsBlankStartupWindow(browser)) {
+      blank.push_back(browser);
+    }
+  }
+  crash_blank_windows_.clear();
+  int others = 0;
+  for (PhiShellWindow* shell : registry_.UserControllers()) {
+    if (shell && shell->shell_hwnd() &&
+        std::find(blank.begin(), blank.end(), shell->active_browser_id()) ==
+            blank.end()) {
+      ++others;
+    }
+  }
+  LOG(INFO) << "[PhiClient] crash restore: settled, " << others
+            << " restored window(s), " << blank.size() << " blank";
+  if (others == 0) {
+    return;
+  }
+  for (BrowserId browser : blank) {
+    framework_->CloseBrowserWindow(browser.value);
+  }
 }
 
 }  // namespace phi_client

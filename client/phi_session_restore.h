@@ -167,6 +167,12 @@ class PhiSessionRestore {
   // the last-active Space's windows come back and the rest park. It ends in
   // OnSessionRestoreSettled.
   void BeginWindowlessRestore();
+  // PHI-2501: replays the session a crash left behind, whose restore the
+  // framework's startup guard skipped (OnPostCrashRestoreSkipped), beside the
+  // blank startup window still up. Read against the record as loaded at
+  // startup, which names that session's windows: saving has stayed off since.
+  // `preferred_profile` replays first. It ends in OnSessionRestoreSettled.
+  void BeginSkippedCrashRestore(const std::string& preferred_profile);
   // The cold-start fallback fired: nothing disarmed it, so settle.
   void OnColdStartFallbackTimer();
   // A user window exists: the fallback has nothing to rescue.

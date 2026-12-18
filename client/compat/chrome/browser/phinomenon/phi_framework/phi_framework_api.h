@@ -890,6 +890,17 @@ class PHI_ABI_INTERFACE PhiFrameworkDelegate {
   virtual void OnPageMenuCommand(int64_t window_id,
                                  int64_t tab_id,
                                  const char* command) {}
+
+  // --- A skipped post-crash restore (ABI 20, PHI-2501) ----------------------
+  // The last exit of the profile `profile_basename` (its directory name) was
+  // unclean, and the startup guard against a crash loop skipped its restore:
+  // an earlier run began a post-crash restore less than two minutes before
+  // this process started. The profile opened a blank window instead, and its
+  // previous session stays the last session until something replaces it.
+  // Posted, once per profile, during the cold start. RestorePreviousSession
+  // brings that session back while CanRestoreSkippedSession is true.
+  // `profile_basename` is valid for the call only.
+  virtual void OnPostCrashRestoreSkipped(const char* profile_basename) {}
 };
 
 // Client → framework. Implemented by the framework and handed to the client
@@ -2355,6 +2366,15 @@ class PHI_ABI_INTERFACE PhiFramework {
   //                                        lists a window for
   // Valid until the next call on this interface.
   virtual const char* ResolveSpaceRouteJson(const char* url) = 0;
+
+  // --- A skipped post-crash restore (ABI 20, PHI-2501) ----------------------
+  // True while at least one profile OnPostCrashRestoreSkipped named still has
+  // its previous session to restore: no restore of it has begun and nothing
+  // has replaced its last session with the current one. The answer only ever
+  // goes from true to false. While it is true, RestorePreviousSession replays
+  // those profiles even beside their blank startup windows, and the guard
+  // does not apply to it.
+  virtual bool CanRestoreSkippedSession() = 0;
 };
 
 // --- In-process DevTools transport (docs/architecture-review.md §3.7) ----
@@ -2425,7 +2445,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 19;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 20;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework

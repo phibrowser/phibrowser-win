@@ -209,6 +209,14 @@ void PhiFrameworkDispatcher::OnPageMenuCommand(int64_t window_id,
   coordinator_.OnPageMenuCommand(command ? command : "");
 }
 
+void PhiFrameworkDispatcher::OnPostCrashRestoreSkipped(
+    const char* profile_basename) {
+  // Framework ABI 20 (PHI-2501): the restore after an unclean exit was
+  // skipped by the crash-loop guard; the client offers it.
+  coordinator_.OnPostCrashRestoreSkipped(profile_basename ? profile_basename
+                                                          : "");
+}
+
 // --- Phi sync (Chromium's side of it; PhiChromiumSync) --------------------
 
 namespace {

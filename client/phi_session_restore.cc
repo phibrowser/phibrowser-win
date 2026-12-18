@@ -407,6 +407,27 @@ void PhiSessionRestore::BeginWindowlessRestore() {
                                     static_cast<int>(eager.size()));
 }
 
+void PhiSessionRestore::BeginSkippedCrashRestore(
+    const std::string& preferred_profile) {
+  // Unlike the windowless reopen, the record is NOT frozen from this run:
+  // the groups Load froze are the crashed session's windows, the ones the
+  // session file still holds. This run's blank windows are in neither.
+  arrived_.clear();
+  const bool armed = !ghosts_.Empty();
+  const std::vector<int> eager =
+      armed ? ghosts_.EagerWindowIds([this](const std::string& space_id) {
+        return host_.HasSpace(space_id);
+      })
+            : std::vector<int>();
+  awaiting_eager_.insert(eager.begin(), eager.end());
+  last_receipt_.clear();
+  LOG(INFO) << "[PhiClient] skipped crash restore: armed=" << armed
+            << " profile=" << preferred_profile << " eager=" << eager.size();
+  framework_.RestorePreviousSession(preferred_profile.c_str(), armed,
+                                    eager.empty() ? nullptr : eager.data(),
+                                    static_cast<int>(eager.size()));
+}
+
 void PhiSessionRestore::OnColdStartFallbackTimer() {
   // The replay had its say and no user window disarmed this: the cold
   // start is settled either way (the rescue opens a shell when the eager
