@@ -863,7 +863,8 @@ class PhiCoordinator : public SidebarHost,
   // Space), or invalid when the Space has no open window.
   BrowserId BrowserForSpace(const std::string& space_id) const;
   // The USER window the user is looking at: the foreground shell when it is
-  // one of ours, the first user window otherwise. Null without windows.
+  // one of ours, else (another application in front) the user window
+  // highest in the z-order, the one used last. Null without windows.
   PhiShellWindow* FocusedUserController();
   // The shell a new Settings window centres on: FocusedUserController's.
   HWND SettingsAnchor();

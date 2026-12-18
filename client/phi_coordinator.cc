@@ -9932,17 +9932,38 @@ BrowserId PhiCoordinator::BrowserForSpace(const std::string& space_id) const {
 PhiShellWindow* PhiCoordinator::FocusedUserController() {
   // Regular windows only: what callers do with it (open a Space or a page,
   // present a Space form) must never land in an incognito window.
+  const std::vector<PhiShellWindow*> controllers = registry_.UserControllers();
   const HWND foreground = ::GetForegroundWindow();
-  PhiShellWindow* first_user = nullptr;
-  for (PhiShellWindow* controller : registry_.UserControllers()) {
+  for (PhiShellWindow* controller : controllers) {
     if (foreground && controller->shell_hwnd() == foreground) {
       return controller;
     }
-    if (!first_user) {
-      first_user = controller;
-    }
   }
-  return first_user;
+  if (controllers.size() < 2) {
+    return controllers.empty() ? nullptr : controllers.front();
+  }
+  // Another application is in front: a file double-clicked in Explorer, a
+  // link clicked in another app. The window the user left last is the one
+  // highest in the z-order (activating a window raises it); registry order
+  // is only creation order, and its first window sent those opens to the
+  // first window's Space whatever the user was in.
+  struct Search {
+    const std::vector<PhiShellWindow*>* controllers;
+    PhiShellWindow* found = nullptr;
+  } search{&controllers};
+  ::EnumWindows(
+      [](HWND hwnd, LPARAM param) -> BOOL {
+        auto* s = reinterpret_cast<Search*>(param);
+        for (PhiShellWindow* controller : *s->controllers) {
+          if (controller->shell_hwnd() == hwnd) {
+            s->found = controller;
+            return FALSE;  // Top-down: the first match is the topmost.
+          }
+        }
+        return TRUE;
+      },
+      reinterpret_cast<LPARAM>(&search));
+  return search.found ? search.found : controllers.front();
 }
 
 }  // namespace phi_client
