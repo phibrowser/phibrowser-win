@@ -300,6 +300,9 @@ class PhiAppMenuShell {
   // A tab the menu just opened at the end of `browser`'s strip (History, the
   // Bookmarks page) goes where "Open new tabs" puts a new tab (PHI-2305).
   virtual void MenuPlaceNewTab(BrowserId browser, TabId tab) = 0;
+  // Reopen Closed Tab is about to run (`starting`), or did not run after all
+  // (the archive forgets what it brings back).
+  virtual void MenuNoteReopenClosedTab(bool starting) = 0;
   virtual bool MenuCanRedoClearTabs() const = 0;
   // The Undo / Redo rows' labels: the window history's next step
   // ("Undo Close Tab", "Redo Move Tabs (Work)"), PHI-2360.

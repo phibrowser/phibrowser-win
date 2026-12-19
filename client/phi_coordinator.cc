@@ -3403,6 +3403,8 @@ void PhiCoordinator::StartClearTabs(BrowserId browser, bool redo) {
     close_entries_pending_.insert(batch.serial);
   }
   clear_tabs_[browser.value].Begin(std::move(batch));
+  latest_close_unknown_ = false;
+  unbatched_gone_.clear();
   for (const TabId id : candidates) {
     framework_->CloseTabById(browser.value, id.value);
   }
@@ -3437,6 +3439,8 @@ void PhiCoordinator::StartCloseTabs(BrowserId browser,
       close_entries_pending_.insert(batch.serial);
     }
     clear_tabs_[browser.value].Begin(std::move(batch));
+    latest_close_unknown_ = false;
+    unbatched_gone_.clear();
   }
   // One strip command (ABI 15); per tab when the framework refuses. The
   // batch takes a split's partners along, so a close that names only some
@@ -3665,10 +3669,254 @@ void PhiCoordinator::ArchiveClosedPages(BrowserId browser,
   state.ids.insert(state.ids.end(), ids.begin(), ids.end());
 }
 
+void PhiCoordinator::NoteReopenClosedTab(bool starting) {
+  if (!starting) {
+    // The command did not run: it brings nothing back.
+    if (reopen_watch_ && --reopen_watch_->pending <= 0) {
+      reopen_watch_.reset();
+    }
+    return;
+  }
+  // Long enough for the restored tab to commit its page.
+  constexpr uint64_t kReopenWatchMs = 10000;
+  // An expired watch that no snapshot ended is not carried over.
+  if (reopen_watch_ && ::GetTickCount64() > reopen_watch_->deadline) {
+    reopen_watch_.reset();
+  }
+  // The most recent close went around the close batches (a pinned tab's
+  // Ctrl+W, a split chip's close): what comes back is not known.
+  if (LatestCloseUnknown()) {
+    reopen_watch_.reset();
+    return;
+  }
+  // A close between two reopens: which tab comes back for which close can
+  // no longer be told apart, so nothing is taken out.
+  if (reopen_watch_ && reopen_watch_->serial != cleared_tabs_serial_) {
+    reopen_watch_.reset();
+    return;
+  }
+  if (!reopen_watch_) {
+    ReopenWatch watch;
+    // The close this reopen brings back is the most recent one now: a close
+    // made while the tab comes back must not take its place.
+    watch.serial = cleared_tabs_serial_;
+    for (const BrowserId browser : window_model_.Browsers()) {
+      std::set<int>& tabs = watch.before[browser.value];
+      if (const phi_framework::WindowSnapshot* snapshot =
+              window_model_.Get(browser)) {
+        for (const TabSnapshot& tab : snapshot->tabs) {
+          tabs.insert(tab.id.value);
+        }
+      }
+    }
+    reopen_watch_ = std::move(watch);
+  }
+  // A second reopen before the first one's tab showed up: both are awaited.
+  ++reopen_watch_->pending;
+  reopen_watch_->deadline = ::GetTickCount64() + kReopenWatchMs;
+}
+
+void PhiCoordinator::ForgetReopenedArchives(
+    const phi_framework::WindowSnapshot& snapshot) {
+  if (!reopen_watch_) {
+    return;
+  }
+  if (::GetTickCount64() > reopen_watch_->deadline) {
+    reopen_watch_.reset();
+    return;
+  }
+  // A window that was not open: the reopen brought back a whole window,
+  // whose tabs a window close left unarchived. Nothing more is awaited.
+  const auto known = reopen_watch_->before.find(snapshot.window.value);
+  if (known == reopen_watch_->before.end()) {
+    reopen_watch_.reset();
+    return;
+  }
+  // The new tabs once they show a page (the restored one commits its page
+  // shortly after it appears): what one reopen brought back, each page as
+  // many times as it came back.
+  // A split comes back whole: while one of its new panes has no page yet,
+  // none of them is taken, so the next snapshot reads them together.
+  std::set<std::string> incomplete;
+  for (const TabSnapshot& tab : snapshot.tabs) {
+    if (known->second.count(tab.id.value) == 0 && tab.url.empty() &&
+        !tab.split_id.empty()) {
+      incomplete.insert(tab.split_id);
+    }
+  }
+  std::map<std::string, int> urls;
+  // What came back, a split counting once: one reopen each.
+  std::set<std::string> units;
+  for (const TabSnapshot& tab : snapshot.tabs) {
+    if (known->second.count(tab.id.value) == 0 && !tab.url.empty() &&
+        incomplete.count(tab.split_id) == 0) {
+      known->second.insert(tab.id.value);
+      ++urls[tab.url];
+      units.insert(tab.split_id.empty()
+                       ? "tab:" + std::to_string(tab.id.value)
+                       : "split:" + tab.split_id);
+    }
+  }
+  const int came = static_cast<int>(units.size());
+  if (urls.empty()) {
+    return;
+  }
+  // Each tab that came back answers a reopen: none is left waiting for a
+  // tab that already arrived.
+  const uint64_t serial = reopen_watch_->serial;
+  reopen_watch_->pending -= came;
+  if (reopen_watch_->pending <= 0) {
+    reopen_watch_.reset();
+  }
+  // An incognito window brings back its own closes, never archived: the
+  // same test as ArchiveClosedPages.
+  const PhiShellWindow* window =
+      registry_.ControllerForBrowser(snapshot.window);
+  const PhiWindowModel::Snapshot* model = window_model_.Get(snapshot.window);
+  if (!tab_archive_ || (model && model->incognito) ||
+      (window && window->is_incognito())) {
+    return;
+  }
+  const std::string space_id =
+      window ? window->SpaceForBrowser(snapshot.window) : std::string();
+  std::string profile_id;
+  for (const model::Space& space : space_manager().spaces()) {
+    if (!space_id.empty() && space.id == space_id) {
+      profile_id = space.profile_id;
+      break;
+    }
+  }
+  if (profile_id.empty()) {
+    return;
+  }
+  std::map<std::string, std::vector<std::string>> pages;
+  for (const PhiTabArchiveRecord& record : tab_archive_->List(profile_id)) {
+    for (const PhiTabArchiveRecord::Member& member : record.members) {
+      pages[record.id].push_back(member.url);
+    }
+  }
+  // Only the close that was the most recent when the reopen ran, in any
+  // window (Reopen Closed Tab brings back the profile's latest close,
+  // wherever it lands): an older archived copy of the same page is never
+  // taken out. Nothing when that close is gone (undone, or out of every
+  // window's history). An entry leaves only when all its pages came back,
+  // a page as many times as the entry holds it: one pane of a split
+  // reopened alone keeps the split's entry.
+  const auto archived = closed_archives_.find(serial);
+  if (archived == closed_archives_.end()) {
+    return;
+  }
+  const auto came_back = [&](const std::vector<std::string>& members) {
+    std::map<std::string, int> needed;
+    for (const std::string& url : members) {
+      ++needed[url];
+    }
+    for (const auto& [url, count] : needed) {
+      const auto found = urls.find(url);
+      if (found == urls.end() || found->second < count) {
+        return false;
+      }
+    }
+    return true;
+  };
+  // The last one saved first: Chromium reopens a batch's last closed tab
+  // first, so of two entries for the same page the later one goes. One
+  // reopen can bring back several entries (a split saved pane by pane when
+  // one pane could not be archived): each tab that came back takes out at
+  // most one entry.
+  // A split's entry goes before single pages: a split that came back must
+  // not leave its own entry for a single copy of one of its pages.
+  std::vector<std::string>& ids = archived->second.ids;
+  std::vector<std::string> gone;
+  for (const bool splits : {true, false}) {
+    for (auto id = ids.rbegin(); id != ids.rend(); ++id) {
+      const auto entry = pages.find(*id);
+      if (entry == pages.end() || (entry->second.size() > 1) != splits ||
+          !came_back(entry->second)) {
+        continue;
+      }
+      for (const std::string& url : entry->second) {
+        if (--urls[url] <= 0) {
+          urls.erase(url);
+        }
+      }
+      gone.push_back(*id);
+    }
+  }
+  if (gone.empty() || !tab_archive_->Delete(gone)) {
+    return;
+  }
+  std::erase_if(ids, [&](const std::string& id) {
+    return std::find(gone.begin(), gone.end(), id) != gone.end();
+  });
+}
+
+bool PhiCoordinator::NoteUnbatchedRemovals(
+    const phi_framework::WindowSnapshot& snapshot) {
+  const bool was_unknown = LatestCloseUnknown();
+  // A tab that shows up in any window was not closed: it moved here.
+  for (const TabSnapshot& tab : snapshot.tabs) {
+    unbatched_gone_.erase(tab.id.value);
+  }
+  // A kiosk's or a sidebar surface's own browser is no user window.
+  if (registry_.Kiosk(snapshot.window) || surfaces().Find(snapshot.window)) {
+    return false;
+  }
+  const phi_framework::WindowSnapshot* before =
+      window_model_.Get(snapshot.window);
+  if (!before) {
+    return false;
+  }
+  std::set<int> live;
+  for (const TabSnapshot& tab : snapshot.tabs) {
+    live.insert(tab.id.value);
+  }
+  const auto history = clear_tabs_.find(snapshot.window.value);
+  for (const TabSnapshot& tab : before->tabs) {
+    if (live.count(tab.id.value)) {
+      continue;
+    }
+    bool held = false;
+    bool held_by_latest = false;
+    if (history != clear_tabs_.end()) {
+      for (const PhiClearedTabsBatch& batch : history->second.batches) {
+        if (batch.pending.count(tab.id.value)) {
+          held = true;
+          held_by_latest |= batch.serial == cleared_tabs_serial_;
+        }
+      }
+    }
+    if (held) {
+      // Only an older batch awaited it (a close the page delayed, then let
+      // go): it closes after the most recent batch began, so it is the most
+      // recent close now.
+      if (!held_by_latest) {
+        latest_close_unknown_ = true;
+      }
+      continue;
+    }
+    // Already in another window: moved there.
+    bool elsewhere = false;
+    for (const BrowserId other : window_model_.Browsers()) {
+      if (other.value != snapshot.window.value &&
+          window_model_.FindTab(other, tab.id)) {
+        elsewhere = true;
+        break;
+      }
+    }
+    if (!elsewhere) {
+      unbatched_gone_.insert(tab.id.value);
+    }
+  }
+  return !was_unknown && LatestCloseUnknown();
+}
+
 std::vector<int> PhiCoordinator::RestoreClearedTabs(
     BrowserId browser,
     const PhiClearedTabsBatch& batch,
     std::map<int, int>* new_ids) {
+  // The tabs an Undo brings back must not pass for a reopen's.
+  reopen_watch_.reset();
   // An Undo: the close never happened, so neither did its archiving.
   if (const auto archived = closed_archives_.find(batch.serial);
       archived != closed_archives_.end()) {
@@ -9398,6 +9646,12 @@ void PhiCoordinator::NoteWindowSnapshot(
     const phi_framework::WindowSnapshot& snapshot,
     phi_framework::WindowChangeReason reason) {
   const BrowserId browser = snapshot.window;
+  // Read against the stored snapshot, before it is replaced. A close the
+  // reopen's command may have overtaken (both in this snapshot): which one
+  // Chromium reopened is not known, so the watch ends.
+  if (NoteUnbatchedRemovals(snapshot)) {
+    reopen_watch_.reset();
+  }
   // Stored first: everything below, and every controller rebuild this
   // posts, reads the model rather than the framework.
   window_model_.Update(snapshot);
@@ -9412,6 +9666,7 @@ void PhiCoordinator::NoteWindowSnapshot(
     PhiDismissStickyToast();
   }
   NoteClearedTabs(snapshot);
+  ForgetReopenedArchives(snapshot);
   NoteOpenedTabs(snapshot);
   if (PhiKioskWindow* kiosk = registry_.Kiosk(browser)) {
     kiosk->RefreshState();

@@ -1095,7 +1095,15 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
       if (id == kCmdFind) {
         c->MenuFocusPageForFind();
       }
-      c->MenuFramework()->ExecuteChromiumCommand(page.value, route->idc);
+      const bool reopen = id == kCmdReopenClosedTab;
+      if (reopen) {
+        c->MenuNoteReopenClosedTab(/*starting=*/true);
+      }
+      if (!c->MenuFramework()->ExecuteChromiumCommand(page.value,
+                                                      route->idc) &&
+          reopen) {
+        c->MenuNoteReopenClosedTab(/*starting=*/false);
+      }
     }
     return true;
   }

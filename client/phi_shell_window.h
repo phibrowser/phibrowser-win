@@ -762,6 +762,10 @@ class WindowHost {
   virtual bool CanRedoClearTabs(BrowserId browser) const = 0;
   virtual void UndoClearTabs(BrowserId browser) = 0;
   virtual void RedoClearTabs(BrowserId browser) = 0;
+  // Reopen Closed Tab is about to run (`starting`), or did not run after
+  // all: the tab it brings back leaves the Archived Tabs, where closing it
+  // put it.
+  virtual void NoteReopenClosedTab(bool starting) = 0;
   // A tab multi-selection's close as ONE undoable step on the same history
   // (the Mac's CloseTabsUndoCommand, PHI-2360): Ctrl+Z puts the tabs back
   // with their order, groups and splits; Ctrl+Shift+Z closes them again.
@@ -2775,6 +2779,7 @@ class PhiShellWindow : public PhiHitSource,
   bool MenuCanClearAllTabs() const override;
   bool MenuCanUndoClearTabs() const override;
   void MenuPlaceNewTab(BrowserId browser, TabId tab) override;
+  void MenuNoteReopenClosedTab(bool starting) override;
   bool MenuCanRedoClearTabs() const override;
   std::wstring MenuUndoLabel(bool redo) const override;
   bool MenuCanCapturePage() override;
