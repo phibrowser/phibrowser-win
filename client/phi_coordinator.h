@@ -1297,6 +1297,16 @@ class PhiCoordinator : public SidebarHost,
     uint64_t deadline = 0;
   };
   std::optional<ReopenWatch> reopen_watch_;
+  // Since the last close batch began, a tab closed that this batch does not
+  // hold (Ctrl+W on a pinned or bookmark-bound tab, a split chip's or the
+  // group overview's close, a page an older batch awaited): the most recent
+  // close is unknown, and Reopen Closed Tab takes nothing out.
+  bool latest_close_unknown_ = false;
+  // Tabs gone from a window without a batch that no other window shows:
+  // closed, or moved to a window whose snapshot has not come yet. One that
+  // shows up elsewhere was moved and leaves the set; while any is left the
+  // most recent close is unknown too.
+  std::set<int> unbatched_gone_;
   // The shell slots, the browser -> slot map, the kiosks and the creations
   // in flight (docs/architecture-review.md §3.4). Every "which window"
   // question goes through here.
@@ -1418,6 +1428,14 @@ class PhiCoordinator : public SidebarHost,
   // While reopen_watch_ holds: a new tab in `snapshot` showing a page that
   // the most recent close archived takes that entry out of the archive.
   void ForgetReopenedArchives(const phi_framework::WindowSnapshot& snapshot);
+  // Before `snapshot` is stored: notes the tabs gone from a user window that
+  // the most recent close batch does not hold (latest_close_unknown_,
+  // unbatched_gone_). Returns true when the most recent close became unknown
+  // with this snapshot.
+  bool NoteUnbatchedRemovals(const phi_framework::WindowSnapshot& snapshot);
+  bool LatestCloseUnknown() const {
+    return latest_close_unknown_ || !unbatched_gone_.empty();
+  }
   void FolioShowToast(int64_t window_id,
                       const std::wstring& title,
                       const std::wstring& message,
