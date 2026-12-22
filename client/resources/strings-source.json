@@ -2534,17 +2534,18 @@
    }
   },
   "contextMenu.closeGroup": {
-   "comment": "contextMenu — the sidebar/strip/omnibox context menus (docs/windows-native-ui.md §3.5), phi_shell_menus.cc. Translations authored for Windows (impl log D14).",
-   "en": "Close group",
+   "comment": "Group header command that closes all tabs and can permanently delete the saved group after confirmation.",
+   "en": "Close tabs and delete group…",
    "translations": {
-    "de": "Gruppe schließen",
-    "es": "Cerrar grupo",
-    "fr": "Fermer le groupe",
-    "ja": "グループを閉じる",
-    "ko": "그룹 닫기",
-    "nl": "Groep sluiten",
-    "zh-Hans": "关闭分组",
-    "zh-Hant": "關閉群組"
+    "de": "Tabs schließen und Gruppe löschen…",
+    "es": "Cerrar las pestañas y eliminar el grupo…",
+    "fr": "Fermer les onglets et supprimer le groupe…",
+    "ja": "タブを閉じてグループを削除…",
+    "ko": "탭을 닫고 그룹 삭제…",
+    "nl": "Tabbladen sluiten en groep verwijderen…",
+    "pt-BR": "Fechar abas e excluir o grupo…",
+    "zh-Hans": "关闭标签页并删除分组…",
+    "zh-Hant": "關閉分頁並刪除群組…"
    }
   },
   "contextMenu.closeOtherTabs": {

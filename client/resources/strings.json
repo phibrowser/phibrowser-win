@@ -5016,15 +5016,16 @@
    "zh-Hant": "關閉"
   },
   "contextMenu.closeGroup": {
-   "de": "Gruppe schließen",
-   "en": "Close group",
-   "es": "Cerrar grupo",
-   "fr": "Fermer le groupe",
-   "ja": "グループを閉じる",
-   "ko": "그룹 닫기",
-   "nl": "Groep sluiten",
-   "zh-Hans": "关闭分组",
-   "zh-Hant": "關閉群組"
+   "de": "Tabs schließen und Gruppe löschen…",
+   "en": "Close tabs and delete group…",
+   "es": "Cerrar las pestañas y eliminar el grupo…",
+   "fr": "Fermer les onglets et supprimer le groupe…",
+   "ja": "タブを閉じてグループを削除…",
+   "ko": "탭을 닫고 그룹 삭제…",
+   "nl": "Tabbladen sluiten en groep verwijderen…",
+   "pt-BR": "Fechar abas e excluir o grupo…",
+   "zh-Hans": "关闭标签页并删除分组…",
+   "zh-Hant": "關閉分頁並刪除群組…"
   },
   "contextMenu.closeOtherTabs": {
    "de": "Andere Tabs schließen",
