@@ -67,6 +67,121 @@ bool PhiCoordinator::UndoRecordsIn(SlotId slot) const {
          !PhiIsAgentSpaceId(shell->active_space());
 }
 
+std::string PhiCoordinator::CreateSidebarSplit(SlotId slot,
+                                               BrowserId browser,
+                                               TabId primary,
+                                               TabId secondary,
+                                               const std::string& layout) {
+  const auto* active = window_model_.FindTab(browser, primary);
+  const auto* joining = window_model_.FindTab(browser, secondary);
+  std::optional<SplitGroupOrigin> origin;
+  if (active && joining && joining->tag.empty() && !joining->group_id.empty() &&
+      joining->group_id != active->group_id) {
+    origin.emplace();
+    origin->moved = secondary;
+    origin->destination_group = active->group_id;
+    origin->restore.strips_before =
+        CaptureUndoState({}, {browser.value}).strips;
+    origin->restore.tabs.insert(secondary.value);
+    const auto* snapshot = window_model_.Get(browser);
+    if (snapshot) {
+      std::erase_if(split_group_origins_, [&](const auto& entry) {
+        return entry.first.first == browser.value &&
+               std::ranges::find(snapshot->splits, entry.first.second,
+                                 &phi_framework::SplitSnapshot::id) ==
+                   snapshot->splits.end();
+      });
+    }
+  }
+  // A split never lives in a stored cell by accident: unbind both panes.
+  TagTab(browser, primary.value, "");
+  TagTab(browser, secondary.value, "");
+  const std::string axis = layout.empty() ? "vertical" : layout;
+  const char* created = framework_->CreateSplitViewForTabs(
+      browser.value, primary.value, secondary.value, axis.c_str());
+  const std::string split_id = created ? created : "";
+  if (!origin || split_id.empty()) {
+    return split_id;
+  }
+  split_group_origins_.insert_or_assign({browser.value, split_id},
+                                       std::move(*origin));
+  if (UndoRecordsIn(slot) && !window_undo_[slot.value].replaying) {
+    PhiUndoEntry entry;
+    entry.action = "contextMenu.splitWithCurrent";
+    entry.space_id = registry_.Get(slot)->active_space();
+    entry.browser = browser.value;
+    entry.cross_group_split =
+        PhiUndoEntry::CrossGroupSplit{primary, secondary, axis, split_id};
+    DropRedo(slot);
+    window_undo_[slot.value].Push(std::move(entry));
+  }
+  return split_id;
+}
+
+bool PhiCoordinator::BreakSidebarSplit(SlotId slot,
+                                       BrowserId browser,
+                                       const std::string& split_id) {
+  auto origin = split_group_origins_.extract(std::make_pair(browser.value,
+                                                           split_id));
+  if (!framework_->RemoveSplitById(browser.value, split_id.c_str())) {
+    if (!origin.empty()) {
+      split_group_origins_.insert(std::move(origin));
+    }
+    return false;
+  }
+  if (origin.empty()) {
+    return true;
+  }
+  window_model_.Refresh(framework_, browser);
+  const SplitGroupOrigin& saved = origin.mapped();
+  const auto* live = window_model_.FindTab(browser, saved.moved);
+  PhiUndoIds local_ids;
+  const auto history = window_undo_.find(slot.value);
+  PhiUndoIds& ids = history == window_undo_.end() ? local_ids
+                                                : history->second.ids;
+  // Keep an explicit group move made after the split. A closed tab stays
+  // closed, even though the strip snapshot contains its previous address.
+  if (live && live->split_id.empty() && live->tag.empty() &&
+      live->group_id == ids.Group(saved.destination_group)) {
+    ApplyUndoDelta(saved.restore, /*forward=*/false, ids);
+  }
+  return true;
+}
+
+bool PhiCoordinator::ReplayCrossGroupSplit(
+    SlotId slot,
+    BrowserId browser,
+    PhiUndoEntry::CrossGroupSplit& split,
+    const PhiUndoIds& ids,
+    bool redo) {
+  window_model_.Refresh(framework_, browser);
+  const TabId primary{ids.Tab(split.primary.value)};
+  const TabId secondary{ids.Tab(split.secondary.value)};
+  const auto* a = window_model_.FindTab(browser, primary);
+  const auto* b = window_model_.FindTab(browser, secondary);
+  if (!a || !b) {
+    return false;
+  }
+  if (redo) {
+    if (!a->split_id.empty() || !b->split_id.empty() ||
+        b->group_id.empty() || a->group_id == b->group_id) {
+      return false;
+    }
+    split.split_id =
+        CreateSidebarSplit(slot, browser, primary, secondary, split.layout);
+    registry_.InvalidateAll();
+    return !split.split_id.empty();
+  }
+  const auto* live = window_model_.SplitOfTab(browser, primary);
+  if (!live || live->id != split.split_id || live->tabs.size() != 2 ||
+      b->split_id != split.split_id) {
+    return false;
+  }
+  const bool broken = BreakSidebarSplit(slot, browser, split.split_id);
+  registry_.InvalidateAll();
+  return broken;
+}
+
 PhiUndoState PhiCoordinator::CaptureUndoState(
     const std::set<std::string>& spaces,
     const std::set<int64_t>& browsers) {
@@ -1234,7 +1349,10 @@ void PhiCoordinator::RunUndo(SlotId slot, bool redo) {
     stack.pop_back();
   } else {
     bool ok = false;
-    if (entry.deleted_space) {
+    if (entry.cross_group_split) {
+      ok = ReplayCrossGroupSplit(slot, BrowserId{entry.browser},
+                                 *entry.cross_group_split, history.ids, redo);
+    } else if (entry.deleted_space) {
       ok = redo ? RedoSpaceDeletion(entry)
                 : UndoSpaceDeletion(slot, entry, history.ids);
     } else if (entry.opened_tab != 0) {

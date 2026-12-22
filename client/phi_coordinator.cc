@@ -1967,15 +1967,10 @@ bool PhiCoordinator::ApplyCommand(int64_t slot_number,
               refresh();
               return added;
             }
-            // A split never lives in a stored cell by accident: both panes
-            // become plain first (their cells stay as closed placeholders).
-            TagTab(browser, a, "");
-            TagTab(browser, b, "");
-            const char* created = framework_->CreateSplitViewForTabs(
-                browser.value, a, b,
-                cmd.layout.empty() ? "vertical" : cmd.layout.c_str());
+            const std::string created = CreateSidebarSplit(
+                slot, browser, TabId{a}, TabId{b}, cmd.layout);
             refresh();
-            return created && *created;
+            return !created.empty();
           },
           [&](const SidebarBreakSplit& cmd) {
             const std::string split_id = split_of(cmd.key);
@@ -1990,7 +1985,7 @@ bool PhiCoordinator::ApplyCommand(int64_t slot_number,
                 }
               }
             }
-            const bool ok = framework_->RemoveSplitById(browser.value, split_id.c_str());
+            const bool ok = BreakSidebarSplit(slot, browser, split_id);
             refresh();
             return ok;
           },
@@ -9804,6 +9799,9 @@ void PhiCoordinator::RetireBrowserWindow(BrowserId browser) {
       onboarding_->DetachBrowser();
     }
   }
+  std::erase_if(split_group_origins_, [&](const auto& entry) {
+    return entry.first.first == browser.value;
+  });
   window_model_.Remove(browser);
   clear_tabs_.erase(browser.value);
   stored_pane_closes_.erase(browser.value);

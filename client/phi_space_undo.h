@@ -13,6 +13,7 @@
 
 #include "chrome/browser/phinomenon/phi_framework/phi_window_snapshot.h"
 #include "client/phi_app_model.h"
+#include "client/phi_ids.h"
 #include "client/phi_tab_store.h"
 
 // Undo and Redo of tab, pin, bookmark and group gestures, one history per
@@ -136,6 +137,13 @@ struct PhiUndoEntry {
   // has used it, and Undo drops the step rather than close it.
   int opened_tab = 0;
   std::string settled_url;
+  struct CrossGroupSplit {
+    TabId primary;
+    TabId secondary;
+    std::string layout;
+    std::string split_id;
+  };
+  std::optional<CrossGroupSplit> cross_group_split;
 };
 
 // The Mac's WindowUndoHistory: linear undo and redo stacks of at most 50

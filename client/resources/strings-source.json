@@ -3192,6 +3192,51 @@
     "zh-Hant": "交換窗格"
    }
   },
+  "contextMenu.splitGroup.lastTab": {
+   "comment": "Windows tab menu confirmation before moving a tab from its group into a split.",
+   "en": "This is the last tab in the group. Separating the panes or undoing the split restores the group.",
+   "translations": {
+    "de": "Dies ist der letzte Tab der Gruppe. Wenn Sie die Ansichten trennen oder die Teilung rückgängig machen, wird die Gruppe wiederhergestellt.",
+    "es": "Es la última pestaña del grupo. Separa los paneles o deshaz la división para restaurar el grupo.",
+    "fr": "Il s’agit du dernier onglet du groupe. Séparez les volets ou annulez la division pour restaurer le groupe.",
+    "ja": "これはグループの最後のタブです。ペインを分離するか、分割を元に戻すとグループが復元されます。",
+    "ko": "그룹의 마지막 탭입니다. 창을 분리하거나 분할을 실행 취소하면 그룹이 복원됩니다.",
+    "nl": "Dit is het laatste tabblad in de groep. Maak de deelvensters los of maak de splitsing ongedaan om de groep te herstellen.",
+    "pt-BR": "Esta é a última aba do grupo. Separe os painéis ou desfaça a divisão para restaurar o grupo.",
+    "zh-Hans": "这是分组中的最后一个标签页。分离窗格或撤销拆分可恢复该分组。",
+    "zh-Hant": "這是群組中的最後一個分頁。分離窗格或復原分割可還原該群組。"
+   }
+  },
+  "contextMenu.splitGroup.move": {
+   "comment": "Windows tab menu confirmation before moving a tab from its group into a split.",
+   "en": "“{0}” will leave “{1}” to join a split with “{2}”.",
+   "translations": {
+    "de": "„{0}“ verlässt „{1}“ und wird mit „{2}“ in einer geteilten Ansicht geöffnet.",
+    "es": "«{0}» saldrá de «{1}» para compartir la vista dividida con «{2}».",
+    "fr": "« {0} » quittera « {1} » pour partager la vue divisée avec « {2} ».",
+    "ja": "「{0}」は「{1}」から外れ、「{2}」と分割表示されます。",
+    "ko": "“{0}” 탭이 “{1}” 그룹에서 빠져나와 “{2}” 탭과 분할됩니다.",
+    "nl": "‘{0}’ verlaat ‘{1}’ en wordt samen met ‘{2}’ in een gesplitste weergave geopend.",
+    "pt-BR": "“{0}” sairá de “{1}” para compartilhar a visualização dividida com “{2}”.",
+    "zh-Hans": "“{0}”将离开“{1}”，并与“{2}”一起在拆分视图中打开。",
+    "zh-Hant": "「{0}」將離開「{1}」，並與「{2}」一起在分割檢視中開啟。"
+   }
+  },
+  "contextMenu.splitGroup.untitled": {
+   "comment": "Windows tab menu confirmation before moving a tab from its group into a split.",
+   "en": "Untitled group",
+   "translations": {
+    "de": "Unbenannte Gruppe",
+    "es": "Grupo sin título",
+    "fr": "Groupe sans titre",
+    "ja": "名前のないグループ",
+    "ko": "이름 없는 그룹",
+    "nl": "Naamloze groep",
+    "pt-BR": "Grupo sem título",
+    "zh-Hans": "未命名分组",
+    "zh-Hant": "未命名群組"
+   }
+  },
   "contextMenu.splitWithCurrent": {
    "comment": "contextMenu — the sidebar/strip/omnibox context menus (docs/windows-native-ui.md §3.5), phi_shell_menus.cc. Translations authored for Windows (impl log D14).",
    "en": "Split with current",

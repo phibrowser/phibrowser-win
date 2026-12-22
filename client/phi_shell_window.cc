@@ -10389,6 +10389,44 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
   } else if (action.is("tab.closeSplit")) {
     sidebar_->Apply(SidebarClose{row.key, -1});
   } else if (action.is("tab.splitCurrent")) {
+    const TabId primary{opening_active_tab};
+    const auto* focused = model_ ? model_->FindTab(browser, primary) : nullptr;
+    const auto* joining = model_ ? model_->FindTab(browser, row.id) : nullptr;
+    if (focused && joining && joining->tag.empty() &&
+        !joining->group_id.empty() && joining->group_id != focused->group_id) {
+      const std::string from_group = joining->group_id;
+      const std::string to_group = focused->group_id;
+      const auto* group = model_->FindGroup(browser, from_group);
+      const std::wstring name = group && !group->title.empty()
+                                    ? base::UTF8ToWide(group->title)
+                                    : PhiStr("contextMenu.splitGroup.untitled");
+      std::wstring body = PhiStrF(
+          "contextMenu.splitGroup.move",
+          {base::UTF8ToWide(joining->title), name,
+           base::UTF8ToWide(focused->title)});
+      const auto* snapshot = model_->Get(browser);
+      if (snapshot && std::ranges::count(snapshot->tabs, from_group,
+                       &phi_framework::TabSnapshot::group_id) == 1) {
+        body += L"\n\n";
+        body += PhiStr("contextMenu.splitGroup.lastTab");
+      }
+      if (PhiAlert(shell_hwnd_, PhiStr("contextMenu.splitWithCurrent"),
+                   body.c_str(),
+                   {{PhiStr("contextMenu.splitWithCurrent"),
+                     PhiAlertRole::kPrimary},
+                    {PhiStr("prompt.cancel"), PhiAlertRole::kSecondary}},
+                   /*default_index=*/1, /*cancel_index=*/1) != 0 ||
+          !TabRowMenuOwnerIsCurrent(owner)) {
+        return;
+      }
+      focused = model_->FindTab(browser, primary);
+      joining = model_->FindTab(browser, row.id);
+      if (!focused || !joining || focused->group_id != to_group ||
+          joining->group_id != from_group || !focused->split_id.empty() ||
+          !joining->split_id.empty() || !joining->tag.empty()) {
+        return;
+      }
+    }
     sidebar_->Apply(SidebarFormSplit{SidebarKey::Tab(opening_active_tab),
                                      row.key, "vertical"});
   } else if (action.is("tab.openAsSplit") && framework_) {

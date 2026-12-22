@@ -1280,6 +1280,12 @@ class PhiCoordinator : public SidebarHost,
   uint64_t latest_confirmed_close_serial_ = 0;
   // Each user window's Undo history, by slot (PHI-2360).
   std::map<int64_t, PhiWindowUndo> window_undo_;
+  struct SplitGroupOrigin {
+    TabId moved;
+    std::string destination_group;
+    PhiUndoDelta restore;
+  };
+  std::map<std::pair<int64_t, std::string>, SplitGroupOrigin> split_group_origins_;
   // Close pane requests waiting for the tab to leave its split.
   struct StoredPaneClose {
     std::string split_id;
@@ -1396,6 +1402,19 @@ class PhiCoordinator : public SidebarHost,
   bool ApplyUndoDelta(const PhiUndoDelta& delta,
                       bool forward,
                       PhiUndoIds& ids);
+  std::string CreateSidebarSplit(SlotId slot,
+                                 BrowserId browser,
+                                 TabId primary,
+                                 TabId secondary,
+                                 const std::string& layout);
+  bool BreakSidebarSplit(SlotId slot,
+                         BrowserId browser,
+                         const std::string& split_id);
+  bool ReplayCrossGroupSplit(SlotId slot,
+                             BrowserId browser,
+                             PhiUndoEntry::CrossGroupSplit& split,
+                             const PhiUndoIds& ids,
+                             bool redo);
   bool UndoCloseEntry(PhiUndoEntry& entry, PhiUndoIds& ids);
   bool RedoCloseEntry(PhiUndoEntry& entry, PhiUndoIds& ids);
   // An Open Tab step's Undo: closes the tab while it still shows the page
