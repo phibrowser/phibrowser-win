@@ -2368,6 +2368,7 @@ bool PhiScreenshotEditor::Open(PhiShellWindow* shell,
     }
     DestroyEditor();
   }
+  shell->HideSplitPaneControls();
   auto* editor = new Editor(shell, std::move(image), title, device_pixel_ratio);
   if (!editor->alive()) {
     delete editor;

@@ -1496,6 +1496,7 @@ class PhiShellWindow : public PhiHitSource,
   // own activation reaches, so its browser is focused through the framework;
   // with no peek this is FocusActiveBrowser.
   void FocusPageBrowser();
+  void HideSplitPaneControls();
   // The Sidecar pane on screen beside the active tab holds the keyboard
   // (Chromium's window in the pane, or a child of it).
   bool SidecarHasFocus() const;

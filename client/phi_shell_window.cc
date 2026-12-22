@@ -12327,7 +12327,18 @@ const TabRow* PhiShellWindow::SplitRowForTab(int tab_id) const {
   return nullptr;
 }
 
+void PhiShellWindow::HideSplitPaneControls() {
+  EndPaneDrag(/*commit=*/false);
+  HideSplitChip();
+  HidePaneGrip();
+}
+
 void PhiShellWindow::SplitChipTick() {
+  if (PhiScreenshotEditor::IsBoundTo(this)) {
+    // The canvas covers both panes, including their hover targets.
+    HideSplitPaneControls();
+    return;
+  }
   if (pane_drag_) {
     return;  // A pane is being dragged: nothing else hovers.
   }
