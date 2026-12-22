@@ -479,9 +479,13 @@ class Capture : public phi_framework::PhiDevToolsClient,
          });
   }
 
-  // The page's rect in the shell's client pixels: its split pane when it
-  // is one on screen, else the content card.
+  // All selection coordinates start in the viewport of the captured
+  // page. A Peek is inset from the shell's content card.
   RECT ViewportRect() const {
+    if (target_.browser != shell_->active_browser_id() &&
+        target_.browser == shell_->PageCommandBrowser()) {
+      return shell_->PresentedPeekPageRect();
+    }
     RECT pane = {};
     if (shell_->SplitPaneRectForTab(target_.pane.value, &pane) &&
         pane.right > pane.left && pane.bottom > pane.top) {

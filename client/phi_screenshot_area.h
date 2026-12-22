@@ -46,6 +46,7 @@ class PhiScreenshotArea {
   static void Close();
   static bool IsOpen();
   static bool OwnsFocus();
+  static bool OwnsWindow(HWND window);
   static void CloseIfBoundTo(PhiShellWindow* shell);
   // Back above the browser child (the shell's raise-caps turn).
   static void RaiseIfBoundTo(PhiShellWindow* shell);

@@ -57,6 +57,7 @@
 #include "client/phi_popup_chrome.h"
 #include "client/phi_prompt.h"
 #include "client/phi_reader.h"
+#include "client/phi_screenshot_area.h"
 #include "client/phi_space_theme_panel.h"
 #include "client/phi_startup_profile.h"
 #include "client/phi_sync_settings_win.h"
@@ -9469,8 +9470,11 @@ LRESULT CALLBACK PhiCoordinator::MouseHookProc(int code,
     if (self->accelerators_) {
       self->accelerators_->OnMouseButtonDown();
     }
-    if (self->surface_coordinator_.HasSurfaces() && self->msg_hwnd_) {
-      const auto* hook = reinterpret_cast<MOUSEHOOKSTRUCT*>(lparam);
+    const auto* hook = reinterpret_cast<MOUSEHOOKSTRUCT*>(lparam);
+    // An area selection belongs to the page beneath the overlay. Giving
+    // that press to outside-click handling would close its Peek mid-capture.
+    if (self->surface_coordinator_.HasSurfaces() && self->msg_hwnd_ &&
+        !PhiScreenshotArea::OwnsWindow(hook->hwnd)) {
       // The click is delivered regardless: dismissing is a side effect of
       // clicking elsewhere, not a swallowed click (the Mac lets the click
       // through too) — and it runs on a turn of its own, after this press

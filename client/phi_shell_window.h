@@ -1457,6 +1457,7 @@ class PhiShellWindow : public PhiHitSource,
   // is not in the model yet), else active_tab_id().
   TabId PageCommandTab() const;
   BrowserId ActiveReaderBrowser() const;
+  RECT PresentedPeekPageRect() const;
   // The browser this slot holds for `space_id`, or invalid — feeds the page
   // context menu's Space list (its current-Space exclusion).
   BrowserId BrowserIdForSpace(const std::string& space_id) const {

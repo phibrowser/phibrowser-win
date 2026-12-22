@@ -8869,6 +8869,18 @@ BrowserId PhiShellWindow::ActiveReaderBrowser() const {
              : BrowserId();
 }
 
+RECT PhiShellWindow::PresentedPeekPageRect() const {
+  RECT page = {};
+  const HWND peek = services_.sidebar
+                        ? services_.sidebar->PresentedPeekHwnd(
+                              active_browser_id().value)
+                        : nullptr;
+  if (peek && ::GetClientRect(peek, &page)) {
+    ::MapWindowPoints(peek, shell_hwnd(), reinterpret_cast<POINT*>(&page), 2);
+  }
+  return page;
+}
+
 bool PhiShellWindow::ShowsTab(TabId tab_id) const {
   return sidebar_->ShowsTab(tab_id);
 }

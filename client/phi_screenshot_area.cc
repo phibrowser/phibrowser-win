@@ -469,8 +469,13 @@ bool PhiScreenshotArea::IsOpen() {
 
 // static
 bool PhiScreenshotArea::OwnsFocus() {
-  return AreaOverlay::instance && AreaOverlay::instance->alive() &&
-         ::GetFocus() == AreaOverlay::instance->hwnd();
+  return OwnsWindow(::GetFocus());
+}
+
+// static
+bool PhiScreenshotArea::OwnsWindow(HWND window) {
+  return window && AreaOverlay::instance && AreaOverlay::instance->alive() &&
+         window == AreaOverlay::instance->hwnd();
 }
 
 // static
