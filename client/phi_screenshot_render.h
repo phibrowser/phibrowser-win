@@ -75,6 +75,12 @@ class PhiScreenshotPainter {
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> round_;
 };
 
+// Copies the image as PNG and a Windows bitmap. Pass the matching PNG when
+// it already exists, or encode the supplied pixels when copying an edit.
+bool PhiScreenshotCopyImage(HWND owner,
+                            const PhiScreenshotImage& image,
+                            const std::string& capture_png = {});
+
 // Writes the flattened, opaque `image` to `path` as `format` (PNG lossless,
 // JPG quality 0.9, PDF one page at a point per pixel), through a temporary
 // file renamed over the target. False with `error` set on failure.

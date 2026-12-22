@@ -145,6 +145,7 @@ constexpr int kHitTool = 100;  // + index into kTools.
 constexpr int kHitUndo = 200;
 constexpr int kHitRedo = 201;
 constexpr int kHitExport = 202;
+constexpr int kHitCopyImage = 203;
 constexpr int kHitSwatch = 300;  // + index.
 constexpr int kHitSize = 400;    // + index.
 constexpr int kHitFill = 500;
@@ -605,6 +606,9 @@ class Editor : public PhiPanel {
     }
     if (ctrl) {
       switch (key) {
+        case 'C':
+          CopyImage();
+          return true;
         case 'Z':
           shift ? Redo() : Undo();
           return true;
@@ -1392,6 +1396,9 @@ class Editor : public PhiPanel {
       case kHitRedo:
         Redo();
         return;
+      case kHitCopyImage:
+        CopyImage();
+        return;
       case kHitExport:
         ExportMenu();
         return;
@@ -1447,6 +1454,16 @@ class Editor : public PhiPanel {
       }
     }
     return text ? font_size_ : stroke_;
+  }
+
+  void CopyImage() {
+    SettleEdits();
+    PhiScreenshotImage flat;
+    const bool copied = painter_.Flatten(doc_->state(), &flat) &&
+                        PhiScreenshotCopyImage(hwnd(), flat);
+    PhiShowToast(shell_->shell_hwnd(), shell_->BarPalette(),
+                 PhiStr(copied ? "browser.screenshot.editedCopied"
+                               : "browser.screenshot.copyFailed"));
   }
 
   void ExportMenu() {
@@ -2023,7 +2040,7 @@ class Editor : public PhiPanel {
       width = pad * 2 + crop_w_label_ + crop_w_cancel_ + crop_w_apply_ +
               Scaled(6);
     } else {
-      width = pad * 2 + b * 11 + sep * 2;
+      width = pad * 2 + b * 12 + sep * 2;
     }
     const int bar_h = Scaled(kBarHeight);
     const int left = (rc.right - width) / 2;
@@ -2100,6 +2117,11 @@ class Editor : public PhiPanel {
       target_->DrawLine(D2D1::Point2F(x + 0.5f, y + Scaled(7)),
                         D2D1::Point2F(x + 0.5f, y + b - Scaled(7)), brush, 1.0f);
       x += sep - sep / 2;
+      const RECT copy = {x, y, x + b, y + b};
+      Button(brush, copy, kHitCopyImage,
+             PhiStr("browser.screenshot.copyImage"), false, true,
+             [&] { Text(brush, L"\uE8C8", copy, glyph, false, true); });
+      x += b;
       export_rect_ = {x, y, x + b, y + b};
       Button(brush, export_rect_, kHitExport, PhiStr("browser.screenshot.export"),
              false, true,

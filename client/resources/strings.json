@@ -3622,6 +3622,18 @@
    "zh-Hans": "已拷贝整页截屏",
    "zh-Hant": "已複製整頁截圖"
   },
+  "browser.screenshot.copyEditsHint": {
+   "de": "Kopieren Sie Ihre Änderungen mit „Bearbeitetes Bild kopieren“.",
+   "en": "Use Copy edited image to copy your changes.",
+   "es": "Usa «Copiar imagen editada» para copiar tus cambios.",
+   "fr": "Utilisez « Copier l’image modifiée » pour copier vos modifications.",
+   "ja": "変更をコピーするには「編集した画像をコピー」を使ってください。",
+   "ko": "변경 사항을 복사하려면 ‘편집한 이미지 복사’를 사용하세요.",
+   "nl": "Gebruik ‘Bewerkte afbeelding kopiëren’ om je wijzigingen te kopiëren.",
+   "pt-BR": "Use “Copiar imagem editada” para copiar as alterações.",
+   "zh-Hans": "使用“复制编辑后的图片”复制更改。",
+   "zh-Hant": "使用「複製編輯後的圖片」來複製變更。"
+  },
   "browser.screenshot.copyFailed": {
    "de": "Bildschirmfoto konnte nicht kopiert werden",
    "en": "Could not copy the screenshot",
@@ -3632,6 +3644,18 @@
    "nl": "Kan de schermafbeelding niet kopiëren",
    "zh-Hans": "无法拷贝截屏",
    "zh-Hant": "無法複製截圖"
+  },
+  "browser.screenshot.copyImage": {
+   "de": "Bearbeitetes Bild kopieren (Strg+C)",
+   "en": "Copy edited image (Ctrl+C)",
+   "es": "Copiar imagen editada (Ctrl+C)",
+   "fr": "Copier l’image modifiée (Ctrl+C)",
+   "ja": "編集した画像をコピー (Ctrl+C)",
+   "ko": "편집한 이미지 복사 (Ctrl+C)",
+   "nl": "Bewerkte afbeelding kopiëren (Ctrl+C)",
+   "pt-BR": "Copiar imagem editada (Ctrl+C)",
+   "zh-Hans": "复制编辑后的图片 (Ctrl+C)",
+   "zh-Hant": "複製編輯後的圖片 (Ctrl+C)"
   },
   "browser.screenshot.crop": {
    "de": "Beschneiden",
@@ -3698,6 +3722,18 @@
    "nl": "Dupliceer",
    "zh-Hans": "复制",
    "zh-Hant": "複製"
+  },
+  "browser.screenshot.editedCopied": {
+   "de": "Bearbeitetes Bild kopiert",
+   "en": "Edited image copied",
+   "es": "Imagen editada copiada",
+   "fr": "Image modifiée copiée",
+   "ja": "編集した画像をコピーしました",
+   "ko": "편집한 이미지를 복사했습니다",
+   "nl": "Bewerkte afbeelding gekopieerd",
+   "pt-BR": "Imagem editada copiada",
+   "zh-Hans": "已复制编辑后的图片",
+   "zh-Hant": "已複製編輯後的圖片"
   },
   "browser.screenshot.ellipse": {
    "de": "Ellipse",

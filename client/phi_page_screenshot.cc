@@ -100,77 +100,6 @@ struct PendingEditor {
   double dpr = 2;
 };
 
-// The clipboard formats a capture lands in.
-bool CopyToClipboard(HWND owner,
-                     const std::string& png,
-                     const PhiScreenshotImage& image) {
-  const UINT png_format = ::RegisterClipboardFormatW(L"PNG");
-  if (!::OpenClipboard(owner)) {
-    return false;
-  }
-  bool ok = ::EmptyClipboard() != FALSE;
-  if (ok && png_format) {
-    HGLOBAL bytes = ::GlobalAlloc(GMEM_MOVEABLE, png.size());
-    void* dst = bytes ? ::GlobalLock(bytes) : nullptr;
-    if (dst) {
-      UNSAFE_BUFFERS(std::copy(png.begin(), png.end(),
-                               static_cast<char*>(dst)));
-      ::GlobalUnlock(bytes);
-      if (!::SetClipboardData(png_format, bytes)) {
-        ::GlobalFree(bytes);
-        ok = false;
-      }
-    } else {
-      if (bytes) {
-        ::GlobalFree(bytes);
-      }
-      ok = false;
-    }
-  }
-  if (ok) {
-    // CF_DIB, 32 bpp bottom-up BI_RGB, for programs that read only bitmaps.
-    const size_t stride = static_cast<size_t>(image.width) * 4;
-    const size_t size = sizeof(BITMAPINFOHEADER) + stride * image.height;
-    HGLOBAL dib = ::GlobalAlloc(GMEM_MOVEABLE, size);
-    auto* header = dib ? static_cast<BITMAPINFOHEADER*>(::GlobalLock(dib))
-                       : nullptr;
-    if (header) {
-      *header = {};
-      header->biSize = sizeof(BITMAPINFOHEADER);
-      header->biWidth = image.width;
-      header->biHeight = image.height;
-      header->biPlanes = 1;
-      header->biBitCount = 32;
-      header->biCompression = BI_RGB;
-      header->biSizeImage = static_cast<DWORD>(stride * image.height);
-      uint8_t* bits = UNSAFE_BUFFERS(reinterpret_cast<uint8_t*>(header + 1));
-      for (int y = 0; y < image.height; ++y) {
-        const size_t src = static_cast<size_t>(image.height - 1 - y) * stride;
-        uint8_t* row = UNSAFE_BUFFERS(bits + static_cast<size_t>(y) * stride);
-        for (size_t x = 0; x < stride; x += 4) {
-          // Un-premultiply: BI_RGB carries straight colour.
-          const uint8_t a = image.bgra[src + x + 3];
-          for (size_t c = 0; c < 3; ++c) {
-            const uint8_t v = image.bgra[src + x + c];
-            UNSAFE_BUFFERS(row[x + c]) =
-                a == 0 ? 0
-                       : static_cast<uint8_t>(std::min(255, v * 255 / a));
-          }
-          UNSAFE_BUFFERS(row[x + 3]) = a;
-        }
-      }
-      ::GlobalUnlock(dib);
-      if (!::SetClipboardData(CF_DIB, dib)) {
-        ::GlobalFree(dib);
-      }
-    } else if (dib) {
-      ::GlobalFree(dib);
-    }
-  }
-  ::CloseClipboard();
-  return ok;
-}
-
 // The Save toast's action: the captured PNG, unchanged, where the user says.
 void SaveCapture(HWND owner, const std::string& png, const std::wstring& title) {
   std::wstring name = PhiScreenshotFileName(
@@ -654,7 +583,7 @@ class Capture : public phi_framework::PhiDevToolsClient,
     std::wstring toast;
     if (changed) {
       toast = PhiStr("browser.screenshot.clipboardChanged");
-    } else if (CopyToClipboard(shell_hwnd_, png_, *image)) {
+    } else if (PhiScreenshotCopyImage(shell_hwnd_, *image, png_)) {
       copied = true;
       toast = PhiStr(area() ? "browser.screenshot.areaCopied"
                             : "browser.screenshot.copied");
@@ -679,7 +608,8 @@ class Capture : public phi_framework::PhiDevToolsClient,
     const std::string png = png_;
     const std::wstring title = title_;
     PhiShowToastWithAction(
-        owner, palette, toast, std::wstring(), kSaveToastMs,
+        owner, palette, toast,
+        copied ? PhiStr("browser.screenshot.copyEditsHint") : L"", kSaveToastMs,
         PhiStr("browser.screenshot.saveAction"),
         [owner, png, title] { SaveCapture(owner, png, title); });
     auto* pending =
