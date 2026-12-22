@@ -55,9 +55,10 @@ class PhiUrlRulesWindow : public PhiSecondaryWindow {
 
   // One editable row: the Mac's URLRulesEditor.Row.
   struct Row {
-    int id = 0;  // Session identity; names the row's EDIT (kFieldIdBase + id).
+    int id = 0;  // Session identity shared by the row's controls.
     UrlRuleMatchType type = UrlRuleMatchType::kDomainSuffix;
     std::string value;      // The display value the field shows.
+    std::string cleared_value;  // Undo when the native edit drops a full clear.
     std::string target_id;  // A Space id, or an action target.
     bool ask = false;       // "Ask every time" (target_id is the default).
     bool invalid = false;   // The last Save could not store it (outlined).

@@ -175,9 +175,6 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
       }
       UpdateButtonLabel(controls[kPartType], window_->MatchTypeLabel(row.type));
       UpdateButtonLabel(controls[kPartTarget], window_->TargetLabel(row));
-      ::SendMessageW(controls[kPartField], EM_SETCUEBANNER, TRUE,
-                     reinterpret_cast<LPARAM>(
-                         window_->MatchValuePlaceholder(row.type)));
     }
     Invalidate();
   }
@@ -194,20 +191,56 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
   void ScrollToRow(int index) {
     RECT client = {};
     ::GetClientRect(hwnd(), &client);
-    const int viewport = static_cast<int>(client.bottom - client.top);
-    const int top = index * Scaled(kRowHeight + kRowGap);
-    const int bottom = top + Scaled(kRowHeight) + 2 * Scaled(kListPad);
-    if (top < scroll_) {
-      scroll_ = top;
-    } else if (bottom > scroll_ + viewport) {
-      scroll_ = bottom - viewport;
+    const RECT row = GeometryFor(index).row;
+    int next = scroll_;
+    if (row.top < client.top || row.bottom - row.top > client.bottom) {
+      next += row.top - client.top;
+    } else if (row.bottom > client.bottom) {
+      next += row.bottom - client.bottom;
     }
-    Relayout();  // Clamps to the content.
+    if (next != scroll_) {
+      scroll_ = next;
+      Relayout();
+    }
+  }
+
+  void RevealControl(UINT_PTR control_id) {
+    const int row_id = static_cast<int>((control_id - kRowControlIdBase) /
+                                        kPartCount);
+    const auto& rows = window_->rows();
+    const auto it = std::ranges::find(rows, row_id, &Row::id);
+    if (it != rows.end()) {
+      ScrollToRow(static_cast<int>(it - rows.begin()));
+    }
+  }
+
+  void UndoField(UINT_PTR control_id, HWND field) {
+    if (::SendMessageW(field, EM_CANUNDO, 0, 0)) {
+      ::SendMessageW(field, EM_UNDO, 0, 0);
+      return;
+    }
+    const int row_id = static_cast<int>((control_id - kRowControlIdBase) /
+                                        kPartCount);
+    const auto& rows = window_->rows();
+    const auto it = std::ranges::find(rows, row_id, &Row::id);
+    if (it != rows.end() && it->value.empty() && !it->cleared_value.empty()) {
+      const std::wstring restored = Widen(it->cleared_value);
+      ::SetWindowTextW(field, restored.c_str());
+      ::SendMessageW(field, EM_SETSEL, 0, -1);
+    }
   }
 
   void FocusField(int row_id) {
     if (HWND field = FieldFor(row_id)) {
       ::SetFocus(field);
+    }
+  }
+
+  void UpdateFieldCue(const Row& row) {
+    if (HWND field = FieldFor(row.id)) {
+      ::SendMessageW(field, EM_SETCUEBANNER, TRUE,
+                     reinterpret_cast<LPARAM>(
+                         window_->MatchValuePlaceholder(row.type)));
     }
   }
 
@@ -320,6 +353,7 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
                    reinterpret_cast<WPARAM>(fonts().Get(13, FW_NORMAL)),
                    TRUE);
     PhiPopupThemeControl(field, window_->popup_colors().dark);
+    UpdateFieldCue(row);
   }
 
   void UpdateButtonLabel(HWND control, const std::wstring& label) {
@@ -1002,6 +1036,7 @@ void PhiUrlRulesWindow::SetRowValue(int row_id, std::string value) {
   for (Row& row : rows_) {
     if (row.id == row_id) {
       if (row.value != value) {
+        row.cleared_value = value.empty() ? row.value : std::string();
         ClearInvalid(&row);
       }
       row.value = std::move(value);
@@ -1054,8 +1089,10 @@ void PhiUrlRulesWindow::PickMatchType(int row_index, const RECT& anchor) {
   }
   // The type is the source of truth; the typed value stays as it is and
   // encodes under the new type at Save (the Mac's matchTypeChanged).
-  rows_[static_cast<size_t>(row_index)].type = kTypes[chosen - 1];
-  ClearInvalid(&rows_[static_cast<size_t>(row_index)]);
+  Row& row = rows_[static_cast<size_t>(row_index)];
+  row.type = kTypes[chosen - 1];
+  ClearInvalid(&row);
+  list_->UpdateFieldCue(row);
   list_->Relayout();
 }
 
@@ -1181,6 +1218,7 @@ void PhiUrlRulesWindow::Save() {
       if (list_) {
         list_->ScrollToRow(first_invalid);
         list_->FocusField(rows_[static_cast<size_t>(first_invalid)].id);
+        list_->Invalidate();
       }
       Invalidate();  // The footer note.
       return;
@@ -1230,6 +1268,28 @@ LRESULT CALLBACK PhiUrlRulesWindow::ControlProc(HWND hwnd,
   }
   if (!self || !self->alive()) {
     return ::DefSubclassProc(hwnd, msg, wparam, lparam);
+  }
+  const bool rule_field = id >= kRowControlIdBase &&
+      ((id - kRowControlIdBase) % kPartCount) == kPartField;
+  if (id >= kRowControlIdBase && self->list_) {
+    const bool edit_message = msg == WM_CHAR || msg == WM_CUT ||
+        msg == WM_PASTE || msg == WM_CLEAR || msg == WM_UNDO ||
+        msg == WM_IME_STARTCOMPOSITION;
+    if (msg == WM_SETFOCUS || edit_message ||
+        (msg == WM_KEYDOWN && wparam != VK_ESCAPE && wparam != VK_TAB)) {
+      self->list_->RevealControl(id);
+    }
+  }
+  if (rule_field && self->list_) {
+    if (msg == WM_KEYDOWN && wparam == 'Z' &&
+        ::GetKeyState(VK_CONTROL) < 0 && ::GetKeyState(VK_SHIFT) >= 0 &&
+        ::GetKeyState(VK_MENU) >= 0) {
+      self->list_->UndoField(id, hwnd);
+      return 0;
+    }
+    if (msg == WM_CHAR && wparam == 0x1a) {
+      return 0;  // The Ctrl+Z keydown already ran the field's Undo.
+    }
   }
   if (msg == WM_KEYDOWN) {
     if (wparam == VK_ESCAPE) {
