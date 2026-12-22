@@ -690,6 +690,7 @@ class PhiOmniboxSession {
   // gets the same subclass (Enter / Escape / arrows, the dropdown) and
   // reports its EN_CHANGE here.
   void AttachField(HWND edit);
+  void RestoreNativeDraft(HWND edit, TabId tab);
   // By const REFERENCE, so the shell can publish a view of it (PhiMenuBar
   // still reads the field by member name — see phi_shell_window.h).
   const HWND& field() const { return field_; }

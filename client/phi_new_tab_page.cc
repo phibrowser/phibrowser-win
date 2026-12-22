@@ -186,7 +186,7 @@ void PhiNewTabPage::Show() {
   }
   controls_hidden_ = false;
   if (field_) {
-    ::SetWindowTextW(field_, L"");
+    controller_->RestoreNativeOmniboxDraft(field_, tab_id_);
   }
   Reposition();
   ShowPanel();
@@ -197,11 +197,15 @@ void PhiNewTabPage::Hide() {
 }
 
 void PhiNewTabPage::SetPlacement(int tab_id, const RECT* pane) {
+  const bool changed_tab = tab_id != tab_id_;
   const bool has_pane = pane != nullptr;
   const RECT rect = has_pane ? *pane : RECT{};
   const bool moved = has_pane != has_pane_ || tab_id != tab_id_ ||
                      (has_pane && !::EqualRect(&rect, &pane_));
   tab_id_ = tab_id;
+  if (changed_tab && field_) {
+    controller_->RestoreNativeOmniboxDraft(field_, tab_id_);
+  }
   has_pane_ = has_pane;
   pane_ = rect;
   if (moved && alive()) {

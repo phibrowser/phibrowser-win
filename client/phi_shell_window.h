@@ -1516,6 +1516,7 @@ class PhiShellWindow : public PhiHitSource,
   // the address field's subclass (Enter / Escape / arrows, the suggestion
   // dropdown) and reports its EN_CHANGE through OnOmniboxFieldChanged.
   void AttachOmniboxField(HWND edit);
+  void RestoreNativeOmniboxDraft(HWND edit, int tab_id);
   void OnOmniboxFieldChanged(HWND field);
   // A Space URL rule re-homed a navigation that began on this window's new
   // tab (the framework's OnRefreshNewTab): the native page returns to its

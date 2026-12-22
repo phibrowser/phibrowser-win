@@ -999,7 +999,8 @@ void PhiOmniboxSession::ForgetBrowser(BrowserId browser) {
 
 void PhiOmniboxSession::SavePageDraft(HWND edit, const std::wstring& text) {
   if (!nav_tab_.valid() ||
-      (edit != field_ && !(floating_for_page_ && edit == FloatingField()))) {
+      (edit != field_ && edit != shell_->OmniboxNativePageField() &&
+       !(floating_for_page_ && edit == FloatingField()))) {
     return;
   }
   const bool keyword = keyword_mode() && edit == keyword_field_;
@@ -1010,6 +1011,23 @@ void PhiOmniboxSession::SavePageDraft(HWND edit, const std::wstring& text) {
   page_drafts_[{nav_browser_, nav_tab_}] =
       {text, exact_url_paste_, keyword ? keyword_keyword_ : std::wstring(),
        keyword ? keyword_engine_ : std::wstring()};
+}
+
+void PhiOmniboxSession::RestoreNativeDraft(HWND edit, TabId tab) {
+  if (!edit) return;
+  const auto found = page_drafts_.find({nav_browser_, tab});
+  if (tab == nav_tab_ && found != page_drafts_.end()) {
+    RestorePageDraft(edit);
+  } else {
+    const std::wstring text = found == page_drafts_.end()
+                                  ? std::wstring()
+                                  : found->second.text;
+    SetFieldText(edit, text, text.size(), text.size());
+    if (tab == nav_tab_) {
+      user_text_ = text;
+      exact_url_paste_ = false;
+    }
+  }
 }
 
 bool PhiOmniboxSession::RestorePageDraft(HWND edit) {
@@ -1030,7 +1048,8 @@ bool PhiOmniboxSession::RestorePageDraft(HWND edit) {
 
 void PhiOmniboxSession::DiscardPageDraft(HWND edit) {
   if (edit &&
-      (edit == field_ || (floating_for_page_ && edit == FloatingField()))) {
+      (edit == field_ || edit == shell_->OmniboxNativePageField() ||
+       (floating_for_page_ && edit == FloatingField()))) {
     page_drafts_.erase({nav_browser_, nav_tab_});
   }
 }
@@ -2555,6 +2574,15 @@ LRESULT CALLBACK PhiOmniboxSession::FieldProc(HWND hwnd,
         // A matching tab in another window may have changed while this
         // draft was out of focus, without a local strip rebuild.
         self->RefreshLiveTabMatches();
+      }
+      if (self && hwnd == self->shell_->OmniboxNativePageField() &&
+          !self->user_text_.empty() && !self->keyword_mode()) {
+        auto* framework = self->shell_->OmniboxFramework();
+        const BrowserId browser = self->shell_->OmniboxBrowser();
+        if (framework && browser.valid()) {
+          framework->StartOmniboxQuery(
+              browser.value, base::WideToUTF8(self->user_text_).c_str(), true);
+        }
       }
       ::InvalidateRect(hwnd, nullptr, FALSE);
       return result;

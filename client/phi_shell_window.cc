@@ -4358,6 +4358,10 @@ void PhiShellWindow::AttachOmniboxField(HWND edit) {
   omnibox_->AttachField(edit);
 }
 
+void PhiShellWindow::RestoreNativeOmniboxDraft(HWND edit, int tab_id) {
+  omnibox_->RestoreNativeDraft(edit, TabId{tab_id});
+}
+
 void PhiShellWindow::OnOmniboxFieldChanged(HWND field) {
   omnibox_->OnFieldChanged(field);
 }

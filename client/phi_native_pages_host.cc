@@ -269,7 +269,10 @@ void PhiNativePagesHost::SyncNtpSlot(int slot, const Placement& want) {
   if (!page) {
     page = std::make_unique<PhiNewTabPage>(shell_->NativePagesOwner());
   }
-  page->SetPlacement(want.tab_id, want.pane ? &want.rect : nullptr);
+  // The unsplit placement uses zero as a layout sentinel. The page still
+  // needs the actual tab identity so its field can restore the right draft.
+  const int page_tab = want.tab_id ? want.tab_id : shell_->NativePagesActiveTabId();
+  page->SetPlacement(page_tab, want.pane ? &want.rect : nullptr);
   page->SetSidecarCover(want.cover);
   const bool active = want.tab_id == 0 ||
                       want.tab_id == shell_->NativePagesActiveTabId();
