@@ -384,7 +384,7 @@ class PhiAppMenu {
   // Stale commands are discarded; no replay into a newly attached Space.
   static bool PostAccelerator(HWND shell,
                               UINT command,
-                              BrowserId find_browser = BrowserId{});
+                              BrowserId focused_peek = BrowserId{});
 
   // Drops the menu with its top-right corner at SCREEN (x, y) — under the
   // ⋯ button's trailing edge — or top-left when `right_align` is false.

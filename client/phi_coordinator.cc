@@ -4138,6 +4138,19 @@ bool PhiCoordinator::RequestClosePartnerPeek(int64_t browser, int tab_id) {
                                                TabId{tab_id});
 }
 
+void PhiCoordinator::RequestDismissPeek(BrowserId peek) {
+  PhiSurfacePanel* panel = surfaces().Find(peek);
+  if (!framework_ || !panel || panel->kind() != SidebarSurface::kPeek) {
+    return;
+  }
+  const BrowserId opener{panel->origin_window_id()};
+  panel->NoteEndReason("closed");
+  framework_->CloseBrowserWindow(peek.value);
+  if (window_model_.Has(opener)) {
+    framework_->FocusBrowserWindow(opener.value);
+  }
+}
+
 bool PhiCoordinator::SurfaceFaviconForOrigin(int tab_id,
                                              std::vector<unsigned char>* bgra,
                                              int* width,
@@ -9507,7 +9520,7 @@ HWND PhiCoordinator::FocusedShellHwnd() const {
   return ShellForFocus();
 }
 
-BrowserId PhiCoordinator::FocusedFindBrowser(HWND shell) const {
+BrowserId PhiCoordinator::FocusedPeekBrowser(HWND shell) const {
   BrowserId target;
   const HWND focus = ::GetFocus();
   surface_coordinator_.registry().ForEach([&](PhiSurfacePanel& panel) {
@@ -9529,7 +9542,7 @@ bool PhiCoordinator::PageTakesKeys(HWND shell) const {
   if (!framework_ || wcsncmp(focus_class, L"Chrome_", 7) != 0) {
     return false;
   }
-  const BrowserId peek = FocusedFindBrowser(shell);
+  const BrowserId peek = FocusedPeekBrowser(shell);
   if (peek.valid()) {
     return framework_->IsPageFocused(peek.value);
   }

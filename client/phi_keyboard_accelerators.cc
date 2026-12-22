@@ -236,7 +236,7 @@ bool PhiKeyboardAccelerators::OnUnhandledPageKey(UINT vk,
   }
   if (command) {
     PhiAppMenu::PostAccelerator(shell, command,
-                                host_.FocusedFindBrowser(shell));
+                                host_.FocusedPeekBrowser(shell));
     return true;
   }
   // A default chord the user moved a shortcut away from stays dead.
@@ -437,7 +437,7 @@ LRESULT PhiKeyboardAccelerators::OnKey(WPARAM wparam, LPARAM lparam) {
         return 1;  // Holding the chord toggles once (Mac 996edcb1).
       }
       PhiAppMenu::PostAccelerator(shell, command,
-                                  host_.FocusedFindBrowser(shell));
+                                  host_.FocusedPeekBrowser(shell));
       return 1;  // Swallow: Chromium must not double-handle it.
     }
   }

@@ -202,6 +202,7 @@ class SidebarHost {
   // (the Mac's visiblePeek). The partner's reader, over the other pane
   // only, stays. False when there is no such peek.
   virtual bool RequestClosePartnerPeek(int64_t browser, int tab_id) = 0;
+  virtual void RequestDismissPeek(BrowserId peek) = 0;
   // §5.8: the favicon the row tile shows for the surface attached to
   // `tab_id` (the peeked page's; the origin's own for a reader). False
   // when nothing is attached or the page has none yet.

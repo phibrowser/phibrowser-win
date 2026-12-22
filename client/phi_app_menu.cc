@@ -874,7 +874,7 @@ void PhiAppMenu::RefreshExtensions() {
 
 bool PhiAppMenu::PostAccelerator(HWND shell,
                                  UINT command,
-                                 BrowserId find_browser) {
+                                 BrowserId focused_peek) {
   // The grid takes input over the whole page. A tab only closes there
   // through its card's close button, which identifies the affected tab.
   if (command == kCmdCloseTab &&
@@ -892,7 +892,7 @@ bool PhiAppMenu::PostAccelerator(HWND shell,
   const UINT_PTR token = menu->pending_accelerators_.Enqueue(
       {command,
        {c->MenuActiveSpace(), c->MenuActiveBrowser(), c->MenuActiveTab()},
-       find_browser,
+       focused_peek,
        reinterpret_cast<uintptr_t>(::GetFocus())});
   if (!::PostMessageW(shell, AcceleratorMessage(), token, 0)) {
     menu->pending_accelerators_.Erase(token);
@@ -928,18 +928,27 @@ void PhiAppMenu::DispatchAccelerator(UINT_PTR token) {
   if (!pending) {
     return;
   }
+  if (pending->id == kCmdCloseTab && pending->focused_peek.valid()) {
+    // The chord belonged to the preview. If it is gone by dispatch time,
+    // there is no close left to perform on its covered tab.
+    if (!c->MenuAgentHoldsInput() && c->MenuSidebarHost() &&
+        c->MenuPageCommandBrowser() == pending->focused_peek) {
+      c->MenuSidebarHost()->RequestDismissPeek(pending->focused_peek);
+    }
+    return;
+  }
   if (pending->id == kCmdFind &&
       ::GetFocus() != reinterpret_cast<HWND>(pending->focus)) {
     return;
   }
-  if (pending->id == kCmdFind && pending->find_browser.valid()) {
-    if (c->MenuModel() && c->MenuModel()->Has(pending->find_browser) &&
+  if (pending->id == kCmdFind && pending->focused_peek.valid()) {
+    if (c->MenuModel() && c->MenuModel()->Has(pending->focused_peek) &&
         c->MenuFramework()) {
       auto* framework = c->MenuFramework();
       // Peek is a hosted child: Win32 SetFocus alone does not activate its
       // Aura FocusManager. Find must open inside the surface's Views tree.
-      framework->FocusBrowserWindow(pending->find_browser.value);
-      framework->ExecuteChromiumCommand(pending->find_browser.value, IDC_FIND);
+      framework->FocusBrowserWindow(pending->focused_peek.value);
+      framework->ExecuteChromiumCommand(pending->focused_peek.value, IDC_FIND);
     }
     return;
   }

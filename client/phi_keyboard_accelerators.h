@@ -33,7 +33,7 @@ class PhiKeyboardCommandQueue {
   struct Command {
     unsigned int id;
     Target target;
-    BrowserId find_browser;
+    BrowserId focused_peek;
     uintptr_t focus;
   };
   uintptr_t Enqueue(Command command) {
@@ -94,7 +94,7 @@ class PhiKeyboardAccelerators {
     // The shell window owning the focus HWND, or null (focus is elsewhere).
     virtual HWND FocusedShellHwnd() const = 0;
     // A focused Peek's browser, or invalid for the ordinary Space target.
-    virtual BrowserId FocusedFindBrowser(HWND shell) const = 0;
+    virtual BrowserId FocusedPeekBrowser(HWND shell) const = 0;
     // True when a web page in `shell` holds the keyboard focus: a key-down
     // goes to it, and comes back through OnUnhandledPageKey when the page
     // leaves it alone.

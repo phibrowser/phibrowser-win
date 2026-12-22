@@ -551,6 +551,7 @@ class PhiCoordinator : public SidebarHost,
   void RequestSaveToFolio(int tab_id) override;
   void RequestOpenFolio() override;
   bool RequestClosePartnerPeek(int64_t browser, int tab_id) override;
+  void RequestDismissPeek(BrowserId peek) override;
   bool SurfaceFaviconForOrigin(int tab_id,
                                std::vector<unsigned char>* bgra,
                                int* width,
@@ -1256,7 +1257,7 @@ class PhiCoordinator : public SidebarHost,
   // PhiKeyboardAccelerators::Host: the focused shell and the one key the
   // accelerators hand back to the app (Esc over a Peek card).
   HWND FocusedShellHwnd() const override;
-  BrowserId FocusedFindBrowser(HWND shell) const override;
+  BrowserId FocusedPeekBrowser(HWND shell) const override;
   bool PageTakesKeys(HWND shell) const override;
   bool DismissPeeksForShell(HWND shell) override;
 
