@@ -2990,6 +2990,31 @@ void PhiCoordinator::OnUserOpenedLinkTab(
     int64_t tab_id,
     int64_t opener_tab_id,
     const std::string& opener_search_terms) {
+  const BrowserId browser{window_id};
+  if (const PhiSurfacePanel* panel = surfaces().Find(browser);
+      framework_ && panel && panel->kind() == SidebarSurface::kPeek) {
+    // Peek has its own hosted browser. A tab the user opened from a link
+    // belongs in the opener's strip, with its WebContents and history intact.
+    const BrowserId origin{panel->origin_window_id()};
+    const auto* active = window_model_.ActiveTab(origin);
+    const TabId previous = active ? active->id : TabId();
+    const auto* peek_active = window_model_.ActiveTab(browser);
+    const TabId opened{static_cast<int>(tab_id)};
+    const bool background = peek_active && peek_active->id != opened;
+    const HWND shell = ::GetAncestor(panel->hwnd(), GA_ROOT);
+    const bool had_focus = FocusedPeekBrowser(shell) == browser;
+    if (framework_->MoveTabToWindowById(browser, opened, origin) && background) {
+      // The framework's move selects the arrival. Restore the previous
+      // selection for background links and keep the preview interactive.
+      if (previous.valid()) {
+        framework_->ActivateTabById(origin.value, previous.value);
+      }
+      if (had_focus && ::GetForegroundWindow() == shell) {
+        framework_->FocusBrowserWindow(browser.value);
+      }
+    }
+    return;
+  }
   PhiShellWindow* controller =
       registry_.ControllerForBrowser(BrowserId{window_id});
   if (controller) {
