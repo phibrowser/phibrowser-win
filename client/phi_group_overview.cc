@@ -384,15 +384,9 @@ class Overview : public PhiPanel {
         return;
       }
       if (::PtInRect(&card.close_box, pt)) {
-        // The card leaves in place: the model hears of the close on its
-        // push, but the overview is the user's view of it right now. The
-        // close comes last, since its push can rebuild the cards or close
-        // the overview.
-        const TabId tab = card.tab_id;
-        cards_.erase(cards_.begin() + static_cast<std::ptrdiff_t>(i));
-        LayoutCards();
-        Invalidate();
-        controller_->CloseSingleTab(browser, tab);
+        // Refresh removes the card when the tab leaves the model. The
+        // close can also dismiss this overview, so do not access it after.
+        controller_->CloseSingleTab(browser, card.tab_id);
         return;
       }
       if (framework && card.tab_id.valid()) {

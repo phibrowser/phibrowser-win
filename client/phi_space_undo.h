@@ -117,6 +117,8 @@ struct PhiUndoEntry {
   int64_t browser = 0;   // That Space's browser when it was recorded.
   // Non-zero: a tab close on clear_tabs_[browser], whose batch this names.
   uint64_t close_serial = 0;
+  // A close requested by Undo or Redo that Chromium has yet to confirm.
+  uint64_t pending_close_serial = 0;
   PhiUndoDelta delta;
   // A Space deletion (the Mac's SpaceDeletionUndoCommand): the Space as it
   // was, its place in the list and its URL rules; delta.rows_before holds

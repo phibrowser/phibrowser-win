@@ -314,7 +314,7 @@ class SidebarHost {
   //  * Closing: the user is closing just the pane `tab_id` (the chip's
   //    Close pane; Ctrl+W closes the whole split, see
   //    CloseStoredSplitOfTab). The cell is NOT changed: it keeps every pane it
-  //    saved. The panes that stay are let go of instead, so what is left of
+  //    saved. Once the close is confirmed, the remaining panes go free so
   //    the split moves to the ordinary tab list and the cell reads as not
   //    open (decided 2026-11-11; the Mac's `6e786436` drops the pane from
   //    the cell instead). Panes also leave one at a time while a whole

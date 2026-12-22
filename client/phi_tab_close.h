@@ -212,10 +212,9 @@ struct PhiClearedTabsBatch {
   std::vector<SplitSnapshot> splits;  // Those with every pane cleared.
   std::set<int> pending;              // Asked to close, not gone yet.
   std::set<int> closed;               // Confirmed gone.
-  // On the Undo history: after the first confirmed removal, or at once for
-  // a Redo's cleanup (the Mac registers a Redo's inverse while UndoManager
-  // is still redoing).
-  bool registered = false;
+  // A replay still belongs to its original stack until a removal arrives.
+  bool replay = false;
+  bool registered = false;  // The first removal has been confirmed.
 };
 
 // One browser's (one Space's) cleanup history, the Mac's per-BrowserState

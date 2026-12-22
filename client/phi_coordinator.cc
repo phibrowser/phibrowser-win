@@ -1907,7 +1907,7 @@ bool PhiCoordinator::ApplyCommand(int64_t slot_number,
               if (tabs.empty()) {
                 return false;
               }
-              StartCloseTabs(browser, tabs, /*redo=*/false);
+              StartCloseTabs(browser, tabs);
               refresh();
               return true;
             }
@@ -2623,32 +2623,52 @@ std::vector<PhiRow::ExtraPane> StoredPaneRecords(const PhiRow& row) {
 
 void PhiCoordinator::NoteStoredPaneClosing(int64_t browser_id, int tab_id) {
   const BrowserId browser{browser_id};
-  const phi_framework::TabSnapshot* closing =
-      window_model_.FindTab(browser, TabId{tab_id});
-  SidebarTag tag;
-  if (!closing || !ParseTag(closing->tag, &tag)) {
-    return;
+  const auto* tab = window_model_.FindTab(browser, TabId{tab_id});
+  if (tab && !tab->tag.empty() && !tab->split_id.empty()) {
+    stored_pane_closes_[browser_id][tab_id] = {tab->split_id, tab->tag};
   }
-  const phi_framework::SplitSnapshot* split =
-      window_model_.SplitOfTab(browser, TabId{tab_id});
-  if (!split) {
-    return;  // A single stored tab closing: its cell simply goes unopened.
+}
+
+std::vector<TabId> PhiCoordinator::StoredPanesToDetach(
+    const phi_framework::WindowSnapshot& snapshot) {
+  const auto requests = stored_pane_closes_.find(snapshot.window.value);
+  if (requests == stored_pane_closes_.end()) {
+    return {};
   }
-  // The cell keeps every pane it saved. The split that is left is no longer
-  // what the cell stands for, so its panes go free: they stay split, as a
-  // row of the ordinary tab list, and the cell reads as not open.
-  bool freed = false;
-  for (const TabId pane : PhiSplitPanes(*split)) {
-    const phi_framework::TabSnapshot* tab = window_model_.FindTab(browser, pane);
-    SidebarTag pane_tag;
-    if (tab && ParseTag(tab->tag, &pane_tag) && pane_tag.guid == tag.guid) {
-      TagTab(browser, pane.value, "");
-      freed = true;
+  std::set<TabId> detach;
+  const auto incoming = [&](TabId id) {
+    return std::ranges::find(snapshot.tabs, id, &TabSnapshot::id);
+  };
+  std::erase_if(requests->second, [&](const auto& request) {
+    const TabId id{request.first};
+    const StoredPaneClose& expected = request.second;
+    const auto live = incoming(id);
+    if (live != snapshot.tabs.end()) {
+      return live->tag != expected.tag || live->split_id != expected.split_id;
     }
+    const auto* before = window_model_.FindTab(snapshot.window, id);
+    const auto* split = window_model_.FindSplit(snapshot.window, expected.split_id);
+    SidebarTag cell;
+    if (before && before->tag == expected.tag &&
+        before->split_id == expected.split_id && split &&
+        ParseTag(expected.tag, &cell)) {
+      // Only a confirmed partial close frees the surviving panes. The cell
+      // keeps its saved layout so it can still open the whole split.
+      for (const TabId pane : PhiSplitPanes(*split)) {
+        const auto survivor = incoming(pane);
+        SidebarTag binding;
+        if (survivor != snapshot.tabs.end() &&
+            ParseTag(survivor->tag, &binding) && binding.guid == cell.guid) {
+          detach.insert(pane);
+        }
+      }
+    }
+    return true;
+  });
+  if (requests->second.empty()) {
+    stored_pane_closes_.erase(requests);
   }
-  if (freed) {
-    registry_.InvalidateAll();
-  }
+  return {detach.begin(), detach.end()};
 }
 
 bool PhiCoordinator::CloseStoredSplitOfTab(int64_t browser_id, int tab_id) {
@@ -3384,42 +3404,46 @@ bool PhiCoordinator::CanClearAllTabs(BrowserId browser) const {
 }
 
 void PhiCoordinator::ClearAllTabs(BrowserId browser) {
-  StartClearTabs(browser, /*redo=*/false);
+  StartClearTabs(browser);
 }
 
-void PhiCoordinator::StartClearTabs(BrowserId browser, bool redo) {
+void PhiCoordinator::BeginCloseBatch(BrowserId browser,
+                                      PhiClearedTabsBatch batch,
+                                      PhiUndoEntry* replay) {
+  batch.serial = ++cleared_tabs_serial_;
+  batch.replay = replay != nullptr;
+  if (replay) {
+    replay->pending_close_serial = batch.serial;
+  }
+  clear_tabs_[browser.value].Begin(std::move(batch));
+}
+
+bool PhiCoordinator::StartClearTabs(BrowserId browser, PhiUndoEntry* replay) {
   const phi_framework::WindowSnapshot* snapshot = window_model_.Get(browser);
   if (!framework_ || !snapshot || !CanClearAllTabs(browser)) {
-    return;
+    return false;
   }
   const std::vector<TabId> candidates = PhiClearAllCandidates(snapshot->tabs);
   if (candidates.empty()) {
-    return;  // A foreground split with nothing behind it.
+    return false;  // A foreground split with nothing behind it.
   }
-  PhiClearedTabsBatch batch = PhiCaptureClearedTabs(*snapshot, candidates);
-  batch.serial = ++cleared_tabs_serial_;
-  batch.registered = redo;
-  if (!redo) {
-    close_entries_pending_.insert(batch.serial);
-  }
-  clear_tabs_[browser.value].Begin(std::move(batch));
-  latest_close_unknown_ = false;
-  unbatched_gone_.clear();
+  BeginCloseBatch(browser, PhiCaptureClearedTabs(*snapshot, candidates), replay);
   for (const TabId id : candidates) {
     framework_->CloseTabById(browser.value, id.value);
   }
+  return true;
 }
 
 void PhiCoordinator::CloseTabsUndoable(BrowserId browser,
                                        const std::vector<TabId>& tabs) {
-  StartCloseTabs(browser, tabs, /*redo=*/false);
+  StartCloseTabs(browser, tabs);
 }
 
-void PhiCoordinator::StartCloseTabs(BrowserId browser,
+bool PhiCoordinator::StartCloseTabs(BrowserId browser,
                                     const std::vector<TabId>& tabs,
-                                    bool redo) {
+                                    PhiUndoEntry* replay) {
   if (!framework_ || tabs.empty()) {
-    return;
+    return false;
   }
   const phi_framework::WindowSnapshot* snapshot = window_model_.Get(browser);
   std::vector<TabId> live;
@@ -3430,17 +3454,13 @@ void PhiCoordinator::StartCloseTabs(BrowserId browser,
       }
     }
   }
-  if (snapshot && !live.empty() && !ClearTabsRestoring(browser)) {
+  const bool tracked = snapshot && !live.empty() && !ClearTabsRestoring(browser);
+  if (tracked) {
     PhiClearedTabsBatch batch = PhiCaptureClearedTabs(*snapshot, live);
     batch.selection = true;
-    batch.serial = ++cleared_tabs_serial_;
-    batch.registered = redo;
-    if (!redo) {
-      close_entries_pending_.insert(batch.serial);
-    }
-    clear_tabs_[browser.value].Begin(std::move(batch));
-    latest_close_unknown_ = false;
-    unbatched_gone_.clear();
+    BeginCloseBatch(browser, std::move(batch), replay);
+  } else if (replay) {
+    return false;
   }
   // One strip command (ABI 15); per tab when the framework refuses. The
   // batch takes a split's partners along, so a close that names only some
@@ -3465,11 +3485,12 @@ void PhiCoordinator::StartCloseTabs(BrowserId browser,
   if (!partial_split &&
       framework_->CloseTabsByIds(browser, tabs.data(),
                                  static_cast<int>(tabs.size()))) {
-    return;
+    return tracked;
   }
   for (const TabId tab : tabs) {
     framework_->CloseTabById(browser.value, tab.value);
   }
+  return tracked;
 }
 
 void PhiCoordinator::NoteClearedTabs(
@@ -3505,16 +3526,14 @@ void PhiCoordinator::NoteClearedTabs(
   if (serial == 0) {
     return;
   }
-  // The window's Undo history gets the step (PHI-2360).
-  const bool fresh = close_entries_pending_.count(serial) > 0;
-  RecordCloseEntry(snapshot.window, serial);
-  for (const PhiClearedTabsBatch& batch : history.batches) {
-    if (batch.serial == serial && batch.selection) {
-      return;  // A selection close: Ctrl+Z works, no toast (as on the Mac).
-    }
+  const auto batch = std::ranges::find(history.batches, serial,
+                                       &PhiClearedTabsBatch::serial);
+  if (batch == history.batches.end()) {
+    return;
   }
-  if (!fresh) {
-    return;  // A Redo's cleanup: no toast.
+  RecordCloseEntry(snapshot.window, *batch);
+  if (batch->selection || batch->replay) {
+    return;  // No toast for a selection close or a replay.
   }
   // The Mac's toast names the shortcut; this one also carries the Undo as a
   // button, for the newest cleanup only. A newer cleanup replaces it.
@@ -3685,13 +3704,13 @@ void PhiCoordinator::NoteReopenClosedTab(bool starting) {
   }
   // The most recent close went around the close batches (a pinned tab's
   // Ctrl+W, a split chip's close): what comes back is not known.
-  if (LatestCloseUnknown()) {
+  if (!unbatched_gone_.empty()) {
     reopen_watch_.reset();
     return;
   }
   // A close between two reopens: which tab comes back for which close can
   // no longer be told apart, so nothing is taken out.
-  if (reopen_watch_ && reopen_watch_->serial != cleared_tabs_serial_) {
+  if (reopen_watch_ && reopen_watch_->serial != latest_confirmed_close_serial_) {
     reopen_watch_.reset();
     return;
   }
@@ -3699,7 +3718,7 @@ void PhiCoordinator::NoteReopenClosedTab(bool starting) {
     ReopenWatch watch;
     // The close this reopen brings back is the most recent one now: a close
     // made while the tab comes back must not take its place.
-    watch.serial = cleared_tabs_serial_;
+    watch.serial = latest_confirmed_close_serial_;
     for (const BrowserId browser : window_model_.Browsers()) {
       std::set<int>& tabs = watch.before[browser.value];
       if (const phi_framework::WindowSnapshot* snapshot =
@@ -3851,19 +3870,16 @@ void PhiCoordinator::ForgetReopenedArchives(
   });
 }
 
-bool PhiCoordinator::NoteUnbatchedRemovals(
+bool PhiCoordinator::NoteCloseRemovals(
     const phi_framework::WindowSnapshot& snapshot) {
-  const bool was_unknown = LatestCloseUnknown();
-  // A tab that shows up in any window was not closed: it moved here.
+  // A tab that shows up in any window was moved, not closed.
   for (const TabSnapshot& tab : snapshot.tabs) {
     unbatched_gone_.erase(tab.id.value);
   }
-  // A kiosk's or a sidebar surface's own browser is no user window.
   if (registry_.Kiosk(snapshot.window) || surfaces().Find(snapshot.window)) {
     return false;
   }
-  const phi_framework::WindowSnapshot* before =
-      window_model_.Get(snapshot.window);
+  const auto* before = window_model_.Get(snapshot.window);
   if (!before) {
     return false;
   }
@@ -3872,49 +3888,47 @@ bool PhiCoordinator::NoteUnbatchedRemovals(
     live.insert(tab.id.value);
   }
   const auto history = clear_tabs_.find(snapshot.window.value);
+  uint64_t confirmed = 0;
+  std::set<int> unbatched;
   for (const TabSnapshot& tab : before->tabs) {
     if (live.count(tab.id.value)) {
       continue;
     }
-    bool held = false;
-    bool held_by_latest = false;
+    const auto browsers = window_model_.Browsers();
+    if (std::ranges::any_of(browsers, [&](BrowserId other) {
+          return other != snapshot.window && window_model_.FindTab(other, tab.id);
+        })) {
+      continue;
+    }
+    uint64_t serial = 0;
     if (history != clear_tabs_.end()) {
       for (const PhiClearedTabsBatch& batch : history->second.batches) {
         if (batch.pending.count(tab.id.value)) {
-          held = true;
-          held_by_latest |= batch.serial == cleared_tabs_serial_;
+          serial = std::max(serial, batch.serial);
         }
       }
     }
-    if (held) {
-      // Only an older batch awaited it (a close the page delayed, then let
-      // go): it closes after the most recent batch began, so it is the most
-      // recent close now.
-      if (!held_by_latest) {
-        latest_close_unknown_ = true;
-      }
-      continue;
-    }
-    // Already in another window: moved there.
-    bool elsewhere = false;
-    for (const BrowserId other : window_model_.Browsers()) {
-      if (other.value != snapshot.window.value &&
-          window_model_.FindTab(other, tab.id)) {
-        elsewhere = true;
-        break;
-      }
-    }
-    if (!elsewhere) {
-      unbatched_gone_.insert(tab.id.value);
+    if (serial) {
+      confirmed = std::max(confirmed, serial);
+    } else {
+      unbatched.insert(tab.id.value);
     }
   }
-  return !was_unknown && LatestCloseUnknown();
+  // A cancelled request never gets here. A delayed batch can become the
+  // latest close even if its request predated a more recent confirmation.
+  if (confirmed) {
+    latest_confirmed_close_serial_ = confirmed;
+    unbatched_gone_.clear();
+  }
+  const bool removed = confirmed != 0 || !unbatched.empty();
+  unbatched_gone_.merge(unbatched);
+  return removed;
 }
 
 std::vector<int> PhiCoordinator::RestoreClearedTabs(
     BrowserId browser,
     const PhiClearedTabsBatch& batch,
-    std::map<int, int>* new_ids) {
+    PhiUndoIds& aliases) {
   // The tabs an Undo brings back must not pass for a reopen's.
   reopen_watch_.reset();
   // An Undo: the close never happened, so neither did its archiving.
@@ -3950,8 +3964,8 @@ std::vector<int> PhiCoordinator::RestoreClearedTabs(
       entry.Set("url", page->second->url.empty() ? "about:blank"
                                                  : page->second->url);
       entry.Set("title", page->second->title);
-    } else if (live.count(id)) {
-      entry.Set("tabId", id);
+    } else if (const int resolved = aliases.Tab(id); live.count(resolved)) {
+      entry.Set("tabId", resolved);
     } else {
       continue;
     }
@@ -3970,10 +3984,9 @@ std::vector<int> PhiCoordinator::RestoreClearedTabs(
     }
     base::DictValue entry;
     entry.Set("keys", std::move(keys));
-    if (std::ranges::any_of(snapshot->groups, [&](const auto& live_group) {
-          return live_group.id == group.id;
-        })) {
-      entry.Set("id", group.id);
+    const std::string current = aliases.Group(group.id);
+    if (window_model_.FindGroup(browser, current)) {
+      entry.Set("id", current);
     } else {
       entry.Set("title", group.title);
       entry.Set("color", PhiGroupColorFor(group.color).name);
@@ -4020,13 +4033,26 @@ std::vector<int> PhiCoordinator::RestoreClearedTabs(
   // {"key": newTabId, ...}, in the record's strip order.
   std::optional<base::DictValue> ids =
       base::JSONReader::ReadDict(result ? result : "", base::JSON_PARSE_RFC);
-  if (ids) {
-    for (const int id : batch.order) {
-      if (std::optional<int> now = ids->FindInt(base::NumberToString(id))) {
-        restored.push_back(*now);
-        if (new_ids) {
-          (*new_ids)[id] = *now;
-        }
+  if (!ids) {
+    return restored;
+  }
+  // The framework returns tab IDs. Read their committed group IDs so earlier
+  // close steps can find a recreated group by identity rather than by name.
+  PhiWindowModel::Snapshot after;
+  const bool read_groups =
+      !batch.groups.empty() && PhiWindowModel::Pull(framework_, browser, &after);
+  for (const int id : batch.order) {
+    const std::optional<int> now = ids->FindInt(base::NumberToString(id));
+    if (!now) {
+      continue;
+    }
+    restored.push_back(*now);
+    aliases.AliasTab(id, *now);
+    const auto page = pages.find(id);
+    if (read_groups && page != pages.end() && !page->second->group_id.empty()) {
+      const auto tab = std::ranges::find(after.tabs, TabId{*now}, &TabSnapshot::id);
+      if (tab != after.tabs.end() && !tab->group_id.empty()) {
+        aliases.AliasGroup(page->second->group_id, tab->group_id);
       }
     }
   }
@@ -9649,9 +9675,10 @@ void PhiCoordinator::NoteWindowSnapshot(
   // Read against the stored snapshot, before it is replaced. A close the
   // reopen's command may have overtaken (both in this snapshot): which one
   // Chromium reopened is not known, so the watch ends.
-  if (NoteUnbatchedRemovals(snapshot)) {
+  if (NoteCloseRemovals(snapshot)) {
     reopen_watch_.reset();
   }
+  const auto detach = StoredPanesToDetach(snapshot);
   // Stored first: everything below, and every controller rebuild this
   // posts, reads the model rather than the framework.
   window_model_.Update(snapshot);
@@ -9668,6 +9695,12 @@ void PhiCoordinator::NoteWindowSnapshot(
   NoteClearedTabs(snapshot);
   ForgetReopenedArchives(snapshot);
   NoteOpenedTabs(snapshot);
+  for (const TabId pane : detach) {
+    TagTab(browser, pane.value, "");
+  }
+  if (!detach.empty()) {
+    registry_.InvalidateAll();
+  }
   if (PhiKioskWindow* kiosk = registry_.Kiosk(browser)) {
     kiosk->RefreshState();
     return;
@@ -9729,6 +9762,7 @@ void PhiCoordinator::RetireBrowserWindow(BrowserId browser) {
   }
   window_model_.Remove(browser);
   clear_tabs_.erase(browser.value);
+  stored_pane_closes_.erase(browser.value);
   RetireClosingBrowser(browser);
   MaybeEnterClosing();
 }

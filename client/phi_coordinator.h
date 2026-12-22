@@ -1275,11 +1275,15 @@ class PhiCoordinator : public SidebarHost,
   // Clear All Tabs: each browser's cleanup history (Undo / Redo).
   std::map<int64_t, PhiClearTabsHistory> clear_tabs_;
   uint64_t cleared_tabs_serial_ = 0;
+  uint64_t latest_confirmed_close_serial_ = 0;
   // Each user window's Undo history, by slot (PHI-2360).
   std::map<int64_t, PhiWindowUndo> window_undo_;
-  // Close batches started by a user close (not a Redo): each becomes a
-  // history step at its first confirmed removal.
-  std::set<uint64_t> close_entries_pending_;
+  // Close pane requests waiting for the tab to leave its split.
+  struct StoredPaneClose {
+    std::string split_id;
+    std::string tag;
+  };
+  std::map<int64_t, std::map<int, StoredPaneClose>> stored_pane_closes_;
   // Per close batch (serial): the pages already archived and the Archived
   // Tabs entries written for them, which an Undo of the batch deletes.
   struct ClosedArchive {
@@ -1297,12 +1301,7 @@ class PhiCoordinator : public SidebarHost,
     uint64_t deadline = 0;
   };
   std::optional<ReopenWatch> reopen_watch_;
-  // Since the last close batch began, a tab closed that this batch does not
-  // hold (Ctrl+W on a pinned or bookmark-bound tab, a split chip's or the
-  // group overview's close, a page an older batch awaited): the most recent
-  // close is unknown, and Reopen Closed Tab takes nothing out.
-  bool latest_close_unknown_ = false;
-  // Tabs gone from a window without a batch that no other window shows:
+  // Tabs gone since the last confirmed batch removal that no batch held:
   // closed, or moved to a window whose snapshot has not come yet. One that
   // shows up elsewhere was moved and leaves the set; while any is left the
   // most recent close is unknown too.
@@ -1368,9 +1367,9 @@ class PhiCoordinator : public SidebarHost,
   void RecordOpenedTab(BrowserId browser, TabId tab) override;
   // Records `tabs` as one selection-close step (registered at once for a
   // Redo) and closes them in one batch.
-  void StartCloseTabs(BrowserId browser,
+  bool StartCloseTabs(BrowserId browser,
                       const std::vector<TabId>& tabs,
-                      bool redo);
+                      PhiUndoEntry* replay = nullptr);
   std::pair<int, int> ClearTabsHistoryDepth(BrowserId browser) const override;
   std::wstring UndoMenuLabel(BrowserId browser, bool redo) const override;
   std::vector<std::string> UndoHistoryActions(BrowserId browser,
@@ -1402,8 +1401,8 @@ class PhiCoordinator : public SidebarHost,
   bool UndoOpenEntry(PhiUndoEntry& entry, PhiUndoIds& ids);
   // Notes the page each recorded Open Tab settled on, once it stops loading.
   void NoteOpenedTabs(const phi_framework::WindowSnapshot& snapshot);
-  // A confirmed first removal of the close batch `serial` in `browser`.
-  void RecordCloseEntry(BrowserId browser, uint64_t serial);
+  // Adds or transfers a history step after the batch's first removal.
+  void RecordCloseEntry(BrowserId browser, const PhiClearedTabsBatch& batch);
   // A new step was recorded in `slot`: its Redo steps go.
   void DropRedo(SlotId slot);
   // A user deletion of `space_id`, read before it goes: the step's record,
@@ -1413,14 +1412,16 @@ class PhiCoordinator : public SidebarHost,
   void RecordSpaceDeletion(PhiUndoEntry entry);
   bool UndoSpaceDeletion(SlotId slot, PhiUndoEntry& entry, PhiUndoIds& ids);
   bool RedoSpaceDeletion(PhiUndoEntry& entry);
-  // A cleanup of `browser`'s background tabs; `redo` registers it at once.
-  void StartClearTabs(BrowserId browser, bool redo);
+  bool StartClearTabs(BrowserId browser, PhiUndoEntry* replay = nullptr);
+  void BeginCloseBatch(BrowserId browser,
+                       PhiClearedTabsBatch batch,
+                       PhiUndoEntry* replay);
   bool ClearTabsRestoring(BrowserId browser) const;
   bool ClearTabsAgentHeld(BrowserId browser) const;
   // Returns the restored tabs' new ids.
   std::vector<int> RestoreClearedTabs(BrowserId browser,
-                                      const PhiClearedTabsBatch& batch,
-                                      std::map<int, int>* new_ids = nullptr);
+                                     const PhiClearedTabsBatch& batch,
+                                     PhiUndoIds& aliases);
   void NoteClearedTabs(const phi_framework::WindowSnapshot& snapshot);
   // Archives a close batch's newly confirmed pages when the window's
   // profile has Auto Archive on (GitHub issue 33).
@@ -1428,14 +1429,11 @@ class PhiCoordinator : public SidebarHost,
   // While reopen_watch_ holds: a new tab in `snapshot` showing a page that
   // the most recent close archived takes that entry out of the archive.
   void ForgetReopenedArchives(const phi_framework::WindowSnapshot& snapshot);
-  // Before `snapshot` is stored: notes the tabs gone from a user window that
-  // the most recent close batch does not hold (latest_close_unknown_,
-  // unbatched_gone_). Returns true when the most recent close became unknown
-  // with this snapshot.
-  bool NoteUnbatchedRemovals(const phi_framework::WindowSnapshot& snapshot);
-  bool LatestCloseUnknown() const {
-    return latest_close_unknown_ || !unbatched_gone_.empty();
-  }
+  // Before storing the snapshot, matches actual removals to close requests.
+  // Returns true if this snapshot has a removal that can race with Reopen.
+  bool NoteCloseRemovals(const phi_framework::WindowSnapshot& snapshot);
+  std::vector<TabId> StoredPanesToDetach(
+      const phi_framework::WindowSnapshot& snapshot);
   void FolioShowToast(int64_t window_id,
                       const std::wstring& title,
                       const std::wstring& message,

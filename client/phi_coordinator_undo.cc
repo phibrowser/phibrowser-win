@@ -284,36 +284,47 @@ void PhiCoordinator::DropRedo(SlotId slot) {
   }
 }
 
-void PhiCoordinator::RecordCloseEntry(BrowserId browser, uint64_t serial) {
-  if (!close_entries_pending_.erase(serial)) {
-    return;  // A Redo's close: its step went back on the stack already.
-  }
+void PhiCoordinator::RecordCloseEntry(BrowserId browser,
+                                      const PhiClearedTabsBatch& batch) {
   const PhiShellWindow* shell = registry_.ControllerForBrowser(browser);
   if (!shell || shell->is_agent()) {
-    return;  // An incognito window keeps its closes, as it kept cleanups.
-  }
-  const auto it = clear_tabs_.find(browser.value);
-  if (it == clear_tabs_.end()) {
     return;
   }
-  const PhiClearedTabsBatch* batch = nullptr;
-  for (const PhiClearedTabsBatch& candidate : it->second.batches) {
-    if (candidate.serial == serial) {
-      batch = &candidate;
+  PhiWindowUndo& history = window_undo_[shell->slot().value];
+  if (batch.replay) {
+    const auto transfer = [&](bool redo) {
+      auto& stack = redo ? history.redo : history.undo;
+      const auto it = std::ranges::find(stack, batch.serial,
+                                       &PhiUndoEntry::pending_close_serial);
+      if (it == stack.end()) {
+        return false;
+      }
+      PhiUndoEntry entry = std::move(*it);
+      stack.erase(it);
+      entry.pending_close_serial = 0;
+      entry.close_serial = batch.serial;
+      if (redo) {
+        entry.delta = PhiUndoDelta();
+        history.Push(std::move(entry));
+      } else {
+        history.redo.push_back(std::move(entry));
+      }
+      return true;
+    };
+    if (!transfer(/*redo=*/true)) {
+      transfer(/*redo=*/false);  // Undo of an Open Tab step.
     }
-  }
-  if (!batch) {
     return;
   }
   PhiUndoEntry entry;
-  entry.action = !batch->selection ? "tabs.clearAll.title"
-                 : batch->pages.size() == 1 ? "spaceUndo.action.closeTab"
-                                            : "spaceUndo.action.closeTabs";
+  entry.action = !batch.selection ? "tabs.clearAll.title"
+                 : batch.pages.size() == 1 ? "spaceUndo.action.closeTab"
+                                           : "spaceUndo.action.closeTabs";
   entry.space_id = shell->SpaceForBrowser(browser);
   entry.browser = browser.value;
-  entry.close_serial = serial;
+  entry.close_serial = batch.serial;
   DropRedo(shell->slot());
-  window_undo_[shell->slot().value].Push(std::move(entry));
+  history.Push(std::move(entry));
 }
 
 bool PhiCoordinator::UndoCloseEntry(PhiUndoEntry& entry, PhiUndoIds& ids) {
@@ -336,14 +347,7 @@ bool PhiCoordinator::UndoCloseEntry(PhiUndoEntry& entry, PhiUndoIds& ids) {
   }
   history.restoring = true;
   history.restoring_deadline = ::GetTickCount64() + kUndoRestoreCapMs;
-  std::map<int, int> new_ids;
-  // Closed pages are named by their ids then: an id a later Undo or Redo
-  // gave them is what they are now.
-  PhiClearedTabsBatch resolved = *batch;
-  std::vector<int> restored = RestoreClearedTabs(browser, resolved, &new_ids);
-  for (const auto& [old_id, now] : new_ids) {
-    ids.AliasTab(old_id, now);
-  }
+  std::vector<int> restored = RestoreClearedTabs(browser, *batch, ids);
   if (restored.empty()) {
     history.restoring = false;
     return false;
@@ -364,28 +368,17 @@ bool PhiCoordinator::RedoCloseEntry(PhiUndoEntry& entry, PhiUndoIds& ids) {
   if (!window_model_.Get(browser)) {
     return false;
   }
-  const uint64_t serial = cleared_tabs_serial_;
   if (entry.action == "tabs.clearAll.title") {
-    StartClearTabs(browser, /*redo=*/true);
-  } else {
-    std::vector<TabId> tabs;
-    for (const int id : entry.delta.tabs) {
-      const TabId now{ids.Tab(id)};
-      if (window_model_.FindTab(browser, now)) {
-        tabs.push_back(now);
-      }
-    }
-    if (tabs.empty()) {
-      return false;
-    }
-    StartCloseTabs(browser, tabs, /*redo=*/true);
+    return StartClearTabs(browser, &entry);
   }
-  if (cleared_tabs_serial_ == serial) {
-    return false;  // Nothing was there to close.
+  std::vector<TabId> tabs;
+  for (const int id : entry.delta.tabs) {
+    const TabId now{ids.Tab(id)};
+    if (window_model_.FindTab(browser, now)) {
+      tabs.push_back(now);
+    }
   }
-  entry.close_serial = cleared_tabs_serial_;
-  entry.delta = PhiUndoDelta();
-  return true;
+  return StartCloseTabs(browser, tabs, &entry);
 }
 
 void PhiCoordinator::RecordOpenedTab(BrowserId browser, TabId tab) {
@@ -458,13 +451,7 @@ bool PhiCoordinator::UndoOpenEntry(PhiUndoEntry& entry, PhiUndoIds& ids) {
   if (!unused) {
     return false;
   }
-  const uint64_t serial = cleared_tabs_serial_;
-  StartCloseTabs(browser, {tab}, /*redo=*/true);
-  if (cleared_tabs_serial_ == serial) {
-    return false;
-  }
-  entry.close_serial = cleared_tabs_serial_;
-  return true;
+  return StartCloseTabs(browser, {tab}, &entry);
 }
 
 bool PhiCoordinator::ApplyUndoDelta(const PhiUndoDelta& delta,
@@ -1223,33 +1210,49 @@ void PhiCoordinator::RunUndo(SlotId slot, bool redo) {
     SwitchSlotToSpace(slot, entry.space_id, &pending, &cold, nullptr);
   }
   history.replaying = true;
-  bool ok = false;
-  if (entry.deleted_space) {
-    ok = redo ? RedoSpaceDeletion(entry)
-              : UndoSpaceDeletion(slot, entry, history.ids);
-  } else if (entry.opened_tab != 0) {
-    // Open Tab: Undo closes the tab as a batch, Redo restores that batch.
-    ok = redo ? entry.close_serial != 0 && UndoCloseEntry(entry, history.ids)
-              : entry.close_serial == 0 && UndoOpenEntry(entry, history.ids);
-  } else if (entry.close_serial != 0) {
-    ok = !redo && UndoCloseEntry(entry, history.ids);
-  } else if (redo && entry.delta.rows_after.empty() &&
-             entry.delta.strips_after.empty() &&
-             (entry.action == "tabs.clearAll.title" ||
-              entry.action == "spaceUndo.action.closeTab" ||
-              entry.action == "spaceUndo.action.closeTabs")) {
-    ok = RedoCloseEntry(entry, history.ids);
+  const bool undo_open = !redo && entry.opened_tab != 0 && !entry.close_serial;
+  const bool redo_close =
+      redo && !entry.opened_tab && !entry.close_serial &&
+      entry.delta.rows_after.empty() && entry.delta.strips_after.empty() &&
+      (entry.action == "tabs.clearAll.title" ||
+       entry.action == "spaceUndo.action.closeTab" ||
+       entry.action == "spaceUndo.action.closeTabs");
+  if (undo_open || redo_close) {
+    // The removal can be deferred or cancelled. Leave the entry on its
+    // stack until RecordCloseEntry observes the first removal.
+    if (shell && !shell->active_space().empty()) {
+      entry.space_id = shell->active_space();
+    }
+    stack.push_back(std::move(entry));
+    const bool started = undo_open ? UndoOpenEntry(stack.back(), history.ids)
+                                   : RedoCloseEntry(stack.back(), history.ids);
+    history.replaying = false;
+    if (started) {
+      return;
+    }
+    entry = std::move(stack.back());
+    stack.pop_back();
   } else {
-    ok = ApplyUndoDelta(entry.delta, /*forward=*/redo, history.ids);
-  }
-  history.replaying = false;
-  // The Space it landed in owns it from now on (landingSpaceId).
-  if (shell && !shell->active_space().empty()) {
-    entry.space_id = shell->active_space();
-  }
-  if (ok) {
-    (redo ? history.undo : history.redo).push_back(std::move(entry));
-    return;
+    bool ok = false;
+    if (entry.deleted_space) {
+      ok = redo ? RedoSpaceDeletion(entry)
+                : UndoSpaceDeletion(slot, entry, history.ids);
+    } else if (entry.opened_tab != 0) {
+      ok = redo && entry.close_serial != 0 && UndoCloseEntry(entry, history.ids);
+    } else if (entry.close_serial != 0) {
+      ok = !redo && UndoCloseEntry(entry, history.ids);
+    } else {
+      ok = ApplyUndoDelta(entry.delta, /*forward=*/redo, history.ids);
+    }
+    history.replaying = false;
+    // The Space it landed in owns it from now on (landingSpaceId).
+    if (shell && !shell->active_space().empty()) {
+      entry.space_id = shell->active_space();
+    }
+    if (ok) {
+      (redo ? history.undo : history.redo).push_back(std::move(entry));
+      return;
+    }
   }
   // The target changed since: the step is dropped, and a toast says why.
   if (shell && shell->shell_hwnd()) {
