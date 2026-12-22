@@ -946,6 +946,10 @@ void PhiPeekPanel::ClickControl(int index) {
       if (opener_) {
         opener_->PlaceArrivalAtNewTabPosition(opener_window_id_, opened);
       }
+      if (opened.valid()) {
+        // OpenTab selects the new tab. Keep it active when Peek closes.
+        set_hands_back_strip(false);
+      }
     }
     NoteEndReason("opened_as_tab");
     Dismiss();
