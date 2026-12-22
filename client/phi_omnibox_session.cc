@@ -76,7 +76,9 @@ void SelectWholeField(HWND edit) {
   const BYTE shift = keys[VK_SHIFT];
   keys[VK_SHIFT] |= 0x80;
   ::SetKeyboardState(keys);
-  ::CallWindowProcW(g_edit_base_proc, edit, WM_KEYDOWN, VK_HOME, 0);
+  // Use the subclass so the native selection gets the same opaque repaint
+  // as a physical key press.
+  ::SendMessageW(edit, WM_KEYDOWN, VK_HOME, 0);
   keys[VK_SHIFT] = shift;
   ::SetKeyboardState(keys);
 }
