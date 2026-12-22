@@ -1984,6 +1984,12 @@ class PhiShellWindow : public PhiHitSource,
     // what Mute tab / Unmute tab acts on. A tab row's are id, b_id, more_ids.
     std::vector<TabId> live_ids;
   };
+  struct TabRowMenuOwner {
+    BrowserId browser;
+    std::string space;
+    std::vector<TabId> tabs;
+  };
+  bool TabRowMenuOwnerIsCurrent(const TabRowMenuOwner& owner) const;
   // Mute tab / Unmute tab (GitHub #14) for `tabs` in `browser`: which row
   // the menu offers, from the model's audio_muted, and the action itself.
   PhiMuteRow MuteRowFor(BrowserId browser,
@@ -3068,7 +3074,7 @@ class PhiShellWindow : public PhiHitSource,
   int clear_tabs_animation_ = 0;
   // The site menu is tracking (its button stays lit and shown).
   bool site_menu_open_ = false;
-  bool tab_row_menu_open_ = false;
+  std::optional<TabRowMenuOwner> tab_row_menu_owner_;
   // The Not secure cue's state (RefreshPageSecurity): what was asked last,
   // the answer, and the label's width for `security_label_text_` at
   // `security_label_dpi_`.

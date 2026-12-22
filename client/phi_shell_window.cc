@@ -3320,6 +3320,9 @@ void PhiShellWindow::SwitchToSpace(const std::string& space_id) {
   if (space_id.empty() || space_id == active_space()) {
     return;
   }
+  if (tab_row_menu_owner_) {
+    ::EndMenu();
+  }
   // Leaving a Space is when its focused tab was last seen: a Space switch
   // changes no Space's focused tab, so nothing else stamps it.
   NoteTabSeen(active_tab_id());
@@ -8706,6 +8709,9 @@ void PhiShellWindow::RebuildChips() {
 // chrome's own caches first, then the sidebar's one pass over the model.
 // Nothing here paints, and nothing else writes a row.
 void PhiShellWindow::RebuildTabs() {
+  if (tab_row_menu_owner_ && !TabRowMenuOwnerIsCurrent(*tab_row_menu_owner_)) {
+    ::EndMenu();
+  }
   SyncSplitChipTimer();  // The split state may have changed with the rows.
   if (mini_player_) {
     // The visible tabs may have moved (a switch, a Space, a split): the
@@ -10202,6 +10208,15 @@ void PhiShellWindow::SetTabsMuted(BrowserId browser,
   }
 }
 
+bool PhiShellWindow::TabRowMenuOwnerIsCurrent(
+    const TabRowMenuOwner& owner) const {
+  return model_ && owner.browser == active_browser_id() &&
+         owner.space == active_space() &&
+         std::all_of(owner.tabs.begin(), owner.tabs.end(), [&](TabId tab) {
+           return model_->FindTab(owner.browser, tab) != nullptr;
+         });
+}
+
 void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
   // The Mac tab menu (TabModel+Sidebar), in its order: pin, duplicate, copy,
   // the split block, bookmarks, groups, then close.
@@ -10290,23 +10305,25 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
       in.spaces = SpaceMenuChoices(/*with_incognito=*/true);
     }
   }
+  const TabRowMenuOwner owner{opening_browser, active_space(), mute_tabs};
+  if (!TabRowMenuOwnerIsCurrent(owner)) {
+    return;
+  }
   PhiMenuAction action;
   {
-    const base::AutoReset<bool> tracking(&tab_row_menu_open_, true);
+    const base::AutoReset<std::optional<TabRowMenuOwner>> tracking(
+        &tab_row_menu_owner_, owner);
     action = PhiRunPopupMenu(PhiBuildTabRowMenu(in),
                              PopupAt(pt, TPM_LEFTALIGN | TPM_TOPALIGN |
                                              TPM_RIGHTBUTTON));
   }
-  if (!action.valid()) {
+  // The native menu loop can process a tab close or a Space switch before
+  // returning. Apply an action only while the opening row still belongs to
+  // the displayed Space.
+  if (!action.valid() || !TabRowMenuOwnerIsCurrent(owner)) {
     return;
   }
-  // The row's browser, checked after the loop — the row's identity below is
-  // the snapshot's, which no rebuild can have touched; a Space switch under
-  // the menu must not turn the action on another browser's tabs.
-  const BrowserId browser = StillHeld(opening_browser);
-  if (!browser.valid()) {
-    return;
-  }
+  const BrowserId browser = opening_browser;
   // Each choice that changes rows or groups is one Undo step (PHI-2360);
   // Apply records the rest by itself.
   PhiUndoScope undo(services_.sidebar, slot_.value,
@@ -15253,7 +15270,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         return 0;
       }
       if (self && lparam == 0 && HIWORD(wparam) == 1 &&
-          LOWORD(wparam) == kCmdCloseTab && self->tab_row_menu_open_) {
+          LOWORD(wparam) == kCmdCloseTab && self->tab_row_menu_owner_) {
         ::EndMenu();
       }
       if (self && lparam == 0 && HIWORD(wparam) <= 1 && self->app_menu_ &&
