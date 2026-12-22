@@ -1624,7 +1624,8 @@ void PhiSidebarView::PublishHits(const PhiSidebarRects& layout) {
     // The close box is its own button: a screen reader has to be able to
     // close a tab without simulating a click on a coordinate.
     add(row.close_box, kTabKey + static_cast<int>(i) + 0x800,
-        PhiStr("app.closeTab"),
+        PhiStr(row.PaneCount() > 1 ? "sidebar.tabContextMenu.closeSplit"
+                                    : "app.closeTab"),
         PhiHitRole::kButton, false);
   }
   if (new_tab_row_.right > new_tab_row_.left) {
@@ -2128,8 +2129,7 @@ void PhiSidebarView::Rebuild() {
     }
     if (row->b_index >= 0) {
       // Each pane after the first activates from its own equal segment of
-      // the merged row (clicks in the close box still win — it is tested
-      // first).
+      // the merged row.
       const int panes = row->PaneCount();
       const int width = row->bounds.right - row->bounds.left;
       const auto segment = [&](int pane) {
@@ -2137,6 +2137,14 @@ void PhiSidebarView::Rebuild() {
                     row->bounds.left + width * (pane + 1) / panes,
                     row->bounds.bottom};
       };
+      // Keep the final favicon clickable. In a cramped strip the whole
+      // split can still be closed through its context menu.
+      if (layout.horizontal_tabs &&
+          row->close_box.left <
+              segment(panes - 1).left + Scaled(6) + Scaled(kFaviconSlot) +
+                  Scaled(4)) {
+        row->close_box = RECT{};
+      }
       row->pane_b = segment(1);
       for (size_t i = 0; i < row->more.size(); ++i) {
         row->more[i].bounds = segment(static_cast<int>(i) + 2);
@@ -5919,7 +5927,8 @@ void PhiSidebarView::PaintBand(HDC dc,
     // Alt over a split row: every pane ends in its lift arrow and the row's
     // close box stands down (SetLiftRow).
     const bool lifting = row_hovered && !is_dragged && LiftShown(order_index);
-    const bool show_close = row_hovered && !is_dragged && !attached && !lifting;
+    const bool show_close = row_hovered && !is_dragged && !attached &&
+                            !lifting && !::IsRectEmpty(&close_box);
     RECT surface_box = row.surface_box;
     ::OffsetRect(&surface_box, dx, dy);
     // A lifting row's last arrow sits in the close box's slot.
