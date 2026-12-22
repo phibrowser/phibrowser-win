@@ -15239,6 +15239,12 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           const BandSignature before = self->CurrentBandSignature();
           self->RebuildTabs();
           self->InvalidateChangedBands(before);
+          if (self->hover_kind_ == HoverKind::kTab) {
+            // A row can disappear or move under a stationary pointer. Its
+            // old index is not its identity; resolve the new row immediately.
+            self->SpacesForgetHover();
+            self->SpacesRehoverAtCursor();
+          }
         }
       }
       return 0;

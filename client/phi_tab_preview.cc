@@ -177,12 +177,20 @@ void PhiTabPreview::PointerEntered(const Target& target) {
   // Re-entering the row the card already belongs to must not restart
   // anything — the controller re-resolves hover on every mouse move.
   if (visible_ && shown_.key == target.key) {
+    if (shown_.title != target.title || shown_.url != target.url ||
+        shown_.tab_id_b != target.tab_id_b || shown_.title_b != target.title_b ||
+        shown_.url_b != target.url_b) {
+      pending_ = target;
+      CancelDismiss();
+      Present();
+      return;
+    }
     shown_.anchor = target.anchor;
     CancelDismiss();
     return;
   }
   if (armed_ && pending_.key == target.key) {
-    pending_.anchor = target.anchor;
+    pending_ = target;
     return;
   }
   // Suppression is per-row: leaving the clicked row re-arms everything.
