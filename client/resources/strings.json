@@ -5060,6 +5060,18 @@
    "zh-Hans": "转换为垂直分屏",
    "zh-Hant": "轉換為垂直分割"
   },
+  "contextMenu.copyBottomURL": {
+   "de": "Untere URL kopieren",
+   "en": "Copy bottom URL",
+   "es": "Copiar URL inferior",
+   "fr": "Copier l’URL du bas",
+   "ja": "下の URL をコピー",
+   "ko": "아래쪽 URL 복사",
+   "nl": "Onderste URL kopiëren",
+   "pt-BR": "Copiar URL inferior",
+   "zh-Hans": "复制下方网址",
+   "zh-Hant": "複製下方網址"
+  },
   "contextMenu.copyLeftURL": {
    "de": "Linke URL kopieren",
    "en": "Copy left URL",
@@ -5092,6 +5104,18 @@
    "nl": "Rechter-URL kopiëren",
    "zh-Hans": "复制右侧网址",
    "zh-Hant": "複製右側網址"
+  },
+  "contextMenu.copyTopURL": {
+   "de": "Obere URL kopieren",
+   "en": "Copy top URL",
+   "es": "Copiar URL superior",
+   "fr": "Copier l’URL du haut",
+   "ja": "上の URL をコピー",
+   "ko": "위쪽 URL 복사",
+   "nl": "Bovenste URL kopiëren",
+   "pt-BR": "Copiar URL superior",
+   "zh-Hans": "复制上方网址",
+   "zh-Hant": "複製上方網址"
   },
   "contextMenu.delete": {
    "de": "Löschen",

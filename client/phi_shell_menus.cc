@@ -419,8 +419,12 @@ PhiMenuSpec PhiBuildTabRowMenu(const PhiTabMenuInputs& in) {
     // The merged split row: every action operates on the pair.
     items.push_back(PersistCommand("tab.pin", PhiStr("contextMenu.pinSplit"), in.incognito));
     items.push_back(PhiMenuItem::Command("tab.duplicate", PhiStr("contextMenu.duplicateSplit")));
-    items.push_back(PhiMenuItem::Command("tab.copyLeft", PhiStr("contextMenu.copyLeftURL")));
-    items.push_back(PhiMenuItem::Command("tab.copyRight", PhiStr("contextMenu.copyRightURL")));
+    items.push_back(PhiMenuItem::Command(
+        "tab.copyLeft", PhiStr(in.split_stacked ? "contextMenu.copyTopURL"
+                                               : "contextMenu.copyLeftURL")));
+    items.push_back(PhiMenuItem::Command(
+        "tab.copyRight", PhiStr(in.split_stacked ? "contextMenu.copyBottomURL"
+                                                : "contextMenu.copyRightURL")));
     AppendMuteRow("tab", in.mute, items);
     items.push_back(PhiMenuItem::Separator());
     // The Mac's "Reverse Panes": swap the two sides of this split.
@@ -492,13 +496,16 @@ namespace {
 // target id.
 void AppendSplitCopyRows(const char* prefix,
                          int pane_count,
+                         bool stacked,
                          std::vector<PhiMenuItem>& items) {
   const std::string base(prefix);
   if (pane_count <= 2) {
     items.push_back(PhiMenuItem::Command((base + ".copyLeft").c_str(),
-                                         PhiStr("contextMenu.copyLeftURL")));
+                                         PhiStr(stacked ? "contextMenu.copyTopURL"
+                                                        : "contextMenu.copyLeftURL")));
     items.push_back(PhiMenuItem::Command((base + ".copyRight").c_str(),
-                                         PhiStr("contextMenu.copyRightURL")));
+                                         PhiStr(stacked ? "contextMenu.copyBottomURL"
+                                                        : "contextMenu.copyRightURL")));
     return;
   }
   for (int pane = 0; pane < pane_count; ++pane) {
@@ -520,7 +527,7 @@ PhiMenuSpec PhiBuildPinnedCellMenu(const PhiPinnedMenuInputs& in) {
   items.push_back(PhiMenuItem::Command(
       "pin.duplicate", in.split_cell ? PhiStr("contextMenu.duplicateSplit") : PhiStr("contextMenu.duplicate")));
   if (in.split_cell) {
-    AppendSplitCopyRows("pin", in.pane_count, items);
+    AppendSplitCopyRows("pin", in.pane_count, in.horizontal, items);
   } else {
     items.push_back(PhiMenuItem::Command("pin.copyUrl", PhiStr("contextMenu.copyLink")));
   }
@@ -592,7 +599,7 @@ PhiMenuSpec PhiBuildBookmarkRowMenu(const PhiBookmarkMenuInputs& in) {
     items.push_back(PhiMenuItem::Command("bm.open", PhiStr("contextMenu.openInNewTab")));
     items.push_back(PhiMenuItem::Command("bm.openSplit", PhiStr("contextMenu.openAsSplit")));
     if (in.split_row) {
-      AppendSplitCopyRows("bm", in.pane_count, items);
+      AppendSplitCopyRows("bm", in.pane_count, in.horizontal, items);
     } else {
       items.push_back(PhiMenuItem::Command("bm.copyUrl", PhiStr("contextMenu.copyLink")));
     }

@@ -2590,6 +2590,16 @@
     "zh-Hant": "轉換為垂直分割"
    }
   },
+  "contextMenu.copyTopURL": {
+   "comment": "Copy the URL of the top pane of a stacked split.",
+   "en": "Copy top URL",
+   "translations": {"de":"Obere URL kopieren", "es":"Copiar URL superior", "fr":"Copier l’URL du haut", "ja":"上の URL をコピー", "ko":"위쪽 URL 복사", "nl":"Bovenste URL kopiëren", "pt-BR":"Copiar URL superior", "zh-Hans":"复制上方网址", "zh-Hant":"複製上方網址"}
+  },
+  "contextMenu.copyBottomURL": {
+   "comment": "Copy the URL of the bottom pane of a stacked split.",
+   "en": "Copy bottom URL",
+   "translations": {"de":"Untere URL kopieren", "es":"Copiar URL inferior", "fr":"Copier l’URL du bas", "ja":"下の URL をコピー", "ko":"아래쪽 URL 복사", "nl":"Onderste URL kopiëren", "pt-BR":"Copiar URL inferior", "zh-Hans":"复制下方网址", "zh-Hant":"複製下方網址"}
+  },
   "contextMenu.copyLeftURL": {
    "comment": "contextMenu — the sidebar/strip/omnibox context menus (docs/windows-native-ui.md §3.5), phi_shell_menus.cc. Translations authored for Windows (impl log D14).",
    "en": "Copy left URL",
