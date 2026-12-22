@@ -215,9 +215,11 @@ PhiUndoState PhiCoordinator::CaptureUndoState(
       if (tab.surface != phi_framework::TabSurface::kContent) {
         continue;  // A Peek or Reader surface is no row of its own.
       }
+      // A tab just opened has no committed URL yet; Redo reopens it by the
+      // one it is loading.
       strip.tabs.push_back(
-          {tab.id.value, tab.tag, tab.group_id, tab.split_id, tab.url,
-           tab.title});
+          {tab.id.value, tab.tag, tab.group_id, tab.split_id,
+           tab.url.empty() ? tab.visible_url : tab.url, tab.title});
     }
     strip.groups = snapshot->groups;
   }
@@ -290,6 +292,8 @@ void PhiCoordinator::EndUndoGesture(int64_t slot_number) {
   history.spaces.clear();
   const std::set<int64_t> gesture_browsers = std::move(history.browsers);
   history.browsers.clear();
+  const std::set<int> closing = std::move(history.closing);
+  history.closing.clear();
   // Afterwards: the same Spaces and windows, and wherever a row or tab of
   // them went (a move to another Space).
   std::set<std::string> spaces = gesture_spaces;
@@ -319,6 +323,13 @@ void PhiCoordinator::EndUndoGesture(int64_t slot_number) {
     return added;
   }();
   PhiUndoState after = CaptureUndoState(spaces, browsers);
+  // A moved tab whose close waits on a beforeunload prompt counts as gone:
+  // Undo must bring it back, not only close the copy.
+  for (auto& [browser, strip] : after.strips) {
+    std::erase_if(strip.tabs, [&](const PhiUndoTab& tab) {
+      return closing.count(tab.id) > 0;
+    });
+  }
   // A Space or window read only now was not read before the gesture: what
   // it holds that did not come from the gesture's own rows and tabs was
   // there already.
@@ -351,14 +362,17 @@ void PhiCoordinator::EndUndoGesture(int64_t slot_number) {
     return;
   }
   // A move to a Space with no open window: the tabs left every strip, and
-  // the target Space opens them by URL once its window is up.
+  // the target Space opens them by URL once its window is up. In a window
+  // open from the start, the copies are in `after` already: looking them up
+  // by URL would take another tab showing the same page.
   std::string target_space;
   for (const std::string& space : gesture_spaces) {
     if (space != history.space_id) {
       target_space = space;
     }
   }
-  if (!target_space.empty()) {
+  if (!target_space.empty() &&
+      !gesture_browsers.count(BrowserForSpace(target_space).value)) {
     for (const auto& [browser, strip] : before.strips) {
       for (const PhiUndoTab& tab : strip.tabs) {
         if (!window_model_.BrowserOfTab(TabId{tab.id})) {
@@ -797,8 +811,24 @@ bool PhiCoordinator::ApplyUndoDelta(const PhiUndoDelta& delta,
       in_target.insert(tab.id);
     }
   }
+  // A changed tab belongs in a window closed since: nothing can be opened
+  // there, so the tabs that would make way for it stay.
+  bool target_gone = false;
+  for (const auto& [browser_id, strip] : target_strips) {
+    window_model_.Refresh(framework_, BrowserId{browser_id});
+    target_gone =
+        target_gone ||
+        (!window_model_.Get(BrowserId{browser_id}) &&
+         std::any_of(strip.tabs.begin(), strip.tabs.end(),
+                     [&](const PhiUndoTab& tab) {
+                       return delta.tabs.count(tab.id) > 0;
+                     }));
+  }
   // The other side opened them: they close.
   for (const auto& [browser, strip] : from_strips) {
+    if (target_gone) {
+      break;
+    }
     for (const PhiUndoTab& tab : strip.tabs) {
       if (!delta.tabs.count(tab.id) || in_target.count(tab.id)) {
         continue;

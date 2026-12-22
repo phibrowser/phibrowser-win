@@ -162,6 +162,9 @@ struct PhiWindowUndo {
   std::set<std::string> spaces;
   std::set<int64_t> browsers;
   PhiUndoState before;
+  // Tabs the gesture re-opened in another window by URL and asked to close:
+  // still in their strip while a beforeunload prompt is up.
+  std::set<int> closing;
   // Inside an Undo or Redo, or a Library edit: nothing records.
   bool replaying = false;
 
