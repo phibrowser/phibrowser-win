@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <map>
 #include <set>
 #include <utility>
 
@@ -68,15 +69,14 @@ constexpr int kScrollbarWidth = 6;
 constexpr int kWheelStep = 48;
 constexpr int kDragThreshold = 4;
 
-// Hit keys: (row + 1) * 4 + part.
-enum RowPart { kPartType = 1, kPartTarget = 2, kPartRemove = 3 };
+enum RowPart { kPartType, kPartField, kPartTarget, kPartRemove, kPartCount };
 
 enum : UINT_PTR {
   kIdAdd = 101,
   kIdCancel,
   kIdSave,
-  // The rows' EDIT fields: kFieldIdBase + Row::id.
-  kFieldIdBase = 1000,
+  // Control ids are keyed by row identity and part, even after a reorder.
+  kRowControlIdBase = 1000,
 };
 
 PhiUrlRulesWindow* g_window = nullptr;
@@ -103,8 +103,8 @@ std::wstring WindowText(HWND hwnd) {
 
 // ---------------------------------------------------------------------------
 // The rule list: a child panel that paints the rows, owns their EDIT
-// fields (so the panel's client rect clips them while scrolling), takes the
-// pill and remove clicks, and drags rows to reorder.
+// fields and buttons (clipped together while scrolling), and drags rows to
+// reorder.
 
 class PhiUrlRulesWindow::RuleList : public PhiPanel {
  public:
@@ -129,28 +129,27 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
     return true;
   }
 
-  // The window's rows moved (loaded, added, removed, reordered): create the
-  // fields the rows lack, drop the ones whose row is gone, place them all
-  // and rebuild the hit list. Never called from Paint().
+  // Keep the controls and their tab order aligned with the visible rows.
   void Relayout() {
     if (!alive()) {
       return;
     }
     std::vector<Row>& rows = window_->rows();
-    // Fields follow rows by id.
     std::set<int> live;
     for (const Row& row : rows) {
       live.insert(row.id);
-      if (!FieldFor(row.id)) {
-        CreateField(row);
+      if (!controls_.contains(row.id)) {
+        CreateControls(row);
       }
     }
-    for (size_t i = 0; i < fields_.size();) {
-      if (live.count(fields_[i].first) == 0) {
-        ::DestroyWindow(fields_[i].second);
-        fields_.erase(fields_.begin() + static_cast<ptrdiff_t>(i));
+    for (auto it = controls_.begin(); it != controls_.end();) {
+      if (!live.contains(it->first)) {
+        for (HWND control : it->second) {
+          ::DestroyWindow(control);
+        }
+        it = controls_.erase(it);
       } else {
-        ++i;
+        ++it;
       }
     }
     // The scroll range.
@@ -163,26 +162,22 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
                       (rows.empty() ? 0 : Scaled(kRowGap)) +
                       Scaled(kListPad);
     scroll_ = std::clamp(scroll_, 0, std::max(0, content_height_ - viewport));
-    // Place the fields and rebuild the hits.
-    ClearHits();
     for (size_t i = 0; i < rows.size(); ++i) {
       const Geometry g = GeometryFor(static_cast<int>(i));
-      if (HWND field = FieldFor(rows[i].id)) {
-        ::SetWindowPos(field, nullptr, g.edit.left, g.edit.top,
-                       g.edit.right - g.edit.left, g.edit.bottom - g.edit.top,
-                       SWP_NOZORDER | SWP_NOACTIVATE);
-        ::SendMessageW(field, EM_SETCUEBANNER, TRUE,
-                       reinterpret_cast<LPARAM>(
-                           window_->MatchValuePlaceholder(rows[i].type)));
+      const Row& row = rows[i];
+      const auto& controls = controls_.at(row.id);
+      const std::array<RECT, kPartCount> bounds = {
+          g.type, g.edit, g.target, g.remove};
+      for (size_t part = 0; part < controls.size(); ++part) {
+        const RECT& rc = bounds[part];
+        ::SetWindowPos(controls[part], HWND_BOTTOM, rc.left, rc.top,
+                       rc.right - rc.left, rc.bottom - rc.top, SWP_NOACTIVATE);
       }
-      const int base = (static_cast<int>(i) + 1) * 4;
-      AddHit(g.type, base + kPartType, window_->MatchTypeLabel(rows[i].type),
-             PhiHitRole::kButton);
-      AddHit(g.target, base + kPartTarget, window_->TargetLabel(rows[i]),
-             PhiHitRole::kButton);
-      AddHit(g.remove, base + kPartRemove,
-             PhiStr("sidebar.urlRulesEditor.removeRuleButton.tooltip"),
-             PhiHitRole::kButton);
+      UpdateButtonLabel(controls[kPartType], window_->MatchTypeLabel(row.type));
+      UpdateButtonLabel(controls[kPartTarget], window_->TargetLabel(row));
+      ::SendMessageW(controls[kPartField], EM_SETCUEBANNER, TRUE,
+                     reinterpret_cast<LPARAM>(
+                         window_->MatchValuePlaceholder(row.type)));
     }
     Invalidate();
   }
@@ -237,15 +232,18 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
     const PhiPopupColors& c = window_->popup_colors();
     bg_brush_ = ::CreateSolidBrush(c.bg);
     field_brush_ = ::CreateSolidBrush(FieldColor());
-    for (const auto& [id, field] : fields_) {
-      PhiPopupThemeControl(field, c.dark);
+    for (const auto& [id, controls] : controls_) {
+      PhiPopupThemeControl(controls[kPartField], c.dark);
+      for (HWND control : controls) {
+        ::InvalidateRect(control, nullptr, FALSE);
+      }
     }
     Invalidate();
   }
 
   void ApplyFonts() {
-    for (const auto& [id, field] : fields_) {
-      ::SendMessageW(field, WM_SETFONT,
+    for (const auto& [id, controls] : controls_) {
+      ::SendMessageW(controls[kPartField], WM_SETFONT,
                      reinterpret_cast<WPARAM>(fonts().Get(13, FW_NORMAL)),
                      TRUE);
     }
@@ -290,32 +288,45 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
   }
 
   HWND FieldFor(int row_id) const {
-    for (const auto& [id, field] : fields_) {
-      if (id == row_id) {
-        return field;
-      }
-    }
-    return nullptr;
+    const auto it = controls_.find(row_id);
+    return it == controls_.end() ? nullptr : it->second[kPartField];
   }
 
-  void CreateField(const Row& row) {
-    HWND field = ::CreateWindowExW(
-        0, L"EDIT", Widen(row.value).c_str(),
-        WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_LEFT | ES_AUTOHSCROLL, 0, 0,
-        10, 10, hwnd(),
-        reinterpret_cast<HMENU>(static_cast<UINT_PTR>(kFieldIdBase + row.id)),
-        ::GetModuleHandleW(nullptr), nullptr);
-    if (!field) {
-      return;
+  void CreateControls(const Row& row) {
+    const std::array<std::wstring, kPartCount> labels = {
+        window_->MatchTypeLabel(row.type), Widen(row.value),
+        window_->TargetLabel(row),
+        PhiStr("sidebar.urlRulesEditor.removeRuleButton.tooltip")};
+    auto& controls = controls_[row.id];
+    for (size_t part = 0; part < controls.size(); ++part) {
+      const bool field = part == kPartField;
+      const UINT_PTR id = kRowControlIdBase + row.id * kPartCount + part;
+      controls[part] = ::CreateWindowExW(
+          0, field ? L"EDIT" : L"BUTTON", labels[part].c_str(),
+          WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+              (field ? ES_LEFT | ES_AUTOHSCROLL : BS_OWNERDRAW),
+          0, 0, 10, 10, hwnd(), reinterpret_cast<HMENU>(id),
+          ::GetModuleHandleW(nullptr), nullptr);
+      if (HWND control = controls[part]) {
+        ::SetWindowSubclass(control, &PhiUrlRulesWindow::ControlProc, id,
+                            reinterpret_cast<DWORD_PTR>(window_));
+        if (!field) {
+          PhiPopupStyleButton(control, PhiPopupButtonRole::kSecondary);
+        }
+      }
     }
+    const HWND field = controls[kPartField];
     ::SendMessageW(field, WM_SETFONT,
                    reinterpret_cast<WPARAM>(fonts().Get(13, FW_NORMAL)),
                    TRUE);
     PhiPopupThemeControl(field, window_->popup_colors().dark);
-    ::SetWindowSubclass(field, &PhiUrlRulesWindow::ControlProc,
-                        static_cast<UINT_PTR>(kFieldIdBase + row.id),
-                        reinterpret_cast<DWORD_PTR>(window_));
-    fields_.emplace_back(row.id, field);
+  }
+
+  void UpdateButtonLabel(HWND control, const std::wstring& label) {
+    if (control && WindowText(control) != label) {
+      ::SetWindowTextW(control, label.c_str());
+      ::InvalidateRect(control, nullptr, FALSE);
+    }
   }
 
   COLORREF FieldColor() const {
@@ -358,8 +369,6 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
     ::SetBkMode(dc, TRANSPARENT);
     HFONT body = fonts().Get(13, FW_NORMAL);
     HFONT small = fonts().Get(11, FW_NORMAL);
-    HFONT glyphs = fonts().Get(PhiFontDesc{12, FW_NORMAL,
-                                           PhiIconFaceName()});
     HGDIOBJ previous = ::SelectObject(dc, body);
 
     const std::vector<Row>& rows = window_->rows();
@@ -384,10 +393,6 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
       return;
     }
 
-    const int hot_hit = hovered();
-    const int hot_key = hot_hit >= 0 && hot_hit < static_cast<int>(hits().size())
-                            ? hits()[static_cast<size_t>(hot_hit)].key
-                            : 0;
     for (size_t i = 0; i < rows.size(); ++i) {
       const Row& row = rows[i];
       const Geometry g = GeometryFor(static_cast<int>(i));
@@ -406,19 +411,8 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
           : row.invalid ? c.destructive
                         : c.card_border,
           row.invalid && !lifted ? Scaled(2) : 1);
-      const int base = (static_cast<int>(i) + 1) * 4;
-      // Line 1: the match-type pill, the field well, the remove glyph.
-      PaintPill(dc, g.type, window_->MatchTypeLabel(row.type),
-                hot_key == base + kPartType, c, body);
       PhiFillRoundRectAA(dc, g.field, Scaled(kPillRadius), FieldColor());
       PhiStrokeRoundRectAA(dc, g.field, Scaled(kPillRadius), c.card_border, 1);
-      ::SelectObject(dc, glyphs);
-      ::SetTextColor(dc, hot_key == base + kPartRemove ? c.destructive
-                                                       : c.secondary);
-      RECT remove = g.remove;
-      PhiDrawTextAA(dc, L"\uE74D", -1, &remove,
-                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);  // MDL2 Delete.
-      // Line 2: "Open in" and the destination pill.
       ::SelectObject(dc, body);
       ::SetTextColor(dc, c.secondary);
       RECT open_in = g.open_in;
@@ -426,8 +420,6 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
                   &open_in,
                   DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX |
                       DT_END_ELLIPSIS);
-      PaintPill(dc, g.target, window_->TargetLabel(row).c_str(),
-                hot_key == base + kPartTarget, c, body);
     }
     // A thin thumb when the rows outgrow the viewport.
     const int viewport = static_cast<int>(client.bottom - client.top);
@@ -469,12 +461,40 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
   }
 
+  void DrawRowButton(const DRAWITEMSTRUCT& item) {
+    const PhiPopupColors& c = window_->popup_colors();
+    HBRUSH ground = ::CreateSolidBrush(c.card);
+    ::FillRect(item.hDC, &item.rcItem, ground);
+    ::DeleteObject(ground);
+    ::SetBkMode(item.hDC, TRANSPARENT);
+    POINT cursor = {};
+    const bool highlighted = (item.itemState & ODS_SELECTED) != 0 ||
+        (::GetCursorPos(&cursor) && ::WindowFromPoint(cursor) == item.hwndItem);
+    const auto part = (item.CtlID - kRowControlIdBase) % kPartCount;
+    const HGDIOBJ previous = ::GetCurrentObject(item.hDC, OBJ_FONT);
+    if (part == kPartRemove) {
+      ::SelectObject(item.hDC,
+                     fonts().Get(PhiFontDesc{12, FW_NORMAL, PhiIconFaceName()}));
+      ::SetTextColor(item.hDC, highlighted ? c.destructive : c.secondary);
+      RECT bounds = item.rcItem;
+      PhiDrawTextAA(item.hDC, L"\uE74D", -1, &bounds,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    } else {
+      PaintPill(item.hDC, item.rcItem, WindowText(item.hwndItem).c_str(),
+                highlighted, c, fonts().Get(13, FW_NORMAL));
+    }
+    ::SelectObject(item.hDC, previous);
+    if ((item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT)) {
+      RECT focus = item.rcItem;
+      ::InflateRect(&focus, -Scaled(2), -Scaled(2));
+      PhiStrokeRoundRectAA(item.hDC, focus, Scaled(kPillRadius), c.accent,
+                          Scaled(2));
+    }
+  }
+
   void OnSize(int, int) override { Relayout(); }
 
-  void OnMouseDown(int hit, POINT pt) override {
-    if (hit >= 0) {
-      return;  // A pill or the remove glyph: answered on the click.
-    }
+  void OnMouseDown(int, POINT pt) override {
     // A press on a row's own surface arms a reorder drag (the Mac's
     // drag-from-the-row's-empty-area).
     press_row_ = RowAt(pt.y);
@@ -486,34 +506,11 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
     capture_ = BeginCapture();
   }
 
-  void OnClick(int hit, POINT) override {
-    const bool was_dragging = dragging_;
+  void OnClick(int, POINT) override {
     capture_.Release();
     dragging_ = false;
     press_row_ = -1;
-    if (was_dragging || hit < 0 ||
-        hit >= static_cast<int>(hits().size())) {
-      return;
-    }
-    const int key = hits()[static_cast<size_t>(hit)].key;
-    const int row = key / 4 - 1;
-    if (row < 0 || row >= static_cast<int>(window_->rows().size())) {
-      return;
-    }
-    const Geometry g = GeometryFor(row);
-    switch (key % 4) {
-      case kPartType:
-        window_->PickMatchType(row, g.type);
-        break;
-      case kPartTarget:
-        window_->PickTarget(row, g.target);
-        break;
-      case kPartRemove:
-        window_->RemoveRow(row);
-        break;
-      default:
-        break;
-    }
+    Invalidate();
   }
 
   void OnCaptureLost() override {
@@ -565,17 +562,18 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
           }
         }
         break;
-      case WM_COMMAND: {
-        const UINT_PTR id = LOWORD(wparam);
-        if (HIWORD(wparam) == EN_CHANGE && id >= kFieldIdBase) {
-          HWND field = reinterpret_cast<HWND>(lparam);
-          window_->SetRowValue(static_cast<int>(id - kFieldIdBase),
-                               Narrow(WindowText(field)));
+      case WM_DRAWITEM:
+        DrawRowButton(*reinterpret_cast<const DRAWITEMSTRUCT*>(lparam));
+        *handled = true;
+        return TRUE;
+      case WM_COMMAND:
+        if (LOWORD(wparam) >= kRowControlIdBase && lparam) {
+          HandleRowCommand(LOWORD(wparam) - kRowControlIdBase, HIWORD(wparam),
+                           reinterpret_cast<HWND>(lparam));
           *handled = true;
           return 0;
         }
         break;
-      }
       case WM_CTLCOLOREDIT: {
         HDC dc = reinterpret_cast<HDC>(wparam);
         const PhiPopupColors& c = window_->popup_colors();
@@ -590,6 +588,40 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
     return PhiPanel::OnMessage(message, wparam, lparam, handled);
   }
 
+  void HandleRowCommand(int id, int notification, HWND control) {
+    const int row_id = id / kPartCount;
+    const int part = id % kPartCount;
+    if (part == kPartField) {
+      if (notification == EN_CHANGE) {
+        window_->SetRowValue(row_id, Narrow(WindowText(control)));
+      }
+      return;
+    }
+    if (notification != BN_CLICKED) {
+      return;
+    }
+    const auto& rows = window_->rows();
+    const auto it = std::ranges::find(rows, row_id, &Row::id);
+    if (it == rows.end()) {
+      return;
+    }
+    const int row = static_cast<int>(it - rows.begin());
+    const Geometry g = GeometryFor(row);
+    if (part == kPartType) {
+      window_->PickMatchType(row, g.type);
+    } else if (part == kPartTarget) {
+      window_->PickTarget(row, g.target);
+    } else if (part == kPartRemove) {
+      window_->RemoveRow(row);
+      if (rows.empty()) {
+        ::SetFocus(window_->add_);
+      } else {
+        const int next = std::min(row, static_cast<int>(rows.size()) - 1);
+        ::SetFocus(controls_.at(rows[next].id)[kPartType]);
+      }
+    }
+  }
+
   void OnNcDestroy() override {
     for (HBRUSH* slot : {&bg_brush_, &field_brush_}) {
       if (*slot) {
@@ -597,12 +629,12 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
         *slot = nullptr;
       }
     }
-    fields_.clear();  // Destroyed with the panel.
+    controls_.clear();  // Destroyed with the panel.
     PhiPanel::OnNcDestroy();
   }
 
   RAW_PTR_EXCLUSION PhiUrlRulesWindow* const window_;
-  std::vector<std::pair<int, HWND>> fields_;  // Row id -> its EDIT.
+  std::map<int, std::array<HWND, kPartCount>> controls_;
   HBRUSH bg_brush_ = nullptr;
   HBRUSH field_brush_ = nullptr;
   int scroll_ = 0;

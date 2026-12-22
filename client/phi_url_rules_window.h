@@ -36,9 +36,8 @@ class PhiSettingsHost;
 //
 // App-global like Settings and Feedback: one window, re-shown by a second
 // request. A PhiSecondaryWindow on the shared popup chrome; the rule list
-// is a child PhiPanel that owns the rows' EDIT fields so scrolling clips
-// them, and the window registers kPhiDialogTab so Tab walks the fields and
-// buttons from the MAIN message loop (phi_secondary_window.h).
+// is a child PhiPanel that owns the rows' fields and buttons so scrolling
+// clips them. kPhiDialogTab enables the standard Tab walk.
 //
 // Reads through PhiSettingsHost — the rules (mutable, the one service the
 // settings host hands over that way), the Space list and the profile
