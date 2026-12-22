@@ -885,6 +885,22 @@ void PhiOmniboxSession::RebuildNavState(
     BrowserId page_browser,
     const std::vector<phi_framework::TabSnapshot>& tabs) {
   const BrowserId window = shell_->OmniboxBrowser();
+  std::vector<std::pair<int, std::string>> current_tabs;
+  for (const auto& candidate : tabs) {
+    current_tabs.emplace_back(candidate.id.value, candidate.url);
+  }
+  const bool tabs_changed = current_tabs != live_tabs_;
+  live_tabs_ = std::move(current_tabs);
+  if (tabs_changed && !rows_.empty()) {
+    RefreshLiveTabMatches();
+    if (FocusedField() && !user_text_.empty() && !keyword_mode()) {
+      if (auto* framework = shell_->OmniboxFramework();
+          framework && window.valid()) {
+        framework->StartOmniboxQuery(window.value,
+                                     base::WideToUTF8(user_text_).c_str(), true);
+      }
+    }
+  }
   const bool peek = page_browser.valid() && page_browser != window;
   TabId tab;
   if (nav) {
@@ -1210,6 +1226,7 @@ void PhiOmniboxSession::OnResults(BrowserId browser_id,
       rows_.front().inline_completion.clear();
     }
   }
+  RefreshLiveTabMatches();
   selected_ = exact_url_paste_ && !arrowed_
                   ? -1
                   : PhiOmniboxArmedRow(rows_, previous, previous_keyword,
@@ -1222,6 +1239,45 @@ void PhiOmniboxSession::OnResults(BrowserId browser_id,
     ApplyInline(FocusedField());
   }
   UpdateKeywordHint();
+}
+
+void PhiOmniboxSession::RefreshLiveTabMatches() {
+  if (std::none_of(rows_.begin(), rows_.end(),
+                   [](const Row& row) { return row.has_tab_match; })) {
+    return;
+  }
+  auto* framework = shell_->OmniboxFramework();
+  const BrowserId browser = shell_->OmniboxBrowser();
+  std::vector<std::string> urls;
+  if (framework && browser.valid()) {
+    const char* json = framework->SearchTabsDataJson(browser.value);
+    if (json) {
+      auto data = base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
+      if (data) {
+        if (const auto* tabs = data->FindList("openTabs")) {
+          for (const auto& value : *tabs) {
+            const auto* tab = value.GetIfDict();
+            const auto* url = tab ? tab->FindString("url") : nullptr;
+            if (url) {
+              urls.push_back(*url);
+            }
+          }
+        }
+      }
+    }
+  }
+  bool changed = false;
+  for (auto& row : rows_) {
+    if (row.has_tab_match &&
+        std::find(urls.begin(), urls.end(), base::WideToUTF8(row.url)) ==
+            urls.end()) {
+      row.has_tab_match = false;
+      changed = true;
+    }
+  }
+  if (changed && popup_) {
+    ::InvalidateRect(popup_, nullptr, TRUE);
+  }
 }
 
 void PhiOmniboxSession::SetFieldText(HWND edit,
@@ -2495,6 +2551,11 @@ LRESULT CALLBACK PhiOmniboxSession::FieldProc(HWND hwnd,
       const LRESULT result =
           ::CallWindowProcW(g_edit_base_proc, hwnd, msg, wparam, lparam);
       SelectWholeField(hwnd);  // Typing replaces the whole URL.
+      if (self && !self->rows_.empty()) {
+        // A matching tab in another window may have changed while this
+        // draft was out of focus, without a local strip rebuild.
+        self->RefreshLiveTabMatches();
+      }
       ::InvalidateRect(hwnd, nullptr, FALSE);
       return result;
     }

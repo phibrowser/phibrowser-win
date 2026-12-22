@@ -870,6 +870,7 @@ class PhiOmniboxSession {
   // gesture untouched (ClosePopup decides those).
   void HidePopup();
   void MoveSelection(int delta);
+  void RefreshLiveTabMatches();
   void CommitSelection();  // CommitRow(selected_, Ctrl held).
   // Opens rows_[index]; `ctrl` switches to the row's open tab when it has
   // one (PhiOmniboxOpenFor).
@@ -1002,6 +1003,7 @@ class PhiOmniboxSession {
   bool field_hover_ = false;
 
   std::vector<Row> rows_;
+  std::vector<std::pair<int, std::string>> live_tabs_;
   std::wstring results_input_;  // The typed text rows_ answers.
   int selected_ = -1;  // -1 = nothing armed; Enter commits the text.
   // The arrows picked selected_ (rather than the default row being armed
