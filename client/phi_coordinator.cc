@@ -5430,16 +5430,18 @@ void PhiCoordinator::TransferTabToSpace(PhiShellWindow* source,
           window_model_.FindTab(source_browser, tab)) {
     url = live->url;
   }
-  // An open target Space (any slot) gets the real move — within one
-  // profile. Into an Incognito Space's off-the-record session the framework
-  // refuses, and the URL is re-opened there and the original closed (the
-  // Mac's transfer for differing profiles).
+  // A clone follows the same window-local routing as an opened URL. A move
+  // can transfer the existing tab to an open browser in another slot.
   BrowserId target_browser;
-  for (PhiShellWindow* controller : registry_.UserControllers()) {
-    target_browser = controller->BrowserIdForSpace(space_id);
-    if (target_browser.valid()) {
-      break;
+  if (move) {
+    for (PhiShellWindow* controller : registry_.UserControllers()) {
+      target_browser = controller->BrowserIdForSpace(space_id);
+      if (target_browser.valid()) {
+        break;
+      }
     }
+  } else {
+    target_browser = source->BrowserIdForSpace(space_id);
   }
   if (move && target_browser.valid()) {
     if (framework_->MoveTabToWindowById(source_browser, tab, target_browser)) {
@@ -5470,7 +5472,8 @@ void PhiCoordinator::TransferTabToSpace(PhiShellWindow* source,
     }
     FocusWindowForBrowser(target_browser.value);
   } else {
-    // Cold Space: surface it and open there (the routed-URL tail).
+    // The routed-URL path opens a cold Space in the source slot for a user
+    // window, even when the Space is already open in another slot.
     url_router_->RouteUrlToSpace(space_id, url, source_browser);
   }
   if (move) {
