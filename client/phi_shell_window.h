@@ -252,6 +252,8 @@ class SidebarHost {
   // That Peek's page window (its browser's Chromium child, hosted in the
   // panel), for the keyboard; null when none is presented.
   virtual HWND PresentedPeekHwnd(int64_t browser) const = 0;
+  // The shown Reader panel over the specified tab, as its own browser.
+  virtual BrowserId PresentedReaderBrowser(TabId origin) const = 0;
   // The Sidecar pane on screen beside `browser`'s active tab: its browser
   // and that browser's window (the chat's keyboard home), or invalid / null
   // when no pane is shown.
@@ -1454,6 +1456,7 @@ class PhiShellWindow : public PhiHitSource,
   // That page's tab: the presented Peek's own (invalid while its browser
   // is not in the model yet), else active_tab_id().
   TabId PageCommandTab() const;
+  BrowserId ActiveReaderBrowser() const;
   // The browser this slot holds for `space_id`, or invalid — feeds the page
   // context menu's Space list (its current-Space exclusion).
   BrowserId BrowserIdForSpace(const std::string& space_id) const {

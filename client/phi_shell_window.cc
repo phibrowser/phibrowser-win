@@ -8863,6 +8863,12 @@ TabId PhiShellWindow::PageCommandTab() const {
   return tab ? tab->id : TabId();
 }
 
+BrowserId PhiShellWindow::ActiveReaderBrowser() const {
+  return services_.sidebar
+             ? services_.sidebar->PresentedReaderBrowser(active_tab_id())
+             : BrowserId();
+}
+
 bool PhiShellWindow::ShowsTab(TabId tab_id) const {
   return sidebar_->ShowsTab(tab_id);
 }

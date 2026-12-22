@@ -1480,6 +1480,14 @@ HWND PhiCoordinator::PresentedPeekHwnd(int64_t browser) const {
   return surface_coordinator_.PresentedPeekHwnd(BrowserId{browser});
 }
 
+BrowserId PhiCoordinator::PresentedReaderBrowser(TabId origin) const {
+  const PhiSurfacePanel* panel =
+      surface_coordinator_.registry().ForOrigin(origin, SidebarSurface::kReader);
+  return panel && ::IsWindowVisible(panel->hwnd())
+             ? BrowserId{panel->window_id()}
+             : BrowserId();
+}
+
 BrowserId PhiCoordinator::ShownSidecarBrowser(int64_t browser) const {
   return surface_coordinator_.ShownSidecarBrowser(BrowserId{browser});
 }

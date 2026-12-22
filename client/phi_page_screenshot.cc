@@ -132,6 +132,28 @@ void SaveCapture(HWND owner, const std::string& png, const std::wstring& title) 
   }
 }
 
+struct CaptureTarget {
+  BrowserId browser;
+  TabId tab;
+  // A Reader surface has its own tab but occupies the origin tab's pane.
+  TabId pane;
+  bool operator==(const CaptureTarget&) const = default;
+};
+
+CaptureTarget VisibleCaptureTarget(const PhiShellWindow& shell) {
+  const BrowserId browser = shell.PageCommandBrowser();
+  if (browser == shell.active_browser_id()) {
+    const BrowserId reader = shell.ActiveReaderBrowser();
+    if (reader.valid()) {
+      const PhiWindowModel* model = shell.model();
+      const auto* tab = model ? model->ActiveTab(reader) : nullptr;
+      return {reader, tab ? tab->id : TabId(), shell.active_tab_id()};
+    }
+  }
+  const TabId tab = shell.PageCommandTab();
+  return {browser, tab, tab};
+}
+
 // --- One capture --------------------------------------------------------------
 
 class Capture : public phi_framework::PhiDevToolsClient,
@@ -140,20 +162,20 @@ class Capture : public phi_framework::PhiDevToolsClient,
   using Reply = std::function<void(const base::DictValue& result)>;
 
   Capture(PhiShellWindow* shell,
+          CaptureTarget target,
           PhiPageScreenshot::Mode mode,
           std::optional<PhiRectF> test_rect)
       : shell_(shell),
         framework_(shell->framework()),
         shell_hwnd_(shell->shell_hwnd()),
+        target_(target),
         mode_(mode),
         test_rect_(test_rect),
         id_(++next_id_),
         started_(::GetTickCount64()),
         clipboard_seq_(::GetClipboardSequenceNumber()) {
-    browser_ = shell->PageCommandBrowser();
-    tab_ = shell->PageCommandTab();
     if (const PhiWindowModel* model = shell->model()) {
-      if (const PhiWindowModel::Tab* t = model->FindTab(browser_, tab_)) {
+      if (const auto* t = model->FindTab(target_.browser, target_.tab)) {
         title_ = base::UTF8ToWide(t->title);
       }
     }
@@ -214,7 +236,7 @@ class Capture : public phi_framework::PhiDevToolsClient,
         const std::string* type = dict ? dict->FindString("type") : nullptr;
         const std::string* id = dict ? dict->FindString("id") : nullptr;
         if (type && id && *type == "page" &&
-            framework_->TabIdForCdpTarget(id->c_str()) == tab_.value) {
+            framework_->TabIdForCdpTarget(id->c_str()) == target_.tab.value) {
           target = *id;
           break;
         }
@@ -461,7 +483,7 @@ class Capture : public phi_framework::PhiDevToolsClient,
   // is one on screen, else the content card.
   RECT ViewportRect() const {
     RECT pane = {};
-    if (shell_->SplitPaneRectForTab(tab_.value, &pane) &&
+    if (shell_->SplitPaneRectForTab(target_.pane.value, &pane) &&
         pane.right > pane.left && pane.bottom > pane.top) {
       return pane;
     }
@@ -469,6 +491,10 @@ class Capture : public phi_framework::PhiDevToolsClient,
   }
 
   void OpenOverlay(const PhiScreenshotViewport& measured) {
+    if (target_ != VisibleCaptureTarget(*shell_)) {
+      Fail("target_changed");
+      return;
+    }
     const RECT rect = ViewportRect();
     viewport_ = measured;
     viewport_.left = 0;
@@ -562,6 +588,10 @@ class Capture : public phi_framework::PhiDevToolsClient,
   }
 
   void Deliver() {
+    if (target_ != VisibleCaptureTarget(*shell_)) {
+      Fail("target_changed");
+      return;
+    }
     const PhiPngInfo info = PhiScreenshotValidatePng(png_);
     if (!info.ok) {
       Fail(info.error);
@@ -662,13 +692,12 @@ class Capture : public phi_framework::PhiDevToolsClient,
   RAW_PTR_EXCLUSION PhiShellWindow* shell_;
   RAW_PTR_EXCLUSION phi_framework::PhiFramework* framework_;
   HWND shell_hwnd_;
+  const CaptureTarget target_;
   PhiPageScreenshot::Mode mode_;
   std::optional<PhiRectF> test_rect_;
   uint64_t id_;
   uint64_t started_;
   DWORD clipboard_seq_;
-  BrowserId browser_;
-  TabId tab_;
   std::wstring title_;
   uint64_t session_ = 0;
   bool first_command_ = false;
@@ -750,20 +779,21 @@ HWND MessageWindow() {
   return hwnd;
 }
 
-bool PageOk(PhiShellWindow* shell, std::string* error) {
+std::optional<CaptureTarget> CaptureTargetFor(PhiShellWindow* shell,
+                                              std::string* error) {
   if (!shell || !shell->framework() || !shell->shell_hwnd()) {
     *error = "no_window";
-    return false;
+    return std::nullopt;
   }
-  const BrowserId browser = shell->PageCommandBrowser();
-  const TabId tab = shell->PageCommandTab();
+  const CaptureTarget target = VisibleCaptureTarget(*shell);
   const PhiWindowModel* model = shell->model();
   const PhiWindowModel::Tab* t =
-      model && browser.valid() && tab.valid() ? model->FindTab(browser, tab)
-                                              : nullptr;
+      model && target.browser.valid() && target.tab.valid()
+          ? model->FindTab(target.browser, target.tab)
+          : nullptr;
   if (!t) {
     *error = "no_tab";
-    return false;
+    return std::nullopt;
   }
   // A native page covers the web contents: the capture would not show
   // what the user sees (the Mac disables its native new-tab page too).
@@ -771,9 +801,9 @@ bool PageOk(PhiShellWindow* shell, std::string* error) {
       PhiBookmarkManager::IsManagerUrl(t->url) ||
       PhiHistoryPage::IsHistoryUrl(t->url)) {
     *error = "native_page";
-    return false;
+    return std::nullopt;
   }
-  return true;
+  return target;
 }
 
 }  // namespace
@@ -781,7 +811,7 @@ bool PageOk(PhiShellWindow* shell, std::string* error) {
 // static
 bool PhiPageScreenshot::CanCapture(PhiShellWindow* shell) {
   std::string error;
-  return !Busy() && PageOk(shell, &error);
+  return !Busy() && CaptureTargetFor(shell, &error).has_value();
 }
 
 // static
@@ -799,7 +829,8 @@ bool PhiPageScreenshot::StartForTest(PhiShellWindow* shell,
     *error = "busy";
     return false;
   }
-  if (!PageOk(shell, error)) {
+  const auto target = CaptureTargetFor(shell, error);
+  if (!target) {
     return false;
   }
   MessageWindow();
@@ -807,7 +838,7 @@ bool PhiPageScreenshot::StartForTest(PhiShellWindow* shell,
   if (rect) {
     test_rect = *rect;
   }
-  g_capture = new Capture(shell, mode, test_rect);
+  g_capture = new Capture(shell, *target, mode, test_rect);
   g_capture->Begin();
   return true;
 }
