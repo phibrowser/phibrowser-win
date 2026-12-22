@@ -1231,6 +1231,10 @@ class PhiShellWindow : public PhiHitSource,
   // The agent holds the page on screen: this is an agent window, or a user
   // window whose ACTIVE Space is the agent Space it hosts for a watch.
   bool AgentHoldsInput() const;
+  // Closes this one tab (a split's other panes stay): a plain tab as one
+  // Undo step, archived when Auto Archive is on; a pin's or bookmark's tab
+  // into its cell, which stays as saved.
+  void CloseSingleTab(BrowserId browser, TabId tab);
 
   // --- An agent Space hosted in a USER slot for a watch ---------------------
   // The Mac's slot.activate for an agent Space: its browser is attached to
