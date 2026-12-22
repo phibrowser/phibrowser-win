@@ -2285,6 +2285,7 @@ void PhiSettingsWindow::SelectSpace(const std::string& space_id,
     // search, the grid scrolled to it.
     icon_tab_ = -1;
     icon_search_.clear();
+    selected_filter_ = 0;
     grid_first_row_ = -1;
   }
   if (reveal) {
@@ -4731,7 +4732,9 @@ void PhiSettingsWindow::PublishHits() {
                         PhiFormatNumber(item.value)});
         break;
       case ItemKind::kIconSearch:
-        name = item.detail;  // The placeholder names the field.
+        name = item.text.empty() ? item.detail
+                                 : PhiStrF("settings.a11y.labelValue",
+                                           {item.detail, item.text});
         break;
       case ItemKind::kPopup: {
         // A ComboBox announces its label AND its current choice.
@@ -4743,7 +4746,9 @@ void PhiSettingsWindow::PublishHits() {
       }
       case ItemKind::kSearchField:
         if (text_input) {
-          name = item.detail;  // The field's placeholder names it.
+          name = item.text.empty() ? item.detail
+                                   : PhiStrF("settings.a11y.labelValue",
+                                             {item.detail, item.text});
         } else {
           // A value field (an expander body's Name): label and value.
           name = PhiStrF("settings.a11y.labelValue",
@@ -5008,6 +5013,9 @@ void PhiSettingsWindow::ResolveFocus() {
 void PhiSettingsWindow::SetFocusItem(int item, bool keyboard) {
   if (item < 0 || item >= static_cast<int>(items_.size())) {
     return;
+  }
+  if (item != focus_) {
+    selected_filter_ = 0;
   }
   focus_ = item;
   focus_key_ = FocusKeyOf(item);
@@ -5561,6 +5569,11 @@ bool PhiSettingsWindow::HandleKey(WPARAM virtual_key, LPARAM lparam,
       return false;
     case VK_LEFT:
     case VK_RIGHT: {
+      if (typing && selected_filter_ != 0) {
+        selected_filter_ = 0;
+        Invalidate();
+        return true;
+      }
       const int step = virtual_key == VK_RIGHT ? 1 : -1;
       if (focused && focused->kind == ItemKind::kPickerCell) {
         show_ring();
@@ -6515,11 +6528,24 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
                   : item.detail.c_str(),
               -1, &text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         } else {
-          ::SetTextColor(dc, row_ink);
+          const bool selected = field_focused &&
+              selected_filter_ == (item.on ? 2 : 1);
+          if (selected) {
+            RECT measured = {0, 0, 0, 0};
+            PhiDrawTextAA(dc, item.text.c_str(), -1, &measured,
+                          DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            RECT highlight = {
+                text.left, text.top + Scaled(8),
+                std::min<LONG>(text.right, text.left + measured.right),
+                text.bottom - Scaled(8)};
+            fill_rect(highlight, ::GetSysColor(COLOR_HIGHLIGHT));
+          }
+          ::SetTextColor(dc, selected ? ::GetSysColor(COLOR_HIGHLIGHTTEXT)
+                                      : row_ink);
           PhiDrawTextAA(dc, item.text.c_str(), -1, &text,
                       DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         }
-        if (field_focused) {
+        if (field_focused && selected_filter_ != (item.on ? 2 : 1)) {
           // The caret, after the typed text (typing only ever appends).
           RECT measured = {0, 0, 0, 0};
           if (!item.text.empty()) {
@@ -6900,14 +6926,27 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
         }
         RECT text = {glass.right + Scaled(4), bounds.top,
                      bounds.right - Scaled(12), bounds.bottom};
-        ::SetTextColor(dc, item.text.empty() ? dim : sp_text);
+        const bool selected = field_focused && selected_filter_ == 3 &&
+                              !item.text.empty();
+        if (selected) {
+          RECT measured = {0, 0, 0, 0};
+          PhiDrawTextAA(dc, item.text.c_str(), -1, &measured,
+                        DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+          RECT highlight = {
+              text.left, text.top + Scaled(5),
+              std::min<LONG>(text.right, text.left + measured.right),
+              text.bottom - Scaled(5)};
+          fill_rect(highlight, ::GetSysColor(COLOR_HIGHLIGHT));
+        }
+        ::SetTextColor(dc, selected ? ::GetSysColor(COLOR_HIGHLIGHTTEXT)
+                                    : (item.text.empty() ? dim : sp_text));
         PhiDrawTextAA(dc,
                       item.text.empty() ? item.detail.c_str()
                                         : item.text.c_str(),
                       -1, &text,
                       DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
                           DT_NOPREFIX);
-        if (field_focused) {
+        if (field_focused && !selected) {
           RECT measured = {0, 0, 0, 0};
           if (!item.text.empty()) {
             PhiDrawTextAA(dc, item.text.c_str(), -1, &measured,
@@ -7321,10 +7360,12 @@ void InstallSkillForAllAgents(HWND owner) {
 
 void PhiSettingsWindow::Apply(const Item& item, int x) {
   if (item.action == "clearsearch") {
+    selected_filter_ = 0;
     rail_search_.clear();
     rail_search_undo_.reset();
     scroll_ = 0;
   } else if (item.action == "section") {
+    selected_filter_ = 0;
     section_ = item.payload;
     scroll_ = 0;
     shortcut_search_.clear();
@@ -8339,6 +8380,10 @@ void PhiSettingsWindow::OnMouseDown(int hit, POINT client_pt) {
   if (index < 0 || !items_[static_cast<size_t>(index)].enabled) {
     return;
   }
+  if (selected_filter_ != 0) {
+    selected_filter_ = 0;
+    Invalidate();
+  }
   // A press focuses what it lands on, as a Windows control does (so Tab
   // carries on from there), without showing the ring — WM_LBUTTONDOWN has
   // already hidden it.
@@ -8455,6 +8500,7 @@ void PhiSettingsWindow::OnEscape() {
       focus_ < static_cast<int>(items_.size()) &&
       items_[static_cast<size_t>(focus_)].kind == ItemKind::kIconSearch) {
     icon_search_.clear();
+    selected_filter_ = 0;
     grid_first_row_ = -1;
     ScheduleRebuild();
     return;
@@ -8478,6 +8524,7 @@ void PhiSettingsWindow::OnEscape() {
     return;
   }
   if (!shortcut_search_.empty() || !rail_search_.empty()) {
+    selected_filter_ = 0;
     shortcut_search_.clear();
     rail_search_.clear();
     shortcut_search_undo_.reset();
@@ -8698,7 +8745,22 @@ LRESULT PhiSettingsWindow::OnWindowMessage(UINT msg,
               ItemKind::kIconSearch) {
         // The Spaces editor's picker search: typing filters the grid.
         const wchar_t c = static_cast<wchar_t>(wparam);
-        if (c == VK_BACK) {
+        if (c == 0x01) {
+          selected_filter_ = icon_search_.empty() ? 0 : 3;
+          Invalidate();
+          *handled = true;
+          return 0;
+        }
+        const bool selected = std::exchange(selected_filter_, 0) == 3;
+        if (selected && (c == VK_BACK || c == 0x7f || c >= L' ')) {
+          icon_search_.clear();
+          if (c >= L' ' && c != 0x7f) {
+            icon_search_.push_back(c);
+          }
+        } else if (c == 0x7f) {
+          icon_search_.erase(
+              PhiPreviousWordStart(icon_search_, icon_search_.size()));
+        } else if (c == VK_BACK) {
           if (!icon_search_.empty()) {
             icon_search_.pop_back();
           }
@@ -8718,6 +8780,7 @@ LRESULT PhiSettingsWindow::OnWindowMessage(UINT msg,
         std::wstring& target = shortcuts ? shortcut_search_ : rail_search_;
         auto& undo = shortcuts ? shortcut_search_undo_ : rail_search_undo_;
         const wchar_t c = static_cast<wchar_t>(wparam);
+        const int filter = shortcuts ? 1 : 2;
         // Escape arrives as WM_KEYDOWN first and OnEscape() has already
         // cleared the filter by now; swallow the character it leaves. So
         // does a Space that activated the focused control (HandleKey).
@@ -8726,10 +8789,25 @@ LRESULT PhiSettingsWindow::OnWindowMessage(UINT msg,
           *handled = true;
           return 0;
         }
+        if (c == 0x01 && focus_ >= 0 &&
+            focus_ < static_cast<int>(items_.size()) &&
+            IsTextInput(items_[static_cast<size_t>(focus_)])) {
+          selected_filter_ = target.empty() ? 0 : filter;
+          Invalidate();
+          *handled = true;
+          return 0;
+        }
+        const bool selected = std::exchange(selected_filter_, 0) == filter;
         if (c == 0x1a) {
           if (undo) {
             target = *undo;
             undo.reset();
+          }
+        } else if (selected && (c == VK_BACK || c == 0x7f || c >= L' ')) {
+          undo = target;
+          target.clear();
+          if (c >= L' ' && c != 0x7f) {
+            target.push_back(c);
           }
         } else if (c == 0x7f) {
           if (!target.empty()) {

@@ -913,6 +913,8 @@ class PhiSettingsWindow : public PhiSecondaryWindow,
   // search is up; `filter_hits_` counts the rows a page kept.
   std::wstring rail_search_;
   std::optional<std::wstring> rail_search_undo_;
+  // 1 = shortcuts, 2 = rail, 3 = icon picker; zero means no selection.
+  int selected_filter_ = 0;
   std::wstring search_filter_;
   int filter_hits_ = 0;
   // Whether the last AddRow was dropped by the filter (its divider and
