@@ -10957,6 +10957,24 @@ void PhiShellWindow::CloseTabsById(BrowserId browser,
   }
 }
 
+void PhiShellWindow::CloseSingleTab(BrowserId browser, TabId tab) {
+  if (!framework_ || !browser.valid() || !tab.valid()) {
+    return;
+  }
+  const phi_framework::TabSnapshot* live =
+      model_ ? model_->FindTab(browser, tab) : nullptr;
+  if (live && live->tag.empty()) {
+    CloseTabsById(browser, {tab});
+    return;
+  }
+  // Closing one pane of a stored split leaves the cell as saved and frees
+  // the panes that stay.
+  if (services_.sidebar) {
+    services_.sidebar->NoteStoredPaneClosing(browser.value, tab.value);
+  }
+  framework_->CloseTabById(browser.value, tab.value);
+}
+
 bool PhiShellWindow::CloseSidebarMultiSelection() {
   // Ctrl+W with a selection up closes the whole selection, not just the
   // active tab (the Mac's handleCloseTab).
@@ -12490,10 +12508,7 @@ void PhiShellWindow::OnSplitChipClick(POINT chip_pt) {
   } else if (action.is("tab.removeSplit")) {
     sidebar_->Apply(SidebarBreakSplit{row.key});
   } else if (action.is("split.closePane")) {
-    if (services_.sidebar) {
-      services_.sidebar->NoteStoredPaneClosing(browser.value, tab);
-    }
-    framework_->CloseTabById(browser.value, tab);
+    CloseSingleTab(browser, TabId{tab});
   }
   HideSplitChip();
 }
