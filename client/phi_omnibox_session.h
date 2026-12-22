@@ -1005,6 +1005,8 @@ class PhiOmniboxSession {
   // follows asks for no inline completion, or the deleted text would come
   // straight back.
   bool last_edit_deleted_ = false;
+  bool pasting_ = false;
+  bool exact_url_paste_ = false;
   // The field an IME is composing into while empty, and the placeholder
   // taken off it for as long as the composition lasts.
   HWND composing_field_ = nullptr;

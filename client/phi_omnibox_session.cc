@@ -6,6 +6,7 @@
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <imm.h>
+#include <winhttp.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -14,6 +15,7 @@
 #include <optional>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/json/json_reader.h"
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
@@ -93,6 +95,16 @@ std::wstring ClipboardText(HWND owner) {
     ::CloseClipboard();
   }
   return text;
+}
+
+bool IsCompleteWebUrl(const std::wstring& text) {
+  const std::wstring url = PhiOmniboxTrimTyped(text);
+  URL_COMPONENTS parts = {sizeof(parts)};
+  parts.dwHostNameLength = static_cast<DWORD>(-1);
+  return ::WinHttpCrackUrl(url.c_str(), 0, 0, &parts) &&
+         (parts.nScheme == INTERNET_SCHEME_HTTP ||
+          parts.nScheme == INTERNET_SCHEME_HTTPS) &&
+         parts.dwHostNameLength > 0;
 }
 
 RECT ToRect(const SidebarRect& r) {
@@ -414,6 +426,7 @@ void PhiOmniboxSession::PasteInto(HWND edit) {
   // lands sanitized: a pasted "javascript:..." never reaches Enter intact.
   const std::wstring text = PhiOmniboxSanitizePaste(ClipboardText(edit));
   if (!text.empty()) {
+    base::AutoReset<bool> pasting(&pasting_, true);
     ::SendMessageW(edit, EM_REPLACESEL, TRUE,
                    reinterpret_cast<LPARAM>(text.c_str()));
   }
@@ -826,7 +839,10 @@ void PhiOmniboxSession::OnFieldChanged(HWND edit) {
   user_text_ = typed;
   inline_shown_.clear();
   arrowed_ = false;
-  const bool prevent_inline = last_edit_deleted_;
+  // A pasted complete URL is ready to navigate. Suggestions can still
+  // be selected explicitly, but should not replace that destination.
+  exact_url_paste_ = pasting_ && IsCompleteWebUrl(typed);
+  const bool prevent_inline = last_edit_deleted_ || exact_url_paste_;
   last_edit_deleted_ = false;
   if (keyword_mode() && edit == keyword_field_) {
     // Behind the chip the text is the engine's query: no suggestions for it
@@ -1078,7 +1094,10 @@ void PhiOmniboxSession::OnResults(BrowserId browser_id,
       }
     }
   }
-  selected_ = PhiOmniboxArmedRow(rows_, previous, previous_keyword, arrowed_);
+  selected_ = exact_url_paste_ && !arrowed_
+                  ? -1
+                  : PhiOmniboxArmedRow(rows_, previous, previous_keyword,
+                                       arrowed_);
   arrowed_ = arrowed_ && selected_ >= 0;
   if (rows_.empty()) {
     ClosePopup(/*stop_query=*/false);
@@ -1101,7 +1120,7 @@ void PhiOmniboxSession::SetFieldText(HWND edit,
 }
 
 void PhiOmniboxSession::ApplyInline(HWND edit) {
-  if (!edit || !::IsWindow(edit) || arrowed_ ||
+  if (!edit || !::IsWindow(edit) || arrowed_ || exact_url_paste_ ||
       (keyword_mode() && edit == keyword_field_)) {
     return;  // An arrowed row's fill or the chip's query is showing.
   }
@@ -1209,6 +1228,9 @@ void PhiOmniboxSession::HidePopup() {
 
 void PhiOmniboxSession::ClosePopup(bool stop_query) {
   HidePopup();
+  if (stop_query) {
+    exact_url_paste_ = false;
+  }
   if (stop_query && !floating_) {
     // The gesture was abandoned. Not while the floating card is up: the
     // card IS the gesture, and it ends only when the card goes (HideFloating
@@ -2133,7 +2155,8 @@ LRESULT CALLBACK PhiOmniboxSession::FieldProc(HWND hwnd,
             self->CommitKeyword(hwnd);
           } else if (self->selected_ >= 0 &&
                      (self->arrowed_ ||
-                      self->ResultsCurrent(self->user_text_))) {
+                      (!self->exact_url_paste_ &&
+                       self->ResultsCurrent(self->user_text_)))) {
             // The arrows' pick, or the default row of rows that answer
             // what is typed (the Mac's selectSuggestion) — Chromium opens
             // it, inline completion included. Rows of a text the user has
