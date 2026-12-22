@@ -26,6 +26,7 @@
 #include "chrome/browser/phinomenon/phi_framework/phi_window_snapshot.h"
 #include "client/phi_coordinator.h"
 #include "client/phi_i18n.h"
+#include "client/phi_reader.h"
 #include "client/phi_theme.h"
 #include "client/phi_shell_window.h"
 #include "client/phi_window_model.h"
@@ -787,7 +788,10 @@ void PhiPeekPanel::PaintHeader(HDC dc, const Layout& layout) {
                      palette.label_dim);
   }
   // Host in `label`, path in `dim`, one line, ellipsised.
-  std::wstring host = url_;
+  const auto* snapshot = model_ ? model_->Get(window_id_) : nullptr;
+  const auto source =
+      snapshot ? PhiReaderBridge::SourceUrlInWindow(*snapshot) : std::nullopt;
+  std::wstring host = source ? Widen(*source) : url_;
   std::wstring path;
   const size_t scheme = host.find(L"://");
   if (scheme != std::wstring::npos) {

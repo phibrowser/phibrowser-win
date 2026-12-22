@@ -58,6 +58,16 @@ bool PhiSurfaceCoordinator::BroadcastToExtensions(
 }
 
 PhiShellWindow* PhiSurfaceCoordinator::WindowShowingTab(TabId tab_id) {
+  if (const auto browser = window_model_.BrowserOfTab(tab_id)) {
+    if (const PhiSurfacePanel* panel = surfaces_.Find(*browser);
+        panel && panel->kind() == SidebarSurface::kPeek) {
+      if (PresentedPeek(BrowserId{panel->origin_window_id()}) != *browser) {
+        return nullptr;
+      }
+      return host_.WindowShowingTab(
+          TabId{static_cast<int32_t>(panel->origin_tab_id())});
+    }
+  }
   return host_.WindowShowingTab(tab_id);
 }
 
@@ -1012,7 +1022,9 @@ void PhiSurfaceCoordinator::OnReaderOfferabilityChanged(TabId tab_id) {
   // The reader button is laid out from this verdict, so the window showing
   // the tab has to repaint. At the next idle: the report can arrive during a
   // navigation the strip has not caught up with yet.
-  host_.ScheduleRefreshForTab(tab_id);
+  if (PhiShellWindow* window = WindowShowingTab(tab_id)) {
+    window->ScheduleRefresh();
+  }
 }
 
 bool PhiSurfaceCoordinator::IsReaderOfferable(int tab_id,

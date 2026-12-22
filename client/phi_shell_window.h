@@ -2451,6 +2451,7 @@ class PhiShellWindow : public PhiHitSource,
   // probe misses tabs whose content script never ran — and always while the
   // reader is already up, which is the way back out of it.
   bool ActiveTabReaderOfferable() const;
+  std::pair<TabId, std::string> ReaderTarget() const;
   // True when the split holding `tab_id` stacks its panes (the wire's
   // "horizontal"); false for side-by-side and for a tab in no split.
   bool SplitIsStacked(TabId tab_id) const;

@@ -4386,6 +4386,9 @@ void PhiShellWindow::RebuildNavState() {
     // (PeekBackForward): Forward is live while it has an entry ahead, and
     // Back always is — on the Peek's first page it closes the Peek.
     nav.can_go_back = true;
+    if (auto source = PhiReaderBridge::SourceUrlInWindow(*snapshot)) {
+      nav.url = std::move(*source);
+    }
   }
   omnibox_->RebuildNavState(&nav, page);
 }
@@ -6302,27 +6305,29 @@ bool PhiShellWindow::ActiveTabDistillable() const {
 }
 
 bool PhiShellWindow::ActiveTabReaderOfferable() const {
-  if (!active_tab_id().valid() || !CanOfferReaderForUrl(active_tab_url())) {
+  const auto [tab, url] = ReaderTarget();
+  if (!tab.valid()) {
     return false;
   }
-  if (ActiveTabDistillable()) {
+  if (services_.sidebar && services_.sidebar->IsReaderActive(tab.value, url)) {
     return true;
   }
-  return services_.sidebar &&
-         (services_.sidebar->IsReaderOfferable(active_tab_id().value,
-                                               active_tab_url()) ||
-          services_.sidebar->IsReaderActive(active_tab_id().value,
-                                            active_tab_url()));
+  return CanOfferReaderForUrl(url) &&
+         ((tab == active_tab_id() && ActiveTabDistillable()) ||
+          (services_.sidebar &&
+           services_.sidebar->IsReaderOfferable(tab.value, url)));
 }
 
 bool PhiShellWindow::ActiveTabShowsReader() const {
-  return services_.sidebar && active_tab_id().valid() &&
-         services_.sidebar->IsReaderActive(active_tab_id().value,
-                                           active_tab_url());
+  const auto [tab, url] = ReaderTarget();
+  return services_.sidebar && tab.valid() &&
+         services_.sidebar->IsReaderActive(tab.value, url);
 }
 
 bool PhiShellWindow::ActiveTabCanUseReader() const {
-  return active_tab_id().valid() && CanOfferReaderForUrl(active_tab_url());
+  const auto [tab, url] = ReaderTarget();
+  return tab.valid() &&
+         (CanOfferReaderForUrl(url) || PhiReaderBridge::IsReaderPageUrl(url));
 }
 
 // static
@@ -6372,12 +6377,30 @@ void PhiShellWindow::CardRoundedCorners(bool* top, bool* bottom) const {
 }
 
 
+std::pair<TabId, std::string> PhiShellWindow::ReaderTarget() const {
+  const BrowserId page = PageCommandBrowser();
+  if (page == active_browser_id()) {
+    return {active_tab_id(), active_tab_url()};
+  }
+  const auto* tab = model_ ? model_->ActiveTab(page) : nullptr;
+  return tab ? std::make_pair(tab->id, tab->url)
+             : std::pair<TabId, std::string>();
+}
+
 void PhiShellWindow::ToggleReaderView(const char* entry_point) {
-  if (!services_.sidebar || !active_tab_id().valid()) {
+  if (!services_.sidebar) {
     return;
   }
-  services_.sidebar->RequestToggleReaderView(active_tab_id().value,
-                                             active_tab_url(), entry_point);
+  const auto [tab, url] = ReaderTarget();
+  if (!tab.valid() || (!CanOfferReaderForUrl(url) &&
+                        !PhiReaderBridge::IsReaderPageUrl(url))) {
+    if (PageCommandBrowser() != active_browser_id()) {
+      PhiShowToast(shell_hwnd_, CurrentPalette(),
+                   PhiStr("browser.readerView.unavailable"));
+    }
+    return;
+  }
+  services_.sidebar->RequestToggleReaderView(tab.value, url, entry_point);
 }
 
 bool PhiShellWindow::LeaveReaderViewForNavigation() {

@@ -49,9 +49,6 @@ class PhiSurfaceCoordinator {
     // The window whose ON-SCREEN browser holds `tab_id` (by the model, so a
     // tab hidden in a pin or bookmark cell still counts), or null.
     virtual PhiShellWindow* WindowShowingTab(TabId tab_id) = 0;
-    // The reader affordance for `tab_id` may have changed — repaint the
-    // window showing it, at the next idle.
-    virtual void ScheduleRefreshForTab(TabId tab_id) = 0;
     // The slot `browser` belongs to, or an invalid slot.
     virtual SlotId SlotForBrowser(BrowserId browser) const = 0;
     // A reader style axis moved: persist it (the preferences own the file).

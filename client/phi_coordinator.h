@@ -1449,7 +1449,6 @@ class PhiCoordinator : public SidebarHost,
   void AnswerWindowTheme(const std::string& request_id,
                          const std::string& payload_json);
   // PhiSurfaceCoordinator::Host (WindowShowingTab is public, above):
-  void ScheduleRefreshForTab(TabId tab_id) override;
   SlotId SlotForBrowser(BrowserId browser) const override;
   void PersistReaderStyle(const model::ReaderStyle& style) override;
   bool PendingReplyShape(int request_id,

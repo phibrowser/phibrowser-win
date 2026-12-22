@@ -12,6 +12,10 @@
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/values.h"
 
+namespace phi_framework {
+struct WindowSnapshot;
+}
+
 namespace phi_client {
 
 class PhiSurfaceCoordinator;
@@ -81,6 +85,8 @@ class PhiReaderBridge {
   static std::optional<int> OriginTabIdOfReaderPage(const std::string& url);
   static std::optional<std::string> SourceUrlOfReaderPage(
       const std::string& url);
+  static std::optional<std::string> SourceUrlInWindow(
+      const phi_framework::WindowSnapshot& window);
 
   // Framework -> client. True when the message was ours and has been answered;
   // false leaves it for the next handler.

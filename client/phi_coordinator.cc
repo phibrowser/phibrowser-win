@@ -3116,15 +3116,6 @@ PhiShellWindow* PhiCoordinator::WindowShowingTab(TabId tab_id) {
   return window && window->active_browser_id() == *browser ? window : nullptr;
 }
 
-void PhiCoordinator::ScheduleRefreshForTab(TabId tab_id) {
-  // The reader button is laid out from this verdict, so the window showing
-  // the tab has to repaint. At the next idle: the report can arrive during a
-  // navigation the strip has not caught up with yet.
-  if (PhiShellWindow* window = WindowShowingTab(tab_id)) {
-    window->ScheduleRefresh();
-  }
-}
-
 SlotId PhiCoordinator::SlotForBrowser(BrowserId browser) const {
   const std::optional<SlotId> slot = registry_.SlotFor(browser);
   return slot ? *slot : SlotId();

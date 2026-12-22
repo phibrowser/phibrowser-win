@@ -203,6 +203,22 @@ std::optional<std::string> PhiReaderBridge::SourceUrlOfReaderPage(
   return base::UnescapeBinaryURLComponent(*raw);
 }
 
+// Use the public address only while the matching live origin is in this
+// browser. An address in a Reader URL fragment alone is not authoritative.
+std::optional<std::string> PhiReaderBridge::SourceUrlInWindow(
+    const phi_framework::WindowSnapshot& window) {
+  const auto origin = OriginTabIdOfReaderPage(window.nav.url);
+  const auto source = SourceUrlOfReaderPage(window.nav.url);
+  if (origin && source) {
+    for (const auto& tab : window.tabs) {
+      if (tab.id.value == *origin && tab.url == *source) {
+        return source;
+      }
+    }
+  }
+  return std::nullopt;
+}
+
 bool PhiReaderBridge::HandleExtensionMessage(const std::string& request_id,
                                              const std::string& sender_id,
                                              const std::string& type,
