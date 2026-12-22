@@ -1106,11 +1106,10 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
     // A page command (Zoom, Print, Save Page, View Source, DevTools, Find)
     // acts on the page in front of the user — the presented peek's, when
     // one is up (the Mac's pageCommandTarget); the rest on the strip's.
-    const BrowserId page = route->page ? c->MenuPageCommandBrowser() : target;
+    const BrowserId page = id == kCmdFind ? c->MenuFocusPageForFind()
+                           : route->page ? c->MenuPageCommandBrowser()
+                                         : target;
     if (c->MenuFramework() && page.valid()) {
-      if (id == kCmdFind) {
-        c->MenuFocusPageForFind();
-      }
       const bool reopen = id == kCmdReopenClosedTab;
       if (reopen) {
         c->MenuNoteReopenClosedTab(/*starting=*/true);

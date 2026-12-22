@@ -2359,24 +2359,30 @@ HWND PhiShellWindow::MenuAddressField() const {
   return omnibox_->field();
 }
 
-void PhiShellWindow::MenuFocusPageForFind() {
+BrowserId PhiShellWindow::MenuFocusPageForFind() {
   if (PhiLibrary::HandleFindIfBoundTo(this)) {
-    return;  // Spaces swallows Find; Downloads takes it for its search.
+    return BrowserId();  // The visible Library handles Find itself.
   }
   const BrowserId browser = active_browser_id();
-  if (PageCommandBrowser() != browser) {
+  const BrowserId page = PageCommandBrowser();
+  if (page != browser) {
     // Find opens inside the presented peek's own Views tree (the Mac's
     // pageCommandTarget); its browser is a hosted child that only
     // Chromium's activation reaches.
     FocusPageBrowser();
-    return;
+    return page;
   }
-  const HWND page = browsers_->content_hwnd();
-  if (!framework_ || !browser.valid() || !page || !::IsWindow(page)) {
-    return;
+  if (const BrowserId reader = ActiveReaderBrowser();
+      framework_ && reader.valid()) {
+    framework_->FocusBrowserWindow(reader.value);
+    return reader;
   }
-  ::SetFocus(page);
-  framework_->FocusBrowserWindow(browser.value);
+  const HWND content = browsers_->content_hwnd();
+  if (framework_ && browser.valid() && content && ::IsWindow(content)) {
+    ::SetFocus(content);
+    framework_->FocusBrowserWindow(browser.value);
+  }
+  return browser;
 }
 
 void PhiShellWindow::MenuFocusAddressField() {
