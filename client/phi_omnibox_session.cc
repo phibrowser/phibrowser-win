@@ -2564,6 +2564,16 @@ LRESULT CALLBACK PhiOmniboxSession::FieldProc(HWND hwnd,
       }
       break;
     case WM_SETFOCUS: {
+      if (self && (hwnd == self->field_ || hwnd == self->FloatingField())) {
+        // The hosted Chromium widget is a child and does not receive the
+        // activation change when a native address field takes the keyboard.
+        // Deactivate it so its page observes blur and dismisses its UI.
+        auto* framework = self->shell_->OmniboxFramework();
+        const BrowserId browser = self->shell_->OmniboxBrowser();
+        if (framework && browser.valid()) {
+          framework->FocusBrowserWindow(browser.value, false);
+        }
+      }
       if (self && hwnd == self->field_) {
         self->OnFieldFocused();
       }
