@@ -907,10 +907,12 @@ class PhiSettingsWindow : public PhiSecondaryWindow,
   // The Shortcuts pane's filter text ("Find shortcut keys"), fed by WM_CHAR
   // while that pane is up.
   std::wstring shortcut_search_;
+  std::optional<std::wstring> shortcut_search_undo_;
   // The rail's "Find a setting" text (every other page), and the same
   // case-folded, which AddRow tests titles and hints against while a
   // search is up; `filter_hits_` counts the rows a page kept.
   std::wstring rail_search_;
+  std::optional<std::wstring> rail_search_undo_;
   std::wstring search_filter_;
   int filter_hits_ = 0;
   // Whether the last AddRow was dropped by the filter (its divider and

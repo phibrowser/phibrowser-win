@@ -6,6 +6,7 @@
 #include "client/phi_content_blocking_window.h"
 #include "client/phi_legacy_acrylic.h"
 #include "client/phi_pop_animation.h"
+#include "client/phi_word_edit.h"
 
 #include <shellapi.h>
 #include <shlwapi.h>
@@ -872,6 +873,7 @@ void PhiSettingsWindow::ShowSpacePicker(const std::string& space_id) {
   g_instance->section_ = "spaces";
   g_instance->SelectSpace(space_id, /*reveal=*/true);
   g_instance->rail_search_.clear();
+  g_instance->rail_search_undo_.reset();
   g_instance->search_filter_.clear();
   g_instance->scroll_ = 0;
   g_instance->SyncTitle();
@@ -7320,12 +7322,15 @@ void InstallSkillForAllAgents(HWND owner) {
 void PhiSettingsWindow::Apply(const Item& item, int x) {
   if (item.action == "clearsearch") {
     rail_search_.clear();
+    rail_search_undo_.reset();
     scroll_ = 0;
   } else if (item.action == "section") {
     section_ = item.payload;
     scroll_ = 0;
     shortcut_search_.clear();
     rail_search_.clear();
+    shortcut_search_undo_.reset();
+    rail_search_undo_.reset();
     SyncTitle();
   } else if (item.action == "checkupdate") {
     if (!PhiUpdater::CheckForUpdateWithUi()) {
@@ -8475,6 +8480,8 @@ void PhiSettingsWindow::OnEscape() {
   if (!shortcut_search_.empty() || !rail_search_.empty()) {
     shortcut_search_.clear();
     rail_search_.clear();
+    shortcut_search_undo_.reset();
+    rail_search_undo_.reset();
     scroll_ = 0;
     ScheduleRebuild();
     return;
@@ -8709,6 +8716,7 @@ LRESULT PhiSettingsWindow::OnWindowMessage(UINT msg,
       {
         const bool shortcuts = section_ == "shortcuts";
         std::wstring& target = shortcuts ? shortcut_search_ : rail_search_;
+        auto& undo = shortcuts ? shortcut_search_undo_ : rail_search_undo_;
         const wchar_t c = static_cast<wchar_t>(wparam);
         // Escape arrives as WM_KEYDOWN first and OnEscape() has already
         // cleared the filter by now; swallow the character it leaves. So
@@ -8718,11 +8726,23 @@ LRESULT PhiSettingsWindow::OnWindowMessage(UINT msg,
           *handled = true;
           return 0;
         }
-        if (c == VK_BACK) {
+        if (c == 0x1a) {
+          if (undo) {
+            target = *undo;
+            undo.reset();
+          }
+        } else if (c == 0x7f) {
           if (!target.empty()) {
+            undo = target;
+            target.erase(PhiPreviousWordStart(target, target.size()));
+          }
+        } else if (c == VK_BACK) {
+          if (!target.empty()) {
+            undo = target;
             target.pop_back();
           }
         } else if (c >= L' ') {
+          undo = target;
           target.push_back(c);
         } else {
           *handled = true;

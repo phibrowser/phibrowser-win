@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "client/phi_shell_window.h"
 #include "client/phi_sidebar_view.h"
 #include "client/phi_theme.h"
+#include "client/phi_word_edit.h"
 
 namespace phi_client {
 
@@ -555,6 +557,13 @@ class PhiFolderPreview::Panel : public PhiPopover {
         if (!self) {
           break;
         }
+        if (wparam == VK_BACK && ::GetKeyState(VK_CONTROL) < 0) {
+          return 0;  // WM_CHAR deletes the selection or word as one edit.
+        }
+        if (wparam == 'Z' && ::GetKeyState(VK_CONTROL) < 0 &&
+            self->word_undo_) {
+          return 0;  // WM_CHAR restores the word edit.
+        }
         if (wparam == VK_DOWN || wparam == VK_UP) {
           self->MoveHighlight(wparam == VK_DOWN ? 1 : -1);
           return 0;
@@ -570,6 +579,35 @@ class PhiFolderPreview::Panel : public PhiPopover {
         }
         break;
       case WM_CHAR:
+        if (wparam == 0x7f) {
+          if (!self) {
+            break;
+          }
+          DWORD start = 0, end = 0;
+          ::SendMessageW(hwnd, EM_GETSEL, reinterpret_cast<WPARAM>(&start),
+                         reinterpret_cast<LPARAM>(&end));
+          const std::wstring before = self->Query();
+          if (start == end && PhiPreviousWordStart(before, end) == end) {
+            return 0;
+          }
+          self->word_undo_ = before;
+          self->word_undo_start_ = start;
+          self->word_undo_end_ = end;
+          self->word_edit_ = true;
+          PhiEditDeleteWordBack(hwnd);
+          self->word_edit_ = false;
+          return 0;
+        }
+        if (wparam == 0x1a && self && self->word_undo_) {
+          const std::wstring restore = *self->word_undo_;
+          self->word_undo_.reset();
+          self->word_edit_ = true;
+          ::SetWindowTextW(hwnd, restore.c_str());
+          ::SendMessageW(hwnd, EM_SETSEL, self->word_undo_start_,
+                         self->word_undo_end_);
+          self->word_edit_ = false;
+          return 0;
+        }
         if (wparam == VK_RETURN || wparam == VK_ESCAPE) {
           return 0;  // Handled at WM_KEYDOWN; the EDIT would only beep.
         }
@@ -863,6 +901,9 @@ class PhiFolderPreview::Panel : public PhiPopover {
     switch (message) {
       case WM_COMMAND:
         if (reinterpret_cast<HWND>(l) == field_ && HIWORD(w) == EN_CHANGE) {
+          if (!word_edit_) {
+            word_undo_.reset();
+          }
           *handled = true;
           ApplyQuery();
           return 0;
@@ -938,6 +979,10 @@ class PhiFolderPreview::Panel : public PhiPopover {
   bool keyboard_highlight_ = false;
   int scroll_ = 0;
   HWND field_ = nullptr;
+  std::optional<std::wstring> word_undo_;
+  DWORD word_undo_start_ = 0;
+  DWORD word_undo_end_ = 0;
+  bool word_edit_ = false;
   WNDPROC field_base_proc_ = nullptr;
   HBRUSH field_brush_ = nullptr;
   COLORREF field_brush_color_ = 0;
