@@ -189,10 +189,12 @@ D2D1_RECT_F Rf(const RECT& r) {
 class Editor : public PhiPanel {
  public:
   Editor(PhiShellWindow* shell,
+         const std::string& space_id,
          PhiScreenshotImageRef image,
          const std::wstring& title,
          double device_pixel_ratio)
       : shell_(shell),
+        space_id_(space_id),
         title_(title),
         doc_(std::make_unique<PhiScreenshotDocument>(std::move(image))),
         captured_width_(doc_->image().width),
@@ -218,8 +220,7 @@ class Editor : public PhiPanel {
     EnableTooltips(true);
     Reposition();
     FitZoom();
-    ShowPanel();
-    ::SetFocus(hwnd());
+    RevealInActiveSpace();
   }
 
   ~Editor() override = default;
@@ -227,6 +228,7 @@ class Editor : public PhiPanel {
   static Editor* instance;
 
   PhiShellWindow* shell() const { return shell_; }
+  const std::string& space_id() const { return space_id_; }
   bool dirty() const { return doc_->dirty(); }
   bool busy() const { return drag_ != Drag::kNone; }
 
@@ -237,6 +239,18 @@ class Editor : public PhiPanel {
   }
 
   void Raise() { RaisePanel(); }
+
+  void RevealInActiveSpace() {
+    if (space_id_ != shell_->active_space() || IsPanelVisible()) {
+      return;
+    }
+    shell_->HideSplitPaneControls();
+    Reposition();
+    ShowPanel();
+    if (::GetForegroundWindow() == shell_->shell_hwnd()) {
+      TakeFocus();
+    }
+  }
 
   // The text field when one is open, else the canvas.
   void TakeFocus() { ::SetFocus(edit_ ? edit_ : hwnd()); }
@@ -290,6 +304,7 @@ class Editor : public PhiPanel {
   base::DictValue State() const {
     base::DictValue out;
     out.Set("open", true);
+    out.Set("visible", IsPanelVisible());
     out.Set("hwnd", static_cast<double>(reinterpret_cast<uintptr_t>(hwnd())));
     out.Set("tool", ToolName(tool_));
     out.Set("imageWidth", doc_->image().width);
@@ -2279,6 +2294,7 @@ class Editor : public PhiPanel {
   }
 
   RAW_PTR_EXCLUSION PhiShellWindow* shell_;
+  const std::string space_id_;
   std::wstring title_;
   std::unique_ptr<PhiScreenshotDocument> doc_;
   // The capture's own size: an export at another size was cropped.
@@ -2356,6 +2372,7 @@ void DestroyEditor() {
 
 // static
 bool PhiScreenshotEditor::Open(PhiShellWindow* shell,
+                               const std::string& space_id,
                                PhiScreenshotImageRef image,
                                const std::wstring& title,
                                double device_pixel_ratio) {
@@ -2368,8 +2385,8 @@ bool PhiScreenshotEditor::Open(PhiShellWindow* shell,
     }
     DestroyEditor();
   }
-  shell->HideSplitPaneControls();
-  auto* editor = new Editor(shell, std::move(image), title, device_pixel_ratio);
+  auto* editor =
+      new Editor(shell, space_id, std::move(image), title, device_pixel_ratio);
   if (!editor->alive()) {
     delete editor;
     return false;
@@ -2417,27 +2434,43 @@ void PhiScreenshotEditor::CloseIfBoundTo(PhiShellWindow* shell) {
 
 // static
 void PhiScreenshotEditor::RepositionIfBoundTo(PhiShellWindow* shell) {
-  if (Editor::instance && Editor::instance->shell() == shell) {
+  if (IsVisibleIn(shell)) {
     Editor::instance->Reposition();
   }
 }
 
 // static
 void PhiScreenshotEditor::RaiseIfBoundTo(PhiShellWindow* shell) {
-  if (Editor::instance && Editor::instance->shell() == shell) {
+  if (IsVisibleIn(shell)) {
     Editor::instance->Raise();
   }
 }
 
 // static
-bool PhiScreenshotEditor::IsBoundTo(PhiShellWindow* shell) {
+bool PhiScreenshotEditor::IsVisibleIn(PhiShellWindow* shell) {
   return Editor::instance && Editor::instance->shell() == shell &&
-         Editor::instance->alive();
+         Editor::instance->IsPanelVisible();
+}
+
+// static
+void PhiScreenshotEditor::HideForSpaceSwitch(
+    PhiShellWindow* shell, const std::string& entering_space) {
+  if (IsVisibleIn(shell) && Editor::instance->space_id() != entering_space) {
+    Editor::instance->SettleEdits();
+    Editor::instance->HidePanel();
+  }
+}
+
+// static
+void PhiScreenshotEditor::RevealInActiveSpace(PhiShellWindow* shell) {
+  if (Editor::instance && Editor::instance->shell() == shell) {
+    Editor::instance->RevealInActiveSpace();
+  }
 }
 
 // static
 bool PhiScreenshotEditor::FocusIfBoundTo(PhiShellWindow* shell) {
-  if (!IsBoundTo(shell)) {
+  if (!IsVisibleIn(shell)) {
     return false;
   }
   Editor::instance->TakeFocus();

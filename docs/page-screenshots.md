@@ -138,11 +138,13 @@ not to the page under it. One editor exists at a time; a new capture
 replaces a clean one and asks for a dirty one (the new capture is already
 on the clipboard by then).
 
-While the editor or the area overlay has the focus the client keyboard
-hook lets every chord through to it (`PhiScreenshotOwnsKeyboard`), so
-Ctrl+Z, Ctrl+W, Ctrl+D and the arrow keys are the editor's and not the
-browser's (Ctrl+Shift+1 / 2 included: a new capture while the editor is up
-comes from the ⋯ menu). The canvas and the overlay have no IME context
+The editor belongs to the Space where the capture started. Switching Spaces
+with a sidebar button, Ctrl+1–9 or the default Next and Previous Space
+shortcuts hides the editor and its controls.
+Returning to that Space reveals the same document and restores its focus.
+The keyboard hook routes Ctrl+Z, Ctrl+W, Ctrl+D and the arrow keys to the
+editor while it has focus. Use the ⋯ menu to start a new capture while the
+editor is open. The canvas and the overlay have no IME context
 (`ImmAssociateContextEx(…, nullptr, 0)`), so the tool letters and Escape
 work under a Chinese, Japanese or Korean IME, which would otherwise turn
 them into VK_PROCESSKEY (the Mac's `7fe71d5c`); the text field keeps its
@@ -233,7 +235,7 @@ there too.
 | Verb | Does |
 |---|---|
 | `agentSpace.screenshot.capture {windowId?, mode, rect?}` | runs Capture Full Page (`mode: "full"`) or Capture Area (`"area"`); with `rect` (document CSS px) the area skips the overlay |
-| `agentSpace.screenshot.state` | busy, the last result (ok, mode, error, image size, bytes, copied, clipboard), the overlay, and the editor (open, hwnd, tool, image size, objects, undo/redo depth, dirty, zoom) |
+| `agentSpace.screenshot.state` | busy, the last result (ok, mode, error, image size, bytes, copied, clipboard), the overlay, and the editor (open, visible, hwnd, tool, image size, objects, undo/redo depth, dirty, zoom) |
 | `agentSpace.screenshot.export {format, path}` | exports the editor's document to `path` without the dialog |
 | `agentSpace.screenshot.close {discard?}` | closes the editor (with `discard`, without the prompt) |
 

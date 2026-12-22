@@ -27,6 +27,7 @@ class PhiScreenshotEditor {
   // `device_pixel_ratio` is the capture's, which scales the default
   // stroke and text sizes (PhiScreenshotStyleUnit).
   static bool Open(PhiShellWindow* shell,
+                   const std::string& space_id,
                    PhiScreenshotImageRef image,
                    const std::wstring& title,
                    double device_pixel_ratio = 2);
@@ -40,9 +41,12 @@ class PhiScreenshotEditor {
   static void CloseIfBoundTo(PhiShellWindow* shell);
   static void RepositionIfBoundTo(PhiShellWindow* shell);
   static void RaiseIfBoundTo(PhiShellWindow* shell);
-  static bool IsBoundTo(PhiShellWindow* shell);
+  static bool IsVisibleIn(PhiShellWindow* shell);
+  static void HideForSpaceSwitch(PhiShellWindow* shell,
+                                 const std::string& entering_space);
+  static void RevealInActiveSpace(PhiShellWindow* shell);
   // The shell was activated: the editor over it takes the keyboard. False
-  // when there is none.
+  // when no editor is visible there.
   static bool FocusIfBoundTo(PhiShellWindow* shell);
 
   // Test hooks.

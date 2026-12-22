@@ -3164,6 +3164,7 @@ void PhiShellWindow::BrowserHostBeginSpaceSwap(
   // A switch whose band landed but whose page has not flipped yet settles
   // first, as an in-flight one does (CancelSwap).
   spaces_->RunLandedReveal();
+  PhiScreenshotEditor::HideForSpaceSwitch(this, space_id);
   // The pips, swipes and the mouse side buttons are read-only under the
   // create form, but the menus, Ctrl+1..9 and Next / Previous Space still
   // switch, as on the Mac. The form belongs to the Space it was opened
@@ -3244,6 +3245,9 @@ void PhiShellWindow::BrowserHostNoteActiveSpace(
              .valid()) {
       SetSidecarPaneShown(false);
     }
+  }
+  if (!BrowserHostSwapRunning()) {
+    PhiScreenshotEditor::RevealInActiveSpace(this);
   }
 }
 
@@ -8169,6 +8173,7 @@ void PhiShellWindow::RevealSwappedContent() {
          (page && ::IsChild(page, focus)))) {
       FocusActiveBrowser();
     }
+    PhiScreenshotEditor::RevealInActiveSpace(this);
   }
   if (browsers_->ActiveBrowserPlaceholding() && OmniboxNewTabFocusesField() &&
       !AgentHoldsInput()) {
@@ -12334,7 +12339,7 @@ void PhiShellWindow::HideSplitPaneControls() {
 }
 
 void PhiShellWindow::SplitChipTick() {
-  if (PhiScreenshotEditor::IsBoundTo(this)) {
+  if (PhiScreenshotEditor::IsVisibleIn(this)) {
     // The canvas covers both panes, including their hover targets.
     HideSplitPaneControls();
     return;
@@ -14827,7 +14832,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
       // window takes the click and decides where focus goes.
       const HWND page = self ? self->browsers_->content_hwnd() : nullptr;
       if (!in_chrome && !in_space_form && self && !PhiGroupOverview::IsOpen() &&
-          !PhiLibrary::IsOpen() && !PhiScreenshotEditor::IsBoundTo(self) &&
+          !PhiLibrary::IsOpen() && !PhiScreenshotEditor::IsVisibleIn(self) &&
           !PhiScreenshotArea::IsBoundTo(self) &&
           !self->native_pages_->ntp_mounted() && page &&
           ::IsWindow(page)) {

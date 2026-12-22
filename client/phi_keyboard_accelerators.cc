@@ -18,6 +18,7 @@ PhiKeyboardCommandQueue::~PhiKeyboardCommandQueue() = default;
 #include "client/phi_library.h"
 #include "client/phi_page_screenshot.h"
 #include "client/phi_preferences.h"
+#include "client/phi_screenshot_editor.h"
 #include "client/phi_tab_switcher.h"
 #include "client/phi_shell_window.h"
 
@@ -360,10 +361,21 @@ LRESULT PhiKeyboardAccelerators::OnKey(WPARAM wparam, LPARAM lparam) {
   if (PhiTabSwitcher::HandleKeyDown(static_cast<UINT>(wparam))) {
     return 1;
   }
-  // The screenshot editor or Capture Area…'s overlay has the keyboard:
-  // every chord is theirs (Ctrl+Z / Ctrl+W / Ctrl+D / Escape edit the
-  // screenshot, not the tab under it — docs/page-screenshots.md).
-  if (PhiScreenshotOwnsKeyboard()) {
+  // Rebindable shortcuts take precedence over fixed ones on the same chord.
+  const UINT vk = static_cast<UINT>(wparam);
+  UINT command = preferences_.MatchRebindableChord(vk, ctrl, shift, alt);
+  if (!command) {
+    command = MatchFixedAccelerator(vk, ctrl, shift, alt);
+  }
+  const bool space_switch =
+      (command >= kCmdSpace1 && command <= kCmdSpace9) ||
+      (alt && (command == kCmdNextSpace || command == kCmdPreviousSpace));
+  // Editing commands stay with the editor. Space shortcuts may suspend it
+  // just as clicking a Space does. The editor leaves Alt chords to the
+  // shell, but a remapped Ctrl+Z still needs to edit the screenshot.
+  // The area selector keeps every chord.
+  if (PhiScreenshotOwnsKeyboard() &&
+      !(space_switch && PhiScreenshotEditor::OwnsFocus())) {
     return 0;
   }
   // Esc dismisses the Peek card floating over the focused shell (the Mac's
@@ -397,11 +409,8 @@ LRESULT PhiKeyboardAccelerators::OnKey(WPARAM wparam, LPARAM lparam) {
       return 1;
     }
   }
-  // The REBINDABLE shortcuts first (their effective chords carry the user's
-  // overrides), so a custom chord shadows any fixed one it collides with.
   // The menu captures the originating presentation before posting, and
   // dispatches valid commands with HIWORD 1 (accelerator provenance).
-  const UINT vk = static_cast<UINT>(wparam);
   // A focused page gets every chord the hosted browser does not reserve
   // before we do; OnUnhandledPageKey runs the shortcut if the page leaves
   // the key alone.
@@ -409,10 +418,6 @@ LRESULT PhiKeyboardAccelerators::OnKey(WPARAM wparam, LPARAM lparam) {
     return !IsChromiumReservedChord(vk, ctrl, shift, alt) &&
            host_.PageTakesKeys(shell);
   };
-  UINT command = preferences_.MatchRebindableChord(vk, ctrl, shift, alt);
-  if (!command) {
-    command = MatchFixedAccelerator(vk, ctrl, shift, alt);
-  }
   if (command && IsClearTabsHistoryCommand(command) && TextFieldFocused()) {
     return 0;  // The field's own Undo / Redo.
   }

@@ -95,6 +95,7 @@ HWND MessageWindow();
 // CloseDevToolsSession waits for the very callback it is nested in.
 struct PendingEditor {
   HWND shell = nullptr;
+  std::string space_id;
   PhiScreenshotImageRef image;
   std::wstring title;
   double dpr = 2;
@@ -168,6 +169,7 @@ class Capture : public phi_framework::PhiDevToolsClient,
       : shell_(shell),
         framework_(shell->framework()),
         shell_hwnd_(shell->shell_hwnd()),
+        space_id_(shell->active_space()),
         target_(target),
         mode_(mode),
         test_rect_(test_rect),
@@ -647,7 +649,7 @@ class Capture : public phi_framework::PhiDevToolsClient,
         PhiStr("browser.screenshot.saveAction"),
         [owner, png, title] { SaveCapture(owner, png, title); });
     auto* pending =
-        new PendingEditor{shell_hwnd_, std::move(image), title, dpr_};
+        new PendingEditor{shell_hwnd_, space_id_, std::move(image), title, dpr_};
     if (!::PostMessageW(MessageWindow(), kMsgOpenEditor, 0,
                         reinterpret_cast<LPARAM>(pending))) {
       delete pending;
@@ -696,6 +698,7 @@ class Capture : public phi_framework::PhiDevToolsClient,
   RAW_PTR_EXCLUSION PhiShellWindow* shell_;
   RAW_PTR_EXCLUSION phi_framework::PhiFramework* framework_;
   HWND shell_hwnd_;
+  const std::string space_id_;
   const CaptureTarget target_;
   PhiPageScreenshot::Mode mode_;
   std::optional<PhiRectF> test_rect_;
@@ -751,8 +754,9 @@ LRESULT CALLBACK MessageProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) 
           reinterpret_cast<PendingEditor*>(lparam));
       // The window may have closed since the capture finished.
       if (PhiShellWindow* shell = PhiShellWindow::FromHwnd(pending->shell)) {
-        PhiScreenshotEditor::Open(shell, std::move(pending->image),
-                                  pending->title, pending->dpr);
+        PhiScreenshotEditor::Open(shell, pending->space_id,
+                                  std::move(pending->image), pending->title,
+                                  pending->dpr);
       }
       return 0;
     }
