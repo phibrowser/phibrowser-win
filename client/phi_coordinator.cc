@@ -9078,6 +9078,9 @@ bool PhiCoordinator::HostSurfacePanel(
     // origin the surface coordinator is panelling right now.
     const bool sidecar =
         surface_coordinator_.pending_sidecar_origin() == creation.opener_tab;
+    // The temporary surface is not a user-closed tab. Its origin remains in
+    // the strip, and restoring this internal page cannot restore the article.
+    framework_->MarkWindowRecordsNothingOnClose(browser.value);
     surfaces().Attach(std::make_unique<PhiReaderPanel>(
         browser.value, hwnd, creation.opener_window.value,
         creation.opener_tab.value, opener, framework_, &window_model_, this,

@@ -22,6 +22,7 @@
 #include "base/values.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "client/phi_popover.h"
+#include "client/phi_reader.h"
 #include "client/phi_theme.h"
 #include "client/phi_shell_window.h"
 
@@ -214,6 +215,10 @@ class Panel : public PhiPopover {
             const base::DictValue* d = v.GetIfDict();
             if (!d) {
               continue;
+            }
+            const std::string* url = d->FindString("url");
+            if (url && PhiReaderBridge::IsReaderPageUrl(*url)) {
+              continue;  // Ignore Reader surfaces recorded by older builds.
             }
             Row row;
             row.kind = Row::Kind::kRecentlyClosed;
