@@ -419,6 +419,12 @@ bool PhiGroupOverview::IsOpen() {
 }
 
 // static
+bool PhiGroupOverview::IsBoundTo(const PhiShellWindow* controller) {
+  return controller && Overview::instance &&
+         Overview::instance->controller() == controller;
+}
+
+// static
 std::string PhiGroupOverview::OpenGroupId() {
   return Overview::instance ? Overview::instance->group_id() : std::string();
 }
@@ -436,15 +442,14 @@ void PhiGroupOverview::Open(PhiShellWindow* controller,
 
 // static
 void PhiGroupOverview::RefreshIfBoundTo(const PhiShellWindow* controller) {
-  if (Overview::instance && Overview::instance->controller() == controller &&
-      !Overview::instance->Refresh()) {
+  if (IsBoundTo(controller) && !Overview::instance->Refresh()) {
     Close();
   }
 }
 
 // static
 void PhiGroupOverview::CloseIfBoundTo(const PhiShellWindow* controller) {
-  if (Overview::instance && Overview::instance->controller() == controller) {
+  if (IsBoundTo(controller)) {
     Close();
   }
 }

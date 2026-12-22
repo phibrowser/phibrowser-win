@@ -26,6 +26,7 @@
 #include "client/phi_extension_action.h"
 #include "client/phi_fluent.h"
 #include "client/phi_folio.h"
+#include "client/phi_group_overview.h"
 #include "client/phi_history_page.h"
 #include "client/phi_i18n.h"
 #include "client/phi_icons.h"
@@ -874,6 +875,12 @@ void PhiAppMenu::RefreshExtensions() {
 bool PhiAppMenu::PostAccelerator(HWND shell,
                                  UINT command,
                                  BrowserId find_browser) {
+  // The grid takes input over the whole page. A tab only closes there
+  // through its card's close button, which identifies the affected tab.
+  if (command == kCmdCloseTab &&
+      PhiGroupOverview::IsBoundTo(PhiShellWindow::FromHwnd(shell))) {
+    return true;
+  }
   DWORD_PTR data = 0;
   if (!::GetWindowSubclass(shell, &AcceleratorProc, kAcceleratorSubclass,
                            &data) ||

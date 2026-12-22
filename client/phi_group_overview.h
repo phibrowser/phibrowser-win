@@ -19,6 +19,7 @@ class PhiShellWindow;
 class PhiGroupOverview {
  public:
   static bool IsOpen();
+  static bool IsBoundTo(const PhiShellWindow* controller);
   // The group the open overview shows, empty when none is open — the strip
   // chip of that group wears its selected ring.
   static std::string OpenGroupId();
