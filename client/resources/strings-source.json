@@ -10057,6 +10057,20 @@
    "en": "Remove from Split",
    "sameAs": "sidebar.tabContextMenu.removeFromSplit"
   },
+  "sidebar.tabContextMenu.closeActivePane": {
+   "comment": "Windows split row menu. Closes the focused pane of a regular split, the same action as Ctrl+W.",
+   "en": "Close active pane",
+   "translations": {
+    "de": "Aktiven Bereich schließen",
+    "es": "Cerrar panel activo",
+    "fr": "Fermer le volet actif",
+    "ja": "アクティブなペインを閉じる",
+    "ko": "활성 창 영역 닫기",
+    "nl": "Actief deelvenster sluiten",
+    "zh-Hans": "关闭当前窗格",
+    "zh-Hant": "關閉目前窗格"
+   }
+  },
   "sidebar.tabContextMenu.closeSplit": {
    "comment": "Mac key (translations by key); contextMenu — split row: closes every pane",
    "en": "Close Split"

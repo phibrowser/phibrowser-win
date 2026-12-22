@@ -16615,6 +16615,17 @@
    "zh-Hans": "添加到标签页组",
    "zh-Hant": "加入群組"
   },
+  "sidebar.tabContextMenu.closeActivePane": {
+   "de": "Aktiven Bereich schließen",
+   "en": "Close active pane",
+   "es": "Cerrar panel activo",
+   "fr": "Fermer le volet actif",
+   "ja": "アクティブなペインを閉じる",
+   "ko": "활성 창 영역 닫기",
+   "nl": "Actief deelvenster sluiten",
+   "zh-Hans": "关闭当前窗格",
+   "zh-Hant": "關閉目前窗格"
+  },
   "sidebar.tabContextMenu.closeSplit": {
    "de": "Split schließen",
    "en": "Close Split",

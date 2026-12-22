@@ -434,7 +434,13 @@ PhiMenuSpec PhiBuildTabRowMenu(const PhiTabMenuInputs& in) {
   items.push_back(
       PhiMenuItem::Command("tab.moveToNewWindow", PhiStr("contextMenu.moveToNewWindow")));
   items.push_back(PhiMenuItem::Separator());
-  items.push_back(PhiMenuItem::Command("tab.close", PhiStr("contextMenu.close")));
+  if (!in.merged) {
+    items.push_back(
+        PhiMenuItem::Command("tab.close", PhiStr("contextMenu.close")));
+  } else if (!in.split_stored && in.pane >= 0) {
+    items.push_back(PhiMenuItem::Command(
+        "tab.closeActivePane", PhiStr("sidebar.tabContextMenu.closeActivePane")));
+  }
   items.push_back(PhiMenuItem::Command("tab.closeOthers", PhiStr("contextMenu.closeOtherTabs")));
   AppendDirectionalCloseRows(
       in.close_rows, "tab.closeBefore", "tab.closeAfter",
@@ -1116,6 +1122,7 @@ constexpr RowDecor kRowDecor[] = {
     {"edit.selectAll", L"Ctrl+A", false, nullptr},
     {"tab.bookmark", L"Ctrl+D", false, fluent::kFavoriteStar},
     {"tab.close", L"Ctrl+W", false, fluent::kCancel},
+    {"tab.closeActivePane", L"Ctrl+W", false, fluent::kCancel},
     {"tab.closeOthers", nullptr, false, nullptr},
     {"multi.duplicate", nullptr, false, fluent::kCopy},
     {"multi.copyLinks", L"Ctrl+Shift+C", false, fluent::kLink},

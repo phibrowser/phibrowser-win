@@ -10385,6 +10385,12 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
     sidebar_->Apply(SidebarBreakSplit{row.key});
   } else if (action.is("tab.leaveGroup")) {
     sidebar_->Apply(SidebarLeaveGroup{row.key});
+  } else if (action.is("tab.closeActivePane")) {
+    const TabId pane{opening_active_tab};
+    const auto* live = model_ ? model_->FindTab(browser, pane) : nullptr;
+    if (live && live->split_id == row.split_id && !SplitRowIsStored(pane)) {
+      CloseSingleTab(browser, pane);
+    }
   } else if (action.is("tab.close")) {
     sidebar_->Apply(SidebarClose{row.key, -1});
   } else if (action.is("tab.moveToNewWindow") && framework_ &&
