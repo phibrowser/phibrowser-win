@@ -8,11 +8,13 @@
 #include <windows.h>
 #endif
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "base/memory/raw_ptr_exclusion.h"
+#include "client/phi_ids.h"
 #include "client/phi_shell_layout.h"
 #include "client/phi_theme.h"
 
@@ -158,8 +160,8 @@ struct PhiMenuColorOption {
 struct PhiDirectionalCloseRows {
   bool show = false;
   bool horizontal = false;
-  bool before_enabled = false;
-  bool after_enabled = false;
+  std::vector<TabId> before;
+  std::vector<TabId> after;
 };
 
 // The group header's menu: rename, the colour list, ungroup, close.
@@ -175,6 +177,9 @@ PhiMenuSpec PhiBuildGroupHeaderMenu(
 enum class PhiMuteRow { kNone, kMute, kUnmute };
 
 struct PhiTabMenuInputs {
+  std::wstring owner_title;
+  bool active = false;
+  size_t other_count = 0;
   bool merged = false;      // A split row: every action takes the pair.
   bool incognito = false;   // Nothing persists: the store rows grey off.
   bool agent_driven = false;

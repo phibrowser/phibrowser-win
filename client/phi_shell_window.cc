@@ -10036,14 +10036,10 @@ PhiDirectionalCloseRows PhiShellWindow::DirectionalCloseRows(
   rows.horizontal = ComputeLayout().horizontal_tabs;
   const WindowSnapshot* snapshot = model_ ? model_->Get(browser) : nullptr;
   if (rows.show && snapshot && !AgentHoldsInput()) {
-    rows.before_enabled =
-        !PhiDirectionalCloseTargets(snapshot->tabs, anchors,
-                                    PhiTabCloseDirection::kBefore)
-             .empty();
-    rows.after_enabled =
-        !PhiDirectionalCloseTargets(snapshot->tabs, anchors,
-                                    PhiTabCloseDirection::kAfter)
-             .empty();
+    rows.before = PhiDirectionalCloseTargets(snapshot->tabs, anchors,
+                                             PhiTabCloseDirection::kBefore);
+    rows.after = PhiDirectionalCloseTargets(snapshot->tabs, anchors,
+                                            PhiTabCloseDirection::kAfter);
   }
   return rows;
 }
@@ -10268,7 +10264,15 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
   for (const TabId id : row.more_ids) {
     row_tabs.insert(id.value);
   }
+  in.owner_title = row.title;
+  in.active = row_tabs.contains(opening_active_tab);
   in.close_rows = DirectionalCloseRows(opening_browser, row_tabs);
+  const WindowSnapshot* snapshot =
+      model_ ? model_->Get(opening_browser) : nullptr;
+  const std::vector<TabId> close_others =
+      snapshot ? PhiOtherCloseTargets(snapshot->tabs, row_tabs)
+               : std::vector<TabId>();
+  in.other_count = close_others.size();
   std::vector<TabId> mute_tabs = {row.id};
   if (row.b_id.valid()) {
     mute_tabs.push_back(row.b_id);
@@ -10286,10 +10290,13 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
       in.spaces = SpaceMenuChoices(/*with_incognito=*/true);
     }
   }
-  const PhiMenuAction action =
-      PhiRunPopupMenu(PhiBuildTabRowMenu(in),
-                      PopupAt(pt, TPM_LEFTALIGN | TPM_TOPALIGN |
-                                      TPM_RIGHTBUTTON));
+  PhiMenuAction action;
+  {
+    const base::AutoReset<bool> tracking(&tab_row_menu_open_, true);
+    action = PhiRunPopupMenu(PhiBuildTabRowMenu(in),
+                             PopupAt(pt, TPM_LEFTALIGN | TPM_TOPALIGN |
+                                             TPM_RIGHTBUTTON));
+  }
   if (!action.valid()) {
     return;
   }
@@ -10409,19 +10416,13 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
     const TabId ids[] = {row.id, row.b_id};
     framework_->MoveTabsToNewWindowByIds(browser, ids,
                                          row.b_id.valid() ? 2 : 1);
-  } else if (action.is("tab.closeOthers") && framework_ && model_) {
-    // Every ordinary tab outside this row and its split; pin/bookmark-bound
-    // tabs live in their cells and stay. Closed by stable id, so the ids are
-    // collected first and the shifting strip is nobody's problem.
-    if (const WindowSnapshot* snapshot = model_->Get(browser)) {
-      // One batch, one Undo step (the Mac's CloseTabsUndoCommand).
-      CloseTabsById(browser, PhiOtherCloseTargets(snapshot->tabs, row_tabs));
-    }
-  } else if (action.is("tab.closeBefore") || action.is("tab.closeAfter")) {
-    CloseTabsInDirection(browser, row_tabs,
-                         action.is("tab.closeBefore")
-                             ? PhiTabCloseDirection::kBefore
-                             : PhiTabCloseDirection::kAfter);
+  } else if (action.is("tab.closeOthers")) {
+    // Apply the same set of tabs the menu counted when it opened.
+    CloseTabsById(browser, close_others);
+  } else if (action.is("tab.closeBefore") && !AgentHoldsInput()) {
+    CloseTabsById(browser, in.close_rows.before);
+  } else if (action.is("tab.closeAfter") && !AgentHoldsInput()) {
+    CloseTabsById(browser, in.close_rows.after);
   }
 }
 
@@ -15250,6 +15251,10 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           LOWORD(wparam) == kCmdShowAppMenu) {
         self->ShowAppMenu();
         return 0;
+      }
+      if (self && lparam == 0 && HIWORD(wparam) == 1 &&
+          LOWORD(wparam) == kCmdCloseTab && self->tab_row_menu_open_) {
+        ::EndMenu();
       }
       if (self && lparam == 0 && HIWORD(wparam) <= 1 && self->app_menu_ &&
           self->app_menu_->OnCommand(LOWORD(wparam), HIWORD(wparam) == 1)) {

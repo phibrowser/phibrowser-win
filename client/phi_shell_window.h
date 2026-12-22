@@ -3068,6 +3068,7 @@ class PhiShellWindow : public PhiHitSource,
   int clear_tabs_animation_ = 0;
   // The site menu is tracking (its button stays lit and shown).
   bool site_menu_open_ = false;
+  bool tab_row_menu_open_ = false;
   // The Not secure cue's state (RefreshPageSecurity): what was asked last,
   // the answer, and the label's width for `security_label_text_` at
   // `security_label_dpi_`.

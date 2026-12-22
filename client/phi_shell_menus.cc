@@ -109,21 +109,33 @@ std::vector<std::string> PhiMenuSpec::Keys() const {
 
 namespace {
 
+std::wstring CloseCountLabel(const char* label, size_t count) {
+  return PhiStrF("sidebar.tabContextMenu.closeWithCount",
+                 {PhiStr(label), std::to_wstring(count)});
+}
+
 // Rows `before_key` and `after_key`, titled for the tab bar's axis.
 void AppendDirectionalCloseRows(const PhiDirectionalCloseRows& rows,
                                 const char* before_key,
                                 const char* after_key,
                                 const char* before_label,
                                 const char* after_label,
-                                std::vector<PhiMenuItem>& items) {
+                                std::vector<PhiMenuItem>& items,
+                                bool show_counts = false) {
   if (!rows.show) {
     return;
   }
-  PhiMenuItem before = PhiMenuItem::Command(before_key, PhiStr(before_label));
-  before.enabled = rows.before_enabled;
+  PhiMenuItem before = PhiMenuItem::Command(
+      before_key, show_counts && !rows.before.empty()
+                      ? CloseCountLabel(before_label, rows.before.size())
+                      : PhiStr(before_label));
+  before.enabled = !rows.before.empty();
   items.push_back(std::move(before));
-  PhiMenuItem after = PhiMenuItem::Command(after_key, PhiStr(after_label));
-  after.enabled = rows.after_enabled;
+  PhiMenuItem after = PhiMenuItem::Command(
+      after_key, show_counts && !rows.after.empty()
+                     ? CloseCountLabel(after_label, rows.after.size())
+                     : PhiStr(after_label));
+  after.enabled = !rows.after.empty();
   items.push_back(std::move(after));
 }
 
@@ -295,6 +307,14 @@ PhiMenuSpec PhiBuildTabMultiSelectionMenu(
 PhiMenuSpec PhiBuildTabRowMenu(const PhiTabMenuInputs& in) {
   PhiMenuSpec spec;
   std::vector<PhiMenuItem>& items = spec.items;
+  if (!in.owner_title.empty()) {
+    PhiMenuItem heading;
+    heading.label = in.owner_title;
+    heading.enabled = false;
+    heading.default_item = true;
+    items.push_back(std::move(heading));
+    items.push_back(PhiMenuItem::Separator());
+  }
   // A tab an agent is holding leads with the takeover: it is the action the
   // badge is asking about.
   if (in.agent_driven) {
@@ -435,20 +455,30 @@ PhiMenuSpec PhiBuildTabRowMenu(const PhiTabMenuInputs& in) {
       PhiMenuItem::Command("tab.moveToNewWindow", PhiStr("contextMenu.moveToNewWindow")));
   items.push_back(PhiMenuItem::Separator());
   if (!in.merged) {
-    items.push_back(
-        PhiMenuItem::Command("tab.close", PhiStr("contextMenu.close")));
+    PhiMenuItem close =
+        PhiMenuItem::Command("tab.close", PhiStr("contextMenu.close"));
+    if (in.active) {
+      close.shortcut = L"Ctrl+W";
+    }
+    items.push_back(std::move(close));
   } else if (!in.split_stored && in.pane >= 0) {
     items.push_back(PhiMenuItem::Command(
         "tab.closeActivePane", PhiStr("sidebar.tabContextMenu.closeActivePane")));
   }
-  items.push_back(PhiMenuItem::Command("tab.closeOthers", PhiStr("contextMenu.closeOtherTabs")));
+  PhiMenuItem others = PhiMenuItem::Command(
+      "tab.closeOthers",
+      in.other_count
+          ? CloseCountLabel("contextMenu.closeOtherTabs", in.other_count)
+          : PhiStr("contextMenu.closeOtherTabs"));
+  others.enabled = in.other_count != 0;
+  items.push_back(std::move(others));
   AppendDirectionalCloseRows(
       in.close_rows, "tab.closeBefore", "tab.closeAfter",
       in.close_rows.horizontal ? "sidebar.tabContextMenu.closeTabsToLeft"
                                : "sidebar.tabContextMenu.closeTabsAbove",
       in.close_rows.horizontal ? "sidebar.tabContextMenu.closeTabsToRight"
                                : "sidebar.tabContextMenu.closeTabsBelow",
-      items);
+      items, /*show_counts=*/true);
   return spec;
 }
 
@@ -1121,7 +1151,7 @@ constexpr RowDecor kRowDecor[] = {
     {"edit.delete", nullptr, false, nullptr},
     {"edit.selectAll", L"Ctrl+A", false, nullptr},
     {"tab.bookmark", L"Ctrl+D", false, fluent::kFavoriteStar},
-    {"tab.close", L"Ctrl+W", false, fluent::kCancel},
+    {"tab.close", nullptr, false, fluent::kCancel},
     {"tab.closeActivePane", L"Ctrl+W", false, fluent::kCancel},
     {"tab.closeOthers", nullptr, false, nullptr},
     {"multi.duplicate", nullptr, false, fluent::kCopy},

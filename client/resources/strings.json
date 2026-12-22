@@ -16681,6 +16681,17 @@
    "zh-Hans": "关闭右侧标签页",
    "zh-Hant": "關閉右側分頁"
   },
+  "sidebar.tabContextMenu.closeWithCount": {
+   "de": "{0} ({1})",
+   "en": "{0} ({1})",
+   "es": "{0} ({1})",
+   "fr": "{0} ({1})",
+   "ja": "{0}（{1}）",
+   "ko": "{0} ({1})",
+   "nl": "{0} ({1})",
+   "zh-Hans": "{0}（{1}）",
+   "zh-Hant": "{0}（{1}）"
+  },
   "sidebar.tabContextMenu.convertToHorizontalSplit": {
    "de": "In horizontalen Split umwandeln",
    "en": "Convert to Horizontal Split",

@@ -10091,6 +10091,20 @@
    "comment": "Mac key (translations by key); contextMenu — tab row, phi_shell_menus.cc",
    "en": "Close tabs to the right"
   },
+  "sidebar.tabContextMenu.closeWithCount": {
+   "comment": "Windows tab context menu. {0} is a translated bulk-close command. {1} is the number of tabs it will close.",
+   "en": "{0} ({1})",
+   "translations": {
+    "de": "{0} ({1})",
+    "es": "{0} ({1})",
+    "fr": "{0} ({1})",
+    "ja": "{0}（{1}）",
+    "ko": "{0} ({1})",
+    "nl": "{0} ({1})",
+    "zh-Hans": "{0}（{1}）",
+    "zh-Hant": "{0}（{1}）"
+   }
+  },
   "sidebar.tabContextMenu.convertToHorizontalSplit": {
    "comment": "sidebar — used at phi_shell_window.cc:5692",
    "en": "Convert to Horizontal Split"
