@@ -3386,6 +3386,7 @@ bool PhiShellWindow::NeedsSpaceReplacement() const {
 }
 
 bool PhiShellWindow::ForgetBrowser(BrowserId browser) {
+  omnibox_->ForgetBrowser(browser);
   return browsers_->ForgetBrowser(browser);
 }
 
@@ -4393,7 +4394,7 @@ void PhiShellWindow::RebuildNavState() {
       nav.url = std::move(*source);
     }
   }
-  omnibox_->RebuildNavState(&nav, page);
+  omnibox_->RebuildNavState(&nav, page, snapshot->tabs);
 }
 
 void PhiShellWindow::OpenFeedback() {

@@ -5,6 +5,7 @@
 #define PHIBROWSER_WIN_CLIENT_PHI_OMNIBOX_SESSION_H_
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <string_view>
 #include <memory>
@@ -805,11 +806,12 @@ class PhiOmniboxSession {
   // --- Navigation state ----------------------------------------------------
   // Re-reads the toolbar's navigation state from the snapshot of
   // `page_browser` — the page the field describes (OmniboxPageBrowser); null
-  // `nav` = no browser, which clears it. A Peek presented or closed under a
-  // focused field retargets it: the edit is dismissed (re-seeded, keys back
-  // to the page) so Enter cannot land on the page behind the vanished card.
+  // `nav` = no browser, which clears it. Changing the page closes the
+  // suggestions and moves the field to that page's address or saved draft.
   void RebuildNavState(const phi_framework::NavState* nav,
-                       BrowserId page_browser);
+                       BrowserId page_browser,
+                       const std::vector<phi_framework::TabSnapshot>& tabs = {});
+  void ForgetBrowser(BrowserId browser);
   // Const references for the same reason as field().
   const std::wstring& nav_url() const { return nav_url_; }
   const bool& can_go_back() const { return can_go_back_; }
@@ -906,6 +908,10 @@ class PhiOmniboxSession {
   // the row's query (if it had one) becomes the text. False when the row
   // names no engine or the chip is already up.
   bool AcceptKeyword(int row);
+  void EnterKeyword(HWND edit,
+                    std::wstring keyword,
+                    std::wstring engine,
+                    const std::wstring& query);
   // Takes the chip down and puts `text` in the field. `requery` lets the
   // EDIT's change notification run autocomplete on it (Backspace puts the
   // keyword back and its hint returns); a silent exit is for the commit and
@@ -938,13 +944,13 @@ class PhiOmniboxSession {
   void NavigateCommitted(phi_framework::PhiFramework* framework,
                          BrowserId browser,
                          const std::string& url);
-  // The browser a CURRENT-TAB commit navigates: the page the field describes
-  // (OmniboxPageBrowser — a presented Peek's, else the window's). Invalid,
-  // with the edit dismissed, when the field was aimed at a Peek that has
-  // since closed (page JS window.close(), teardown) and the dismissal has not
-  // caught up: the submission is dropped rather than landing on the opener
-  // behind the vanished card (the Mac's navigateCurrentTab guard).
-  BrowserId CurrentTabTarget();
+  // Reject a submission during the gap between activation in Chromium and
+  // the toolbar rebuild. Read the live strip so a queued Enter cannot use
+  // the address of another tab, Space, or closed Peek.
+  bool SubmissionTargetIsCurrent();
+  void SavePageDraft(HWND edit, const std::wstring& text);
+  bool RestorePageDraft(HWND edit);
+  void DiscardPageDraft(HWND edit);
   // Recomputes the hint from the rows, the armed row and the typed text;
   // re-seats the EDIT and repaints the capsule when it changed.
   void UpdateKeywordHint();
@@ -977,13 +983,18 @@ class PhiOmniboxSession {
 
   // Navigation state for the client toolbar, refreshed with the tab list.
   std::wstring nav_url_;
-  // The browser nav_url_ describes (RebuildNavState's page_browser), and
-  // whether that was a presented Peek rather than the window's own browser.
+  // The browser and tab nav_url_ describes, which can belong to a Peek.
   BrowserId nav_browser_;
+  TabId nav_tab_;
   bool nav_peek_ = false;
-  // The window's own browser at that rebuild: a peek transition counts only
-  // within one window (a Space switch is not one).
   BrowserId nav_window_;
+  struct PageDraft {
+    std::wstring text;
+    bool exact_url_paste = false;
+    std::wstring keyword;
+    std::wstring engine;
+  };
+  std::map<std::pair<BrowserId, TabId>, PageDraft> page_drafts_;
   bool can_go_back_ = false;
   bool can_go_forward_ = false;
   bool nav_loading_ = false;

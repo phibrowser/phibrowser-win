@@ -335,7 +335,9 @@ void PhiOmniboxSession::SetFieldText(const std::wstring& text) {
 void PhiOmniboxSession::OnFieldFocused() {
   if (field_at_rest_) {
     field_at_rest_ = false;
-    SetFieldText(PhiOmniboxBrandUrl(nav_url_));
+    if (!RestorePageDraft(field_)) {
+      SetFieldText(PhiOmniboxBrandUrl(nav_url_));
+    }
   }
   FocusLookChanged();
 }
@@ -434,7 +436,8 @@ void PhiOmniboxSession::PasteInto(HWND edit) {
 
 void PhiOmniboxSession::Commit(HWND edit) {
   phi_framework::PhiFramework* framework = shell_->OmniboxFramework();
-  if (!edit || !::IsWindow(edit) || !framework) {
+  if (!edit || !::IsWindow(edit) || !framework ||
+      !SubmissionTargetIsCurrent()) {
     return;
   }
   const std::wstring typed = PhiOmniboxTrimTyped(TextOf(edit));
@@ -443,6 +446,7 @@ void PhiOmniboxSession::Commit(HWND edit) {
   }
   if (::GetKeyState(VK_CONTROL) < 0 && ::GetKeyState(VK_MENU) >= 0 &&
       OpensCtrlCommitInBackground() && OpenInBackgroundTab(typed)) {
+    DiscardPageDraft(edit);
     new_tab_pending_ = false;
     FinishCommit();
     Sync(/*force=*/true);  // The current page stays: so does its URL.
@@ -455,6 +459,7 @@ void PhiOmniboxSession::Commit(HWND edit) {
   if (!window.valid()) {
     return;  // No browser attached: nowhere for the text to go.
   }
+  DiscardPageDraft(edit);
   BrowserId browser = window;
   if (new_tab_pending_ || shell_->OmniboxBrowserPlaceholding()) {
     // Omnibox new-tab mode — and a placeholder-mode browser, whose strip is
@@ -467,7 +472,7 @@ void PhiOmniboxSession::Commit(HWND edit) {
   } else {
     // The page the field describes: a presented Peek navigates in place and
     // stays up (PHI-1745); the opener behind the card is never the target.
-    browser = CurrentTabTarget();
+    browser = shell_->OmniboxPageBrowser();
     if (!browser.valid()) {
       return;  // Aimed at a peek that closed meanwhile: dropped.
     }
@@ -606,7 +611,9 @@ void PhiOmniboxSession::FillFloatingWithPage() {
   user_text_.clear();
   // The whole URL, as the address field shows it once focused (phi:// for
   // Chromium's own pages); programmatic, so EN_CHANGE starts no query.
-  SetFieldText(card_field, PhiOmniboxBrandUrl(nav_url_), 0, 0);
+  if (!RestorePageDraft(card_field)) {
+    SetFieldText(card_field, PhiOmniboxBrandUrl(nav_url_), 0, 0);
+  }
   // Typing replaces it; the caret at the start keeps the host in view.
   SelectWholeField(card_field);
   floating_->Relayout();
@@ -842,6 +849,7 @@ void PhiOmniboxSession::OnFieldChanged(HWND edit) {
   // A pasted complete URL is ready to navigate. Suggestions can still
   // be selected explicitly, but should not replace that destination.
   exact_url_paste_ = pasting_ && IsCompleteWebUrl(typed);
+  SavePageDraft(edit, typed);
   const bool prevent_inline = last_edit_deleted_ || exact_url_paste_;
   last_edit_deleted_ = false;
   if (keyword_mode() && edit == keyword_field_) {
@@ -870,23 +878,49 @@ void PhiOmniboxSession::OnFieldChanged(HWND edit) {
 
 // --- Navigation state ----------------------------------------------------
 
-void PhiOmniboxSession::RebuildNavState(const phi_framework::NavState* nav,
-                                        BrowserId page_browser) {
-  // A Peek presented over the page, or closed under it (its chip, Esc, page
-  // JS window.close(), teardown), moves the field to another browser. Only
-  // those two transitions count — a Space switch moves it too, and keeps
-  // its edit as before. The opener stays strip-active through a peek's
-  // close, so no focus change dismisses the edit: do it here (the Mac's
-  // omniBoxDidClear sink), or Enter lands on the opener behind the gone card.
+void PhiOmniboxSession::RebuildNavState(
+    const phi_framework::NavState* nav,
+    BrowserId page_browser,
+    const std::vector<phi_framework::TabSnapshot>& tabs) {
   const BrowserId window = shell_->OmniboxBrowser();
   const bool peek = page_browser.valid() && page_browser != window;
-  // Same window only: a Space switch changes the window AND the page, and
-  // must keep a half-typed edit exactly as it did before peeks could seed
-  // the field.
-  const bool retargeted = window == nav_window_ && (peek || nav_peek_) &&
-                          page_browser != nav_browser_;
+  TabId tab;
+  if (nav) {
+    for (const auto& candidate : tabs) {
+      if (candidate.active) {
+        tab = candidate.id;
+        break;
+      }
+    }
+    std::erase_if(page_drafts_, [&](const auto& entry) {
+      return entry.first.first == page_browser &&
+             std::none_of(tabs.begin(), tabs.end(), [&](const auto& live) {
+               return live.id == entry.first.second;
+             });
+    });
+  }
+  const bool retargeted = nav_browser_.valid() &&
+                         (page_browser != nav_browser_ || tab != nav_tab_);
+  const bool peek_transition = peek || nav_peek_;
+  if (retargeted) {
+    if (window != nav_window_) {
+      if (auto* framework = shell_->OmniboxFramework();
+          framework && nav_window_.valid()) {
+        framework->StopOmniboxQuery(nav_window_.value);
+      }
+    }
+    if (floating_for_page_ || window != nav_window_) {
+      HideFloating(/*focus_content=*/false);
+    }
+    ClosePopup(/*stop_query=*/true);
+    if (!floating_) {
+      ExitKeyword(std::wstring(), /*requery=*/false);
+      user_text_.clear();
+    }
+  }
   nav_window_ = window;
   nav_browser_ = page_browser;
+  nav_tab_ = tab;
   nav_peek_ = peek;
   nav_url_.clear();
   can_go_back_ = can_go_forward_ = nav_loading_ = false;
@@ -906,29 +940,81 @@ void PhiOmniboxSession::RebuildNavState(const phi_framework::NavState* nav,
     ::InvalidateRect(popup_, nullptr, FALSE);
   }
   if (retargeted && field_ && ::GetFocus() == field_) {
-    LOG(INFO) << "[PhiClient] omnibox: page target moved to browser "
-              << page_browser.value << " under the field — dismissing";
     Sync(/*force=*/true);
-    shell_->OmniboxFocusContent();
+    if (peek_transition || nav_url_.empty()) {
+      shell_->OmniboxFocusContent();
+    } else if (!RestorePageDraft(field_)) {
+      SelectWholeField(field_);
+    }
     return;
   }
   Sync(/*force=*/false);
 }
 
-BrowserId PhiOmniboxSession::CurrentTabTarget() {
+bool PhiOmniboxSession::SubmissionTargetIsCurrent() {
   const BrowserId page = shell_->OmniboxPageBrowser();
-  if (nav_peek_ && page != nav_browser_) {
-    // The peek the field was seeded from is gone (or another took its place)
-    // and Enter landed before the retarget dismissed the edit: the page this
-    // submission was aimed at no longer exists, so drop it rather than
-    // navigate the opener behind the vanished card.
-    LOG(INFO) << "[PhiClient] omnibox: presented peek " << nav_browser_.value
-              << " is gone — dropping the submission";
-    Sync(/*force=*/true);
-    shell_->OmniboxFocusContent();
-    return BrowserId();
+  if (page.valid() && page == nav_browser_) {
+    if (auto* framework = shell_->OmniboxFramework()) {
+      if (const auto* view = framework->Snapshot(page)) {
+        TabId active;
+        for (const auto& tab : phi_framework::ToOwnedSnapshot(*view).tabs) {
+          if (tab.active) {
+            active = tab.id;
+            break;
+          }
+        }
+        if (active == nav_tab_) {
+          return true;
+        }
+      }
+    }
   }
-  return page;
+  ClosePopup(/*stop_query=*/true);
+  return false;
+}
+
+void PhiOmniboxSession::ForgetBrowser(BrowserId browser) {
+  std::erase_if(page_drafts_, [&](const auto& entry) {
+    return entry.first.first == browser;
+  });
+}
+
+void PhiOmniboxSession::SavePageDraft(HWND edit, const std::wstring& text) {
+  if (!nav_tab_.valid() ||
+      (edit != field_ && !(floating_for_page_ && edit == FloatingField()))) {
+    return;
+  }
+  const bool keyword = keyword_mode() && edit == keyword_field_;
+  if (!keyword && text == PhiOmniboxBrandUrl(nav_url_)) {
+    DiscardPageDraft(edit);
+    return;
+  }
+  page_drafts_[{nav_browser_, nav_tab_}] =
+      {text, exact_url_paste_, keyword ? keyword_keyword_ : std::wstring(),
+       keyword ? keyword_engine_ : std::wstring()};
+}
+
+bool PhiOmniboxSession::RestorePageDraft(HWND edit) {
+  const auto found = page_drafts_.find({nav_browser_, nav_tab_});
+  if (found == page_drafts_.end()) {
+    return false;
+  }
+  const PageDraft& draft = found->second;
+  user_text_ = draft.text;
+  exact_url_paste_ = draft.exact_url_paste;
+  if (draft.keyword.empty()) {
+    SetFieldText(edit, draft.text, draft.text.size(), draft.text.size());
+  } else {
+    EnterKeyword(edit, draft.keyword, draft.engine, draft.text);
+  }
+  return true;
+}
+
+void PhiOmniboxSession::DiscardPageDraft(HWND edit) {
+  if (edit &&
+      (edit == field_ || (floating_for_page_ && edit == FloatingField()))) {
+    page_drafts_.erase({nav_browser_, nav_tab_});
+  }
 }
 
 std::wstring PhiOmniboxSession::DisplayedUrl() const {
@@ -1281,7 +1367,8 @@ void PhiOmniboxSession::CommitSelection() {
 
 void PhiOmniboxSession::CommitRow(int index, bool ctrl) {
   phi_framework::PhiFramework* framework = shell_->OmniboxFramework();
-  if (index < 0 || index >= static_cast<int>(rows_.size()) || !framework) {
+  if (index < 0 || index >= static_cast<int>(rows_.size()) || !framework ||
+      !SubmissionTargetIsCurrent()) {
     return;
   }
   const Row& row = rows_[static_cast<size_t>(index)];
@@ -1294,6 +1381,7 @@ void PhiOmniboxSession::CommitRow(int index, bool ctrl) {
   if (ctrl && !row.has_tab_match && OpensCtrlCommitInBackground()) {
     const std::wstring& url = row.url.empty() ? row.fill : row.url;
     if (!url.empty() && OpenInBackgroundTab(url)) {
+      DiscardPageDraft(FocusedField());
       new_tab_pending_ = false;
       ClosePopup(/*stop_query=*/true);
       FinishCommit();
@@ -1315,8 +1403,9 @@ void PhiOmniboxSession::CommitRow(int index, bool ctrl) {
   if (!browser.valid()) {
     return;
   }
+  DiscardPageDraft(FocusedField());
   if (open == PhiOmniboxOpen::kCurrentTab) {
-    const BrowserId page = CurrentTabTarget();
+    const BrowserId page = shell_->OmniboxPageBrowser();
     if (!page.valid()) {
       ClosePopup(/*stop_query=*/true);
       return;  // Aimed at a peek that closed meanwhile: dropped.
@@ -1669,9 +1758,18 @@ bool PhiOmniboxSession::AcceptKeyword(int row) {
   // text; the selection hint starts the query empty.
   const std::wstring query = picked.url.empty() ? std::wstring()
                                                 : picked.contents;
+  EnterKeyword(edit, picked.keyword, picked.engine, query);
+  SavePageDraft(edit, query);
+  return true;
+}
+
+void PhiOmniboxSession::EnterKeyword(HWND edit,
+                                      std::wstring keyword,
+                                      std::wstring engine,
+                                      const std::wstring& query) {
   keyword_field_ = edit;
-  keyword_keyword_ = picked.keyword;
-  keyword_engine_ = picked.engine;
+  keyword_keyword_ = std::move(keyword);
+  keyword_engine_ = std::move(engine);
   // The Mac badge: 10 of padding either side of the 13/600 label, at most
   // 160 wide.
   chip_width_px_ =
@@ -1700,7 +1798,6 @@ bool PhiOmniboxSession::AcceptKeyword(int row) {
     RelayoutChip(hinted);
   }
   RelayoutChip(edit);
-  return true;
 }
 
 void PhiOmniboxSession::ExitKeyword(const std::wstring& text, bool requery) {
@@ -1731,7 +1828,8 @@ void PhiOmniboxSession::ExitKeyword(const std::wstring& text, bool requery) {
 void PhiOmniboxSession::CommitKeyword(HWND edit) {
   phi_framework::PhiFramework* framework = shell_->OmniboxFramework();
   const BrowserId browser = shell_->OmniboxBrowser();
-  if (!edit || !::IsWindow(edit) || !framework || !browser.valid()) {
+  if (!edit || !::IsWindow(edit) || !framework || !browser.valid() ||
+      !SubmissionTargetIsCurrent()) {
     return;
   }
   const std::wstring query = PhiOmniboxTrimTyped(TextOf(edit));
@@ -1746,6 +1844,7 @@ void PhiOmniboxSession::CommitKeyword(HWND edit) {
     ::MessageBeep(MB_OK);
     return;
   }
+  DiscardPageDraft(edit);
   NavigateCommitted(framework, browser, url);
 }
 
@@ -1765,6 +1864,7 @@ void PhiOmniboxSession::OpenEngineSite(const PhiOmniboxRow& row) {
     ::MessageBeep(MB_OK);  // As the Mac: no site to open.
     return;
   }
+  DiscardPageDraft(FocusedField());
   ClosePopup(/*stop_query=*/false);
   NavigateCommitted(framework, browser, site);
 }
@@ -1781,7 +1881,7 @@ void PhiOmniboxSession::NavigateCommitted(
     new_tab_pending_ = false;  // As Commit: the tab is born on commit.
     PlaceUserNewTab(framework, browser, framework->NewTab(browser.value, ""));
   } else {
-    target = CurrentTabTarget();
+    target = shell_->OmniboxPageBrowser();
     if (!target.valid()) {
       // Aimed at a peek that closed meanwhile: dropped, the chip with it.
       ExitKeyword(std::wstring(), /*requery=*/false);
@@ -2177,11 +2277,13 @@ LRESULT CALLBACK PhiOmniboxSession::FieldProc(HWND hwnd,
             // The chip comes down and the query with it; the next Escape
             // reverts the field as usual.
             self->ExitKeyword(std::wstring(), /*requery=*/true);
+            self->DiscardPageDraft(hwnd);
             return 0;
           }
           if (hwnd == self->FloatingField()) {
             // The floating card goes whole on Escape (the Mac's
             // handleKeyDown), and with it the new-tab gesture.
+            self->DiscardPageDraft(hwnd);
             self->HideFloating(/*focus_content=*/true);
             return 0;
           }
@@ -2198,6 +2300,7 @@ LRESULT CALLBACK PhiOmniboxSession::FieldProc(HWND hwnd,
             ::SetWindowTextW(hwnd, L"");
             return 0;
           }
+          self->DiscardPageDraft(hwnd);
           self->Sync(/*force=*/true);
           self->shell_->OmniboxFocusContent();
         }
