@@ -1182,6 +1182,34 @@ void PhiOmniboxSession::OnResults(BrowserId browser_id,
       }
     }
   }
+  // Chromium may rank a search above the exact navigation for an explicit
+  // web address (for example, an .invalid test host). Keep both choices but
+  // make the matching navigation the default, without changing its backend
+  // line number. Keep the order stable across streamed updates so an
+  // arrowed choice remains on the same row.
+  if (!exact_url_paste_ && IsCompleteWebUrl(user_text_)) {
+    const std::wstring typed = PhiOmniboxTrimTyped(user_text_);
+    std::wstring canonical = typed;
+    const size_t authority = canonical.find(L"://") + 3;
+    const size_t suffix = canonical.find_first_of(L"/?#", authority);
+    if (suffix == std::wstring::npos) {
+      canonical += L'/';
+    } else if (canonical[suffix] != L'/') {
+      canonical.insert(suffix, 1, L'/');
+    }
+    const auto exact = std::find_if(rows_.begin(), rows_.end(),
+                                    [&typed, &canonical](const Row& row) {
+                                      return row.url == typed || row.url == canonical;
+                                    });
+    if (exact != rows_.end()) {
+      std::rotate(rows_.begin(), exact, std::next(exact));
+      for (auto& row : rows_) {
+        row.is_default = false;
+      }
+      rows_.front().is_default = true;
+      rows_.front().inline_completion.clear();
+    }
+  }
   selected_ = exact_url_paste_ && !arrowed_
                   ? -1
                   : PhiOmniboxArmedRow(rows_, previous, previous_keyword,
