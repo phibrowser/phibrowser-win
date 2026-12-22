@@ -5423,7 +5423,8 @@ void PhiCoordinator::TransferTabToSpace(PhiShellWindow* source,
   std::string url;
   if (const phi_framework::TabSnapshot* live =
           window_model_.FindTab(source_browser, tab)) {
-    url = live->url;
+    // Its first page may not have committed yet.
+    url = live->url.empty() ? live->visible_url : live->url;
   }
   // A clone follows the same window-local routing as an opened URL. A move
   // can transfer the existing tab to an open browser in another slot.
@@ -5450,9 +5451,8 @@ void PhiCoordinator::TransferTabToSpace(PhiShellWindow* source,
       source->ScheduleRefresh();
       return;
     }
-    if (!model::IsIncognitoSpaceId(space_id)) {
-      return;
-    }
+    // Refused: a page cannot leave its profile, nor can a window lose its
+    // last tab this way. Re-opened there by URL and closed here instead.
   }
   if (url.empty()) {
     return;
@@ -5472,6 +5472,11 @@ void PhiCoordinator::TransferTabToSpace(PhiShellWindow* source,
     url_router_->RouteUrlToSpace(space_id, url, source_browser);
   }
   if (move) {
+    if (const auto undo = window_undo_.find(source->slot().value);
+        target_browser.valid() && undo != window_undo_.end() &&
+        undo->second.depth > 0) {
+      undo->second.closing.insert(tab.value);
+    }
     framework_->CloseTabById(source_browser.value, tab.value);
   }
   source->ScheduleRefresh();
