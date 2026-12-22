@@ -754,13 +754,37 @@ void PhiAppMenu::AppendBookmarkRows(HMENU menu, const std::string& parent_guid,
   }
 }
 
+std::vector<std::pair<std::string, std::string>>
+PhiAppMenu::TabsToBookmark() const {
+  if (!services_->MenuSidebarHost() || services_->MenuIncognito() ||
+      services_->MenuAgentHoldsInput()) {
+    return {};
+  }
+  const BrowserId browser = services_->MenuActiveBrowser();
+  const PhiWindowModel* model = services_->MenuModel();
+  const auto* snapshot = model && browser.valid() ? model->Get(browser) : nullptr;
+  if (!snapshot) {
+    return {};
+  }
+
+  // The browser inventory includes tabs in collapsed groups and split panes.
+  std::vector<std::pair<std::string, std::string>> pages;
+  for (const auto& tab : snapshot->tabs) {
+    if (!tab.url.empty()) {
+      pages.emplace_back(tab.title, tab.url);
+    }
+  }
+  return pages;
+}
+
+bool PhiAppMenu::CanBookmarkAllTabs() const {
+  return !TabsToBookmark().empty();
+}
+
 void PhiAppMenu::RefreshBookmarks() {
   rows_.ClearMenu(bookmarks_);
   bookmark_urls_.clear();
   services_->MenuRefreshNavState();
-  // The rows as the last rebuild placed them; a menu opening never asks for
-  // a fresh one (docs/architecture-review.md §3.1 principle 3).
-  const bool has_rows = !services_->MenuTabRows().empty();
   const bool store = services_->MenuSidebarHost() != nullptr;
   rows_.AppendCommand(bookmarks_, kCmdBookmarkThisTab,
                       Label(kCmdBookmarkThisTab, "appMenu.bookmarkThisTab"),
@@ -769,8 +793,7 @@ void PhiAppMenu::RefreshBookmarks() {
                           !services_->MenuIncognito());
   rows_.AppendCommand(bookmarks_, kCmdBookmarkAllTabs,
                       Label(kCmdBookmarkAllTabs, "appMenu.bookmarkAllTabs"),
-                      nullptr,
-                      store && has_rows && !services_->MenuIncognito());
+                      nullptr, CanBookmarkAllTabs());
   rows_.AppendSeparator(bookmarks_);
   PhiLayoutMode mode = PhiLayoutMode::kBalanced;
   if (services_->MenuPrefsHost()) {
@@ -1494,34 +1517,34 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
       }
       return true;
     case kCmdBookmarkAllTabs: {
-      if (!c->MenuSidebarHost() || c->MenuIncognito()) {
+      const auto pages = TabsToBookmark();
+      if (pages.empty()) {
         return true;
       }
+      const std::string space = c->MenuActiveSpace();
       std::wstring name = PhiStr("menuBar.savedTabs");
+      const std::wstring message = PhiStrF("menuBar.bookmarkAllTabsPromptBody",
+                                          {std::to_wstring(pages.size())});
       if (!PhiPromptText(
               c->MenuShellWindow(),
               PhiStr("common.tabAreaContextMenu.bookmarkAllTabsAction"),
-              PhiStr("menuBar.bookmarkAllTabsPromptBody"), &name,
+              message.c_str(), &name,
               /*confirm_label=*/nullptr, kPhiNameRules) ||
-          name.empty()) {
+          name.empty() || c->MenuActiveBrowser() != target ||
+          c->MenuActiveSpace() != space) {
         return true;
       }
       const std::string folder = c->MenuSidebarHost()->AddBookmarkFolder(
           c->MenuSlot().value, std::string(), base::WideToUTF8(name));
-      if (folder.empty() || !c->MenuModel() || !target.valid()) {
+      if (folder.empty()) {
         return true;
       }
       int added = 0;
-      if (const phi_framework::WindowSnapshot* snapshot =
-              c->MenuModel()->Get(target)) {
-        for (const phi_framework::TabSnapshot& tab : snapshot->tabs) {
-          if (!tab.url.empty() &&
-              !c->MenuSidebarHost()
-                   ->AddBookmarkRow(c->MenuSlot().value, folder, tab.title,
-                                    tab.url)
-                   .empty()) {
-            ++added;
-          }
+      for (const auto& [title, url] : pages) {
+        if (!c->MenuSidebarHost()
+                 ->AddBookmarkRow(c->MenuSlot().value, folder, title, url)
+                 .empty()) {
+          ++added;
         }
       }
       PhiShowToast(

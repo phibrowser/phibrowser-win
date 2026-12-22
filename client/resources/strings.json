@@ -8246,15 +8246,16 @@
    "zh-Hant": "以下對象的所有 Cookie、瀏覽記錄、擴充功能與已儲存資料："
   },
   "menuBar.bookmarkAllTabsPromptBody": {
-   "de": "Alle geöffneten Tabs werden in einem neuen Ordner mit diesem Namen als Lesezeichen gesichert.",
-   "en": "Every open tab will be bookmarked into a new folder with this name.",
-   "es": "Todas las pestañas abiertas se guardarán como marcadores en una nueva carpeta con este nombre.",
-   "fr": "Tous les onglets ouverts seront ajoutés aux favoris dans un nouveau dossier portant ce nom.",
-   "ja": "開いているすべてのタブが、この名前の新しいフォルダにブックマークされます。",
-   "ko": "열려 있는 모든 탭이 이 이름의 새 폴더에 북마크됩니다.",
-   "nl": "Alle geopende tabbladen worden als bladwijzer opgeslagen in een nieuwe map met deze naam.",
-   "zh-Hans": "所有打开的标签页都将保存到使用此名称的新文件夹中。",
-   "zh-Hant": "所有開啟的分頁都會儲存到使用此名稱的新資料夾中。"
+   "de": "Tabs aus diesem Space als Lesezeichen speichern ({0}). Wähle einen Namen für den neuen Ordner.",
+   "en": "Tabs to bookmark from this Space ({0}). Name the new folder.",
+   "es": "Pestañas de este espacio que se guardarán como marcadores ({0}). Elige un nombre para la carpeta nueva.",
+   "fr": "Onglets à ajouter aux favoris depuis cet espace ({0}). Choisissez le nom du nouveau dossier.",
+   "ja": "このスペースからブックマークするタブ（{0} 件）。新しいフォルダの名前を入力してください。",
+   "ko": "이 스페이스에서 북마크할 탭({0}개). 새 폴더 이름을 입력하세요.",
+   "nl": "Tabbladen uit deze Space om als bladwijzer op te slaan ({0}). Kies een naam voor de nieuwe map.",
+   "pt-BR": "Abas deste Espaço a adicionar aos favoritos ({0}). Escolha um nome para a nova pasta.",
+   "zh-Hans": "将为此空间中的 {0} 个标签页添加书签。请输入新文件夹名称。",
+   "zh-Hant": "將為此空間中的 {0} 個分頁加入書籤。請輸入新資料夾名稱。"
   },
   "menuBar.bookmarkManager": {
    "de": "Lesezeichenverwaltung\tCtrl+Shift+O",

@@ -406,6 +406,7 @@ class PhiAppMenu {
   // and always off in an incognito window or an Incognito Space. The app
   // menu's row and the tab area's (sidebar and strip) both read it.
   bool CanReopenClosedTab() const;
+  bool CanBookmarkAllTabs() const;
 
   // The Space block's Rename… and Delete… for `space_id`. The menu's own
   // rows pass the active Space; a pip's right-click passes the pip's, which
@@ -439,6 +440,7 @@ class PhiAppMenu {
   void RefreshSpaces();
   void RefreshHistory();
   void RefreshBookmarks();
+  std::vector<std::pair<std::string, std::string>> TabsToBookmark() const;
   void RefreshExtensions();
   void RefreshLayout();
   void RefreshTools();

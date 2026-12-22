@@ -759,7 +759,7 @@ PhiMenuSpec PhiBuildTabAreaMenu(const PhiTabAreaMenuInputs& in) {
       PersistCommand("area.bookmarkAll", PhiStr("contextMenu.bookmarkAllTabs"), in.incognito);
   // Two different disabled states: incognito greys the row off the record,
   // an empty tab list only makes it inert.
-  bookmark_all.enabled = !in.incognito && !in.tabs_empty;
+  bookmark_all.enabled = !in.incognito && in.can_bookmark_all;
   bookmark_all.grey_when_disabled = in.incognito;
   items.push_back(std::move(bookmark_all));
   items.push_back(PhiMenuItem::Separator());

@@ -293,7 +293,7 @@ struct PhiTabAreaMenuInputs {
   // and "Close Incognito Space" trails it (the Mac's
   // appendActiveSpaceMenuItems). An incognito WINDOW has no Space block.
   bool incognito_space = false;
-  bool tabs_empty = false;
+  bool can_bookmark_all = false;
   // Reopen Closed Tab has something to reopen: PhiAppMenu::
   // CanReopenClosedTab, the app menu's own rule (PHI-2273).
   bool can_reopen = false;
