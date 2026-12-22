@@ -11957,10 +11957,9 @@ void PhiShellWindow::OnChromeContextMenu(int x, int y) {
 // menus all behave as in the docked sidebar.
 
 RECT PhiShellWindow::FloatingPanelRect(bool expanded) const {
-  // x 8, y 52 (below the 44 address row plus 8), the docked width, bottom
-  // at h − 8; in content fullscreen there is no address row, so y 8. The
-  // hidden endpoint is entirely outside the client area; the window is
-  // also hidden when the slide lands, removing its shadow.
+  // Leave an inset around the docked width and start below the address row
+  // when the page has one. The hidden endpoint is entirely outside the
+  // client area, and the window is hidden when the slide lands.
   RECT client = {};
   ::GetClientRect(shell_hwnd_, &client);
   POINT origin = {0, 0};
@@ -11968,7 +11967,7 @@ RECT PhiShellWindow::FloatingPanelRect(bool expanded) const {
   const int inset = Scaled(kEdgeInset);
   // The address row stands on the page margin's top edge when there is one.
   const int row =
-      browsers_->content_fullscreen()
+      browsers_->content_fullscreen() || layout_mode_ == PhiLayoutMode::kPerformance
           ? 0
           : Scaled(kAddressRowHeight) +
                 (PageMarginWanted() ? Scaled(kPageMargin) : 0);

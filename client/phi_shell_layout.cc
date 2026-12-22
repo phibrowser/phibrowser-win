@@ -544,18 +544,25 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
                         : SidebarRect{};
   y = bookmarks_top + bookmarks_height;
   // The cap: the two stored bands scroll inside one viewport once they
-  // would take the tab list's minimum room ("+ New Tab" and
-  // kMinTabListRows rows) — but never shrink below 2/5 of the sidebar's
-  // room. The rects above stay natural; the view scrolls them.
+  // would take the tab list's usual minimum room ("+ New Tab" and
+  // kMinTabListRows rows). In a short Performance sidebar, a full tab row
+  // takes priority over the stored bands' usual 2/5 share. The view scrolls
+  // the stored bands inside the resulting viewport.
   out.stored_band = SidebarRect{};
   if (y > sidebar_header_bottom) {
     const int room = media_top - scaled(kFavoritesSpacer) - sidebar_header_bottom;
-    const int list_floor = scaled(kTabsSeparatorHeight) +
-                           (in.owned_tabs_label ? label_h : 0) +
-                           scaled(kNewTabRowHeight) +
-                           kMinTabListRows * scaled(kTabRowHeight + kTabRowGap);
-    const int stored_cap =
-        std::max(0, std::max(room * 2 / 5, room - list_floor));
+    const int list_chrome = scaled(kTabsSeparatorHeight) +
+                            (in.owned_tabs_label ? label_h : 0) +
+                            scaled(kNewTabRowHeight);
+    const int list_floor =
+        list_chrome + kMinTabListRows * scaled(kTabRowHeight + kTabRowGap);
+    int stored_cap = std::max(room * 2 / 5, room - list_floor);
+    if (performance) {
+      const int one_row = scaled(kTabRowHeight) +
+                          (in.new_tab_row_at_bottom ? 0 : scaled(kTabRowGap));
+      stored_cap = std::min(stored_cap, room - list_chrome - one_row);
+    }
+    stored_cap = std::max(0, stored_cap);
     const int visible = std::min(y - sidebar_header_bottom, stored_cap);
     out.stored_band = {0, sidebar_header_bottom, sidebar,
                        sidebar_header_bottom + visible};

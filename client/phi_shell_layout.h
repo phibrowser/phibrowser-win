@@ -134,9 +134,9 @@ inline constexpr int kNewTabRowHeight = 36;
 inline constexpr int kPinnedDropZoneHeight = 100;
 // The stored bands' cap (the pinned grid and the bookmark outline share one
 // scrolling viewport): they may take the room down to "+ New Tab" and this
-// many tab rows under it, and never less than 2/5 of the room between the
-// header and the bottom bar — so a long outline cannot push the tab list
-// off the sidebar.
+// many tab rows under it. The usual minimum share is 2/5 of the room
+// between the header and the bottom bar. In short Performance sidebars,
+// the tab list gets room for one complete row first.
 inline constexpr int kMinTabListRows = 4;
 // Pinned tabs: 44 dip cells, 8 gaps and insets.
 inline constexpr int kPinnedCellHeight = 44;
