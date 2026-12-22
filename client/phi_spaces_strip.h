@@ -49,7 +49,7 @@ struct PhiSpacesStripRects {
   // What a viewport step repaints: the strip band, or — where the pips
   // ride the caption row — that row.
   RECT strip_repaint{};
-  RECT sidebar{};    // The create-Space form mounts under the strip in it.
+  RECT sidebar{};
   RECT add_space{};  // The trailing "+" / "…" slot.
   int chip_size = 0;
   int chips_left = 0;
@@ -63,9 +63,7 @@ struct PhiSpacesStripRects {
   // slot per Space spread across chips_left..chips_limit, icons or dots,
   // no "+" and no placeholder pip.
   bool bottom = false;
-  // Where the create-Space form's sheet starts: under the header strip, or
-  // under the sidebar's header when the switcher is at the bottom.
-  int form_top = 0;
+  RECT create_form{};
 };
 
 // What the Spaces strip asks of its shell.
@@ -105,11 +103,7 @@ class PhiSpacesStripShell {
   virtual void SpacesRefreshTinted() = 0;
   virtual void SpacesRepaintOmnibox() = 0;
   virtual void SpacesFocusContent() = 0;
-  // The create form covers the sidebar below the strip (or has left it): the
-  // covered chrome that is a real child window — the address EDIT — cannot be
-  // painted over by a sibling and must hide for the duration (the Mac's
-  // setCreateSpaceCoveredContentSuppressed).
-  virtual void SpacesSetCoveredContentSuppressed(bool suppressed) = 0;
+  virtual void SpacesPrepareCreateForm() = 0;
   // The band slide landed: the parked browser child becomes visible.
   virtual void SpacesRevealSwappedContent() = 0;
   // Swap the live sidebar rows with the retained leaving Space's — the

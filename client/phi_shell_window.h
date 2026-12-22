@@ -1179,13 +1179,9 @@ class PhiShellWindow : public PhiHitSource,
   // client-coordinate rect, empty until Chromium has laid the panes out
   // (OnContentBoundsChanged follows). What a reader over one pane covers.
   bool SplitPaneRectForTab(int tab_id, RECT* pane) const;
-  // The create-Space form — the Mac's CreateSpacePanel hosted in the
-  // sidebar (SidebarViewController.showCreateSpaceOverlay). Every "New
-  // Space" entry point (the strip's "+", the switcher menus, the menu bar)
-  // routes through ShowCreateSpaceForm; where a docked vertical sidebar
-  // cannot host the form — comfortable, a collapsed sidebar — it opens in
-  // the standalone window instead (phi_create_space_window.h, the Mac's
-  // CreateSpacePanel.present).
+  // Every "New Space" entry point routes through ShowCreateSpaceForm. A
+  // docked vertical layout hosts the draft beside the page. Other layouts
+  // use an owned flyout or the standalone form window.
   void ShowCreateSpaceForm();
   void CommitCreateSpaceForm(const PhiNewSpaceSpec& spec);
   void CancelCreateSpaceForm();
@@ -1199,9 +1195,7 @@ class PhiShellWindow : public PhiHitSource,
   void SetCreateSpaceIcon(const std::string& storage_value);
   void OnSpaceFormProfileCreated(const std::string& profile_id);
   bool creating_space() const { return spaces_->creating(); }
-  // Whether the address EDIT — a real child window — must stay hidden:
-  // fullscreen content, a collapsed performance sidebar, or the create-Space
-  // form covering the sidebar's address row.
+  // Whether the native address field must stay hidden.
   bool OmniboxFieldHidden() const;
   // Focuses the address field, raising the floating panel first when the
   // collapsed performance shell has no field of its own.
@@ -2983,7 +2977,7 @@ class PhiShellWindow : public PhiHitSource,
   void SpacesRefreshTinted() override;
   void SpacesRepaintOmnibox() override;
   void SpacesFocusContent() override;
-  void SpacesSetCoveredContentSuppressed(bool suppressed) override;
+  void SpacesPrepareCreateForm() override;
   void SpacesRevealSwappedContent() override;
   void SpacesSwapBandModel() override;
   void SpacesDropLeavingBand() override;

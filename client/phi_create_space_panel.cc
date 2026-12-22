@@ -418,7 +418,11 @@ void PhiCreateSpacePanel::Show(const RECT& bounds,
   // window it is simply there.
   if (standalone() ||
       !::AnimateWindow(hwnd(), kSlideMs, AW_SLIDE | AW_HOR_NEGATIVE)) {
-    ::ShowWindow(hwnd(), SW_SHOWNA);
+    ShowPanel();
+  } else {
+    // The card stack skips hidden panels, including this one before the
+    // slide. Restack now that the form covers part of the page.
+    RaisePanel();
   }
   Invalidate();
 }

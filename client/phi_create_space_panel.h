@@ -53,20 +53,12 @@ class PhiCreateSpaceFormHost {
   ~PhiCreateSpaceFormHost() = default;
 };
 
-// The Mac's CreateSpacePanel in its sidebar style (UserInterface/Sidebar/
-// Spaces/CreateSpacePanel.swift, mounted by SidebarViewController.
-// showCreateSpaceOverlay): the "Create a Space" form that fills the sidebar
-// below the Spaces strip when the strip's "+" is clicked — a name field, the
-// profile picker, the icon / emoji picker, the "Color ›" row that opens the
-// Space theme editor on a DRAFT palette (phi_space_theme_panel.h), then
-// Create and Cancel.
+// The "Create a Space" form has a name field, profile and icon pickers,
+// a draft theme editor, and Create and Cancel actions.
 //
-// A child window of the shell, like the native new-tab page: the sidebar
-// content it covers stays painted underneath and simply shows again when the
-// form leaves. The form arrives already reading as a NEW Space — a random
-// Phi icon and a random theme distinct from the source Space's — previewed
-// live: the theme on the whole chrome (the controller's palette override),
-// the icon on the strip's dashed placeholder pip.
+// In the shell, the form covers the trailing edge of the page card and
+// leaves the live navigation and Space sidebar visible. The form previews
+// a random theme on the chrome and a random icon on the dashed draft pip.
 class PhiCreateSpacePanel : public PhiPanel {
  public:
   // A child of `controller`'s shell reporting to it — or, with `host`, a

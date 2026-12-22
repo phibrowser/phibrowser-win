@@ -876,9 +876,7 @@ void PhiSpacesStrip::ResolveHoverCard(const std::string& space_id) {
 // The create-Space form.
 
 RECT PhiSpacesStrip::FormRect() {
-  const PhiSpacesStripRects rects = shell_->SpacesRects();
-  return {rects.sidebar.left, rects.form_top, rects.sidebar.right,
-          rects.sidebar.bottom};
+  return shell_->SpacesRects().create_form;
 }
 
 void PhiSpacesStrip::ShowCreateForm() {
@@ -899,10 +897,8 @@ void PhiSpacesStrip::ShowCreateForm() {
   if (theme_id.empty()) {
     theme_id = prefs_host_->ThemeId();
   }
-  // CreateSpacePanel.requestCreation: the vertical layouts host the form
-  // inline in the docked sidebar. The horizontal layout, a collapsed
-  // sidebar (the floating panel does not host it here) and windows without
-  // a Spaces strip open the Mac's standalone window instead.
+  // The vertical layouts with a docked sidebar can host the form in the
+  // shell. A smaller shell or collapsed sidebar uses an owned popup.
   const RECT form = FormRect();
   if (!shell_->SpacesSidebarCanHostForm(form)) {
     // §5.5's flyout host, hung off the chip / "+" / toggle; the standalone
@@ -930,8 +926,8 @@ void PhiSpacesStrip::ShowCreateForm() {
   creating_source_ = active;  // The placeholder pip stands after this one.
   preview_until_switch_ = false;
   DismissHoverCard(std::string());
+  shell_->SpacesPrepareCreateForm();
   form_->Show(form, profile_id, theme_id, prefs_host_->Saturation());
-  shell_->SpacesSetCoveredContentSuppressed(true);  // After the slide-in.
   shell_->SpacesScheduleRefresh();  // The strip reserves the placeholder pip.
   form_->FocusField();
 }
@@ -948,7 +944,6 @@ void PhiSpacesStrip::CommitCreateForm(const PhiNewSpaceSpec& spec) {
     // `animated: false` activation after the sidebar flow).
     form_->Hide(/*animated=*/false);
   }
-  shell_->SpacesSetCoveredContentSuppressed(false);
   // The previewed theme stays up until the created Space presents, so the
   // chrome never flashes back to the source theme in between.
   preview_until_switch_ = true;
@@ -973,7 +968,6 @@ void PhiSpacesStrip::CancelCreateForm(bool animated) {
   if (form_) {
     form_->Hide(animated);
   }
-  shell_->SpacesSetCoveredContentSuppressed(false);
   EndPreview();
   shell_->SpacesFocusContent();
   shell_->SpacesScheduleRefresh();  // The placeholder pip leaves the strip.

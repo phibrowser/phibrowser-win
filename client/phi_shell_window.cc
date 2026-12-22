@@ -4102,10 +4102,15 @@ PhiSpacesStripRects PhiShellWindow::StripRects(
   rects.horizontal_tabs = layout.horizontal_tabs;
   rects.spaces_switch = layout.spaces_switch;
   rects.bottom = layout.spaces_bottom;
-  // The create form covers the sidebar under its header; a bottom
-  // switcher leaves no room below it (the Mac's anchorsBelowStrip).
-  rects.form_top =
-      layout.spaces_bottom ? layout.favorites.top : layout.spaces_strip.bottom;
+  // Keep the address, active tab and owning Space visible while the form
+  // previews a new Space. The form uses the trailing edge of the page card.
+  const LONG inset = Scaled(kEdgeInset);
+  const LONG form_right = layout.content.right - inset;
+  rects.create_form = {std::max(layout.content.left + inset,
+                                form_right - (layout.sidebar.right -
+                                              layout.sidebar.left)),
+                       layout.content.top + inset, form_right,
+                       layout.content.bottom - inset};
   return rects;
 }
 
@@ -4207,13 +4212,8 @@ void PhiShellWindow::SpacesFocusContent() {
   FocusActiveBrowser();
 }
 
-void PhiShellWindow::SpacesSetCoveredContentSuppressed(bool suppressed) {
-  // The EDIT has no WS_CLIPSIBLINGS, so it paints straight through a panel
-  // raised over it; only hiding it keeps the address text off the form.
-  if (suppressed) {
-    omnibox_->ClosePopup(/*stop_query=*/true);
-  }
-  omnibox_->SetFieldVisible(!OmniboxFieldHidden());
+void PhiShellWindow::SpacesPrepareCreateForm() {
+  omnibox_->ClosePopup(/*stop_query=*/true);
 }
 
 bool PhiShellWindow::OmniboxFieldHidden() const {
@@ -4222,7 +4222,7 @@ bool PhiShellWindow::OmniboxFieldHidden() const {
   // moves a frame apart from the parent's paint and would ghost.
   // Performance hides its sidebar address field while collapsed. Ctrl+L
   // uses the floating omnibox in that state.
-  return browsers_->content_fullscreen() || spaces_->creating() ||
+  return browsers_->content_fullscreen() ||
          (layout_mode_ == PhiLayoutMode::kPerformance && sidebar_collapsed_) ||
          (content_slide_ && content_slide_->running());
 }
@@ -4278,10 +4278,7 @@ HFONT PhiShellWindow::SpacesPipTextFont() const {
 }
 
 bool PhiShellWindow::SpacesSidebarCanHostForm(const RECT& form) const {
-  // CreateSpacePanel.requestCreation: the vertical layouts host the form
-  // inline in the docked sidebar. The horizontal layout, a collapsed
-  // sidebar (the floating panel does not host it here) and windows without
-  // a Spaces strip create at once instead.
+  // Only docked vertical layouts host the form directly in the shell.
   return !incognito_ && !agent_ && !floating_layout_ && !sidebar_collapsed_ &&
          layout_mode_ != PhiLayoutMode::kComfortable &&
          form.right - form.left > Scaled(120) &&
@@ -5046,8 +5043,8 @@ void PhiShellWindow::LayoutContents() {
   omnibox_->Position();
   UpdateSidebarBackdrop();
   if (spaces_->creating()) {
-    // The form lives only in a docked vertical sidebar: a layout switch or
-    // a collapse ends it (the Mac re-routes to its standalone window).
+    // The form lives only in a docked vertical layout. Switching to the
+    // horizontal layout or collapsing the sidebar ends it.
     if (layout_mode_ == PhiLayoutMode::kComfortable || sidebar_collapsed_) {
       spaces_->CancelCreateForm();
     } else {
@@ -14764,8 +14761,14 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
       ::GetCursorPos(&cursor);
       ::ScreenToClient(hwnd, &cursor);
       RECT content = {};
+      bool in_space_form = false;
       if (self) {
-        content = self->ComputeLayout().content;
+        const Layout layout = self->ComputeLayout();
+        content = layout.content;
+        if (self->spaces_->creating()) {
+          const RECT form = self->StripRects(layout).create_form;
+          in_space_form = ::PtInRect(&form, cursor);
+        }
       }
       const bool in_chrome = self && !::PtInRect(&content, cursor);
       // While the group overview covers the content, IT owns clicks there —
@@ -14774,7 +14777,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
       // Likewise while the native new-tab page covers the content: its own
       // window takes the click and decides where focus goes.
       const HWND page = self ? self->browsers_->content_hwnd() : nullptr;
-      if (!in_chrome && self && !PhiGroupOverview::IsOpen() &&
+      if (!in_chrome && !in_space_form && self && !PhiGroupOverview::IsOpen() &&
           !PhiLibrary::IsOpen() && !PhiScreenshotEditor::IsBoundTo(self) &&
           !PhiScreenshotArea::IsBoundTo(self) &&
           !self->native_pages_->ntp_mounted() && page &&
@@ -15211,6 +15214,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           // before the caps that round it.
           self->services_.sidebar->RaiseReaderPanels(self->slot_.value);
         }
+        self->spaces_->RepositionForm();
         // The screenshot editor covers the card like the reader; the area
         // overlay sits over the page it selects on.
         PhiScreenshotEditor::RaiseIfBoundTo(self);
