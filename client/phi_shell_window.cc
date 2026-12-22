@@ -2740,7 +2740,9 @@ void PhiShellWindow::MenuSplitWithNewTab() {
   const TabId fresh = framework_->OpenTab(browser, "");
   if (fresh.valid()) {
     framework_->ActivateTabById(browser.value, anchor.value);
-    sidebar_->SplitTabsNormalized(browser, anchor, fresh);
+    if (sidebar_->SplitTabsNormalized(browser, anchor, fresh)) {
+      framework_->ActivateTabById(browser.value, fresh.value);
+    }
   }
 }
 
