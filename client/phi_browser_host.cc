@@ -10,6 +10,8 @@
 
 #include "base/logging.h"
 #include "base/no_destructor.h"
+#include "chrome/app/chrome_command_ids.h"
+#include "client/phi_app_menu.h"
 #include "client/phi_dwrite.h"
 #include "ui/base/win/phi_hosted_window.h"
 
@@ -37,6 +39,12 @@ LRESULT CALLBACK BrowserSubclassProc(HWND hwnd, UINT msg, WPARAM wparam,
       ::PostMessageW(::GetParent(hwnd), PhiBrowserHost::kMsgRaiseCaps, 0, 0);
     }
   }
+  if (msg == WM_SYSCOMMAND && wparam == IDC_BOOKMARK_ALL_TABS &&
+      ui::win::IsPhiHostedWindowPresented(hwnd) &&
+      PhiAppMenu::PostAccelerator(ui::win::GetPhiHostedShell(hwnd),
+                                  kCmdBookmarkAllTabs)) {
+    return 0;
+  }
   if (msg == WM_NCDESTROY) {
     // Windows recycles HWND values: a stale map entry would hand a future
     // window this browser's old WNDPROC. Unhook on final destruction.
@@ -46,8 +54,17 @@ LRESULT CALLBACK BrowserSubclassProc(HWND hwnd, UINT msg, WPARAM wparam,
     BrowserBaseProcs().erase(hwnd);
     return result;
   }
-  return base ? ::CallWindowProcW(base, hwnd, msg, wparam, lparam)
-              : ::DefWindowProcW(hwnd, msg, wparam, lparam);
+  const LRESULT result =
+      base ? ::CallWindowProcW(base, hwnd, msg, wparam, lparam)
+           : ::DefWindowProcW(hwnd, msg, wparam, lparam);
+  if (msg == WM_INITMENUPOPUP && ui::win::IsPhiHostedWindowPresented(hwnd)) {
+    const auto menu = reinterpret_cast<HMENU>(wparam);
+    if (menu == ::GetSystemMenu(hwnd, FALSE)) {
+      // Chromium has already refreshed the native menu's command states.
+      PhiAppMenu::RefreshSystemBookmarkAll(ui::win::GetPhiHostedShell(hwnd), menu);
+    }
+  }
+  return result;
 }
 
 // A corner cap: a tiny shell child ABOVE the browser child, shaped (window

@@ -386,6 +386,7 @@ class PhiAppMenu {
   static bool PostAccelerator(HWND shell,
                               UINT command,
                               BrowserId focused_peek = BrowserId{});
+  static void RefreshSystemBookmarkAll(HWND shell, HMENU menu);
 
   // Drops the menu with its top-right corner at SCREEN (x, y) — under the
   // ⋯ button's trailing edge — or top-left when `right_align` is false.
@@ -424,6 +425,7 @@ class PhiAppMenu {
   bool InvokePath(const std::vector<std::string>& path);
 
  private:
+  static PhiAppMenu* ForShell(HWND shell);
   static LRESULT CALLBACK AcceleratorProc(HWND hwnd,
                                           UINT message,
                                           WPARAM wparam,

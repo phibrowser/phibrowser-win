@@ -8257,6 +8257,18 @@
    "zh-Hans": "将为此空间中的 {0} 个标签页添加书签。请输入新文件夹名称。",
    "zh-Hant": "將為此空間中的 {0} 個分頁加入書籤。請輸入新資料夾名稱。"
   },
+  "menuBar.bookmarkAllTabsSpacePromptBody": {
+   "de": "Tabs in „{1}“ als Lesezeichen speichern ({0}). Wähle einen Namen für den neuen Ordner.",
+   "en": "Tabs to bookmark in “{1}” ({0}). Name the new folder.",
+   "es": "Pestañas que se guardarán como marcadores en «{1}» ({0}). Elige un nombre para la carpeta nueva.",
+   "fr": "Onglets à ajouter aux favoris dans « {1} » ({0}). Choisissez le nom du nouveau dossier.",
+   "ja": "「{1}」にブックマークするタブ（{0} 件）。新しいフォルダの名前を入力してください。",
+   "ko": "‘{1}’에 북마크할 탭({0}개). 새 폴더 이름을 입력하세요.",
+   "nl": "Tabbladen om als bladwijzer op te slaan in ‘{1}’ ({0}). Kies een naam voor de nieuwe map.",
+   "pt-BR": "Abas a adicionar aos favoritos em “{1}” ({0}). Escolha um nome para a nova pasta.",
+   "zh-Hans": "将为“{1}”中的 {0} 个标签页添加书签。请输入新文件夹名称。",
+   "zh-Hant": "將為「{1}」中的 {0} 個分頁加入書籤。請輸入新資料夾名稱。"
+  },
   "menuBar.bookmarkManager": {
    "de": "Lesezeichenverwaltung\tCtrl+Shift+O",
    "en": "Bookmark Manager\tCtrl+Shift+O",

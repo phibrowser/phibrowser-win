@@ -895,6 +895,27 @@ void PhiAppMenu::RefreshExtensions() {
   }
 }
 
+PhiAppMenu* PhiAppMenu::ForShell(HWND shell) {
+  DWORD_PTR data = 0;
+  return ::GetWindowSubclass(shell, &AcceleratorProc, kAcceleratorSubclass,
+                             &data)
+             ? reinterpret_cast<PhiAppMenu*>(data)
+             : nullptr;
+}
+
+void PhiAppMenu::RefreshSystemBookmarkAll(HWND shell, HMENU native_menu) {
+  const PhiAppMenu* menu = ForShell(shell);
+  if (!menu) {
+    return;
+  }
+  std::wstring label = menu->Label(kCmdBookmarkAllTabs, "appMenu.bookmarkAllTabs");
+  MENUITEMINFOW info = {sizeof(info)};
+  info.fMask = MIIM_STRING | MIIM_STATE;
+  info.fState = menu->CanBookmarkAllTabs() ? MFS_ENABLED : MFS_GRAYED;
+  info.dwTypeData = label.data();
+  ::SetMenuItemInfoW(native_menu, IDC_BOOKMARK_ALL_TABS, FALSE, &info);
+}
+
 bool PhiAppMenu::PostAccelerator(HWND shell,
                                  UINT command,
                                  BrowserId focused_peek) {
@@ -904,13 +925,10 @@ bool PhiAppMenu::PostAccelerator(HWND shell,
       PhiGroupOverview::IsBoundTo(PhiShellWindow::FromHwnd(shell))) {
     return true;
   }
-  DWORD_PTR data = 0;
-  if (!::GetWindowSubclass(shell, &AcceleratorProc, kAcceleratorSubclass,
-                           &data) ||
-      !AcceleratorMessage()) {
+  PhiAppMenu* menu = ForShell(shell);
+  if (!menu || !AcceleratorMessage()) {
     return false;
   }
-  auto* menu = reinterpret_cast<PhiAppMenu*>(data);
   auto* c = menu->services_;
   const UINT_PTR token = menu->pending_accelerators_.Enqueue(
       {command,
@@ -1523,8 +1541,16 @@ bool PhiAppMenu::OnCommand(UINT id, bool from_accelerator) {
       }
       const std::string space = c->MenuActiveSpace();
       std::wstring name = PhiStr("menuBar.savedTabs");
-      const std::wstring message = PhiStrF("menuBar.bookmarkAllTabsPromptBody",
-                                          {std::to_wstring(pages.size())});
+      const std::wstring count = std::to_wstring(pages.size());
+      const auto spaces = SpaceList();
+      const auto owner =
+          std::find_if(spaces.begin(), spaces.end(),
+                       [&space](const auto& entry) { return entry.id == space; });
+      const std::wstring message =
+          owner == spaces.end()
+              ? PhiStrF("menuBar.bookmarkAllTabsPromptBody", {count})
+              : PhiStrF("menuBar.bookmarkAllTabsSpacePromptBody",
+                        {count, owner->title});
       if (!PhiPromptText(
               c->MenuShellWindow(),
               PhiStr("common.tabAreaContextMenu.bookmarkAllTabsAction"),
