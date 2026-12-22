@@ -9101,6 +9101,9 @@ bool PhiCoordinator::HostSurfacePanel(
   surfaces().Attach(std::make_unique<PhiPeekPanel>(
       browser.value, hwnd, opener_window.value, opener_tab.value, opener,
       framework_, &window_model_, this));
+  // The preview is transient. Only a page explicitly opened as a real tab
+  // should enter Reopen Closed Tab history.
+  framework_->MarkWindowRecordsNothingOnClose(browser.value);
   // The opener's strip did not change, so nothing else re-reads its nav
   // state — and the address field now describes the presented peek's page
   // (PhiShellWindow::PageCommandBrowser): one coalesced rebuild.
