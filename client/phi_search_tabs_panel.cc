@@ -23,6 +23,7 @@
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "client/phi_popover.h"
 #include "client/phi_reader.h"
+#include "client/phi_i18n.h"
 #include "client/phi_theme.h"
 #include "client/phi_shell_window.h"
 
@@ -157,6 +158,29 @@ class Panel : public PhiPopover {
         field_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&FieldProc)));
     ::SendMessageW(field_, EM_SETCUEBANNER, TRUE,
                    reinterpret_cast<LPARAM>(L"Search tabs, bookmarks..."));
+    empty_message_ = ::CreateWindowExW(
+        0, L"STATIC", PhiStr("searchTabs.noMatches"),
+        WS_CHILD | SS_CENTER, Scaled(kPad), Scaled(120),
+        size.cx - Scaled(kPad) * 2, Scaled(24), hwnd(), nullptr,
+        ::GetModuleHandleW(nullptr), nullptr);
+    empty_hint_ = ::CreateWindowExW(
+        0, L"STATIC", PhiStr("searchTabs.escapeHint"),
+        WS_CHILD | SS_CENTER, Scaled(kPad), Scaled(150),
+        size.cx - Scaled(kPad) * 2, Scaled(24), hwnd(), nullptr,
+        ::GetModuleHandleW(nullptr), nullptr);
+    clear_ = ::CreateWindowExW(
+        0, L"BUTTON", PhiStr("searchTabs.clearSearch"),
+        WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON,
+        (size.cx - Scaled(160)) / 2, Scaled(185), Scaled(160), Scaled(32),
+        hwnd(), nullptr, ::GetModuleHandleW(nullptr), nullptr);
+    ::SetWindowLongPtrW(clear_, GWLP_USERDATA,
+                        reinterpret_cast<LONG_PTR>(this));
+    clear_base_proc_ = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(
+        clear_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&ClearProc)));
+    for (HWND child : {empty_message_, empty_hint_, clear_}) {
+      ::SendMessageW(child, WM_SETFONT,
+                     reinterpret_cast<WPARAM>(FieldFont()), TRUE);
+    }
     Show();
     ::SetFocus(field_);
     return true;
@@ -351,6 +375,16 @@ class Panel : public PhiPopover {
       ::GetWindowTextW(field_, buffer.data(), len + 1);
     }
     BuildRows(buffer.data());
+    const bool empty = len > 0 && rows_.empty();
+    const bool became_empty = empty && !empty_visible_;
+    empty_visible_ = empty;
+    for (HWND child : {empty_message_, empty_hint_, clear_}) {
+      ::ShowWindow(child, empty ? SW_SHOWNA : SW_HIDE);
+    }
+    if (became_empty) {
+      ::NotifyWinEvent(EVENT_SYSTEM_ALERT, empty_message_, OBJID_CLIENT,
+                       CHILDID_SELF);
+    }
     Invalidate();
   }
 
@@ -561,6 +595,10 @@ class Panel : public PhiPopover {
         if (!self) {
           break;
         }
+        if (wparam == VK_TAB && self->empty_visible_) {
+          ::SetFocus(self->clear_);
+          return 0;
+        }
         if (wparam == VK_DOWN || wparam == VK_UP) {
           self->MoveSelection(wparam == VK_DOWN ? 1 : -1);
           return 0;
@@ -575,7 +613,7 @@ class Panel : public PhiPopover {
         }
         break;
       case WM_CHAR:
-        if (wparam == VK_RETURN || wparam == VK_ESCAPE) {
+        if (wparam == VK_RETURN || wparam == VK_ESCAPE || wparam == VK_TAB) {
           return 0;  // Handled above; the EDIT would only beep.
         }
         break;
@@ -585,6 +623,32 @@ class Panel : public PhiPopover {
     }
     return ::CallWindowProcW(self->field_base_proc_, hwnd, msg, wparam,
                              lparam);
+  }
+
+  static LRESULT CALLBACK ClearProc(HWND hwnd, UINT msg, WPARAM wparam,
+                                    LPARAM lparam) {
+    Panel* self =
+        reinterpret_cast<Panel*>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (self && msg == WM_KEYDOWN && wparam == VK_ESCAPE) {
+      self->Destroy();
+      return 0;
+    }
+    if (self && msg == WM_KEYDOWN && wparam == VK_TAB) {
+      ::SetFocus(self->field_);
+      return 0;
+    }
+    if (self && msg == WM_KEYDOWN && wparam == VK_RETURN) {
+      ::SendMessageW(hwnd, BM_CLICK, 0, 0);
+      return 0;
+    }
+    if (msg == WM_CHAR &&
+        (wparam == VK_ESCAPE || wparam == VK_TAB || wparam == VK_RETURN)) {
+      return 0;
+    }
+    return self && self->clear_base_proc_
+               ? ::CallWindowProcW(self->clear_base_proc_, hwnd, msg, wparam,
+                                   lparam)
+               : ::DefWindowProcW(hwnd, msg, wparam, lparam);
   }
 
   // The EDIT is a real child control, so WM_COMMAND / WM_CTLCOLOREDIT
@@ -599,7 +663,28 @@ class Panel : public PhiPopover {
           Requery();
           return 0;
         }
+        if (reinterpret_cast<HWND>(l) == clear_ && HIWORD(w) == BN_CLICKED) {
+          *handled = true;
+          ::SetWindowTextW(field_, L"");
+          ::SetFocus(field_);
+          return 0;
+        }
         break;
+      case WM_CTLCOLORSTATIC: {
+        *handled = true;
+        const PhiPalette& colors = palette();
+        HDC dc = reinterpret_cast<HDC>(w);
+        ::SetTextColor(dc, colors.label);
+        ::SetBkColor(dc, colors.card);
+        if (!field_brush_ || field_brush_color_ != colors.card) {
+          if (field_brush_) {
+            ::DeleteObject(field_brush_);
+          }
+          field_brush_ = ::CreateSolidBrush(colors.card);
+          field_brush_color_ = colors.card;
+        }
+        return reinterpret_cast<LRESULT>(field_brush_);
+      }
       case WM_CTLCOLOREDIT: {
         *handled = true;
         const PhiPalette& colors = palette();
@@ -669,6 +754,16 @@ class Panel : public PhiPopover {
                      size.cx - Scaled(kPad) * 4, Scaled(20),
                      SWP_NOZORDER | SWP_NOACTIVATE);
     }
+    if (empty_message_) {
+      ::SetWindowPos(empty_message_, nullptr, Scaled(kPad), Scaled(120),
+                     size.cx - Scaled(kPad) * 2, Scaled(24), SWP_NOZORDER | SWP_NOACTIVATE);
+      ::SetWindowPos(empty_hint_, nullptr, Scaled(kPad), Scaled(150),
+                     size.cx - Scaled(kPad) * 2, Scaled(24), SWP_NOZORDER | SWP_NOACTIVATE);
+      ::SetWindowPos(clear_, nullptr, (size.cx - Scaled(160)) / 2, Scaled(185),
+                     Scaled(160), Scaled(32), SWP_NOZORDER | SWP_NOACTIVATE);
+      for (HWND child : {empty_message_, empty_hint_, clear_})
+        ::SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(FieldFont()), TRUE);
+    }
     BuildHits();
   }
 
@@ -681,7 +776,12 @@ class Panel : public PhiPopover {
   // The controller owns the shell that owns this popup.
   RAW_PTR_EXCLUSION PhiShellWindow* const controller_;
   HWND field_ = nullptr;
+  HWND empty_message_ = nullptr;
+  HWND empty_hint_ = nullptr;
+  HWND clear_ = nullptr;
+  bool empty_visible_ = false;
   WNDPROC field_base_proc_ = nullptr;
+  WNDPROC clear_base_proc_ = nullptr;
   HBRUSH field_brush_ = nullptr;
   COLORREF field_brush_color_ = 0;
   std::vector<Row> open_tabs_;
