@@ -582,6 +582,10 @@ class ChromePrefsHost {
   // Whether the sidebar's bottom bar shows `button`. On by default.
   virtual bool BottomBarShows(PhiBottomButton button) const = 0;
   virtual void SetBottomBarShows(PhiBottomButton button, bool shown) = 0;
+  // The bottom bar's item order (names and the spacer, comma separated);
+  // empty is the default order.
+  virtual std::string BottomBarOrder() const = 0;
+  virtual void SetBottomBarOrder(const std::string& order) = 0;
   // The Mac's GeneralSettings.tabSwitcherIncludesAllSpaces. Off by default.
   virtual bool TabSwitcherIncludesAllSpaces() const = 0;
   // The Mac's GeneralSettings.directionalTabClosingEnabled: the positional
@@ -1838,6 +1842,7 @@ class PhiShellWindow : public PhiHitSource,
     RECT sidebar_downloads{};  // The bottom bar's own Downloads button.
     RECT sidebar_archive{};    // The bottom bar's Archive button.
     RECT memory{}, feedback{}, chat{};
+    RECT bottom_spacer{};  // The gap between the bar's two groups.
     RECT extensions{};     // The puzzle button (in-field / bottom bar / header).
     // The app menu button (⋯): comfortable's toolbar trailing button, the
     // vertical layout's band cluster. Every layout has one — it is the
@@ -2238,6 +2243,28 @@ class PhiShellWindow : public PhiHitSource,
   // sidebar's trailing gutter; live while dragging, persisted on release.
   int sidebar_dip_ = kSidebarWidthDefault;
   bool sidebar_resizing_ = false;
+  // The bottom bar's arrange drag (the Mac's SidebarBottomBarItemDrag): a
+  // press on one of its buttons waits for the release to act as a click,
+  // unless the pointer travels first; then the button lifts, the others
+  // make room as it passes them (`bottom_preview_order_`), a drop on the bar
+  // keeps the new order and a drop off the bar hides the button.
+  struct BottomPress {
+    bool active = false;
+    bool dragging = false;
+    bool remove = false;  // The pointer is off the bar: a drop hides it.
+    ShellBottomItem item = ShellBottomItem::kProfile;
+    POINT down{};
+    POINT at{};
+  };
+  BottomPress bottom_press_;
+  std::vector<int> bottom_preview_order_;  // ShellBottomItem values.
+  bool BeginBottomBarPress(POINT pt);
+  // True while a press or drag is in flight (the move belongs to it).
+  bool MoveBottomBarPress(POINT pt);
+  // `commit` false cancels. True when the press was one of ours.
+  bool EndBottomBarPress(POINT pt, bool commit);
+  void PaintBottomBarGhost(HDC dc, const Layout& layout);
+  std::vector<ShellBottomItem> BottomBarOrder() const;
   // The width the drag started from: past half the minimum the sidebar
   // collapses under the pointer and keeps this width for when it reopens;
   // back above in the same drag it reopens (the Mac's 16d89c80).

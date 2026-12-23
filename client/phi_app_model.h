@@ -247,6 +247,9 @@ struct PhiSettings {
   // The bottom bar's Archive button (Archived Tabs). Windows-only, so no Mac
   // key; off by default, as Auto Archive is.
   bool bottom_bar_archive = false;
+  // The bottom bar's item order (the Mac's sidebarBottomBarOrder): item
+  // names and the spacer, comma separated. Empty is the default order.
+  std::string bottom_bar_order;
   // The Mac's GeneralSettings.topBarShowsChat: comfortable's toolbar Chat
   // capsule (Toolbar Buttons). On by default; this device only.
   bool top_bar_chat = true;

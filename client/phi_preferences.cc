@@ -374,6 +374,10 @@ bool PhiPreferences::BottomBarShows(PhiBottomButton button) const {
   return true;
 }
 
+std::string PhiPreferences::BottomBarOrder() const {
+  return settings_.bottom_bar_order;
+}
+
 bool PhiPreferences::TabSwitcherIncludesAllSpaces() const {
   return settings_.tab_switcher_all_spaces;
 }
@@ -699,6 +703,15 @@ void PhiPreferences::SetBottomBarShows(PhiBottomButton button, bool shown) {
     return;
   }
   *value = shown;
+  MarkDirty();
+  Notify(PreferenceChange::kBottomBar);
+}
+
+void PhiPreferences::SetBottomBarOrder(const std::string& order) {
+  if (order == settings_.bottom_bar_order) {
+    return;
+  }
+  settings_.bottom_bar_order = order;
   MarkDirty();
   Notify(PreferenceChange::kBottomBar);
 }

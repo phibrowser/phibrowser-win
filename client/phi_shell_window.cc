@@ -839,6 +839,7 @@ PhiShellWindow::Layout PhiShellWindow::ToLayout(
   out.memory = PhiToRect(shell.memory);
   out.feedback = PhiToRect(shell.feedback);
   out.chat = PhiToRect(shell.chat);
+  out.bottom_spacer = PhiToRect(shell.bottom_spacer);
   out.extensions = PhiToRect(shell.extensions);
   out.app_menu = PhiToRect(shell.app_menu);
   out.page_icon = PhiToRect(shell.page_icon);
@@ -933,6 +934,14 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
     in.bottom_chat = services_.prefs->BottomBarShows(PhiBottomButton::kChat);
     in.top_bar_chat =
         services_.prefs->BottomBarShows(PhiBottomButton::kTopBarChat);
+  }
+  // The bottom bar's item order: the drag's preview while one is in flight.
+  if (!bottom_preview_order_.empty()) {
+    in.bottom_order = bottom_preview_order_;
+  } else {
+    for (const ShellBottomItem item : BottomBarOrder()) {
+      in.bottom_order.push_back(static_cast<int>(item));
+    }
   }
   in.field_ext_count = field_ext_count_;
   in.ext_pinned_count = ext_pinned_count_;
@@ -4301,6 +4310,10 @@ bool PhiShellWindow::SpacesSidebarCanHostForm(const RECT& form) const {
 }
 
 bool PhiShellWindow::CancelSidebarDrag() {
+  if (bottom_press_.active) {
+    EndBottomBarPress({}, /*commit=*/false);  // Escape drops the lifted button.
+    return true;
+  }
   return sidebar_ && sidebar_->CancelDragEscape();
 }
 
@@ -9129,6 +9142,265 @@ void PhiShellWindow::FinishDoubleClickClose(POINT pt, bool dragged) {
     return;
   }
   sidebar_->Apply(SidebarClose{pending->key, pending->pane});
+}
+
+// --- The bottom bar's arrange drag ---------------------------------------------
+
+std::vector<ShellBottomItem> PhiShellWindow::BottomBarOrder() const {
+  return ShellBottomOrderFromString(
+      services_.prefs ? services_.prefs->BottomBarOrder() : std::string());
+}
+
+namespace {
+
+// The setting that hides a bottom bar item; false for the spacer and the
+// memory chip (the AI suite's, which has no switch).
+bool BottomItemButton(ShellBottomItem item, PhiBottomButton* button) {
+  switch (item) {
+    case ShellBottomItem::kProfile:
+      *button = PhiBottomButton::kProfile;
+      return true;
+    case ShellBottomItem::kDownloads:
+      *button = PhiBottomButton::kDownloads;
+      return true;
+    case ShellBottomItem::kArchive:
+      *button = PhiBottomButton::kArchive;
+      return true;
+    case ShellBottomItem::kFeedback:
+      *button = PhiBottomButton::kFeedback;
+      return true;
+    case ShellBottomItem::kChat:
+      *button = PhiBottomButton::kChat;
+      return true;
+    case ShellBottomItem::kMemory:
+    case ShellBottomItem::kSpacer:
+      return false;
+  }
+  return false;
+}
+
+constexpr int kBottomDragThresholdDip = 4;
+// The room above and below the bar in which a drop still counts as on it
+// (the Mac's arrangeSlop).
+constexpr int kBottomArrangeSlopDip = 12;
+
+}  // namespace
+
+bool PhiShellWindow::BeginBottomBarPress(POINT pt) {
+  if (bottom_press_.active || !services_.prefs || !shell_hwnd_) {
+    return false;
+  }
+  const Layout layout = ComputeLayout();
+  const struct {
+    const RECT& rect;
+    ShellBottomItem item;
+  } items[] = {
+      {layout.sidebar_profile, ShellBottomItem::kProfile},
+      {layout.sidebar_downloads, ShellBottomItem::kDownloads},
+      {layout.memory, ShellBottomItem::kMemory},
+      {layout.sidebar_archive, ShellBottomItem::kArchive},
+      {layout.feedback, ShellBottomItem::kFeedback},
+      {layout.chat, ShellBottomItem::kChat},
+  };
+  for (const auto& entry : items) {
+    if (entry.rect.right > entry.rect.left && ::PtInRect(&entry.rect, pt)) {
+      // Only the docked bar arranges; the memory chip (no hide switch)
+      // keeps its press as a plain click.
+      PhiBottomButton button;
+      if (!BottomItemButton(entry.item, &button)) {
+        return false;
+      }
+      bottom_press_ = BottomPress{};
+      bottom_press_.active = true;
+      bottom_press_.item = entry.item;
+      bottom_press_.down = pt;
+      bottom_press_.at = pt;
+      ::SetCapture(shell_hwnd_);
+      return true;
+    }
+  }
+  return false;
+}
+
+bool PhiShellWindow::MoveBottomBarPress(POINT pt) {
+  if (!bottom_press_.active) {
+    return false;
+  }
+  bottom_press_.at = pt;
+  if (!bottom_press_.dragging) {
+    if (std::hypot(pt.x - bottom_press_.down.x, pt.y - bottom_press_.down.y) <
+        Scaled(kBottomDragThresholdDip)) {
+      return true;
+    }
+    bottom_press_.dragging = true;
+    bottom_preview_order_.clear();
+    for (const ShellBottomItem item : BottomBarOrder()) {
+      bottom_preview_order_.push_back(static_cast<int>(item));
+    }
+  }
+  const Layout layout = ComputeLayout();
+  RECT bar = layout.bottom_bar;
+  ::InflateRect(&bar, 0, Scaled(kBottomArrangeSlopDip));
+  bottom_press_.remove = !::PtInRect(&bar, pt);
+  if (!bottom_press_.remove) {
+    // Places the item before the first other item whose centre lies past
+    // the pointer (the Mac's rule); the spacer counts with its gap's centre.
+    std::vector<ShellBottomItem> order;
+    for (const int value : bottom_preview_order_) {
+      order.push_back(static_cast<ShellBottomItem>(value));
+    }
+    const auto center_of = [&](ShellBottomItem item, int* x) {
+      const RECT* rect = nullptr;
+      switch (item) {
+        case ShellBottomItem::kProfile:
+          rect = &layout.sidebar_profile;
+          break;
+        case ShellBottomItem::kDownloads:
+          rect = &layout.sidebar_downloads;
+          break;
+        case ShellBottomItem::kMemory:
+          rect = &layout.memory;
+          break;
+        case ShellBottomItem::kArchive:
+          rect = &layout.sidebar_archive;
+          break;
+        case ShellBottomItem::kSpacer:
+          rect = &layout.bottom_spacer;
+          break;
+        case ShellBottomItem::kFeedback:
+          rect = &layout.feedback;
+          break;
+        case ShellBottomItem::kChat:
+          rect = &layout.chat;
+          break;
+      }
+      if (!rect || rect->right <= rect->left) {
+        return false;  // Not shown: no centre to compare against.
+      }
+      *x = (rect->left + rect->right) / 2;
+      return true;
+    };
+    std::vector<ShellBottomItem> rest;
+    for (const ShellBottomItem item : order) {
+      if (item != bottom_press_.item) {
+        rest.push_back(item);
+      }
+    }
+    size_t insert_at = rest.size();
+    for (size_t i = 0; i < rest.size(); ++i) {
+      int x = 0;
+      if (center_of(rest[i], &x) && x > pt.x) {
+        insert_at = i;
+        break;
+      }
+    }
+    rest.insert(rest.begin() + static_cast<ptrdiff_t>(insert_at),
+                bottom_press_.item);
+    std::vector<int> next;
+    for (const ShellBottomItem item : rest) {
+      next.push_back(static_cast<int>(item));
+    }
+    bottom_preview_order_ = std::move(next);
+  }
+  if (shell_hwnd_) {
+    RECT repaint = layout.bottom_bar;
+    ::InflateRect(&repaint, Scaled(kBottomArrangeSlopDip) * 4,
+                  Scaled(kBottomArrangeSlopDip) * 4);
+    ::InvalidateRect(shell_hwnd_, &repaint, FALSE);
+  }
+  return true;
+}
+
+bool PhiShellWindow::EndBottomBarPress(POINT pt, bool commit) {
+  if (!bottom_press_.active) {
+    return false;
+  }
+  const BottomPress press = bottom_press_;
+  const std::vector<int> preview = std::move(bottom_preview_order_);
+  bottom_press_ = BottomPress{};
+  bottom_preview_order_.clear();
+  if (shell_hwnd_ && ::GetCapture() == shell_hwnd_) {
+    ::ReleaseCapture();
+  }
+  if (commit && press.dragging && services_.prefs) {
+    PhiBottomButton button;
+    if (press.remove && BottomItemButton(press.item, &button)) {
+      services_.prefs->SetBottomBarShows(button, false);
+    } else if (!press.remove && !preview.empty()) {
+      std::vector<ShellBottomItem> order;
+      for (const int value : preview) {
+        order.push_back(static_cast<ShellBottomItem>(value));
+      }
+      services_.prefs->SetBottomBarOrder(ShellBottomOrderToString(order));
+    }
+  }
+  RefreshLayoutInputs();
+  if (shell_hwnd_) {
+    ::InvalidateRect(shell_hwnd_, nullptr, FALSE);
+  }
+  if (commit && !press.dragging) {
+    // A press without a drag is the click it always was.
+    TakeKeyboardForSidebarPress(pt);
+    NoteRowPress(pt);
+    OnChromeClick(pt.x, pt.y);
+  }
+  return true;
+}
+
+void PhiShellWindow::PaintBottomBarGhost(HDC dc, const Layout& layout) {
+  // The lifted button: its slot's size, centred on the pointer on the bar's
+  // row, drawn as a wash with its glyph or label. Over the removal zone it
+  // is dimmer, the way the Mac's drag image fades off the bar.
+  const RECT* slot = nullptr;
+  const wchar_t* glyph = nullptr;
+  const char* label_key = nullptr;
+  switch (bottom_press_.item) {
+    case ShellBottomItem::kProfile:
+      slot = &layout.sidebar_profile;
+      glyph = fluent::kContact;
+      break;
+    case ShellBottomItem::kDownloads:
+      slot = &layout.sidebar_downloads;
+      glyph = fluent::kDownload;
+      break;
+    case ShellBottomItem::kArchive:
+      slot = &layout.sidebar_archive;
+      glyph = L"\uE7B8";
+      break;
+    case ShellBottomItem::kFeedback:
+      slot = &layout.feedback;
+      label_key = "appMenu.reportIssue";
+      break;
+    case ShellBottomItem::kChat:
+      slot = &layout.chat;
+      label_key = "sidebar.chat";
+      break;
+    case ShellBottomItem::kMemory:
+    case ShellBottomItem::kSpacer:
+      return;
+  }
+  const int w = slot && slot->right > slot->left ? slot->right - slot->left
+                                                 : Scaled(32);
+  const int h = slot && slot->bottom > slot->top ? slot->bottom - slot->top
+                                                 : Scaled(32);
+  const POINT at = bottom_press_.at;
+  const RECT rc = {at.x - w / 2, at.y - h / 2, at.x - w / 2 + w,
+                   at.y - h / 2 + h};
+  const PhiPalette& palette = CurrentPalette();
+  const COLORREF fill =
+      PhiBlend(palette.accent, palette.ground_top, bottom_press_.remove ? 40 : 90);
+  PhiFillRounded(dc, rc, fill, Scaled(8));
+  ::SetBkMode(dc, TRANSPARENT);
+  ::SetTextColor(dc, palette.label);
+  if (glyph) {
+    PhiPaintIconButton(dc, rc, glyph, PhiButtonState::kRest, palette,
+                       palette.label, Scaled(fluent::kIconToolbar),
+                       Scaled(fluent::kButtonRadius));
+  } else if (label_key) {
+    RECT text = rc;
+    PhiDrawTextAA(dc, PhiStr(label_key), -1, &text,
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+  }
 }
 
 void PhiShellWindow::OnChromeClick(int x, int y) {
@@ -14226,9 +14498,36 @@ void PhiShellWindow::ShowBookmarkBarMenu(RECT anchor,
 }
 
 void PhiShellWindow::PaintChrome(HDC dc,
-                                 const Layout& layout,
+                                 const Layout& layout_in,
                                  const PhiPalette& palette,
                                  bool include_child_controls) {
+  // A bottom bar button being dragged leaves its slot empty: the ghost at
+  // the pointer stands for it (PaintBottomBarGhost).
+  Layout layout = layout_in;
+  if (bottom_press_.dragging) {
+    switch (bottom_press_.item) {
+      case ShellBottomItem::kProfile:
+        layout.sidebar_profile = RECT{};
+        break;
+      case ShellBottomItem::kDownloads:
+        layout.sidebar_downloads = RECT{};
+        break;
+      case ShellBottomItem::kMemory:
+        layout.memory = RECT{};
+        break;
+      case ShellBottomItem::kArchive:
+        layout.sidebar_archive = RECT{};
+        break;
+      case ShellBottomItem::kFeedback:
+        layout.feedback = RECT{};
+        break;
+      case ShellBottomItem::kChat:
+        layout.chat = RECT{};
+        break;
+      case ShellBottomItem::kSpacer:
+        break;
+    }
+  }
   // The address row's palette: the page's own colour while the row follows
   // it (ActivePageColor), CurrentPalette otherwise. A control takes the
   // palette of the row it stands in -- the comfortable strip row keeps the
@@ -14907,6 +15206,10 @@ void PhiShellWindow::PaintChrome(HDC dc,
     }
   }
 
+  if (bottom_press_.dragging) {
+    PaintBottomBarGhost(dc, layout_in);
+  }
+
   // The Space hover card floats over the window as a popup, the way the
   // Mac's panel does; it is measured with this DC's font. While the
   // floating panel is up the card is the PANEL's (its strip is the one on
@@ -15393,6 +15696,10 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           self->DragSidecarPaneEdge(pt.x);
           return 0;
         }
+        if (self->MoveBottomBarPress(pt)) {
+          self->UpdateChromeTip(std::wstring());
+          return 0;
+        }
         if ((wparam & MK_LBUTTON) && self->sidebar_->drag_armed()) {
           self->sidebar_->UpdateDrag(pt);
           self->UpdateChromeTip(std::wstring());
@@ -15576,6 +15883,9 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           self->BeginSidecarPaneResize(pt.x);
           return 0;
         }
+        if (self->BeginBottomBarPress(pt)) {
+          return 0;  // Acts as a click on release, unless dragged.
+        }
         self->TakeKeyboardForSidebarPress(pt);
         self->NoteRowPress(pt);
         self->OnChromeClick(pt.x, pt.y);
@@ -15631,6 +15941,10 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
       return ::DefWindowProcW(hwnd, msg, wparam, lparam);
     case WM_LBUTTONUP:
       if (self) {
+        if (self->EndBottomBarPress({GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)},
+                                    /*commit=*/true)) {
+          return 0;
+        }
         if (self->mini_player_ && self->mini_player_->dragging() &&
             self->mini_player_->OnButtonUp(
                 self->ComputeLayout().media_card,
@@ -15680,6 +15994,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         if (self->sidecar_resizing_) {
           self->EndSidecarPaneResize();  // Keeps the width it reached.
         }
+        self->EndBottomBarPress({}, /*commit=*/false);
         self->sidebar_->AbortDrag();
       }
       return ::DefWindowProcW(hwnd, msg, wparam, lparam);

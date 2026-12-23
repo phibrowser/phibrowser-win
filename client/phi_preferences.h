@@ -130,6 +130,8 @@ class PhiPreferences : public ChromePrefsHost {
   bool KeepPinnedTabsLoaded() const override;
   bool BottomBarShows(PhiBottomButton button) const override;
   void SetBottomBarShows(PhiBottomButton button, bool shown) override;
+  std::string BottomBarOrder() const override;
+  void SetBottomBarOrder(const std::string& order) override;
   bool TabSwitcherIncludesAllSpaces() const override;
   bool DirectionalTabClosing() const override;
   bool GroupTabsOpenedFromLinks() const override;

@@ -590,58 +590,104 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     out.tabs_top = out.new_tab_row.bottom + scaled(kTabRowGap);
   }
 
-  // The bottom bar: the profile button, downloads (and the memory chip
-  // while the AI suite is on) leading, the Feedback pill trailing.
+  // The bottom bar: the user's item order (default: the profile button,
+  // downloads, the memory chip while the AI suite is on and Archive leading;
+  // then the spacer; then the Feedback pill and the Chat capsule trailing,
+  // as the Mac's SidebarBottomBar). Items before the spacer pack from the
+  // left edge, the ones after it from the right edge. A hidden item leaves
+  // no slot.
   out.bottom_bar = {0, bar_top, sidebar, bar_top + bar_h};
   out.media_card = media_top < switcher_top
                        ? SidebarRect{0, media_top, sidebar, switcher_top}
                        : SidebarRect{};
   const int bar_mid = bar_top + bar_h / 2;
-  int bx = inset;
-  // The profile (avatar) button leads, as the Mac's SidebarBottomBar does
-  // (ProfileButton at x 8, then its 4 dip gap): the same 32 dip hit box
-  // as its neighbours, the 24 dip disc centred in it by the painter.
-  if (in.bottom_profile) {
-    out.sidebar_profile = {bx, bar_mid - btn / 2, bx + btn, bar_mid + btn / 2};
-    bx += btn + btn_gap;
-  }
-  // Downloads next, as the board draws it — its own slot, beside the tool
-  // cluster's copy in the address row — then the memory chip.
-  if (in.bottom_downloads) {
-    out.sidebar_downloads = {bx, bar_mid - btn / 2, bx + btn,
-                             bar_mid + btn / 2};
-    bx += btn + btn_gap;
-  }
-  if (in.ai_enabled) {
-    out.memory = {bx, bar_mid - btn / 2, bx + btn, bar_mid + btn / 2};
-    bx += btn + btn_gap;
-  }
-  int br = sidebar - inset;
-  if (bar_chat) {
-    const int chat_top = bar_mid - scaled(kPillHeight) / 2;
-    out.chat = {br - scaled(kChatWidth), chat_top, br,
-                chat_top + scaled(kPillHeight)};
-    br = out.chat.left - btn_gap;
-  }
-  // Feedback trails as an outlined capsule (Figma Frame 48).
-  if (in.bottom_feedback) {
-    const int feedback_top = bar_mid - scaled(kPillHeight) / 2;
-    out.feedback = {br - scaled(kFeedbackPillWidth), feedback_top, br,
-                    feedback_top + scaled(kPillHeight)};
-  }
-  // The Archive button closes the left group, and only where it fits: at
-  // the narrowest sidebar the left group would otherwise run into Chat and
-  // Feedback, which do not make room. Only the bar's own Chat counts:
-  // Balanced's is the header capsule, far to the right.
-  if (in.bottom_archive) {
-    const int right_edge = !out.feedback.empty() ? out.feedback.left
-                           : bar_chat            ? out.chat.left
-                                                 : sidebar - inset;
-    if (bx + btn <= right_edge - btn_gap) {
-      out.sidebar_archive = {bx, bar_mid - btn / 2, bx + btn,
-                             bar_mid + btn / 2};
+  std::vector<ShellBottomItem> order;
+  for (const int value : in.bottom_order) {
+    if (value >= 0 && value < kShellBottomItemCount) {
+      order.push_back(static_cast<ShellBottomItem>(value));
     }
   }
+  if (order.size() != static_cast<size_t>(kShellBottomItemCount)) {
+    order = ShellBottomOrderFromString(std::string());
+  }
+  const auto item_shown = [&](ShellBottomItem item, bool with_archive) {
+    switch (item) {
+      case ShellBottomItem::kProfile:
+        return in.bottom_profile;
+      case ShellBottomItem::kDownloads:
+        return in.bottom_downloads;
+      case ShellBottomItem::kMemory:
+        return in.ai_enabled;
+      case ShellBottomItem::kArchive:
+        return in.bottom_archive && with_archive;
+      case ShellBottomItem::kFeedback:
+        return in.bottom_feedback;
+      case ShellBottomItem::kChat:
+        return bar_chat;
+      case ShellBottomItem::kSpacer:
+        return false;
+    }
+    return false;
+  };
+  const auto item_width = [&](ShellBottomItem item) {
+    switch (item) {
+      case ShellBottomItem::kChat:
+        return scaled(kChatWidth);
+      case ShellBottomItem::kFeedback:
+        return scaled(kFeedbackPillWidth);
+      default:
+        return btn;
+    }
+  };
+  const auto item_rect = [&](ShellBottomItem item, int left) {
+    const int w = item_width(item);
+    const bool pill = item == ShellBottomItem::kChat ||
+                      item == ShellBottomItem::kFeedback;
+    const int h = pill ? scaled(kPillHeight) : btn;
+    return SidebarRect{left, bar_mid - h / 2, left + w, bar_mid - h / 2 + h};
+  };
+  const auto place_items = [&](bool with_archive, SidebarRect* rects,
+                               int* left_end, int* right_start) {
+    const auto spacer = std::find(order.begin(), order.end(),
+                                  ShellBottomItem::kSpacer);
+    int x = inset;
+    for (auto it = order.begin(); it != spacer; ++it) {
+      if (item_shown(*it, with_archive)) {
+        rects[static_cast<int>(*it)] = item_rect(*it, x);
+        x += item_width(*it) + btn_gap;
+      }
+    }
+    int r = sidebar - inset;
+    for (auto it = order.end(); it != spacer + 1;) {
+      --it;
+      if (item_shown(*it, with_archive)) {
+        rects[static_cast<int>(*it)] = item_rect(*it, r - item_width(*it));
+        r -= item_width(*it) + btn_gap;
+      }
+    }
+    *left_end = x - btn_gap;
+    *right_start = r + btn_gap;
+  };
+  SidebarRect rects[kShellBottomItemCount] = {};
+  int left_end = inset;
+  int right_start = sidebar - inset;
+  place_items(/*with_archive=*/true, rects, &left_end, &right_start);
+  if (in.bottom_archive && left_end + btn_gap > right_start) {
+    // The Archive button goes where it fits: at the narrowest sidebar the
+    // groups would run into each other (the other items do not make room).
+    for (SidebarRect& rect : rects) {
+      rect = SidebarRect{};
+    }
+    place_items(/*with_archive=*/false, rects, &left_end, &right_start);
+  }
+  out.sidebar_profile = rects[static_cast<int>(ShellBottomItem::kProfile)];
+  out.sidebar_downloads = rects[static_cast<int>(ShellBottomItem::kDownloads)];
+  out.memory = rects[static_cast<int>(ShellBottomItem::kMemory)];
+  out.sidebar_archive = rects[static_cast<int>(ShellBottomItem::kArchive)];
+  out.feedback = rects[static_cast<int>(ShellBottomItem::kFeedback)];
+  out.chat = rects[static_cast<int>(ShellBottomItem::kChat)];
+  out.bottom_spacer = {std::min(left_end, right_start), bar_top,
+                       std::max(left_end, right_start), bar_top + bar_h};
 
   out.tabs_left = inset;
   out.tabs_limit = media_top - scaled(kFavoritesSpacer);
@@ -669,11 +715,84 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     out.sidebar_downloads = zero;
     out.sidebar_archive = zero;
     out.memory = zero;
+    out.bottom_spacer = zero;
     out.feedback = zero;
     if (performance) {
       out.chat = zero;  // The header's capsule stays with the header.
     }
     out.tabs_limit = out.tabs_top;  // No tab rows either.
+  }
+  return out;
+}
+
+const char* ShellBottomItemName(ShellBottomItem item) {
+  switch (item) {
+    case ShellBottomItem::kProfile:
+      return "profile";
+    case ShellBottomItem::kDownloads:
+      return "downloads";
+    case ShellBottomItem::kMemory:
+      return "memory";
+    case ShellBottomItem::kArchive:
+      return "archive";
+    case ShellBottomItem::kSpacer:
+      return "spacer";
+    case ShellBottomItem::kFeedback:
+      return "feedback";
+    case ShellBottomItem::kChat:
+      return "chat";
+  }
+  return "";
+}
+
+std::vector<ShellBottomItem> ShellBottomOrderFromString(
+    const std::string& stored) {
+  std::vector<ShellBottomItem> order;
+  size_t start = 0;
+  while (start <= stored.size()) {
+    size_t end = stored.find(',', start);
+    if (end == std::string::npos) {
+      end = stored.size();
+    }
+    const std::string name = stored.substr(start, end - start);
+    for (int i = 0; i < kShellBottomItemCount; ++i) {
+      const auto item = static_cast<ShellBottomItem>(i);
+      if (name == ShellBottomItemName(item) &&
+          std::find(order.begin(), order.end(), item) == order.end()) {
+        order.push_back(item);
+      }
+    }
+    start = end + 1;
+  }
+  // Items the string lacks take their place after their predecessor in the
+  // default order (or lead, with none).
+  for (int i = 0; i < kShellBottomItemCount; ++i) {
+    const auto item = static_cast<ShellBottomItem>(i);
+    if (std::find(order.begin(), order.end(), item) != order.end()) {
+      continue;
+    }
+    size_t position = 0;
+    for (int j = i - 1; j >= 0; --j) {
+      const auto it = std::find(order.begin(), order.end(),
+                                static_cast<ShellBottomItem>(j));
+      if (it != order.end()) {
+        position = static_cast<size_t>(it - order.begin()) + 1;
+        break;
+      }
+    }
+    order.insert(order.begin() + static_cast<ptrdiff_t>(position), item);
+  }
+  return order;
+}
+
+std::string ShellBottomOrderToString(
+    const std::vector<ShellBottomItem>& order) {
+  std::string out;
+  for (const ShellBottomItem item : order) {
+    if (!out.empty()) {
+      out += ',';
+    }
+    out += ShellBottomItemName(item);
   }
   return out;
 }

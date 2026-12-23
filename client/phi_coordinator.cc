@@ -5609,6 +5609,14 @@ void PhiCoordinator::SetBottomBarShows(PhiBottomButton button, bool shown) {
   preferences_.SetBottomBarShows(button, shown);
 }
 
+std::string PhiCoordinator::BottomBarOrder() const {
+  return preferences_.BottomBarOrder();
+}
+
+void PhiCoordinator::SetBottomBarOrder(const std::string& order) {
+  preferences_.SetBottomBarOrder(order);
+}
+
 bool PhiCoordinator::DirectionalTabClosing() const {
   return preferences_.DirectionalTabClosing();
 }

@@ -158,6 +158,9 @@ void DecodePreferences(const base::DictValue& dict, PhiSettings* out) {
                              .value_or(out->bottom_bar_chat);
   out->bottom_bar_archive = dict.FindBool("sidebarBottomBarShowsArchive")
                                 .value_or(out->bottom_bar_archive);
+  if (const std::string* order = dict.FindString("sidebarBottomBarOrder")) {
+    out->bottom_bar_order = *order;
+  }
   out->top_bar_chat =
       dict.FindBool("topBarShowsChat").value_or(out->top_bar_chat);
   out->double_click_to_close_tabs =
@@ -462,6 +465,7 @@ base::DictValue PhiStoreTraits<PhiSettings>::Encode(const PhiSettings& value) {
   root.Set("sidebarBottomBarShowsFeedback", value.bottom_bar_feedback);
   root.Set("sidebarBottomBarShowsChat", value.bottom_bar_chat);
   root.Set("sidebarBottomBarShowsArchive", value.bottom_bar_archive);
+  root.Set("sidebarBottomBarOrder", value.bottom_bar_order);
   root.Set("topBarShowsChat", value.top_bar_chat);
   root.Set("doubleClickToCloseTabs", value.double_click_to_close_tabs);
   root.Set("tabSwitcherIncludesAllSpaces", value.tab_switcher_all_spaces);

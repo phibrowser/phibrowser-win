@@ -5,6 +5,7 @@
 #define PHIBROWSER_WIN_CLIENT_PHI_SHELL_LAYOUT_H_
 
 #include <string>
+#include <vector>
 
 #include "client/phi_sidebar_layout.h"
 
@@ -171,6 +172,30 @@ int ShellScaled(int design_units, int dpi);
 // compare one turn's inputs with the last and skip the recompute — the
 // cache key (lane 3 §3.2: the layout used to be re-derived, with DPI
 // queries and host round-trips, eight times per pointer move).
+// The sidebar bottom bar's items in their default order (the Mac's
+// SidebarBottomBarItem). The spacer splits the buttons kept at the left
+// edge from those kept at the right; the user drags buttons to reorder them
+// (a drop across the spacer moves one to the other side).
+enum class ShellBottomItem : int {
+  kProfile,
+  kDownloads,
+  kMemory,
+  kArchive,
+  kSpacer,
+  kFeedback,
+  kChat,
+};
+inline constexpr int kShellBottomItemCount = 7;
+
+// The stored order ("profile,downloads,…") as items, every item exactly once:
+// unknown or repeated names are dropped, and an item the string lacks (one
+// added later) takes its place after its predecessor in the default order,
+// as the Mac's SidebarBottomBarItem.order(from:) does.
+std::vector<ShellBottomItem> ShellBottomOrderFromString(
+    const std::string& stored);
+std::string ShellBottomOrderToString(const std::vector<ShellBottomItem>& order);
+const char* ShellBottomItemName(ShellBottomItem item);
+
 struct ShellLayoutInputs {
   PhiLayoutMode mode = PhiLayoutMode::kBalanced;
   int client_width = 0;
@@ -199,6 +224,9 @@ struct ShellLayoutInputs {
   // The Chat capsule in performance's bar (sidebarBottomBarShowsChat); the
   // other layouts keep Chat in the address row, where this does not reach.
   bool bottom_chat = true;
+  // The bottom bar's item order (ShellBottomItem values); empty is the
+  // default order. A drag in flight puts its preview here.
+  std::vector<int> bottom_order;
   // The Chat capsule in comfortable's toolbar (the Mac's topBarShowsChat,
   // the tab strip menu's Toolbar Buttons). Hidden, it leaves no slot: the
   // cluster closes up to the card's edge. Balanced does not read it.
@@ -274,6 +302,7 @@ struct ShellLayoutInputs {
            a.bottom_feedback == b.bottom_feedback &&
            a.bottom_archive == b.bottom_archive &&
            a.bottom_chat == b.bottom_chat &&
+           a.bottom_order == b.bottom_order &&
            a.top_bar_chat == b.top_bar_chat &&
            a.field_ext_count == b.field_ext_count &&
            a.ext_pinned_count == b.ext_pinned_count &&
@@ -373,6 +402,9 @@ struct ShellLayout {
   // The Archive button: empty when hidden or when it does not fit.
   SidebarRect sidebar_archive;
   SidebarRect memory, feedback, chat;
+  // The gap between the bar's left and right groups (the spacer): where a
+  // dragged button drops to cross from one group to the other.
+  SidebarRect bottom_spacer;
   SidebarRect extensions;  // The puzzle button.
   // The app menu button (⋯, docs/windows-native-ui.md §3): comfortable's
   // toolbar trailing button; the vertical layout's band cluster.
