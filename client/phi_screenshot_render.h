@@ -53,7 +53,8 @@ class PhiScreenshotPainter {
   void Draw(ID2D1RenderTarget* target,
             ID2D1Bitmap* image_bitmap,
             const PhiScreenshotDocument::State& state,
-            uint64_t skip_id);
+            uint64_t skip_id,
+            bool white_backdrop = false);
   // Draws one annotation.
   void DrawAnnotation(ID2D1RenderTarget* target,
                       const PhiScreenshotImage& image,
@@ -63,9 +64,12 @@ class PhiScreenshotPainter {
   // an empty text measures one line.
   double TextHeight(const PhiAnnotation& a);
 
-  // The flattened document at source size on a white backdrop, opaque.
+  // The flattened document at source size. `opaque` puts a white backdrop
+  // under transparent pixels (a rounded area capture's corners), as JPG and
+  // PDF need; without it a PNG keeps them transparent.
   bool Flatten(const PhiScreenshotDocument::State& state,
-               PhiScreenshotImage* out);
+               PhiScreenshotImage* out,
+               bool opaque = true);
 
  private:
   Microsoft::WRL::ComPtr<IDWriteTextLayout> Layout(const PhiAnnotation& a);
@@ -75,13 +79,17 @@ class PhiScreenshotPainter {
   Microsoft::WRL::ComPtr<ID2D1StrokeStyle> round_;
 };
 
+// The PNG bytes for `image`: 24-bit when fully opaque, else 32-bit with its
+// alpha. False on failure.
+bool PhiScreenshotEncodePng(const PhiScreenshotImage& image, std::string* png);
+
 // Copies the image as PNG and a Windows bitmap. Pass the matching PNG when
 // it already exists, or encode the supplied pixels when copying an edit.
 bool PhiScreenshotCopyImage(HWND owner,
                             const PhiScreenshotImage& image,
                             const std::string& capture_png = {});
 
-// Writes the flattened, opaque `image` to `path` as `format` (PNG lossless,
+// Writes the flattened `image` to `path` as `format` (PNG lossless,
 // JPG quality 0.9, PDF one page at a point per pixel), through a temporary
 // file renamed over the target. False with `error` set on failure.
 bool PhiScreenshotWriteFile(const PhiScreenshotImage& image,

@@ -149,6 +149,15 @@ struct PhiScreenshotImage {
 };
 using PhiScreenshotImageRef = std::shared_ptr<const PhiScreenshotImage>;
 
+// Clears the four corners of `image` to a quarter circle of `radius` px
+// (the Mac's 12 pt rounded area captures): premultiplied alpha, with a
+// one-pixel antialiased edge. The radius is limited to half the shorter
+// side; a non-positive radius changes nothing.
+void PhiScreenshotRoundCorners(PhiScreenshotImage* image, double radius);
+
+// True when every pixel is fully opaque.
+bool PhiScreenshotIsOpaque(const PhiScreenshotImage& image);
+
 enum class PhiAnnotationKind {
   kArrow,
   kFreehand,

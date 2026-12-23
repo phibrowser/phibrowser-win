@@ -46,6 +46,8 @@ constexpr UINT kMsgFinish = WM_APP + 42;     // wparam op
 constexpr UINT kMsgOpenEditor = WM_APP + 43; // lparam PendingEditor*
 constexpr UINT_PTR kTickTimer = 1;
 constexpr int kSaveToastMs = 6000;
+// The corner radius baked into an area capture, in CSS px (the Mac's 12 pt).
+constexpr double kAreaCornerCssPx = 12;
 // The longest discovery document the lookup accepts.
 constexpr size_t kMaxDiscovery = 8u << 20;
 
@@ -607,6 +609,21 @@ class Capture : public phi_framework::PhiDevToolsClient,
     if (!image) {
       Fail("decode_failed");
       return;
+    }
+    if (area() && clip_.width > 0) {
+      // The Mac's rounded area captures (cece4cdb): 12 CSS px corners baked
+      // into the PNG, so the clipboard, Save and the editor all carry them.
+      auto rounded = std::make_shared<PhiScreenshotImage>(*image);
+      PhiScreenshotRoundCorners(
+          rounded.get(), kAreaCornerCssPx * rounded->width / clip_.width);
+      std::string encoded;
+      if (PhiScreenshotEncodePng(*rounded, &encoded) &&
+          PhiScreenshotValidatePng(encoded).ok) {
+        png_ = std::move(encoded);
+        image = std::move(rounded);
+      } else {
+        LOG(WARNING) << "page screenshot: rounding failed, square corners";
+      }
     }
     if (finished_ || ::GetTickCount64() - started_ >
                          static_cast<uint64_t>(kPhiScreenshotBudgetMs)) {

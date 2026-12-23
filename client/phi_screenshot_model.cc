@@ -795,4 +795,52 @@ bool PhiScreenshotDocument::Redo() {
   return true;
 }
 
+void PhiScreenshotRoundCorners(PhiScreenshotImage* image, double radius) {
+  if (!image || image->width <= 0 || image->height <= 0 || radius <= 0 ||
+      image->bgra.size() <
+          static_cast<size_t>(image->width) * image->height * 4) {
+    return;
+  }
+  radius = std::min({radius, image->width / 2.0, image->height / 2.0});
+  const int reach = static_cast<int>(std::ceil(radius));
+  for (int dy = 0; dy < reach; ++dy) {
+    for (int dx = 0; dx < reach; ++dx) {
+      // Distance of this pixel's centre from the corner circle's centre,
+      // measured in the top-left quadrant and mirrored to the others.
+      const double cx = radius - (dx + 0.5);
+      const double cy = radius - (dy + 0.5);
+      const double coverage =
+          std::clamp(radius - std::sqrt(cx * cx + cy * cy) + 0.5, 0.0, 1.0);
+      if (coverage >= 1.0) {
+        continue;
+      }
+      const int xs[2] = {dx, image->width - 1 - dx};
+      const int ys[2] = {dy, image->height - 1 - dy};
+      for (int yi = 0; yi < 2; ++yi) {
+        for (int xi = 0; xi < 2; ++xi) {
+          const int y = ys[yi];
+          const int x = xs[xi];
+          if ((yi == 1 && ys[0] == ys[1]) || (xi == 1 && xs[0] == xs[1])) {
+            continue;  // A tiny image meets its own mirror.
+          }
+          uint8_t* px = image->bgra.data() +
+                        (static_cast<size_t>(y) * image->width + x) * 4;
+          for (int c = 0; c < 4; ++c) {
+            px[c] = static_cast<uint8_t>(px[c] * coverage + 0.5);
+          }
+        }
+      }
+    }
+  }
+}
+
+bool PhiScreenshotIsOpaque(const PhiScreenshotImage& image) {
+  for (size_t i = 3; i < image.bgra.size(); i += 4) {
+    if (image.bgra[i] != 0xFF) {
+      return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace phi_client

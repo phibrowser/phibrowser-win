@@ -99,15 +99,34 @@ bool EncodeWic(const PhiScreenshotImage& image,
     value.fltVal = 0.9f;
     options->Write(1, &option, &value);
   }
-  WICPixelFormatGUID format = GUID_WICPixelFormat24bppBGR;
-  std::vector<uint8_t> rows = ToBgr24(image);
+  // A PNG with transparent pixels (a rounded area capture) keeps its alpha;
+  // anything fully opaque, and every JPG, stays 24-bit as before.
+  const bool alpha = !jpeg && !PhiScreenshotIsOpaque(image);
+  const GUID wanted =
+      alpha ? GUID_WICPixelFormat32bppBGRA : GUID_WICPixelFormat24bppBGR;
+  WICPixelFormatGUID format = wanted;
+  std::vector<uint8_t> rows;
+  if (alpha) {
+    // Premultiplied → straight BGRA.
+    rows = image.bgra;
+    for (size_t i = 0; i + 3 < rows.size(); i += 4) {
+      const uint8_t a = rows[i + 3];
+      if (a != 0 && a != 0xFF) {
+        for (size_t c = 0; c < 3; ++c) {
+          rows[i + c] = static_cast<uint8_t>(
+              std::min(255, (rows[i + c] * 255 + a / 2) / a));
+        }
+      }
+    }
+  } else {
+    rows = ToBgr24(image);
+  }
+  const UINT stride = static_cast<UINT>(image.width) * (alpha ? 4 : 3);
   if (FAILED(frame->Initialize(options.Get())) ||
       FAILED(frame->SetSize(static_cast<UINT>(image.width),
                             static_cast<UINT>(image.height))) ||
-      FAILED(frame->SetPixelFormat(&format)) ||
-      format != GUID_WICPixelFormat24bppBGR ||
-      FAILED(frame->WritePixels(static_cast<UINT>(image.height),
-                                static_cast<UINT>(image.width) * 3,
+      FAILED(frame->SetPixelFormat(&format)) || format != wanted ||
+      FAILED(frame->WritePixels(static_cast<UINT>(image.height), stride,
                                 static_cast<UINT>(rows.size()), rows.data())) ||
       FAILED(frame->Commit()) || FAILED(encoder->Commit())) {
     return false;
@@ -383,14 +402,17 @@ void PhiScreenshotPainter::DrawAnnotation(ID2D1RenderTarget* target,
 void PhiScreenshotPainter::Draw(ID2D1RenderTarget* target,
                                 ID2D1Bitmap* image_bitmap,
                                 const PhiScreenshotDocument::State& state,
-                                uint64_t skip_id) {
+                                uint64_t skip_id,
+                                bool white_backdrop) {
   const PhiScreenshotImage& image = *state.image;
   const D2D1_RECT_F canvas = D2D1::RectF(0, 0, static_cast<float>(image.width),
                                          static_cast<float>(image.height));
-  ComPtr<ID2D1SolidColorBrush> white;
-  target->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &white);
-  if (white) {
-    target->FillRectangle(canvas, white.Get());
+  if (white_backdrop) {
+    ComPtr<ID2D1SolidColorBrush> white;
+    target->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &white);
+    if (white) {
+      target->FillRectangle(canvas, white.Get());
+    }
   }
   if (image_bitmap) {
     target->DrawBitmap(image_bitmap, canvas, 1.0f,
@@ -408,7 +430,8 @@ void PhiScreenshotPainter::Draw(ID2D1RenderTarget* target,
 }
 
 bool PhiScreenshotPainter::Flatten(const PhiScreenshotDocument::State& state,
-                                   PhiScreenshotImage* out) {
+                                   PhiScreenshotImage* out,
+                                   bool opaque) {
   ComPtr<IWICImagingFactory> wic = Wic();
   const PhiScreenshotImage& image = *state.image;
   ComPtr<IWICBitmap> bitmap;
@@ -429,9 +452,9 @@ bool PhiScreenshotPainter::Flatten(const PhiScreenshotDocument::State& state,
     return false;
   }
   target->BeginDraw();
-  target->Clear(D2D1::ColorF(1, 1, 1, 1));
+  target->Clear(opaque ? D2D1::ColorF(1, 1, 1, 1) : D2D1::ColorF(0, 0, 0, 0));
   ComPtr<ID2D1Bitmap> source = Upload(target.Get(), image);
-  Draw(target.Get(), source.Get(), state, 0);
+  Draw(target.Get(), source.Get(), state, 0, opaque);
   if (FAILED(target->EndDraw())) {
     return false;
   }
@@ -443,9 +466,11 @@ bool PhiScreenshotPainter::Flatten(const PhiScreenshotDocument::State& state,
                                 out->bgra.data()))) {
     return false;
   }
-  // The white backdrop makes every pixel opaque; settle the rounding.
-  for (size_t i = 3; i < out->bgra.size(); i += 4) {
-    out->bgra[i] = 0xFF;
+  if (opaque) {
+    // The white backdrop makes every pixel opaque; settle the rounding.
+    for (size_t i = 3; i < out->bgra.size(); i += 4) {
+      out->bgra[i] = 0xFF;
+    }
   }
   return true;
 }
@@ -550,6 +575,11 @@ std::string PhiScreenshotPdf(const PhiScreenshotImage& image) {
   pdf += "trailer\n<< /Size " + std::to_string(offsets.size() + 1) +
          " /Root 1 0 R >>\nstartxref\n" + std::to_string(xref) + "\n%%EOF\n";
   return pdf;
+}
+
+bool PhiScreenshotEncodePng(const PhiScreenshotImage& image,
+                            std::string* png) {
+  return EncodeWic(image, GUID_ContainerFormatPng, false, png);
 }
 
 bool PhiScreenshotCopyImage(HWND owner,

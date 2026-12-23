@@ -271,7 +271,10 @@ class Editor : public PhiPanel {
     SettleEdits();
     const uint64_t generation = doc_->generation();
     PhiScreenshotImage flat;
-    if (!painter_.Flatten(doc_->state(), &flat)) {
+    // JPG and PDF have no alpha: they get the white backdrop. A PNG keeps
+    // a rounded capture's transparent corners.
+    if (!painter_.Flatten(doc_->state(), &flat,
+                          /*opaque=*/format != PhiScreenshotFormat::kPng)) {
       *error = "render_failed";
       return false;
     }
@@ -1493,7 +1496,8 @@ class Editor : public PhiPanel {
   void CopyImage() {
     SettleEdits();
     PhiScreenshotImage flat;
-    const bool copied = painter_.Flatten(doc_->state(), &flat) &&
+    const bool copied = painter_.Flatten(doc_->state(), &flat,
+                                          /*opaque=*/false) &&
                         PhiScreenshotCopyImage(hwnd(), flat);
     PhiShowToast(shell_->shell_hwnd(), shell_->BarPalette(),
                  PhiStr(copied ? "browser.screenshot.editedCopied"

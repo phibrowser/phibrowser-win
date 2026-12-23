@@ -98,6 +98,13 @@ The page is mapped with what the page reports, not with a DPI guess:
 (`PhiScreenshotViewportMap`). The anchor is kept in document coordinates,
 so the selection can extend past the viewport in any direction.
 
+An area capture gets 12 CSS px rounded corners baked into its PNG (the Mac's
+cece4cdb): `PhiScreenshotRoundCorners` clears the corners with an
+antialiased edge before the PNG goes to the clipboard, the Save toast and
+the editor. The corners stay transparent in the editor canvas, in PNG copy
+and PNG export (a 32-bit PNG when any pixel is transparent); JPG and PDF
+export put a white backdrop under them. Full-page captures stay square.
+
 While the button is down:
 
 * the wheel scrolls the main document (`window.scrollBy`, then the real
