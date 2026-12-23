@@ -194,18 +194,16 @@ struct StripChipMetrics {
   int max_width = 0;         // maxFullWidth
 };
 // The chip's full width for a title `label_px` wide and a count badge whose
-// digits are `count_px` wide. Collapsed reserves the mosaic whether or not
-// the group is titled; expanded reserves the badge only for a user title
-// (an auto-name already carries the count). Capped at `max_width`.
+// digits are `count_px` wide. Every chip reserves its count; collapsed
+// chips also reserve the mosaic. Capped at `max_width`.
 int SolveStripChipWidth(int label_px,
                         int count_px,
                         bool collapsed,
-                        bool user_titled,
                         const StripChipMetrics& m);
 struct StripChipPlacement {
   SidebarRect dot;
   SidebarRect label;
-  SidebarRect count;     // Empty unless expanded and user-titled.
+  SidebarRect count;     // The count badge, in both states.
   SidebarRect mosaic;    // Empty unless collapsed.
   SidebarRect collapse;  // The chevron's frame.
 };
@@ -215,7 +213,6 @@ StripChipPlacement PlaceStripChip(const SidebarRect& chip,
                                   int count_px,
                                   int count_height_px,
                                   bool collapsed,
-                                  bool user_titled,
                                   const StripChipMetrics& m);
 // The 2x2 mosaic's cells (top-left, top-right, bottom-left, bottom-right)
 // inside `mosaic`: `cell` squares `gap` apart, `margin` in from the frame.

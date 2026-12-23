@@ -503,7 +503,8 @@ struct TabRow {
 struct GroupHeader {
   std::string id;
   std::wstring name;   // The stored title; empty for an unnamed group.
-  std::wstring title;  // What the row shows: the name, or "Grey · 2 tabs".
+  std::wstring title;  // The stored title, or the colour for an unnamed group.
+  std::wstring count_label;
   COLORREF color = 0;
   bool collapsed = false;
   RECT bounds{};     // The header row (the collapse toggle); the chip.
@@ -513,7 +514,6 @@ struct GroupHeader {
 
   // --- Strip chips only ---------------------------------------------------
   bool chip = false;
-  bool user_titled = false;    // A stored title: the count badge shows.
   int member_count = 0;        // Tabs, both panes of a split counted.
   bool contains_active = false;
   RECT dot{};

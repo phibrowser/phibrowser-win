@@ -1592,7 +1592,11 @@ void PhiSidebarView::PublishHits(const PhiSidebarRects& layout) {
   for (size_t i = 0; i < group_headers_.size(); ++i) {
     const GroupHeader& header = group_headers_[i];
     const size_t before = hits_.size();
-    add(header.bounds, kHeaderKey + static_cast<int>(i), header.title,
+    const std::wstring accessible = header.title + L" · " +
+        PhiStrN("tabs.tabGroup.memberCount", header.member_count) + L" · " +
+        PhiStr(header.collapsed ? "tabs.tabGroup.state.collapsed"
+                                : "tabs.tabGroup.state.expanded");
+    add(header.bounds, kHeaderKey + static_cast<int>(i), accessible,
         PhiHitRole::kGroup, !header.collapsed);
     note_focus(SidebarKey::Group(header.id), before);
     if (header.chip) {
@@ -1766,13 +1770,10 @@ void PhiSidebarView::Rebuild() {
     const PhiGroupColor& palette_entry = PhiGroupColorFor(group.color);
     info.color = palette_entry.color;
     info.name = base::UTF8ToWide(group.title);
-    // An unnamed group is titled by its colour and member count
-    // ("Grey · 2 tabs", displayTitle(memberCount:)); the count is filled
-    // in once the strip has been walked.
-    info.title = info.name;
     group_color_labels[info.id] =
         PhiStr((std::string("tabs.tabGroup.colorName.") +
                 palette_entry.name).c_str());
+    info.title = info.name.empty() ? group_color_labels[info.id] : info.name;
     info.collapsed = group.collapsed;
     group_info[info.id] = std::move(info);
   }
@@ -2078,16 +2079,10 @@ void PhiSidebarView::Rebuild() {
     for (auto& [id, chip] : strip_chips) {
       chip.chip = true;
       chip.member_count = member_counts[id];
-      chip.user_titled = !chip.name.empty();
-      if (!chip.user_titled) {
-        chip.title = PhiStrF("tabs.tabGroup.summaryWithTabCount",
-                             {group_color_labels[id],
-                              std::to_wstring(chip.member_count)});
-      }
       const int width = SolveStripChipWidth(
           MeasureText(semibold_font, chip.title),
-          MeasureText(chip_count_font_, std::to_wstring(chip.member_count)),
-          chip.collapsed, chip.user_titled, chip_metrics);
+          MeasureText(chip_count_font_, PhiFormatNumber(chip.member_count)),
+          chip.collapsed, chip_metrics);
       // Placed below; until then the rect carries the measured width.
       chip.bounds = {0, 0, width, 0};
       chips_room += Scaled(kChipLeadGap) + width + Scaled(kChipTrailGap);
@@ -2294,9 +2289,8 @@ void PhiSidebarView::Rebuild() {
         chip.bounds = PhiToRect(placed);
         const StripChipPlacement parts = PlaceStripChip(
             placed,
-            MeasureText(chip_count_font_, std::to_wstring(chip.member_count)),
-            Scaled(kChipCountFont), chip.collapsed, chip.user_titled,
-            chip_metrics);
+            MeasureText(chip_count_font_, PhiFormatNumber(chip.member_count)),
+            Scaled(kChipCountFont), chip.collapsed, chip_metrics);
         chip.dot = PhiToRect(parts.dot);
         chip.label = PhiToRect(parts.label);
         chip.count = PhiToRect(parts.count);
@@ -2363,7 +2357,7 @@ void PhiSidebarView::Rebuild() {
       } else {
         items.push_back({ListItem::Kind::kRow, node.hidden});
         if (!node.group_id.empty()) {
-          ++member_counts[node.group_id];
+          member_counts[node.group_id] += static_cast<int>(node.Panes().size());
         }
       }
       placed.push_back(&node);
@@ -2556,12 +2550,8 @@ void PhiSidebarView::Rebuild() {
       const SidebarContentNode& node = *placed[i];
       if (node.kind == SidebarNodeKind::kGroup) {
         GroupHeader header = group_info.at(node.group_id);
-        if (header.name.empty()) {
-          header.title = PhiStrF(
-              "tabs.tabGroup.summaryWithTabCount",
-              {group_color_labels[node.group_id],
-               std::to_wstring(member_counts[node.group_id])});
-        }
+        header.member_count = member_counts[node.group_id];
+        header.count_label = PhiStrN("tabs.tabGroup.memberCount", header.member_count);
         header.bounds = PhiToRect(list.rects[i]);
         // The tinted card starts at the header's placed edge even when the
         // header itself is scrolled out; member rows extend it below.
@@ -5666,9 +5656,16 @@ void PhiSidebarView::PaintBand(HDC dc,
                      gh.bounds.right - Scaled(6), gh.bounds.bottom};
     HGDIOBJ previous_title_font =
         semibold_font ? ::SelectObject(dc, semibold_font) : nullptr;
+    const int count_width = MeasureText(semibold_font, gh.count_label);
+    RECT count_rc = {std::max<LONG>(title_rc.left, title_rc.right - count_width),
+                     title_rc.top, title_rc.right, title_rc.bottom};
+    title_rc.right = std::max<LONG>(title_rc.left, count_rc.left - Scaled(6));
     PhiDrawTextAA(dc, gh.title.c_str(), -1, &title_rc,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
                     DT_NOPREFIX);
+    ::SetTextColor(dc, kLabelDim);
+    PhiDrawTextAA(dc, gh.count_label.c_str(), -1, &count_rc,
+                  DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     if (previous_title_font) {
       ::SelectObject(dc, previous_title_font);
     }
@@ -6317,16 +6314,15 @@ void PhiSidebarView::PaintStripGroups(HDC dc,
           PhiFillRounded(dc, cell, empty_plate, Scaled(2));
         }
       }
-    } else if (gh.user_titled && gh.count.right > gh.count.left) {
-      // The count badge: the digits, bold and secondary, on the colour's
-      // 28% tint (chipHoverTintColor) — only a titled group shows it, an
-      // auto-name already carries the count.
+    }
+    if (gh.count.right > gh.count.left) {
+      // Keep the count visible even when a collapsed chip shows a mosaic.
       PhiFillCapsuleAA(dc, gh.count, PhiBlendOver(gh.color, ground, 71));
       HGDIOBJ previous =
           chip_count_font_ ? ::SelectObject(dc, chip_count_font_) : nullptr;
       ::SetTextColor(dc, palette.label_dim);
       RECT rc = gh.count;
-      PhiDrawTextAA(dc, std::to_wstring(gh.member_count).c_str(), -1, &rc,
+      PhiDrawTextAA(dc, PhiFormatNumber(gh.member_count).c_str(), -1, &rc,
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
       if (previous) {
         ::SelectObject(dc, previous);

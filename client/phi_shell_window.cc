@@ -7336,6 +7336,7 @@ PhiShellWindow::BandSignature PhiShellWindow::CurrentBandSignature()
   for (const GroupHeader& header : sidebar_->group_headers()) {
     out.rows.emplace_back("g:" + header.id + "|" +
                               base::WideToUTF8(header.title) + "|" +
+                              std::to_string(header.member_count) + "|" +
                               std::to_string(header.color) +
                               (header.collapsed ? "c" : "") + "|" +
                               rect_key(header.container),

@@ -223,16 +223,14 @@ StripWindow SolveStripWindow(const std::vector<StripSpan>& items,
 int SolveStripChipWidth(int label_px,
                         int count_px,
                         bool collapsed,
-                        bool user_titled,
                         const StripChipMetrics& m) {
   int width = m.leading + m.dot + m.dot_to_label + label_px + m.label_slack +
               m.label_right_pad;
+  width += m.count_to_label + count_px + 2 * m.count_h_pad;
   if (collapsed) {
     // The mosaic always reserves its room when collapsed, titled or not: it
     // is the preview of what the chip hides.
     width += m.count_to_label + m.mosaic;
-  } else if (user_titled) {
-    width += m.count_to_label + count_px + 2 * m.count_h_pad;
   }
   width += m.collapse_gap + m.collapse_control;
   return std::min(width, m.max_width);
@@ -242,7 +240,6 @@ StripChipPlacement PlaceStripChip(const SidebarRect& chip,
                                   int count_px,
                                   int count_height_px,
                                   bool collapsed,
-                                  bool user_titled,
                                   const StripChipMetrics& m) {
   StripChipPlacement out;
   const int mid = (chip.top + chip.bottom) / 2;
@@ -253,18 +250,16 @@ StripChipPlacement PlaceStripChip(const SidebarRect& chip,
   out.collapse = {collapse_left, mid - m.collapse_control / 2,
                   collapse_left + m.collapse_control,
                   mid - m.collapse_control / 2 + m.collapse_control};
-  const int trailing = collapse_left - m.collapse_gap;
-  int label_right = trailing;
+  int trailing = collapse_left - m.collapse_gap;
   if (collapsed) {
     out.mosaic = {trailing - m.mosaic, mid - m.mosaic / 2, trailing,
                   mid - m.mosaic / 2 + m.mosaic};
-    label_right = out.mosaic.left - m.count_to_label;
-  } else if (user_titled) {
-    const int w = count_px + 2 * m.count_h_pad;
-    const int h = count_height_px + 2 * m.count_v_pad;
-    out.count = {trailing - w, mid - h / 2, trailing, mid - h / 2 + h};
-    label_right = out.count.left - m.count_to_label;
+    trailing = out.mosaic.left - m.count_to_label;
   }
+  const int w = count_px + 2 * m.count_h_pad;
+  const int h = count_height_px + 2 * m.count_v_pad;
+  out.count = {trailing - w, mid - h / 2, trailing, mid - h / 2 + h};
+  const int label_right = out.count.left - m.count_to_label;
   const int label_left = chip.left + m.leading + m.dot + m.dot_to_label;
   out.label = {label_left, chip.top, std::max(label_left, label_right),
                chip.bottom};

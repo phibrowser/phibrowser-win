@@ -11456,6 +11456,66 @@
    "comment": "sidebar — used at phi_shell_window.cc:166",
    "en": "Yellow"
   },
+  "tabs.tabGroup.memberCount.one": {
+   "comment": "Windows tab group header accessibility and count",
+   "en": "{0} tab",
+   "translations": {
+    "de": "{0} Tab",
+    "es": "{0} pestaña",
+    "fr": "{0} onglet",
+    "ja": "{0}個のタブ",
+    "ko": "탭 {0}개",
+    "nl": "{0} tabblad",
+    "pt-BR": "{0} aba",
+    "zh-Hans": "{0} 个标签页",
+    "zh-Hant": "{0} 個分頁"
+   }
+  },
+  "tabs.tabGroup.memberCount.other": {
+   "comment": "Windows tab group header accessibility and count",
+   "en": "{0} tabs",
+   "translations": {
+    "de": "{0} Tabs",
+    "es": "{0} pestañas",
+    "fr": "{0} onglets",
+    "ja": "{0}個のタブ",
+    "ko": "탭 {0}개",
+    "nl": "{0} tabbladen",
+    "pt-BR": "{0} abas",
+    "zh-Hans": "{0} 个标签页",
+    "zh-Hant": "{0} 個分頁"
+   }
+  },
+  "tabs.tabGroup.state.collapsed": {
+   "comment": "Windows tab group header accessibility and count",
+   "en": "Collapsed",
+   "translations": {
+    "de": "Eingeklappt",
+    "es": "Contraído",
+    "fr": "Réduit",
+    "ja": "折りたたみ",
+    "ko": "접힘",
+    "nl": "Ingeklapt",
+    "pt-BR": "Recolhido",
+    "zh-Hans": "已折叠",
+    "zh-Hant": "已收合"
+   }
+  },
+  "tabs.tabGroup.state.expanded": {
+   "comment": "Windows tab group header accessibility and count",
+   "en": "Expanded",
+   "translations": {
+    "de": "Ausgeklappt",
+    "es": "Expandido",
+    "fr": "Développé",
+    "ja": "展開",
+    "ko": "펼침",
+    "nl": "Uitgeklapt",
+    "pt-BR": "Expandido",
+    "zh-Hans": "已展开",
+    "zh-Hant": "已展開"
+   }
+  },
   "tabs.tabGroup.summaryWithTabCount": {
    "comment": "sidebar — auto-generated title of an unnamed tab group, e.g. \"Blue · 3 tabs\". {0} is the colour name, {1} the member count",
    "en": "{0} · {1} tabs"
