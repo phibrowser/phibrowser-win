@@ -3502,6 +3502,13 @@ bool PhiCoordinator::StartCloseTabs(BrowserId browser,
       }
     }
   }
+  // The single-tab close records its exact recently-closed entry in the
+  // framework. The batch command does not, so Undo cannot consume that
+  // entry and a later Reopen Closed Tab opens the same tab again.
+  if (tabs.size() == 1) {
+    framework_->CloseTabById(browser.value, tabs.front().value);
+    return tracked;
+  }
   if (!partial_split &&
       framework_->CloseTabsByIds(browser, tabs.data(),
                                  static_cast<int>(tabs.size()))) {
