@@ -12114,6 +12114,11 @@
    "comment": "Mac key (translations by key); page screenshots (docs/page-screenshots.md): Capture Area overlay hint",
    "en": "Drag to select · Scroll or drag to an edge to extend · Escape to cancel"
   },
+  "browser.screenshot.areaHintElement": {
+   "comment": "Mac key (translations by key); page screenshots (docs/page-screenshots.md): Capture Area overlay hint while an element under the pointer is highlighted (Mac 7f22dcfb)",
+   "en": "Click to capture the highlighted element · Drag to select · Escape to cancel",
+   "translations": {"de": "Klicken, um das hervorgehobene Element aufzunehmen · Ziehen, um auszuwählen · Escape-Taste zum Abbrechen", "es": "Haz clic para capturar el elemento resaltado · Arrastra para seleccionar · Escape para cancelar", "fr": "Cliquez pour capturer l'élément en surbrillance · Faites glisser pour sélectionner · Échap pour annuler", "ja": "クリックでハイライト中の要素をキャプチャ · ドラッグして選択 · Escapeキーでキャンセル", "ko": "클릭하여 강조 표시된 요소 캡처 · 드래그하여 선택 · Escape 키로 취소", "nl": "Klik om het gemarkeerde element vast te leggen · Sleep om te selecteren · Escape om te annuleren", "zh-Hans": "点按以捕捉高亮显示的元素 · 拖移以选择 · 按 Esc 键取消", "zh-Hant": "按一下來擷取反白標示的元素 · 拖曳來選取 · 按 Esc 鍵取消"}
+  },
   "browser.screenshot.discardMessageExport": {
    "comment": "Windows wording (the Export menu lists PNG first): discard prompt body of the screenshot editor (PHI-2540 #132).",
    "en": "Export the screenshot as PNG, JPG or PDF to keep your edits.",

@@ -98,6 +98,25 @@ The page is mapped with what the page reports, not with a DPI guess:
 (`PhiScreenshotViewportMap`). The anchor is kept in document coordinates,
 so the selection can extend past the viewport in any direction.
 
+Hovering the overlay highlights the element under the pointer (a rounded
+hole in the dim with a white border) and the hint changes to "Click to
+capture the highlighted element · Drag to select · Escape to cancel". A
+click (under 4 dip of travel, no scroll) captures that element's rect plus
+5 dip of room; a drag still selects freely. The hit test (Mac 7f22dcfb)
+runs in the page through `Runtime.evaluate` (`kHitTestScript` in
+`phi_page_screenshot.cc`): `elementsFromPoint` through shadow roots, scored
+like Arc's area capture (the largest block smaller than the viewport wins,
+media preferred, inline text and page-sized blocks skipped, overflow
+ancestors clip the rect). One hit test is in flight at a time, and an answer
+measured at a different scroll offset is dropped. The wheel scrolls the page
+while hovering too, then the highlight is asked again.
+
+The capture's clip is scaled by `cssVisualViewport.zoom`:
+`Page.captureScreenshot` reads it in DIPs, which include the page's browser
+zoom, while the selection is in CSS px (Mac e56a6c68). Without it a 90 %
+page gave a shot offset and 11 % too large, and above 100 % a full page lost
+its right and bottom edges.
+
 An area capture gets 12 CSS px rounded corners baked into its PNG (the Mac's
 cece4cdb): `PhiScreenshotRoundCorners` clears the corners with an
 antialiased edge before the PNG goes to the clipboard, the Save toast and

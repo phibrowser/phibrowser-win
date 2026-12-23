@@ -343,6 +343,21 @@ class Capture : public phi_framework::PhiDevToolsClient,
          });
   }
 
+  void AreaHitTest(double x, double y) override {
+    if (finished_) {
+      return;
+    }
+    base::DictValue params;
+    params.Set("expression", std::string("JSON.stringify((") + kHitTestScript +
+                                 ")(" + Number(x) + "," + Number(y) + "))");
+    params.Set("returnByValue", true);
+    Send("Runtime.evaluate", std::move(params),
+         [this](const base::DictValue& r) {
+           PhiRectF rect;
+           PhiScreenshotArea::SetHover(ReadHit(r, &rect), rect);
+         });
+  }
+
   void AreaDone(const PhiRectF& rect) override {
     if (finished_) {
       return;
@@ -386,6 +401,107 @@ class Capture : public phi_framework::PhiDevToolsClient,
     Reply reply;
     uint64_t deadline = 0;
   };
+
+  // The element worth capturing at a document point, after Arc's area
+  // capture (the Mac's hitTestScript, 7f22dcfb): the largest block smaller
+  // than the viewport wins, media is preferred, inline text boxes are
+  // skipped, size terms use the on-screen part so a page-long container
+  // cannot outscore its blocks, and overflow ancestors clip the rect.
+  // Answers {x, y, width, height} in document CSS px plus the scroll it
+  // was measured at, or null.
+  static constexpr char kHitTestScript[] = R"JS(
+(x, y) => {
+  const sx = window.scrollX, sy = window.scrollY, cx = x - sx, cy = y - sy;
+  const iw = window.innerWidth, ih = window.innerHeight;
+  const screen = {left: 0, top: 0, width: iw, height: ih};
+  const isMedia = el => ['IMG', 'PICTURE', 'OBJECT', 'EMBED', 'VIDEO', 'CANVAS', 'IFRAME', 'FIGURE'].includes(el.tagName)
+    || (el instanceof SVGSVGElement && !el.ownerSVGElement);
+  const parentOf = el => el.parentElement || (el.parentNode && el.parentNode.host) || null;
+  const intersect = (a, b) => {
+    const left = Math.max(a.left, b.left), top = Math.max(a.top, b.top);
+    return {left, top, width: Math.max(0, Math.min(a.left + a.width, b.left + b.width) - left),
+            height: Math.max(0, Math.min(a.top + a.height, b.top + b.height) - top)};
+  };
+  const clips = new Map();
+  const clipOf = el => {
+    if (!el || el === document.documentElement || el === document.body) return null;
+    if (clips.has(el)) return clips.get(el);
+    let clip = clipOf(parentOf(el));
+    const style = getComputedStyle(el);
+    if (style.display !== 'inline' && style.display !== 'contents'
+        && (style.overflowX !== 'visible' || style.overflowY !== 'visible')) {
+      const r = el.getBoundingClientRect();
+      clip = clip ? intersect(clip, r) : {left: r.left, top: r.top, width: r.width, height: r.height};
+    }
+    clips.set(el, clip);
+    return clip;
+  };
+  const seen = new Set(), elements = [];
+  const collect = root => {
+    for (const el of root.elementsFromPoint(cx, cy)) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      elements.push(el);
+      if (el.shadowRoot) collect(el.shadowRoot);
+    }
+  };
+  collect(document);
+  const candidates = [];
+  for (const el of elements) {
+    const style = getComputedStyle(el), media = isMedia(el);
+    if (style.display === 'contents' || (style.display === 'inline' && !media)
+        || !el.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
+    const r = el.getBoundingClientRect(), clip = clipOf(parentOf(el));
+    const rect = clip ? intersect(clip, r) : {left: r.left, top: r.top, width: r.width, height: r.height};
+    const shown = intersect(rect, screen);
+    if (shown.width < 1 || shown.height < 1) continue;
+    const minDim = Math.min(shown.width, shown.height);
+    let score = (shown.width + shown.height) / 2 / 500;
+    if (minDim < 100) score -= media || minDim < 32 ? 5 : 0.5;
+    if (rect.width >= iw) score -= 5;
+    if (rect.height >= ih) score -= 5;
+    if (shown.width * shown.height > iw * ih * 0.7) score -= 5;
+    if (media) score += 5;
+    if (score >= 0) candidates.push({rect, media, score});
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  let best = candidates[0];
+  if (!best) return null;
+  const near = (a, b) => Math.abs(a.left - b.left) <= 4 && Math.abs(a.top - b.top) <= 4
+    && Math.abs(a.width - b.width) <= 8 && Math.abs(a.height - b.height) <= 8;
+  if (!best.media) best = candidates.find(c => c.media && near(c.rect, best.rect)) || best;
+  return {x: best.rect.left + sx, y: best.rect.top + sy, width: best.rect.width,
+          height: best.rect.height, sx, sy};
+}
+)JS";
+
+  // Runtime.evaluate's {result:{value:"<json>"}} → the picked rect; false
+  // for null, an exception, or a page that scrolled since the point was
+  // mapped (the highlight would sit in the wrong place).
+  bool ReadHit(const base::DictValue& r, PhiRectF* rect) const {
+    if (r.FindDict("exceptionDetails")) {
+      return false;
+    }
+    const base::DictValue* result = r.FindDict("result");
+    const std::string* text = result ? result->FindString("value") : nullptr;
+    std::optional<base::DictValue> m =
+        text ? base::JSONReader::ReadDict(*text, base::JSON_PARSE_RFC)
+             : std::nullopt;
+    if (!m) {
+      return false;
+    }
+    const double width = m->FindDouble("width").value_or(0);
+    const double height = m->FindDouble("height").value_or(0);
+    if (!(width > 0) || !(height > 0) ||
+        std::abs(m->FindDouble("sx").value_or(-1) - viewport_.scroll_x) > 1 ||
+        std::abs(m->FindDouble("sy").value_or(-1) - viewport_.scroll_y) > 1) {
+      return false;
+    }
+    const double x = m->FindDouble("x").value_or(0);
+    const double y = m->FindDouble("y").value_or(0);
+    *rect = PhiRectF{x, y, x + width, y + height};
+    return true;
+  }
 
   static constexpr char kMetricsExpression[] =
       "JSON.stringify({w:innerWidth,h:innerHeight,x:scrollX,y:scrollY,"
@@ -524,6 +640,14 @@ class Capture : public phi_framework::PhiDevToolsClient,
              Fail("no_metrics");
              return;
            }
+           // captureScreenshot reads its clip in DIPs, which include the
+           // page's browser zoom, while everything here is CSS px (the
+           // Mac's e56a6c68): at 90% the shot was offset and 11% larger,
+           // above 100% a full page lost its right and bottom edges.
+           const base::DictValue* visual = r.FindDict("cssVisualViewport");
+           const double zoom =
+               visual ? visual->FindDouble("zoom").value_or(1) : 1;
+           zoom_ = std::isfinite(zoom) && zoom > 0 ? zoom : 1;
            content_ = {size->FindDouble("x").value_or(0),
                        size->FindDouble("y").value_or(0), 0, 0};
            content_.right =
@@ -555,10 +679,10 @@ class Capture : public phi_framework::PhiDevToolsClient,
     }
     clip_ = clip;
     base::DictValue c;
-    c.Set("x", clip.x);
-    c.Set("y", clip.y);
-    c.Set("width", clip.width);
-    c.Set("height", clip.height);
+    c.Set("x", clip.x * zoom_);
+    c.Set("y", clip.y * zoom_);
+    c.Set("width", clip.width * zoom_);
+    c.Set("height", clip.height * zoom_);
     c.Set("scale", clip.scale);
     base::DictValue params;
     params.Set("format", "png");
@@ -735,6 +859,8 @@ class Capture : public phi_framework::PhiDevToolsClient,
   PhiRectF content_;
   double dpr_ = 0;
   PhiScreenshotClip clip_;
+  // The page's browser zoom (cssVisualViewport.zoom): CSS px × zoom = DIPs.
+  double zoom_ = 1;
   std::string png_;
 
   static uint64_t next_id_;

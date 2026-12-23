@@ -3558,6 +3558,17 @@
    "zh-Hans": "拖移以选择 · 滚动或拖移到边缘可扩展选区 · 按 Esc 键取消",
    "zh-Hant": "拖曳來選取 · 捲動或拖曳到邊緣以延伸 · 按 Esc 鍵取消"
   },
+  "browser.screenshot.areaHintElement": {
+   "de": "Klicken, um das hervorgehobene Element aufzunehmen · Ziehen, um auszuwählen · Escape-Taste zum Abbrechen",
+   "en": "Click to capture the highlighted element · Drag to select · Escape to cancel",
+   "es": "Haz clic para capturar el elemento resaltado · Arrastra para seleccionar · Escape para cancelar",
+   "fr": "Cliquez pour capturer l'élément en surbrillance · Faites glisser pour sélectionner · Échap pour annuler",
+   "ja": "クリックでハイライト中の要素をキャプチャ · ドラッグして選択 · Escapeキーでキャンセル",
+   "ko": "클릭하여 강조 표시된 요소 캡처 · 드래그하여 선택 · Escape 키로 취소",
+   "nl": "Klik om het gemarkeerde element vast te leggen · Sleep om te selecteren · Escape om te annuleren",
+   "zh-Hans": "点按以捕捉高亮显示的元素 · 拖移以选择 · 按 Esc 键取消",
+   "zh-Hant": "按一下來擷取反白標示的元素 · 拖曳來選取 · 按 Esc 鍵取消"
+  },
   "browser.screenshot.arrow": {
    "de": "Pfeil",
    "en": "Arrow",

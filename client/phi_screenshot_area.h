@@ -21,6 +21,10 @@ class PhiScreenshotAreaHost {
   // PhiScreenshotArea::SetViewport once the page reports where it is.
   // At most one is in flight; the overlay coalesces the rest.
   virtual void AreaScroll(double dx, double dy) = 0;
+  // Hover-to-pick (the Mac's 7f22dcfb): the document rect (CSS px) of the
+  // element worth capturing at the document point (x, y), answered with
+  // PhiScreenshotArea::SetHover. At most one is in flight.
+  virtual void AreaHitTest(double x, double y) = 0;
   // The user finished a selection: `rect` in document CSS px.
   virtual void AreaDone(const PhiRectF& rect) = 0;
   // Escape, a right click, focus loss: nothing is captured.
@@ -42,6 +46,10 @@ class PhiScreenshotArea {
                    PhiScreenshotAreaHost* host);
   // The page's metrics after an AreaScroll (scroll offsets moved).
   static void SetViewport(const PhiScreenshotViewport& v);
+  // The answer to AreaHitTest: the picked element's document rect, or
+  // `found` false when nothing is worth capturing there (or the page moved
+  // meanwhile).
+  static void SetHover(bool found, const PhiRectF& rect);
   // Closes without calling the host.
   static void Close();
   static bool IsOpen();

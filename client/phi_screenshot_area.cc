@@ -33,6 +33,9 @@ constexpr double kWheelLineCss = 40;  // CSS px per wheel line (3 per notch).
 constexpr uint64_t kWheelPrecedenceMs = 220;
 constexpr int kMinSelectionDip = 2;
 constexpr BYTE kDimAlpha = 0x5C;      // About 36 % black over the page.
+constexpr int kClickToleranceDip = 4;  // Pointer travel below this is a click.
+constexpr int kElementPaddingDip = 5;  // Room around a picked element.
+constexpr int kHoverRadiusDip = 6;
 
 ID2D1Factory* D2d() {
   static ID2D1Factory* factory = [] {
@@ -87,6 +90,8 @@ class AreaOverlay : public PhiPanel {
     v_.doc_width = v.doc_width;
     v_.doc_height = v.doc_height;
     scroll_in_flight_ = false;
+    // A scrolled page moves what was under the pointer.
+    hover_found_ = false;
     Invalidate();
     if (pending_dx_ != 0 || pending_dy_ != 0) {
       RequestScroll(0, 0);  // Sends what the wheel queued meanwhile.
@@ -94,7 +99,52 @@ class AreaOverlay : public PhiPanel {
     }
     if (release_pending_) {
       Finish();
+      return;
     }
+    if (!selecting_ && hover_wanted_) {
+      RequestHover(/*force=*/true);
+    }
+  }
+
+  // The host's answer to AreaHitTest.
+  void SetHover(bool found, const PhiRectF& rect) {
+    hit_in_flight_ = false;
+    if (!selecting_ || release_pending_) {
+      hover_found_ = found;
+      hover_rect_ = rect;
+      hover_point_ = hit_point_;
+      hover_scroll_ = {v_.scroll_x, v_.scroll_y};
+    }
+    Invalidate();
+    if (click_wait_) {
+      click_wait_ = false;
+      Finish();
+      return;
+    }
+    if (!selecting_ && !scroll_in_flight_ && hover_wanted_) {
+      RequestHover(/*force=*/false);
+    }
+  }
+
+  // Asks the host for the element under the pointer: one at a time, the
+  // latest pointer location wins once it settles.
+  void RequestHover(bool force) {
+    hover_wanted_ = true;
+    if (hit_in_flight_ || scroll_in_flight_ || selecting_ ||
+        (pending_dx_ != 0 || pending_dy_ != 0)) {
+      return;
+    }
+    if (!force && std::abs(cursor_.x - hit_cursor_.x) < Scaled(2) &&
+        std::abs(cursor_.y - hit_cursor_.y) < Scaled(2) &&
+        hit_scroll_.x == v_.scroll_x && hit_scroll_.y == v_.scroll_y) {
+      return;
+    }
+    hit_in_flight_ = true;
+    hit_cursor_ = cursor_;
+    hit_scroll_ = {v_.scroll_x, v_.scroll_y};
+    hit_point_ = cursor_;
+    const PhiPointF doc = PhiScreenshotToDocument(v_, cursor_.x, cursor_.y);
+    host_->AreaHitTest(doc.x, doc.y);
   }
 
   base::DictValue State() const {
@@ -111,6 +161,15 @@ class AreaOverlay : public PhiPanel {
     out.Set("scrollX", v_.scroll_x);
     out.Set("scrollY", v_.scroll_y);
     out.Set("cssPerPx", v_.css_per_px_x());
+    out.Set("hoverFound", hover_found_);
+    if (hover_found_) {
+      base::DictValue hover;
+      hover.Set("x", hover_rect_.left);
+      hover.Set("y", hover_rect_.top);
+      hover.Set("width", hover_rect_.width());
+      hover.Set("height", hover_rect_.height());
+      out.Set("hover", std::move(hover));
+    }
     return out;
   }
 
@@ -159,9 +218,47 @@ class AreaOverlay : public PhiPanel {
     }
     target->BeginDraw();
     target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-    target->Clear(D2D1::ColorF(0, 0, 0, kDimAlpha / 255.0f));
     ComPtr<ID2D1SolidColorBrush> brush;
     target->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &brush);
+    // A hovered element is a rounded hole in the dim. The hole is alpha 1,
+    // not 0 (a fully transparent pixel of a layered window passes the mouse
+    // through), so the canvas starts at alpha 1 and the dim is filled
+    // around the hole as an even-odd geometry.
+    const bool hovering = !selecting_ && hover_found_;
+    D2D1_ROUNDED_RECT hover_round = {};
+    bool dimmed = false;
+    if (hovering) {
+      const PhiRectF hover = HoverPx();
+      const float radius = static_cast<float>(Scaled(kHoverRadiusDip));
+      hover_round = D2D1::RoundedRect(
+          D2D1::RectF(static_cast<float>(hover.left),
+                      static_cast<float>(hover.top),
+                      static_cast<float>(hover.right),
+                      static_cast<float>(hover.bottom)),
+          radius, radius);
+      ComPtr<ID2D1RectangleGeometry> outer;
+      ComPtr<ID2D1RoundedRectangleGeometry> hole;
+      ComPtr<ID2D1GeometryGroup> group;
+      if (D2d() &&
+          SUCCEEDED(D2d()->CreateRectangleGeometry(
+              D2D1::RectF(0, 0, static_cast<float>(w), static_cast<float>(h)),
+              &outer)) &&
+          SUCCEEDED(D2d()->CreateRoundedRectangleGeometry(hover_round,
+                                                          &hole))) {
+        ID2D1Geometry* parts[] = {outer.Get(), hole.Get()};
+        if (SUCCEEDED(D2d()->CreateGeometryGroup(
+                D2D1_FILL_MODE_ALTERNATE, parts, 2, &group))) {
+          target->Clear(D2D1::ColorF(0, 0, 0, 1.0f / 255.0f));
+          brush->SetColor(D2D1::ColorF(0, 0, 0, kDimAlpha / 255.0f));
+          target->FillGeometry(group.Get(), brush.Get());
+          brush->SetColor(D2D1::ColorF(1, 1, 1, 1));
+          dimmed = true;
+        }
+      }
+    }
+    if (!dimmed) {
+      target->Clear(D2D1::ColorF(0, 0, 0, kDimAlpha / 255.0f));
+    }
     const PhiRectF sel = SelectionPx();
     if (selecting_ && !sel.empty()) {
       const D2D1_RECT_F r = D2D1::RectF(
@@ -185,7 +282,13 @@ class AreaOverlay : public PhiPanel {
                     std::to_wstring(static_cast<int>(std::lround(css.height()))),
                 sel.left, sel.bottom + Scaled(6), w, h);
     }
-    DrawLabel(target.Get(), brush.Get(), PhiStr("browser.screenshot.areaHint"),
+    if (dimmed) {
+      target->DrawRoundedRectangle(hover_round, brush.Get(),
+                                   static_cast<float>(Scaled(2)));
+    }
+    DrawLabel(target.Get(), brush.Get(),
+              PhiStr(hovering ? "browser.screenshot.areaHintElement"
+                              : "browser.screenshot.areaHint"),
               -1, Scaled(14), w, h);
     target->EndDraw();
     surface.Commit(hwnd(), nullptr);
@@ -202,6 +305,9 @@ class AreaOverlay : public PhiPanel {
         capture_ = BeginCapture();
         cursor_ = {static_cast<double>(GET_X_LPARAM(lparam)),
                    static_cast<double>(GET_Y_LPARAM(lparam))};
+        down_ = cursor_;
+        down_scroll_ = {v_.scroll_x, v_.scroll_y};
+        click_wait_ = false;
         anchor_ = PhiScreenshotToDocument(v_, cursor_.x, cursor_.y);
         selecting_ = true;
         release_pending_ = false;
@@ -210,14 +316,29 @@ class AreaOverlay : public PhiPanel {
         return 0;
       }
       case WM_MOUSEMOVE:
+        cursor_ = {static_cast<double>(GET_X_LPARAM(lparam)),
+                   static_cast<double>(GET_Y_LPARAM(lparam))};
         if (selecting_) {
           *handled = true;
-          cursor_ = {static_cast<double>(GET_X_LPARAM(lparam)),
-                     static_cast<double>(GET_Y_LPARAM(lparam))};
           Invalidate();
           return 0;
         }
-        break;
+        if (!tracking_leave_) {
+          TRACKMOUSEEVENT track = {sizeof(track), TME_LEAVE, hwnd(), 0};
+          tracking_leave_ = ::TrackMouseEvent(&track) != FALSE;
+        }
+        *handled = true;
+        RequestHover(/*force=*/false);
+        return 0;
+      case WM_MOUSELEAVE:
+        tracking_leave_ = false;
+        hover_wanted_ = false;
+        if (!selecting_ && hover_found_) {
+          hover_found_ = false;
+          Invalidate();
+        }
+        *handled = true;
+        return 0;
       case WM_LBUTTONUP:
         if (selecting_) {
           *handled = true;
@@ -236,7 +357,7 @@ class AreaOverlay : public PhiPanel {
       case WM_MOUSEWHEEL:
       case WM_MOUSEHWHEEL: {
         *handled = true;
-        if (!selecting_ || release_pending_) {
+        if (release_pending_) {
           return 0;
         }
         const double lines = GET_WHEEL_DELTA_WPARAM(wparam) / 120.0 * 3;
@@ -345,7 +466,63 @@ class AreaOverlay : public PhiPanel {
                              PhiScreenshotToOverlay(v_, css.right, css.bottom));
   }
 
+  // True when the press ended where it began, on the same page position.
+  bool IsClick() const {
+    return std::hypot(cursor_.x - down_.x, cursor_.y - down_.y) <
+               Scaled(kClickToleranceDip) &&
+           down_scroll_.x == v_.scroll_x && down_scroll_.y == v_.scroll_y;
+  }
+
+  // The overlay-px rect of the hovered element.
+  PhiRectF HoverPx() const {
+    const PhiPointF a =
+        PhiScreenshotToOverlay(v_, hover_rect_.left, hover_rect_.top);
+    const PhiPointF b =
+        PhiScreenshotToOverlay(v_, hover_rect_.right, hover_rect_.bottom);
+    return PhiRectFromPoints(a, b);
+  }
+
   void Finish() {
+    if (IsClick()) {
+      // A click, not a drag: it picks the highlighted element when the
+      // highlight is the click's own, else asks the page about the click
+      // point first (the Mac's completeSelectionIfReady).
+      const bool fresh =
+          hover_found_ && hover_scroll_.x == v_.scroll_x &&
+          hover_scroll_.y == v_.scroll_y &&
+          std::hypot(down_.x - hover_point_.x, down_.y - hover_point_.y) <
+              Scaled(kClickToleranceDip);
+      if (fresh) {
+        const double pad_x = Scaled(kElementPaddingDip) * v_.css_per_px_x();
+        const double pad_y = Scaled(kElementPaddingDip) * v_.css_per_px_y();
+        EndWith(true, PhiRectF{hover_rect_.left - pad_x, hover_rect_.top - pad_y,
+                               hover_rect_.right + pad_x,
+                               hover_rect_.bottom + pad_y});
+        return;
+      }
+      if (!click_asked_) {
+        // Query the click point; the answer calls Finish again.
+        click_asked_ = true;
+        click_wait_ = true;
+        if (!hit_in_flight_) {
+          hit_in_flight_ = true;
+          hit_cursor_ = down_;
+          hit_scroll_ = {v_.scroll_x, v_.scroll_y};
+          hit_point_ = down_;
+          const PhiPointF doc = PhiScreenshotToDocument(v_, down_.x, down_.y);
+          host_->AreaHitTest(doc.x, doc.y);
+        }
+        return;
+      }
+      // Asked and nothing came of it: back to waiting.
+      click_asked_ = false;
+      selecting_ = false;
+      release_pending_ = false;
+      capture_.Release();
+      Invalidate();
+      return;
+    }
+    click_asked_ = false;
     const PhiRectF px = SelectionPx();
     if (px.width() < Scaled(kMinSelectionDip) ||
         px.height() < Scaled(kMinSelectionDip)) {
@@ -417,6 +594,21 @@ class AreaOverlay : public PhiPanel {
   uint64_t wheel_until_ = 0;
   PhiPointF anchor_;
   PhiPointF cursor_;
+  // Hover-to-pick state.
+  PhiPointF down_;
+  PhiPointF down_scroll_;  // The page's scroll when the press began.
+  bool click_wait_ = false;   // A click waits on the page's hit test.
+  bool click_asked_ = false;  // ...and has asked once.
+  bool hit_in_flight_ = false;
+  bool hover_wanted_ = false;  // The pointer is over the overlay.
+  bool hover_found_ = false;
+  bool tracking_leave_ = false;
+  PhiRectF hover_rect_;
+  PhiPointF hover_point_;   // Where the hover's hit test was asked.
+  PhiPointF hover_scroll_;
+  PhiPointF hit_cursor_;
+  PhiPointF hit_scroll_;
+  PhiPointF hit_point_;
 };
 
 AreaOverlay* AreaOverlay::instance = nullptr;
@@ -445,6 +637,13 @@ bool PhiScreenshotArea::Open(PhiShellWindow* shell,
 void PhiScreenshotArea::SetViewport(const PhiScreenshotViewport& v) {
   if (AreaOverlay::instance) {
     AreaOverlay::instance->SetViewport(v);
+  }
+}
+
+// static
+void PhiScreenshotArea::SetHover(bool found, const PhiRectF& rect) {
+  if (AreaOverlay::instance) {
+    AreaOverlay::instance->SetHover(found, rect);
   }
 }
 
