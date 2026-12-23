@@ -656,6 +656,11 @@ void PhiPeekPanel::SetSurfaceShown(bool shown) {
   if (shown) {
     Show();  // The shadow, then the card, then the chips, in that order.
   } else {
+    // The Peek keeps Chromium's own link-status bubble, a popup owned by the
+    // shell that hiding this panel does not hide (PHI-2540 #59).
+    if (framework_) {
+      framework_->HideStatusBubble(window_id_.value);
+    }
     HidePanel();
     if (shadow_) {
       shadow_->HidePanel();

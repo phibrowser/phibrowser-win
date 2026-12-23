@@ -2439,6 +2439,15 @@ class PHI_ABI_INTERFACE PhiFramework {
   virtual void SetAdaptiveDarkModeForSite(const char* site, bool enabled) = 0;
   // Back to following the app-level switch.
   virtual void RemoveAdaptiveDarkModeSiteChoice(const char* site) = 0;
+
+  // --- Link-status bubble of an unhosted window (ABI 23, PHI-2540 #59) -------
+  // Hides the link address Chromium's own status bubble shows in the browser
+  // `window_id`. A window the client does not host into a shell (a Peek, a
+  // popup) keeps Chromium's bubble, a popup owned by another window, so
+  // hiding the window the client's way leaves the address on screen. Call it
+  // when hiding such a window; the bubble comes back on the next hover.
+  // Windows only; does nothing elsewhere or for an unknown window.
+  virtual void HideStatusBubble(int64_t window_id) = 0;
 };
 
 // --- In-process DevTools transport (docs/architecture-review.md §3.7) ----
@@ -2509,7 +2518,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 22;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 23;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework
