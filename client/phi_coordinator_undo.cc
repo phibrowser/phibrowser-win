@@ -1377,6 +1377,7 @@ void PhiCoordinator::RunUndo(SlotId slot, bool redo) {
     SwitchSlotToSpace(slot, entry.space_id, &pending, &cold, nullptr);
   }
   history.replaying = true;
+  bool close_step_unavailable = false;
   const bool undo_open = !redo && entry.opened_tab != 0 && !entry.close_serial;
   const bool redo_close =
       redo && !entry.opened_tab && !entry.close_serial &&
@@ -1400,6 +1401,16 @@ void PhiCoordinator::RunUndo(SlotId slot, bool redo) {
     entry = std::move(stack.back());
     stack.pop_back();
   } else {
+    // A close step whose pages Reopen Closed Tab already brought back opens
+    // nothing: it moves on to the next older step instead of seeming to do
+    // nothing (PHI-2540 #31).
+    const bool close_step = !redo && entry.close_serial != 0;
+    const BrowserId close_browser{entry.browser};
+    const auto tab_count = [&] {
+      const auto* snapshot = window_model_.Get(close_browser);
+      return snapshot ? snapshot->tabs.size() : size_t{0};
+    };
+    const size_t tabs_before = close_step ? tab_count() : 0;
     bool ok = false;
     if (entry.cross_group_split) {
       ok = ReplayCrossGroupSplit(slot, BrowserId{entry.browser},
@@ -1421,8 +1432,21 @@ void PhiCoordinator::RunUndo(SlotId slot, bool redo) {
     }
     if (ok) {
       (redo ? history.undo : history.redo).push_back(std::move(entry));
+      if (close_step) {
+        window_model_.Refresh(framework_, close_browser);
+        if (tab_count() <= tabs_before && CanRunUndo(slot, /*redo=*/false)) {
+          RunUndo(slot, /*redo=*/false);
+        }
+      }
       return;
     }
+    close_step_unavailable = close_step;
+  }
+  if (close_step_unavailable && CanRunUndo(slot, /*redo=*/false)) {
+    // Its pages are already back (Reopen Closed Tab took them): the next
+    // older step is the one the keypress meant (PHI-2540 #31).
+    RunUndo(slot, /*redo=*/false);
+    return;
   }
   // The target changed since: the step is dropped, and a toast says why.
   if (shell && shell->shell_hwnd()) {
