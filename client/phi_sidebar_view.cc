@@ -1612,7 +1612,13 @@ void PhiSidebarView::PublishHits(const PhiSidebarRects& layout) {
   for (size_t i = 0; i < tabs_.size(); ++i) {
     const TabRow& row = tabs_[i];
     const size_t before = hits_.size();
-    add(row.bounds, kTabKey + static_cast<int>(i), row.title,
+    // A merged row names every page it holds, not just the leading one
+    // (PHI-2540 #87): "Example Domain + Domain Name Services".
+    std::wstring row_name = row.title;
+    for (int pane = 1; pane < row.PaneCount(); ++pane) {
+      row_name += L" + " + row.PaneTitle(pane);
+    }
+    add(row.bounds, kTabKey + static_cast<int>(i), row_name,
         PhiHitRole::kTab, row.active);
     note_focus(row.key, before);
     if (LiftShown(i)) {
@@ -1628,10 +1634,14 @@ void PhiSidebarView::PublishHits(const PhiSidebarRects& layout) {
     // The close box is its own button: a screen reader has to be able to
     // close a tab without simulating a click on a coordinate.
     add(row.close_box, kTabKey + static_cast<int>(i) + 0x800,
-        (row.title.empty() || row.PaneCount() > 1)
+        row_name.empty()
             ? PhiStr(row.PaneCount() > 1 ? "sidebar.tabContextMenu.closeSplit"
                                          : "app.closeTab")
-            : PhiStrF("sidebar.tabContextMenu.closeTabNamed", {row.title}),
+            : (row.PaneCount() > 1
+                   ? std::wstring(PhiStr("sidebar.tabContextMenu.closeSplit")) + L": " +
+                         row_name
+                   : PhiStrF("sidebar.tabContextMenu.closeTabNamed",
+                             {row_name})),
         PhiHitRole::kButton, false);
   }
   if (new_tab_row_.right > new_tab_row_.left) {
