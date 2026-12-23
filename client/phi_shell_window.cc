@@ -5841,6 +5841,14 @@ std::wstring PhiShellWindow::ChromeTipAt(POINT pt) {
       hits_[static_cast<size_t>(hit)].name != PhiStr("app.newTab")) {
     return hits_[static_cast<size_t>(hit)].name;
   }
+  if (hit >= 0 && hits_[static_cast<size_t>(hit)].role == PhiHitRole::kGroup) {
+    // A group header's name is clipped to the row: the tip carries it whole
+    // with its tab count, without the expanded / collapsed state the
+    // accessible name ends with (PHI-2540 #93).
+    const std::wstring& name = hits_[static_cast<size_t>(hit)].name;
+    const size_t state = name.rfind(L" \u00B7 ");
+    return state == std::wstring::npos ? name : name.substr(0, state);
+  }
   return std::wstring();
 }
 
