@@ -79,6 +79,9 @@ struct Spec {
   int list_activate_index = -1;
   Accessory accessory = Accessory::kNone;
   std::wstring field_text;      // kField's initial text.
+  // kField: the confirming action stays disabled while the field holds
+  // only white space (a name prompt never accepts it).
+  bool require_text = false;
   std::wstring placeholder;     // kRecorder's resting line.
   std::wstring checkbox_label;  // kCheckbox's text.
   bool checked = false;         // kCheckbox's initial state.
@@ -290,6 +293,18 @@ class Alert : public PhiSecondaryWindow {
 
   std::wstring ControlText() const { return TextOf(control_); }
 
+  // A name prompt's confirming button follows the field: off while it is
+  // blank, so Create / OK never looks usable for an entry it would refuse.
+  void UpdateConfirmEnabled() {
+    if (!spec_.require_text || buttons_.empty() || !buttons_[0]) {
+      return;
+    }
+    const BOOL want = !PhiTrimWhitespace(ControlText()).empty();
+    if (::IsWindowEnabled(buttons_[0]) != want) {
+      ::EnableWindow(buttons_[0], want);
+    }
+  }
+
   static std::wstring TextOf(HWND control) {
     if (!control) {
       return std::wstring();
@@ -447,6 +462,7 @@ class Alert : public PhiSecondaryWindow {
 
     BuildAccessory();
     BuildActions();
+    UpdateConfirmEnabled();
   }
 
   void BuildAccessory() {
@@ -665,9 +681,19 @@ class Alert : public PhiSecondaryWindow {
           hardware_selection_ = static_cast<int>(
               ::SendMessageW(control_, LB_GETCURSEL, 0, 0));
         }
+        if (id == kControlId && code == EN_CHANGE && spec_.require_text) {
+          UpdateConfirmEnabled();
+          *handled = true;
+          return 0;
+        }
         if (id == IDOK) {
           // Return with no default action registered: nothing happens,
           // the Mac's `.noButton` mode.
+          if (spec_.require_text && !buttons_.empty() && buttons_[0] &&
+              !::IsWindowEnabled(buttons_[0])) {
+            *handled = true;
+            return 0;
+          }
           if (spec_.default_index >= 0) {
             Finish(spec_.default_index);
           }
@@ -978,6 +1004,17 @@ bool PhiPromptText(HWND owner,
                    std::wstring* value,
                    const wchar_t* confirm_label,
                    const PhiTextRules& rules) {
+  return PhiPromptText(owner, title, message, value, confirm_label, rules,
+                       nullptr);
+}
+
+bool PhiPromptText(HWND owner,
+                   const wchar_t* title,
+                   const wchar_t* message,
+                   std::wstring* value,
+                   const wchar_t* confirm_label,
+                   const PhiTextRules& rules,
+                   const std::function<bool(const std::wstring&)>& is_taken) {
   std::wstring text = value ? *value : std::wstring();
   // A name that breaks a rule asks AGAIN, the typed text kept, rather than
   // returning a value the caller would only refuse after the fact.
@@ -987,6 +1024,7 @@ bool PhiPromptText(HWND owner,
     spec.message = message ? message : L"";
     spec.accessory = Accessory::kField;
     spec.field_text = text;
+    spec.require_text = rules.trim;
     spec.actions = {{confirm_label ? confirm_label : PhiStr("prompt.ok"),
                      PhiPopupButtonRole::kPrimary},
                     {PhiStr("prompt.cancel"), PhiPopupButtonRole::kSecondary}};
@@ -1013,6 +1051,14 @@ bool PhiPromptText(HWND owner,
                   {PhiFormatNumber(
                       static_cast<long long>(rules.max_code_points))})
               .c_str());
+      text = entered;
+      continue;
+    }
+    if (is_taken && is_taken(entered)) {
+      PhiNotice(owner, PhiStr("settings.profiles.nameField.duplicateError"),
+                PhiStrF("settings.profiles.createDialog.duplicateHint",
+                        {entered})
+                    .c_str());
       text = entered;
       continue;
     }

@@ -6,6 +6,7 @@
 
 #include <windows.h>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -114,6 +115,16 @@ bool PhiPromptText(HWND owner,
                    std::wstring* value,
                    const wchar_t* confirm_label,
                    const PhiTextRules& rules);
+
+// The same, and a name `is_taken` reports as already used is refused with
+// the reason and a suggestion, the prompt asking again with the text kept.
+bool PhiPromptText(HWND owner,
+                   const wchar_t* title,
+                   const wchar_t* message,
+                   std::wstring* value,
+                   const wchar_t* confirm_label,
+                   const PhiTextRules& rules,
+                   const std::function<bool(const std::wstring&)>& is_taken);
 
 // One pane of a stored split in PhiPromptPanes: its two labelled fields.
 struct PhiPromptPane {

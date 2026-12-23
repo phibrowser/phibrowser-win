@@ -8347,7 +8347,11 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
     if (PhiPromptText(hwnd(), PhiStr("settings.profiles.createDialog.title"),
                       PhiStr("settings.profiles.createDialog.message"), &name,
                       PhiStr("settings.profiles.createDialog.createButton"),
-                      kPhiNameRules)) {
+                      kPhiNameRules, [this](const std::wstring& entered) {
+                        return profiles_->NameTaken(base::WideToUTF8(entered),
+                                                    std::string(),
+                                                    /*for_agent=*/false);
+                      })) {
       host_->CreateProfileNamed(base::WideToUTF8(name));
     }
   }

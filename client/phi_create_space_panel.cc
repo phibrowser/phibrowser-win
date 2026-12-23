@@ -811,7 +811,16 @@ void PhiCreateSpacePanel::ShowProfileMenu(const Geometry& g) {
                       PhiStr("settings.profiles.createDialog.message"),
                       &name,
                       PhiStr("settings.profiles.createDialog.createButton"),
-                      kPhiNameRules)) {
+                      kPhiNameRules, [this](const std::wstring& entered) {
+                        for (const auto& profile : profiles_) {
+                          if (::CompareStringOrdinal(
+                                  profile.second.c_str(), -1, entered.c_str(),
+                                  -1, TRUE) == CSTR_EQUAL) {
+                            return true;
+                          }
+                        }
+                        return false;
+                      })) {
       controller_->spaces_host()->RequestCreateProfileForSpaceForm(
           controller_->slot().value, base::WideToUTF8(name));
     }

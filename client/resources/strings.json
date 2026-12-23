@@ -13894,6 +13894,18 @@
    "zh-Hans": "创建",
    "zh-Hant": "建立"
   },
+  "settings.profiles.createDialog.duplicateHint": {
+   "de": "Wähle einen anderen Namen, zum Beispiel „{0} 2“.",
+   "en": "Choose a different name, for example “{0} 2”.",
+   "es": "Elige otro nombre, por ejemplo «{0} 2».",
+   "fr": "Choisissez un autre nom, par exemple « {0} 2 ».",
+   "ja": "別の名前を指定してください。例: 「{0} 2」",
+   "ko": "다른 이름을 입력하세요. 예: “{0} 2”",
+   "nl": "Kies een andere naam, bijvoorbeeld ‘{0} 2’.",
+   "pt-BR": "Escolha outro nome, por exemplo “{0} 2”.",
+   "zh-Hans": "请换一个名称，例如“{0} 2”。",
+   "zh-Hant": "請換一個名稱，例如「{0} 2」。"
+  },
   "settings.profiles.createDialog.message": {
    "de": "Gib einen Namen für das neue Profil ein. Jedes Profil hat eigene Cookies, einen eigenen Verlauf und eigene Erweiterungen.",
    "en": "Enter a name for the new profile. Each profile has its own cookies, history, and extensions.",
