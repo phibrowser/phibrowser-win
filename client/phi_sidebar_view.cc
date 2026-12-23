@@ -1618,9 +1618,28 @@ void PhiSidebarView::PublishHits(const PhiSidebarRects& layout) {
     for (int pane = 1; pane < row.PaneCount(); ++pane) {
       row_name += L" + " + row.PaneTitle(pane);
     }
-    add(row.bounds, kTabKey + static_cast<int>(i), row_name,
+    // A muted page says so (PHI-2540 #163); its speaker is its own button.
+    bool any_muted = false;
+    for (int pane = 0; pane < row.PaneCount() && pane < 4; ++pane) {
+      any_muted = any_muted ||
+                  row.pane_audio[static_cast<size_t>(pane)] == PhiTabAudio::kMuted;
+    }
+    add(row.bounds, kTabKey + static_cast<int>(i),
+        any_muted ? row_name + L" \u00B7 " +
+                        std::wstring(PhiStr("sidebar.media.mutedState"))
+                  : row_name,
         PhiHitRole::kTab, row.active);
     note_focus(row.key, before);
+    for (int pane = 0; pane < row.PaneCount() && pane < 4; ++pane) {
+      const RECT& speaker = row.mute_boxes[static_cast<size_t>(pane)];
+      const PhiTabAudio audio = row.pane_audio[static_cast<size_t>(pane)];
+      if (speaker.right > speaker.left && audio != PhiTabAudio::kSilent) {
+        add(speaker, kTabKey + static_cast<int>(i) + 0xA00 + pane,
+            PhiStr(audio == PhiTabAudio::kMuted ? "sidebar.media.unmute"
+                                                : "sidebar.media.mute"),
+            PhiHitRole::kButton, false);
+      }
+    }
     if (LiftShown(i)) {
       // Alt over a split row: each pane's arrow in place of the close box,
       // named so its tooltip reads what it does.

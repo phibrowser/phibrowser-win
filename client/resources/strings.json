@@ -16557,6 +16557,18 @@
    "zh-Hans": "播放位置",
    "zh-Hant": "播放位置"
   },
+  "sidebar.media.mutedState": {
+   "de": "Stummgeschaltet",
+   "en": "Muted",
+   "es": "Silenciada",
+   "fr": "Muet",
+   "ja": "ミュート中",
+   "ko": "음소거됨",
+   "nl": "Gedempt",
+   "pt-BR": "Silenciada",
+   "zh-Hans": "已静音",
+   "zh-Hant": "已靜音"
+  },
   "sidebar.media.unmute": {
    "de": "Stummschaltung des Tabs aufheben",
    "en": "Unmute tab",

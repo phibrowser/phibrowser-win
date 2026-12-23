@@ -11936,6 +11936,11 @@
    "comment": "Tab mute — the Mute tab row of the tab-row, pinned-cell and bookmark-row context menus, and the speaker button tooltip (the Mac's sidebar.media.mute), phi_shell_menus.cc.",
    "en": "Mute tab"
   },
+  "sidebar.media.mutedState": {
+   "comment": "Spoken state appended to a muted tab row's accessible name (PHI-2540 #163).",
+   "en": "Muted",
+   "translations": {"de": "Stummgeschaltet", "es": "Silenciada", "fr": "Muet", "ja": "ミュート中", "ko": "음소거됨", "nl": "Gedempt", "pt-BR": "Silenciada", "zh-Hans": "已静音", "zh-Hant": "已靜音"}
+  },
   "sidebar.media.unmute": {
    "comment": "Tab mute — the Unmute tab row of the tab-row, pinned-cell and bookmark-row context menus, and the speaker button tooltip on a muted tab (the Mac's sidebar.media.unmute), phi_shell_menus.cc.",
    "en": "Unmute tab"
