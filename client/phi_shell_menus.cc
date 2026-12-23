@@ -596,8 +596,15 @@ PhiMenuSpec PhiBuildBookmarkRowMenu(const PhiBookmarkMenuInputs& in) {
   PhiMenuSpec spec;
   std::vector<PhiMenuItem>& items = spec.items;
   if (!in.folder) {
-    items.push_back(PhiMenuItem::Command("bm.open", PhiStr("contextMenu.openInNewTab")));
-    items.push_back(PhiMenuItem::Command("bm.openSplit", PhiStr("contextMenu.openAsSplit")));
+    // The Mac's wording, and no "Open as Split" on a split bookmark: it is
+    // a pair already (PHI-2540 #115, #116).
+    items.push_back(PhiMenuItem::Command(
+        "bm.open", PhiStr("sidebar.bookmarkContextMenu.openInNewTabAction")));
+    if (!in.split_row) {
+      items.push_back(PhiMenuItem::Command(
+          "bm.openSplit",
+          PhiStr("common.tabMultiSelectionContextMenu.openAsSplitAction")));
+    }
     if (in.split_row) {
       AppendSplitCopyRows("bm", in.pane_count, in.horizontal, items);
     } else {

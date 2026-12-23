@@ -10918,6 +10918,14 @@
    "comment": "spaces — Incognito Spaces (docs/incognito-space-port.md), phi_space_manager.cc / phi_shell_window.cc",
    "en": "Do not ask again"
   },
+  "spaces.closeIncognitoConfirmation.confirmTitle": {
+   "comment": "Mac key (translations by key); the Close Incognito Space prompt's title (phi_shell_window.cc CloseIncognitoSpaceAsking), phibrowser-mac SpaceManager",
+   "en": "Close this Incognito Space?"
+  },
+  "spaces.closeIncognitoConfirmation.message": {
+   "comment": "Mac key (translations by key); the Close Incognito Space prompt's body (phi_shell_window.cc CloseIncognitoSpaceAsking)",
+   "en": "Closing it also closes all of its tabs."
+  },
   "spaces.closeIncognitoConfirmation.title": {
    "comment": "spaces — Incognito Spaces (docs/incognito-space-port.md), phi_space_manager.cc / phi_shell_window.cc",
    "en": "This will also close this Incognito Space, are you sure?"

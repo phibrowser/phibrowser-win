@@ -2361,10 +2361,13 @@ void PhiSidebarView::Rebuild() {
       }
       tabs_.push_back(std::move(row));
     }
-    const int chevron_left = last_right + Scaled(kTopBarSpacing);
-    if (overflow && chevron_left + Scaled(kNavButton) <= layout.tabs_limit) {
-      // The chevron follows the window's last item, centred on the strip's
-      // line, in the room the window held back; the "+" follows it.
+    // Overflowing, the chevron and the "+" keep the strip's trailing edge,
+    // wherever the window ends: scrolling must not move New Tab under a
+    // stationary pointer (PHI-2540 #114, the Mac's sticky New Tab).
+    const int chevron_left = layout.tabs_limit - Scaled(kNavButton);
+    if (overflow && chevron_left >= last_right) {
+      // The chevron sits in the room the window held back, centred on the
+      // strip's line; the "+" follows it.
       const int btn = Scaled(kNavButton);
       const int left = chevron_left;
       const int strip_mid = (layout.tabs_top + layout.title_bar.bottom) / 2;
@@ -5103,6 +5106,31 @@ void PhiSidebarView::PaintBand(HDC dc,
                            dormant_a || dormant_b
                                ? kOpenPillOpacity * kReclaimedOpacity
                                : kOpenPillOpacity));
+    }
+    // The pin's sound: a speaker with waves while a pane plays, the muted
+    // speaker once muted, in the cell's top-trailing corner (PHI-2540 #167;
+    // the Mac's pinned-tab audio icon).
+    {
+      PhiTabAudio sound = PhiTabAudio::kSilent;
+      for (const PhiTabAudio pane_audio : pin.audio) {
+        if (pane_audio == PhiTabAudio::kMuted) {
+          sound = PhiTabAudio::kMuted;
+          break;
+        }
+        if (pane_audio == PhiTabAudio::kAudible) {
+          sound = PhiTabAudio::kAudible;
+        }
+      }
+      if (sound != PhiTabAudio::kSilent) {
+        const int size = Scaled(layout.horizontal_tabs ? 10 : 12);
+        const int inset = Scaled(layout.horizontal_tabs ? 2 : 4);
+        const RECT speaker = {cell.right - inset - size, cell.top + inset,
+                              cell.right - inset, cell.top + inset + size};
+        PhiDrawIconGlyph(dc, speaker,
+                         sound == PhiTabAudio::kMuted ? fluent::kMute
+                                                      : fluent::kVolume,
+                         size, kLabelDim);
+      }
     }
     // A Gmail or Google Calendar pinned tab's activity dot (the Mac's
     // SitePreviewUnreadDot): red, in the cell's bottom-trailing corner,

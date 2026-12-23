@@ -2246,12 +2246,14 @@ void PhiShellWindow::CloseIncognitoSpaceAsking(std::string space_id) {
     return;
   }
   if (!prefs || !prefs->SuppressCloseIncognitoSpaceWarning()) {
-    // The Mac's NSAlert: the title alone, Close (default) and Cancel, and
-    // "Do not ask again" as the suppression box (honoured on Close only).
+    // The Mac's alert: "Close this Incognito Space?" over "Closing it also
+    // closes all of its tabs.", Close (default) and Cancel, and "Do not ask
+    // again" as the suppression box (honoured on Close only). It names no
+    // tabs or windows (PHI-2540 #70).
     bool dont_ask = false;
     const int chosen = PhiAlertWithCheckbox(
-        shell_hwnd_, PhiStr("spaces.closeIncognitoConfirmation.title"),
-        nullptr,
+        shell_hwnd_, PhiStr("spaces.closeIncognitoConfirmation.confirmTitle"),
+        PhiStr("spaces.closeIncognitoConfirmation.message"),
         {{PhiStr("spaces.closeIncognitoConfirmation.closeButton"),
           PhiAlertRole::kPrimary},
          {PhiStr("spaces.closeIncognitoConfirmation.cancelButton"),
@@ -11419,26 +11421,64 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
       services_.sidebar->RenameStoredRow(row.guid,
                                          base::WideToUTF8(current_title));
     }
-  } else if (action.is("bm.open") && !row.url.empty()) {
-    OpenOrFocusPinned(row.guid, row.url);
-  } else if (action.is("bm.openSplit") && framework_ && !row.url.empty()) {
-    if (in.split_row) {
-      // A split bookmark opens as its own pair either way.
-      OpenOrFocusPinned(row.guid, row.url);
+  } else if (action.is("bm.open") && framework_ && !row.url.empty()) {
+    // Always a fresh, unbound tab (the Mac's createTab(url)), even when the
+    // bookmark is already open somewhere: that copy and the binding stay as
+    // they are. A split bookmark opens as a fresh unbound duplicate split
+    // (PHI-2540 #115).
+    const TabId first = framework_->OpenTab(browser, row.url.c_str());
+    if (!row.url_b.empty() && first.valid()) {
+      const TabId second = framework_->OpenTab(browser, row.url_b.c_str());
+      framework_->ActivateTabById(browser.value, first.value);
+      if (second.valid()) {
+        const std::string split = framework_->CreateSplitViewForTabs(
+            browser.value, first.value, second.value,
+            row.layout == "horizontal" ? "horizontal" : "vertical");
+        for (size_t i = 0; i < row.more_urls.size() && !split.empty(); ++i) {
+          const TabId pane =
+              framework_->OpenTab(browser, row.more_urls[i].c_str());
+          if (pane.valid()) {
+            framework_->ActivateTabById(browser.value, first.value);
+            framework_->AddTabToSplitById(browser, split.c_str(), pane,
+                                          static_cast<int>(i) + 2);
+          }
+        }
+      }
+    }
+  } else if (action.is("bm.openSplit") && framework_ && !row.url.empty() &&
+             row.url_b.empty()) {
+    // The Mac's formSplitFromBookmark: the bookmark pairs with the focused
+    // tab when that tab is not in a split, reusing the bookmark's own open
+    // tab (detached from the bookmark) instead of opening a second copy.
+    // Without such a partner the bookmark pairs with a fresh New Tab page
+    // (PHI-2540 #116).
+    const TabSnapshot* snapshot_active =
+        model_ ? model_->ActiveTab(browser) : nullptr;
+    TabId bookmark_tab;
+    for (const TabId live : row.live_ids) {
+      const TabSnapshot* tab = model_ ? model_->FindTab(browser, live) : nullptr;
+      if (tab && tab->split_id.empty()) {
+        bookmark_tab = live;
+        break;
+      }
+    }
+    const TabId partner_id =
+        snapshot_active && snapshot_active->split_id.empty() &&
+                snapshot_active->id != bookmark_tab
+            ? snapshot_active->id
+            : TabId();
+    TabId pane = bookmark_tab;
+    if (pane.valid()) {
+      sidebar_->UnbindStoredTab(browser, pane);
     } else {
-      // Pair the bookmark with the currently focused tab (the Mac's
-      // openAsSplit on a bookmark row → formSplitFromBookmark). The partner
-      // is the MODEL's active tab, not a paint row's: a focused tab bound to a
-      // pinned cell or another bookmark is not a row there, and skipping it
-      // would silently do nothing. It is unbound with the new pane below, so
-      // the pair lands in the normal tab list.
-      const TabSnapshot* active = model_ ? model_->ActiveTab(browser) : nullptr;
-      const TabId partner_id =
-          active && active->split_id.empty() ? active->id : TabId();
-      const TabId fresh = framework_->OpenTab(browser, row.url.c_str());
-      if (partner_id.valid() && fresh.valid()) {
-        framework_->ActivateTabById(browser.value, partner_id.value);
-        sidebar_->SplitTabsNormalized(browser, partner_id, fresh);
+      pane = framework_->OpenTab(browser, row.url.c_str());
+    }
+    const TabId other =
+        partner_id.valid() ? partner_id : framework_->OpenTab(browser, "");
+    if (pane.valid() && other.valid()) {
+      framework_->ActivateTabById(browser.value, other.value);
+      if (sidebar_->SplitTabsNormalized(browser, other, pane)) {
+        framework_->ActivateTabById(browser.value, pane.value);
       }
     }
   } else if (action.is("bm.mute") || action.is("bm.unmute")) {
