@@ -1220,16 +1220,32 @@ class Editor : public PhiPanel {
 
   void Undo() {
     SettleEdits();
+    const int width = doc_->image().width;
+    const int height = doc_->image().height;
     if (doc_->Undo()) {
       PruneSelection();
+      if (doc_->image().width != width || doc_->image().height != height) {
+        // A crop came or went: the old view was framed for the other size
+        // (PHI-2540 #137).
+        FitZoom();
+        PlaceEdit();
+      }
       Invalidate();
     }
   }
 
   void Redo() {
     SettleEdits();
+    const int width = doc_->image().width;
+    const int height = doc_->image().height;
     if (doc_->Redo()) {
       PruneSelection();
+      if (doc_->image().width != width || doc_->image().height != height) {
+        // A crop came or went: the old view was framed for the other size
+        // (PHI-2540 #137).
+        FitZoom();
+        PlaceEdit();
+      }
       Invalidate();
     }
   }
