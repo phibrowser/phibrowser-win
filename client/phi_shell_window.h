@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -2336,6 +2337,16 @@ class PhiShellWindow : public PhiHitSource,
   bool menu_button_armed_ = false;
   HoverKind hover_kind_ = HoverKind::kNone;
   int hover_index_ = -1;
+  // A Space pip's menu is open: its pip stays the hovered one (expanded or
+  // washed) without its hover card, and pointer moves do not retarget it.
+  bool space_menu_hover_pinned_ = false;
+  // Edit Theme and New folder need the target Space on screen. When the
+  // pip belongs to another Space the switch starts at the pick and the
+  // action runs once it lands (WM_TIMER, kSpaceMenuActionTimer).
+  std::function<void()> pending_space_menu_action_;
+  std::string pending_space_menu_target_;
+  int pending_space_menu_ticks_ = 0;
+  void RunPendingSpaceMenuAction();
   // §5.8: the pointer is on the hovered row's surface tile.
   bool surface_tile_hot_ = false;
   void OnChromeMouseMove(POINT client_pt);

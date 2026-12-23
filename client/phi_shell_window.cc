@@ -226,6 +226,10 @@ int BandCornerCoverage(const RECT& band,
 // clock the drag session owns and whose timer rides this window; 0x519 is
 // its kHoverExpandTimer (a drag resting on a collapsed folder or group).
 constexpr UINT_PTR kFloatingTickTimer = 0x522;
+// Polls for a Space switch started by a pip menu pick (Edit Theme, New folder).
+constexpr UINT_PTR kSpaceMenuActionTimer = 0x5a3;
+constexpr UINT kSpaceMenuActionPollMs = 50;
+constexpr int kSpaceMenuActionMaxTicks = 60;
 // 0x523 is PhiOmniboxSession::kCopyLinkTimer — the shell routes it back to
 // the session, which owns the copy-link flash.
 // 0x524 is PhiOmniboxSession::kFloatingOpenTimer (it was the Spaces
@@ -4186,6 +4190,9 @@ RECT PhiShellWindow::SpacesAddSlotDirtyRect() {
 }
 
 void PhiShellWindow::SpacesForgetHover() {
+  if (space_menu_hover_pinned_) {
+    return;
+  }
   hover_kind_ = HoverKind::kNone;
   hover_index_ = -1;
 }
@@ -5538,7 +5545,8 @@ RECT PhiShellWindow::HoverRect(HoverKind kind, int index) {
 }
 
 void PhiShellWindow::SetHover(HoverKind kind, int index) {
-  if (kind == hover_kind_ && index == hover_index_) {
+  if ((kind == hover_kind_ && index == hover_index_) ||
+      space_menu_hover_pinned_) {
     return;
   }
   // The model is unchanged: only the element the pointer left and the one
@@ -11677,12 +11685,45 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
   }
   const PhiPopupMenuRequest request =
       PopupAt(pt, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON);
+  // The right-clicked pip stays the hovered one while its menu runs, without
+  // its hover card over the menu.
+  if (space_only && !space_id.empty() && !space_menu_hover_pinned_) {
+    const auto& chips = spaces_->chips();
+    for (size_t i = 0; i < chips.size(); ++i) {
+      if (chips[i].id == space_id) {
+        SetHover(HoverKind::kChip, static_cast<int>(i));
+        spaces_->UpdateHoverCard(-1);
+        space_menu_hover_pinned_ = true;
+        break;
+      }
+    }
+  }
   const PhiMenuAction action =
       PhiRunPopupMenu(PhiBuildTabAreaMenu(in), request);
+  if (space_menu_hover_pinned_) {
+    space_menu_hover_pinned_ = false;
+    SpacesRehoverAtCursor();
+  }
+  // The actions that need the target Space on screen: run now when it is,
+  // else once the switch they start has landed.
+  const auto on_shown_space = [&](std::function<void()> run) {
+    if (space.empty() || space == active_space()) {
+      run();
+      return;
+    }
+    SwitchToSpace(space);
+    pending_space_menu_action_ = std::move(run);
+    pending_space_menu_target_ = space;
+    pending_space_menu_ticks_ = 0;
+    ::SetTimer(shell_hwnd_, kSpaceMenuActionTimer, kSpaceMenuActionPollMs,
+               nullptr);
+  };
   if (action.is("area.setTheme")) {
     // Anchored on the click, like the Mac's .nearTrigger placement.
     const RECT anchor = {request.x, request.y, request.x, request.y};
-    PhiShowSpaceThemePanel(this, anchor, space);
+    on_shown_space([this, anchor, space] {
+      PhiShowSpaceThemePanel(this, anchor, space);
+    });
   } else if (action.is("area.profile")) {
     // Confirmed like the Mac's: the Space's window is replaced and its tabs
     // reload in the new profile, where the old profile's logins do not
@@ -11698,16 +11739,18 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
   } else if (action.is("area.newTab")) {
     StartNewTab();
   } else if (action.is("area.newRootFolder")) {
-    std::wstring name = PhiStr("common.bookmarkFolder.defaultName");
-    if (PhiPromptText(shell_hwnd_,
-                      PhiStr("app.bookmarkFolderDialog.createTitle"),
-                      PhiStr("bookmarkManager.folderName"), &name,
-                      /*confirm_label=*/nullptr, kPhiNameRules)) {
-      PhiUndoScope undo(services_.sidebar, slot_.value,
-                        "spaceUndo.action.addFolder");
-      services_.sidebar->AddBookmarkFolder(slot_.value, std::string(),
-                               base::WideToUTF8(name));
-    }
+    on_shown_space([this] {
+      std::wstring name = PhiStr("common.bookmarkFolder.defaultName");
+      if (PhiPromptText(shell_hwnd_,
+                        PhiStr("app.bookmarkFolderDialog.createTitle"),
+                        PhiStr("bookmarkManager.folderName"), &name,
+                        /*confirm_label=*/nullptr, kPhiNameRules)) {
+        PhiUndoScope undo(services_.sidebar, slot_.value,
+                          "spaceUndo.action.addFolder");
+        services_.sidebar->AddBookmarkFolder(slot_.value, std::string(),
+                                             base::WideToUTF8(name));
+      }
+    });
   } else if (action.is("area.bottomButton")) {
     const PhiBottomButton button =
         action.target.id == "profile"     ? PhiBottomButton::kProfile
@@ -11757,6 +11800,24 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
     } else if (action.is("area.closeIncognitoSpace")) {
       CloseIncognitoSpaceAsking(space);
     }
+  }
+}
+
+void PhiShellWindow::RunPendingSpaceMenuAction() {
+  // The switch a pip menu pick started: wait until the Space is the shown
+  // one with a browser attached, give up after about three seconds (an
+  // interrupted switch runs nothing, as the Mac's onSwapSettled does).
+  const bool landed = active_space() == pending_space_menu_target_ &&
+                      active_browser_id().valid();
+  if (!landed && ++pending_space_menu_ticks_ < kSpaceMenuActionMaxTicks) {
+    return;
+  }
+  ::KillTimer(shell_hwnd_, kSpaceMenuActionTimer);
+  std::function<void()> run = std::move(pending_space_menu_action_);
+  pending_space_menu_action_ = nullptr;
+  pending_space_menu_target_.clear();
+  if (landed && run) {
+    run();
   }
 }
 
@@ -12014,15 +12075,13 @@ void PhiShellWindow::OnChromeContextMenu(int x, int y) {
       return;
     }
     // A user Space pip (or the Space chip): the Space block — rename, icon,
-    // theme, profile, delete — for THAT Space (§5.4). A pip of another
-    // Space switches there first, as the Mac's does; the menu is bound to
-    // the clicked id, not to active_space(), because a cold Space's switch
-    // lands later and the menu would act on the Space still shown. Copied:
-    // the switch rebuilds chips_, and `chip` with it.
+    // theme, profile, delete — for THAT Space (§5.4). The menu is bound to
+    // the clicked id and the window stays on its Space, as the Mac's does
+    // (Mac e8fa6e41): the pip stays highlighted while the menu is open, and
+    // only Edit Theme and New folder, which need the Space on screen,
+    // switch to it once picked. Copied: a later switch rebuilds chips_, and
+    // `chip` with it.
     const std::string space_id = chip.id;
-    if (space_id != active_space()) {
-      SwitchToSpace(space_id);
-    }
     if (!incognito_) {
       ShowTabAreaMenu(pt, /*space_only=*/true, space_id);
     }
@@ -15739,6 +15798,10 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
       }
       break;
     case WM_TIMER:
+      if (self && wparam == kSpaceMenuActionTimer) {
+        self->RunPendingSpaceMenuAction();
+        return 0;
+      }
       if (self && wparam == kSidecarCoverTimer) {
         self->DropSidecarCover();
         return 0;

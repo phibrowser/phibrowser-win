@@ -24,6 +24,7 @@
 #include "client/phi_coordinator.h"
 #include "client/phi_i18n.h"
 #include "client/phi_new_tab_page.h"
+#include "client/phi_prompt.h"
 #include "client/phi_sidebar_view.h"
 #include "client/phi_toast.h"
 
@@ -1235,9 +1236,10 @@ bool PhiCoordinator::UndoSpaceDeletion(SlotId slot,
   spec.palette = old.palette;
   spec.color_hex = old.color_hex;
   // A new Space with the old one's look (sync sees a new Space, as on the
-  // Mac); "undo" keeps it out of space_created.
+  // Mac); "undo" keeps it out of space_created. The invoking window shows
+  // it, as the Mac's Undo does.
   const std::string made =
-      CreateSpaceWithOptions(slot.value, spec, "undo", /*activate=*/false);
+      CreateSpaceWithOptions(slot.value, spec, "undo", /*activate=*/true);
   if (made.empty()) {
     return false;
   }
@@ -1313,6 +1315,26 @@ void PhiCoordinator::RunUndo(SlotId slot, bool redo) {
   }
   PhiWindowUndo& history = window_undo_[slot.value];
   std::vector<PhiUndoEntry>& stack = redo ? history.redo : history.undo;
+  if (redo && stack.back().deleted_space) {
+    // Redo deletes the recreated Space again, so it asks first, as the
+    // Space's own Delete does. Cancel keeps the Space and the Redo step.
+    const model::Space* target =
+        space_manager_->Find(stack.back().restored_space);
+    PhiShellWindow* owner = registry_.Get(slot);
+    if (target && owner && owner->shell_hwnd()) {
+      const std::wstring title = PhiStrF("dialog.deleteNamedSpace.title",
+                                         {base::UTF8ToWide(target->name)});
+      if (!PhiConfirm(owner->shell_hwnd(), title.c_str(),
+                      PhiStr("menuBar.deleteSpaceConfirmBody"),
+                      PhiStr("settings.spaces.deleteConfirmation.deleteButton"))) {
+        return;
+      }
+      // The dialog ran a nested loop: the history may have changed.
+      if (!CanRunUndo(slot, redo)) {
+        return;
+      }
+    }
+  }
   PhiUndoEntry entry = std::move(stack.back());
   stack.pop_back();
   // The window shows the step's Space first (SpaceUndoWindow.show).

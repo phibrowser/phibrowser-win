@@ -4780,16 +4780,16 @@
   },
   "menuBar.deleteSpaceConfirmBody": {
    "comment": "Delete Space confirmation - body warning that the Space's stored rows go with it",
-   "en": "Bookmarks and pinned tabs belonging to this Space will also be removed. This action cannot be undone.",
+   "en": "Bookmarks and pinned tabs belonging to this Space will also be removed. Undoing this action won’t restore open tabs.",
    "translations": {
-    "de": "Lesezeichen und angeheftete Tabs dieses Space werden ebenfalls entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
-    "es": "Los marcadores y las pestañas fijadas de este Espacio también se eliminarán. Esta acción no se puede deshacer.",
-    "fr": "Les favoris et les onglets épinglés de cet Espace seront également supprimés. Cette action est irréversible.",
-    "ja": "このスペースのブックマークと固定されたタブも削除されます。この操作は取り消せません。",
-    "ko": "이 스페이스의 북마크와 고정된 탭도 함께 삭제됩니다. 이 작업은 취소할 수 없습니다.",
-    "nl": "Bladwijzers en vastgezette tabbladen van deze Space worden ook verwijderd. Dit kan niet ongedaan worden gemaakt.",
-    "zh-Hans": "属于该空间的书签和固定标签页也将被删除。此操作无法撤销。",
-    "zh-Hant": "屬於此空間的書籤與釘選分頁也會一併移除。此操作無法還原。"
+    "de": "Lesezeichen und angeheftete Tabs dieses Space werden ebenfalls entfernt. Rückgängig machen stellt geöffnete Tabs nicht wieder her.",
+    "es": "Los marcadores y las pestañas fijadas de este Espacio también se eliminarán. Deshacer esta acción no restaurará las pestañas abiertas.",
+    "fr": "Les favoris et les onglets épinglés de cet Espace seront également supprimés. Annuler cette action ne rétablira pas les onglets ouverts.",
+    "ja": "このスペースのブックマークと固定されたタブも削除されます。この操作を取り消しても、開いているタブは復元されません。",
+    "ko": "이 스페이스의 북마크와 고정된 탭도 함께 삭제됩니다. 이 작업을 실행 취소해도 열려 있던 탭은 복원되지 않습니다.",
+    "nl": "Bladwijzers en vastgezette tabbladen van deze Space worden ook verwijderd. Als u dit ongedaan maakt, worden geopende tabbladen niet hersteld.",
+    "zh-Hans": "属于该空间的书签和固定标签页也将被删除。撤销此操作不会恢复已打开的标签页。",
+    "zh-Hant": "屬於此空間的書籤與釘選分頁也會一併移除。復原此操作不會還原已開啟的分頁。"
    }
   },
   "menuBar.developerTools": {
