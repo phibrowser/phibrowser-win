@@ -15,7 +15,9 @@ class PhiShellWindow;
 class PhiSearchTabsPanel {
  public:
   // Opens the palette for `controller`'s shell (or closes it if open).
-  static void Toggle(PhiShellWindow* controller);
+  // `all_open` lists every open tab even with no query (the strip's More
+  // tabs chevron: the capped browse list would hide the overflowed ones).
+  static void Toggle(PhiShellWindow* controller, bool all_open = false);
   // Closes the panel if it is `controller`'s (its shell is being destroyed;
   // called from ~PhiShellWindow). No-op otherwise.
   static void CloseIfBoundTo(const PhiShellWindow* controller);

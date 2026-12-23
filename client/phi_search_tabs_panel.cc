@@ -95,7 +95,8 @@ bool Matches(const std::wstring& haystack_lower, const std::wstring& query) {
 // lifetime belong to PhiPopover (lane 3 §6.2).
 class Panel : public PhiPopover {
  public:
-  explicit Panel(PhiShellWindow* controller) : controller_(controller) {}
+  Panel(PhiShellWindow* controller, bool all_open)
+      : controller_(controller), all_open_(all_open) {}
 
   ~Panel() override {
     if (field_brush_) {
@@ -424,8 +425,9 @@ class Panel : public PhiPopover {
   }
 
   void AppendSection(const wchar_t* header, const std::vector<Row>& source,
-                     const std::wstring& query) {
-    const size_t cap = query.empty() ? kUnfilteredCap : source.size();
+                     const std::wstring& query, bool uncapped = false) {
+    const size_t cap =
+        query.empty() && !uncapped ? kUnfilteredCap : source.size();
     const size_t matching = static_cast<size_t>(std::count_if(
         source.begin(), source.end(), [&](const Row& row) {
           return query.empty() || Matches(
@@ -471,7 +473,7 @@ class Panel : public PhiPopover {
         return rank(a) < rank(b);
       });
     }
-    AppendSection(L"Open Tabs", ranked, query);
+    AppendSection(L"Open Tabs", ranked, query, all_open_);
     AppendSection(L"Pinned Tabs", pinned_, query);
     AppendSection(L"Bookmarks", bookmarks_, query);
     AppendSection(L"Recently Closed", recently_closed_, query);
@@ -971,6 +973,7 @@ class Panel : public PhiPopover {
 
   // The controller owns the shell that owns this popup.
   RAW_PTR_EXCLUSION PhiShellWindow* const controller_;
+  const bool all_open_;
   HWND field_ = nullptr;
   HWND empty_message_ = nullptr;
   HWND empty_hint_ = nullptr;
@@ -995,7 +998,7 @@ Panel* Panel::instance = nullptr;
 }  // namespace
 
 // static
-void PhiSearchTabsPanel::Toggle(PhiShellWindow* controller) {
+void PhiSearchTabsPanel::Toggle(PhiShellWindow* controller, bool all_open) {
   if (Panel::instance) {
     Panel::instance->Dismiss();
     return;
@@ -1003,7 +1006,7 @@ void PhiSearchTabsPanel::Toggle(PhiShellWindow* controller) {
   if (!controller) {
     return;
   }
-  Panel* panel = new Panel(controller);
+  Panel* panel = new Panel(controller, all_open);
   panel->DeleteWhenDestroyed();
   if (!panel->Open()) {
     delete panel;

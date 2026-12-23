@@ -700,7 +700,7 @@ bool PhiSidebarView::OnContentRowClick(POINT pt) {
   if (::PtInRect(&strip_overflow_button_, pt)) {
     // Comfortable's overflow chevron: the tab search palette lists every
     // tab, the ones scrolled out of the strip's window included.
-    PhiSearchTabsPanel::Toggle(shell_->SidebarOwner());
+    PhiSearchTabsPanel::Toggle(shell_->SidebarOwner(), /*all_open=*/true);
     return true;
   }
   for (const GroupHeader& gh : group_headers_) {
@@ -3970,7 +3970,7 @@ void PhiSidebarView::MoveKeyboardFocus(const SidebarKey& key) {
 void PhiSidebarView::ActivateKey(const SidebarKey& key, bool toggle) {
   if (key == OverflowChevronKey()) {
     // As its click: the tab search palette lists every tab.
-    PhiSearchTabsPanel::Toggle(shell_->SidebarOwner());
+    PhiSearchTabsPanel::Toggle(shell_->SidebarOwner(), /*all_open=*/true);
     return;
   }
   if (key == PinnedChevronKey()) {
