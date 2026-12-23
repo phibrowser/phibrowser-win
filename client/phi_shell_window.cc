@@ -9970,24 +9970,26 @@ std::vector<PhiMenuChoice> PhiShellWindow::BookmarkFolderChoices() const {
 
 std::vector<PhiMenuChoice> PhiShellWindow::GroupMenuChoices(
     const std::string& exclude) const {
-  // A group's menu title: its name (or "Untitled") with its member count,
-  // the Mac's displayTitle(memberCount:).
+  // A group's menu title: its name, or its colour for an unnamed group,
+  // with its member count — hidden members of a collapsed group included,
+  // as the header counts them (PHI-2540 #89).
   std::vector<PhiMenuChoice> choices;
+  std::map<std::wstring, int> seen;
   for (const GroupHeader& gh : sidebar_->group_headers()) {
     if (gh.id == exclude || choices.size() >= 99u) {
       continue;
     }
-    int members = 0;
-    for (const TabRow& tab : sidebar_->tabs()) {
-      if (tab.group_id == gh.id) {
-        ++members;
-      }
-    }
     PhiMenuChoice choice;
     choice.id = gh.id;
     choice.label =
-        MenuLabel(gh.name.empty() ? std::wstring(L"Untitled") : gh.name) +
-        L" (" + std::to_wstring(members) + L")";
+        MenuLabel(gh.title.empty() ? std::wstring(L"Untitled") : gh.title) +
+        L" (" + std::to_wstring(gh.member_count) + L")";
+    // Two groups the user cannot tell apart by name, colour or size are
+    // told apart by their order in the list.
+    const int ordinal = ++seen[choice.label];
+    if (ordinal > 1) {
+      choice.label += L" \u00B7 " + std::to_wstring(ordinal);
+    }
     choices.push_back(std::move(choice));
   }
   return choices;
