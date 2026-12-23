@@ -4847,14 +4847,17 @@ void PhiShellWindow::SetSidebarCollapsed(bool collapsed) {
   DropSidebarHover();
   // A tab multi-selection ends with the band it was made on (Ctrl+W would
   // otherwise close tabs the user can no longer see as selected).
+  const bool return_focus = collapsed && sidebar_ && sidebar_->keyboard_focused();
   if (sidebar_) {
     sidebar_->ClearMultiSelection();
+    if (return_focus) sidebar_->EndKeyboardFocus();
   }
   sidebar_collapsed_ = collapsed;
   if (!collapsed) {
     DestroyFloatingPanel();
   }
   LayoutContents();  // Creates the tucked panel for a hidden sidebar.
+  if (return_focus) FocusActiveBrowser();
   if (shell_hwnd_) {
     ::InvalidateRect(shell_hwnd_, nullptr, FALSE);
   }
@@ -15606,7 +15609,8 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           at = wparam == kPhiFocusPage     ? 2
                : wparam == kPhiFocusPrevious ? (at + 2) % 3
                                              : (at + 1) % 3;
-          if (at == 1 && self->sidebar_->BeginKeyboardFocus()) {
+          if (at == 1 && !self->sidebar_collapsed_ &&
+              self->sidebar_->BeginKeyboardFocus()) {
             break;
           }
           self->sidebar_->EndKeyboardFocus();
