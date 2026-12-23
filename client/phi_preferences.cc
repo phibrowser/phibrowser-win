@@ -16,6 +16,7 @@
 #include "client/phi_folio.h"
 #include "client/phi_i18n.h"
 #include "client/phi_text_size.h"
+#include "client/phi_animator.h"
 #include "client/phi_app_menu.h"
 
 namespace phi_client {
@@ -191,6 +192,7 @@ void PhiPreferences::Load(const std::wstring& user_data_dir) {
   // pre-phase-3 files on a first run over an old profile, or defaults over
   // a quarantined file (the truth-owner rules are in phi_app_model.h).
   store_.Load(&settings_);
+  PhiSetAnimationMode(AnimationEffects());
   // The language first and before any chrome is built, so the first window
   // comes up in the chosen language rather than flashing English; an empty
   // preference follows the system.
@@ -839,6 +841,25 @@ void PhiPreferences::SetSpaceSwitcherAtBottom(bool bottom) {
   settings_.space_switcher_bottom = bottom;
   MarkDirty();
   Notify(PreferenceChange::kSpaceSwitcher);
+}
+
+PhiAnimationMode PhiPreferences::AnimationEffects() const {
+  return settings_.animation_effects == "on"    ? PhiAnimationMode::kOn
+         : settings_.animation_effects == "off" ? PhiAnimationMode::kOff
+                                                : PhiAnimationMode::kSystem;
+}
+
+void PhiPreferences::SetAnimationEffects(PhiAnimationMode mode) {
+  const std::string value = mode == PhiAnimationMode::kOn    ? "on"
+                            : mode == PhiAnimationMode::kOff ? "off"
+                                                             : "system";
+  if (value == settings_.animation_effects) {
+    return;
+  }
+  settings_.animation_effects = value;
+  PhiSetAnimationMode(mode);
+  MarkDirty();
+  Notify(PreferenceChange::kAnimation);
 }
 
 void PhiPreferences::SetMicaMaterial(bool mica) {

@@ -7243,6 +7243,26 @@
     "zh-Hant": "將網頁顯示為與視窗邊緣留有間距的卡片，周圍透出視窗背景。視窗最大化或全螢幕時不顯示。"
    }
   },
+  "settings.appearance.animationEffects.title": {
+   "comment": "settings — Settings window (phi_settings_window.cc): Appearance, the Animation effects drop-down (Windows only, PHI-2085)",
+   "en": "Animation effects"
+  },
+  "settings.appearance.animationEffects.system": {
+   "comment": "settings — Settings window: Animation effects option, follow the Windows Animation effects switch (the default)",
+   "en": "Follow system"
+  },
+  "settings.appearance.animationEffects.on": {
+   "comment": "settings — Settings window: Animation effects option, always animate whatever Windows says",
+   "en": "Always on"
+  },
+  "settings.appearance.animationEffects.off": {
+   "comment": "settings — Settings window: Animation effects option, never animate: menus, slides and fades land at once",
+   "en": "Always off"
+  },
+  "settings.appearance.animationEffects.hint": {
+   "comment": "settings — Settings window: hint under the Animation effects drop-down",
+   "en": "Follow the Animation effects switch in Windows settings, or turn Phi's menus, slides and fades on or off."
+  },
   "settings.appearance.windowMaterial.title": {
    "comment": "settings — Settings window (phi_settings_window.cc): Appearance ▸ Color, the window-material drop-down (Windows only, GitHub #13): the DWM backdrop type",
    "en": "Window material",

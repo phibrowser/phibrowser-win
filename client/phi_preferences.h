@@ -14,6 +14,7 @@
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "client/phi_account_storage.h"
+#include "client/phi_animator.h"
 #include "client/phi_app_model.h"
 #include "client/phi_prompt.h"
 #include "client/phi_settings_types.h"
@@ -82,6 +83,7 @@ class PhiPreferences : public ChromePrefsHost {
     kFolio,          // Folio's folder or auto-save opt-in (re-arm Mirage).
     kMiniPlayer,     // The Mini Player switch or mode: the framework mirror
                      // and every sidebar's card are due.
+    kAnimation,      // Appearance ▸ Animation effects (read at each animation).
   };
   class Observer {
    public:
@@ -147,6 +149,8 @@ class PhiPreferences : public ChromePrefsHost {
   bool PageMargin() const override;
   bool SpaceSwitcherAtBottom() const override;
   bool MicaMaterial() const override;
+  // Appearance ▸ "Animation effects": follow the system, on, off.
+  PhiAnimationMode AnimationEffects() const;
   bool NewTabOpensOmnibox() const override;
   int SidebarWidth() const override;
   void RequestSidebarWidth(int dip) override;
@@ -233,6 +237,7 @@ class PhiPreferences : public ChromePrefsHost {
   void SetPageMargin(bool enabled);
   void SetSpaceSwitcherAtBottom(bool bottom);
   void SetMicaMaterial(bool mica);
+  void SetAnimationEffects(PhiAnimationMode mode);
   bool PeekViewEnabled() const { return settings_.peek_view_enabled; }
   void SetPeekViewEnabled(bool enabled);
   bool AutoPeekViewEnabled() const { return settings_.auto_peek_view_enabled; }

@@ -303,6 +303,10 @@ struct PhiSettings {
   // "acrylic" (DWMSBT_TRANSIENTWINDOW; the accent on Windows 10) or "mica"
   // (DWMSBT_MAINWINDOW, Windows 11 22H2+; acrylic where DWM refuses it).
   std::string window_material = "acrylic";
+  // Appearance ▸ "Animation effects" (PHI-2085; Windows only): "system"
+  // follows Windows' Animation effects switch (the default), "on" and "off"
+  // override it (phi_animator.h, PhiAnimationsEnabled).
+  std::string animation_effects = "system";
   bool peek_view_enabled = true;
   bool auto_peek_view_enabled = true;
   // The Mac's autoPeekSameSiteLinksEnabled (2fec54f4): a pinned tab's or

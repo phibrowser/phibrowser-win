@@ -3621,9 +3621,7 @@ class LibraryOverlay final : public LibraryViewHost,
 
  private:
   static bool ReduceMotion() {
-    BOOL animate = TRUE;
-    ::SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0);
-    return !animate;
+    return !PhiAnimationsEnabled();
   }
 
   // The overlay covers the shell's client area below the caption band

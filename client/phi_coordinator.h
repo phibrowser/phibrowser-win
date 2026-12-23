@@ -592,6 +592,7 @@ class PhiCoordinator : public SidebarHost,
   void SetAdaptiveTint(bool enabled) override;
   void SetSpaceSwitcherAtBottom(bool bottom) override;
   void SetMicaMaterial(bool mica) override;
+  void SetAnimationEffects(PhiAnimationMode mode) override;
   std::string LanguagePreference() const;
   void SetLanguagePreference(const std::string& tag) override;
   bool RestoreLastSession() const;

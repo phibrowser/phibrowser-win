@@ -12048,6 +12048,21 @@
   "settings.appearance.adaptiveTint.hint": {
    "en": "When Phi is dark, tint websites that don't have a dark appearance of their own to match. Change it for one website from the address bar menu."
   },
+  "settings.appearance.animationEffects.hint": {
+   "en": "Follow the Animation effects switch in Windows settings, or turn Phi's menus, slides and fades on or off."
+  },
+  "settings.appearance.animationEffects.off": {
+   "en": "Always off"
+  },
+  "settings.appearance.animationEffects.on": {
+   "en": "Always on"
+  },
+  "settings.appearance.animationEffects.system": {
+   "en": "Follow system"
+  },
+  "settings.appearance.animationEffects.title": {
+   "en": "Animation effects"
+  },
   "settings.appearance.dimUnloadedTabIcons.hint": {
    "de": "Tab-Symbole abblenden, wenn ihre Seiten aus dem Arbeitsspeicher entladen wurden",
    "en": "Dim tab icons when their pages are unloaded from memory",

@@ -5828,6 +5828,10 @@ bool PhiCoordinator::MicaMaterial() const {
   return preferences_.MicaMaterial();
 }
 
+void PhiCoordinator::SetAnimationEffects(PhiAnimationMode mode) {
+  preferences_.SetAnimationEffects(mode);
+}
+
 void PhiCoordinator::SetMicaMaterial(bool mica) {
   preferences_.SetMicaMaterial(mica);
 }
@@ -6858,6 +6862,7 @@ void PhiCoordinator::OnPreferencesChanged(
       }
       break;
     case PreferenceChange::kDeveloper:
+    case PreferenceChange::kAnimation:
     case PreferenceChange::kPinScope:
     case PreferenceChange::kSyncedMisc:
       break;  // Settings shows them; nothing else consumes a change.

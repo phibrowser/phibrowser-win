@@ -321,17 +321,6 @@ int OpaqueFieldCoverage(const RECT& field, int radius, int x, int y) {
       field.right - field.left, field.bottom - field.top, radius));
 }
 
-// Windows' Settings ▸ Accessibility ▸ Visual effects ▸ Animation effects;
-// on when it cannot be read.
-bool PhiClientAreaAnimationsOn() {
-  BOOL animations = TRUE;
-  if (!::SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations,
-                               0)) {
-    return true;
-  }
-  return animations != FALSE;
-}
-
 double PerformanceMs() {
   LARGE_INTEGER frequency = {};
   LARGE_INTEGER counter = {};
@@ -7675,6 +7664,13 @@ double PhiShellWindow::PageColorWeight() const {
 void PhiShellWindow::StartPageColorFade(PhiColor from, double from_weight) {
   page_fade_from_ = from;
   page_fade_from_weight_ = from_weight;
+  if (!PhiAnimationsEnabled()) {
+    // Straight to the settled colour: a tick with no start repaints the
+    // bars once and stops.
+    page_fade_start_ = 0;
+    PageColorFadeTick();
+    return;
+  }
   page_fade_start_ = ::GetTickCount64();
   ::SetTimer(shell_hwnd_, kPageColorFadeTimer, USER_TIMER_MINIMUM, nullptr);
 }
@@ -12758,7 +12754,7 @@ void PhiShellWindow::SlideFloatingPanel(bool expanded, bool animated) {
     // ever take it down — it stayed over the page (PHI-2300).
     DropSidebarHover();
   }
-  if (!animated || !PhiClientAreaAnimationsOn()) {
+  if (!animated || !PhiAnimationsEnabled()) {
     // Windows' "Animation effects" off (the Mac's Reduce Motion, dacfd786 /
     // 01be27ec), or a caller that wants it in place: the panel is at its
     // rest at once, with no slide. A slide under way stops where it is

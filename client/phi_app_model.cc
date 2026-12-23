@@ -204,6 +204,11 @@ void DecodePreferences(const base::DictValue& dict, PhiSettings* out) {
       out->window_material = *material;
     }
   }
+  if (const std::string* effects = dict.FindString("animationEffects")) {
+    if (*effects == "system" || *effects == "on" || *effects == "off") {
+      out->animation_effects = *effects;
+    }
+  }
   out->agent_auto_view =
       dict.FindBool("PhiAgentSpaceAutoView").value_or(out->agent_auto_view);
   out->peek_view_enabled =
@@ -490,6 +495,7 @@ base::DictValue PhiStoreTraits<PhiSettings>::Encode(const PhiSettings& value) {
   root.Set("sidebarSpaceStripPosition",
            value.space_switcher_bottom ? "bottom" : "top");
   root.Set("windowMaterial", value.window_material);
+  root.Set("animationEffects", value.animation_effects);
   root.Set("PhiAgentSpaceAutoView", value.agent_auto_view);
   root.Set("peekViewEnabled", value.peek_view_enabled);
   root.Set("autoPeekViewEnabled", value.auto_peek_view_enabled);
