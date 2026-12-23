@@ -15,6 +15,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 
 #include "base/compiler_specific.h"
@@ -44,6 +45,7 @@ namespace {
 constexpr UINT kMsgDiscovery = WM_APP + 41;  // wparam op, lparam std::string*
 constexpr UINT kMsgFinish = WM_APP + 42;     // wparam op
 constexpr UINT kMsgOpenEditor = WM_APP + 43; // lparam PendingEditor*
+constexpr UINT kMsgDelivered = WM_APP + 44;  // wparam op, lparam DecodedCapture*
 constexpr UINT_PTR kTickTimer = 1;
 constexpr int kSaveToastMs = 6000;
 // The corner radius baked into an area capture, in CSS px (the Mac's 12 pt).
@@ -134,6 +136,15 @@ void SaveCapture(HWND owner, const std::string& png, const std::wstring& title) 
                  PhiStr("browser.screenshot.saveFailed"));
   }
 }
+
+// What the worker thread hands back: the decoded capture, rounded for an area
+// capture, with the PNG that goes to the clipboard and Save.
+struct DecodedCapture {
+  PhiScreenshotImageRef image;  // Null when the PNG did not decode.
+  std::string png;              // The re-encoded PNG when `rounded`.
+  bool rounded = false;
+  bool round_failed = false;
+};
 
 struct CaptureTarget {
   BrowserId browser;
@@ -729,26 +740,70 @@ class Capture : public phi_framework::PhiDevToolsClient,
       Fail(info.error);
       return;
     }
-    PhiScreenshotImageRef image = PhiScreenshotDecodePng(png_);
+    // Decoding, rounding and re-encoding a long page's tens of megapixels
+    // would stall the UI thread (the Mac's 89c4cac9): a worker does it and
+    // posts the result back to the message window.
+    const HWND reply_to = MessageWindow();
+    const uint64_t op = id_;
+    const double radius = area() && clip_.width > 0
+                              ? kAreaCornerCssPx / clip_.width
+                              : 0;  // Times the decoded width, in the worker.
+    std::thread([png = png_, reply_to, op, radius] {
+      const uint64_t began = ::GetTickCount64();
+      const HRESULT com = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+      auto result = std::make_unique<DecodedCapture>();
+      result->image = PhiScreenshotDecodePng(png);
+      if (result->image && radius > 0) {
+        // The Mac's rounded area captures (cece4cdb): 12 CSS px corners baked
+        // into the PNG, so the clipboard, Save and the editor all carry them.
+        auto rounded = std::make_shared<PhiScreenshotImage>(*result->image);
+        PhiScreenshotRoundCorners(rounded.get(), radius * rounded->width);
+        std::string encoded;
+        if (PhiScreenshotEncodePng(*rounded, &encoded) &&
+            PhiScreenshotValidatePng(encoded).ok) {
+          result->png = std::move(encoded);
+          result->image = std::move(rounded);
+          result->rounded = true;
+        } else {
+          result->round_failed = true;
+        }
+      }
+      if (SUCCEEDED(com)) {
+        ::CoUninitialize();
+      }
+      LOG(INFO) << "[PhiClient] screenshot decode"
+                << (radius > 0 ? " + round" : "") << " took "
+                << (::GetTickCount64() - began) << " ms on a worker thread";
+      DecodedCapture* raw = result.release();
+      if (!::PostMessageW(reply_to, kMsgDelivered, static_cast<WPARAM>(op),
+                          reinterpret_cast<LPARAM>(raw))) {
+        delete raw;
+      }
+    }).detach();
+  }
+
+
+ public:
+  // The worker's answer (kMsgDelivered): the rest of the delivery.
+  void OnDelivered(std::unique_ptr<DecodedCapture> decoded) {
+    if (finished_) {
+      return;
+    }
+    if (target_ != VisibleCaptureTarget(*shell_)) {
+      Fail("target_changed");
+      return;
+    }
+    PhiScreenshotImageRef image = std::move(decoded->image);
     if (!image) {
       Fail("decode_failed");
       return;
     }
-    if (area() && clip_.width > 0) {
-      // The Mac's rounded area captures (cece4cdb): 12 CSS px corners baked
-      // into the PNG, so the clipboard, Save and the editor all carry them.
-      auto rounded = std::make_shared<PhiScreenshotImage>(*image);
-      PhiScreenshotRoundCorners(
-          rounded.get(), kAreaCornerCssPx * rounded->width / clip_.width);
-      std::string encoded;
-      if (PhiScreenshotEncodePng(*rounded, &encoded) &&
-          PhiScreenshotValidatePng(encoded).ok) {
-        png_ = std::move(encoded);
-        image = std::move(rounded);
-      } else {
-        LOG(WARNING) << "page screenshot: rounding failed, square corners";
-      }
+    if (decoded->rounded) {
+      png_ = std::move(decoded->png);
+    } else if (decoded->round_failed) {
+      LOG(WARNING) << "page screenshot: rounding failed, square corners";
     }
+    const PhiPngInfo info = PhiScreenshotValidatePng(png_);
     if (finished_ || ::GetTickCount64() - started_ >
                          static_cast<uint64_t>(kPhiScreenshotBudgetMs)) {
       Fail("timed_out");
@@ -798,6 +853,7 @@ class Capture : public phi_framework::PhiDevToolsClient,
     Finish();
   }
 
+ private:
   void Record(bool ok, const std::string& error) {
     Last() = LastResult();
     Last().ran = true;
@@ -889,6 +945,15 @@ LRESULT CALLBACK MessageProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) 
       std::unique_ptr<std::string> json(reinterpret_cast<std::string*>(lparam));
       if (g_capture && g_capture->id() == static_cast<uint64_t>(wparam)) {
         g_capture->OnDiscovery(*json);
+      }
+      return 0;
+    }
+    case kMsgDelivered: {
+      std::unique_ptr<DecodedCapture> decoded(
+          reinterpret_cast<DecodedCapture*>(lparam));
+      // The capture may have ended (cancelled, timed out) while the worker ran.
+      if (g_capture && g_capture->id() == static_cast<uint64_t>(wparam)) {
+        g_capture->OnDelivered(std::move(decoded));
       }
       return 0;
     }
