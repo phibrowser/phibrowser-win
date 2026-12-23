@@ -4918,6 +4918,70 @@ bool PhiSettingsWindow::IsTextInput(const Item& item) const {
          item.kind == ItemKind::kIconSearch;
 }
 
+std::wstring* PhiSettingsWindow::FilterTextOf(const Item& item) {
+  if (item.kind == ItemKind::kIconSearch) {
+    return &icon_search_;
+  }
+  if (item.kind == ItemKind::kSearchField && item.action.empty()) {
+    return item.on ? &rail_search_ : &shortcut_search_;
+  }
+  return nullptr;
+}
+
+size_t PhiSettingsWindow::NextWordEnd(const std::wstring& text, size_t caret) {
+  size_t at = std::min(caret, text.size());
+  while (at < text.size() && ::iswspace(text[at])) {
+    ++at;
+  }
+  if (at >= text.size()) {
+    return text.size();
+  }
+  const bool word = ::IsCharAlphaNumericW(text[at]) != FALSE;
+  while (at < text.size() && !::iswspace(text[at]) &&
+         (::IsCharAlphaNumericW(text[at]) != FALSE) == word) {
+    ++at;
+  }
+  return at;
+}
+
+// One typed character into a filter at the caret: a selection is replaced,
+// Backspace and Ctrl+Backspace delete behind the caret. False for a control
+// character that types nothing.
+bool PhiSettingsWindow::EditFilterChar(
+    std::wstring& target, std::optional<std::wstring>* undo, wchar_t c,
+    bool selected) {
+  const bool printable = c >= L' ' && c != 0x7f;
+  if (!(selected || printable || c == VK_BACK || c == 0x7f)) {
+    return false;
+  }
+  if (undo) {
+    *undo = target;
+  }
+  size_t at = std::min(filter_caret_, target.size());
+  if (selected) {
+    target.clear();
+    at = 0;
+    if (printable) {
+      target.push_back(c);
+      at = 1;
+    }
+  } else if (c == 0x7f) {
+    const size_t start = PhiPreviousWordStart(target, at);
+    target.erase(start, at - start);
+    at = start;
+  } else if (c == VK_BACK) {
+    if (at > 0) {
+      target.erase(at - 1, 1);
+      --at;
+    }
+  } else {
+    target.insert(at, 1, c);
+    ++at;
+  }
+  filter_caret_ = at;
+  return true;
+}
+
 bool PhiSettingsWindow::InRail(const Item& item) const {
   return item.kind == ItemKind::kToolbarItem ||
          item.kind == ItemKind::kAccountBlock ||
@@ -5063,6 +5127,7 @@ void PhiSettingsWindow::SetFocusItem(int item, bool keyboard) {
   }
   if (item != focus_) {
     selected_filter_ = 0;
+    filter_caret_ = SIZE_MAX;
   }
   focus_ = item;
   focus_key_ = FocusKeyOf(item);
@@ -5620,10 +5685,26 @@ bool PhiSettingsWindow::HandleKey(WPARAM virtual_key, LPARAM lparam,
       return false;
     case VK_LEFT:
     case VK_RIGHT: {
-      if (typing && selected_filter_ != 0) {
-        selected_filter_ = 0;
-        Invalidate();
-        return true;
+      if (typing) {
+        std::wstring* text = FilterTextOf(*focused);
+        if (text) {
+          const size_t at = std::min(filter_caret_, text->size());
+          if (selected_filter_ != 0) {
+            // Left lands at the start, Right at the end, as in an edit box.
+            filter_caret_ = virtual_key == VK_LEFT ? 0 : text->size();
+            selected_filter_ = 0;
+          } else if (ctrl) {
+            filter_caret_ = virtual_key == VK_LEFT
+                                ? PhiPreviousWordStart(*text, at)
+                                : NextWordEnd(*text, at);
+          } else if (virtual_key == VK_LEFT) {
+            filter_caret_ = at > 0 ? at - 1 : 0;
+          } else {
+            filter_caret_ = std::min(at + 1, text->size());
+          }
+          Invalidate();
+          return true;
+        }
       }
       const int step = virtual_key == VK_RIGHT ? 1 : -1;
       if (focused && focused->kind == ItemKind::kPickerCell) {
@@ -5685,11 +5766,44 @@ bool PhiSettingsWindow::HandleKey(WPARAM virtual_key, LPARAM lparam,
       ScrollTo(scroll_ + page);
       return true;
     case VK_HOME:
-      ScrollTo(0);
-      return true;
     case VK_END:
-      ScrollTo(MaxScroll());
+      if (typing) {
+        if (std::wstring* text = FilterTextOf(*focused)) {
+          selected_filter_ = 0;
+          filter_caret_ = virtual_key == VK_HOME ? 0 : text->size();
+          Invalidate();
+          return true;
+        }
+      }
+      ScrollTo(virtual_key == VK_HOME ? 0 : MaxScroll());
       return true;
+    case VK_DELETE:
+      if (typing) {
+        if (std::wstring* text = FilterTextOf(*focused)) {
+          const size_t at = std::min(filter_caret_, text->size());
+          if (selected_filter_ != 0) {
+            text->clear();
+            filter_caret_ = 0;
+            selected_filter_ = 0;
+          } else if (at < text->size()) {
+            text->erase(at, 1);
+            filter_caret_ = at;
+          } else {
+            return true;
+          }
+          if (focused->kind != ItemKind::kIconSearch) {
+            (section_ == "shortcuts" ? shortcut_search_undo_
+                                     : rail_search_undo_) = std::nullopt;
+          }
+          if (focused->kind == ItemKind::kIconSearch) {
+            grid_first_row_ = 0;
+          }
+          scroll_ = 0;
+          ScheduleRebuild();
+          return true;
+        }
+      }
+      return false;
     default:
       break;
   }
@@ -6597,10 +6711,12 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
                       DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         }
         if (field_focused && selected_filter_ != (item.on ? 2 : 1)) {
-          // The caret, after the typed text (typing only ever appends).
+          // The caret, at the typing position (the End of the text by default).
           RECT measured = {0, 0, 0, 0};
-          if (!item.text.empty()) {
-            PhiDrawTextAA(dc, item.text.c_str(), -1, &measured,
+          const size_t at = std::min(filter_caret_, item.text.size());
+          if (at > 0) {
+            PhiDrawTextAA(dc, item.text.c_str(), static_cast<int>(at),
+                          &measured,
                           DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
           }
           const int x = std::min<int>(text.left + measured.right + Scaled(1),
@@ -7007,8 +7123,10 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
                           DT_NOPREFIX);
         if (field_focused && !selected) {
           RECT measured = {0, 0, 0, 0};
-          if (!item.text.empty()) {
-            PhiDrawTextAA(dc, item.text.c_str(), -1, &measured,
+          const size_t at = std::min(filter_caret_, item.text.size());
+          if (at > 0) {
+            PhiDrawTextAA(dc, item.text.c_str(), static_cast<int>(at),
+                          &measured,
                           DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
           }
           const int x = std::min<int>(text.left + measured.right + Scaled(1),
@@ -8467,6 +8585,38 @@ void PhiSettingsWindow::OnMouseDown(int hit, POINT client_pt) {
     selected_filter_ = 0;
     Invalidate();
   }
+  // A press in a text input puts the caret between the characters nearest
+  // the pointer.
+  {
+    const Item& field = items_[static_cast<size_t>(index)];
+    if (std::wstring* text = IsTextInput(field) ? FilterTextOf(field) : nullptr) {
+      const bool icon = field.kind == ItemKind::kIconSearch;
+      const int left = icon ? field.bounds.left + Scaled(6) + Scaled(20) +
+                                  Scaled(4)
+                            : field.on ? field.bounds.left + Scaled(12)
+                                       : field.bounds.left + Scaled(12) +
+                                             Scaled(16) + Scaled(8);
+      HDC dc = ::GetDC(hwnd());
+      HGDIOBJ old_font = ::SelectObject(dc, icon && hint_font_ ? hint_font_
+                                                               : font_);
+      size_t best = 0;
+      int best_gap = std::numeric_limits<int>::max();
+      for (size_t n = 0; n <= text->size(); ++n) {
+        SIZE extent = {0, 0};
+        ::GetTextExtentPoint32W(dc, text->c_str(), static_cast<int>(n),
+                                &extent);
+        const int gap = std::abs(client_pt.x - (left + extent.cx));
+        if (gap < best_gap) {
+          best_gap = gap;
+          best = n;
+        }
+      }
+      ::SelectObject(dc, old_font);
+      ::ReleaseDC(hwnd(), dc);
+      filter_caret_ = best;
+      Invalidate();
+    }
+  }
   // A press focuses what it lands on, as a Windows control does (so Tab
   // carries on from there), without showing the ring — WM_LBUTTONDOWN has
   // already hidden it.
@@ -8835,21 +8985,7 @@ LRESULT PhiSettingsWindow::OnWindowMessage(UINT msg,
           return 0;
         }
         const bool selected = std::exchange(selected_filter_, 0) == 3;
-        if (selected && (c == VK_BACK || c == 0x7f || c >= L' ')) {
-          icon_search_.clear();
-          if (c >= L' ' && c != 0x7f) {
-            icon_search_.push_back(c);
-          }
-        } else if (c == 0x7f) {
-          icon_search_.erase(
-              PhiPreviousWordStart(icon_search_, icon_search_.size()));
-        } else if (c == VK_BACK) {
-          if (!icon_search_.empty()) {
-            icon_search_.pop_back();
-          }
-        } else if (c >= L' ') {
-          icon_search_.push_back(c);
-        } else {
+        if (!EditFilterChar(icon_search_, nullptr, c, selected)) {
           *handled = true;
           return 0;  // Escape is OnEscape's; Enter and Tab type nothing.
         }
@@ -8886,26 +9022,7 @@ LRESULT PhiSettingsWindow::OnWindowMessage(UINT msg,
             target = *undo;
             undo.reset();
           }
-        } else if (selected && (c == VK_BACK || c == 0x7f || c >= L' ')) {
-          undo = target;
-          target.clear();
-          if (c >= L' ' && c != 0x7f) {
-            target.push_back(c);
-          }
-        } else if (c == 0x7f) {
-          if (!target.empty()) {
-            undo = target;
-            target.erase(PhiPreviousWordStart(target, target.size()));
-          }
-        } else if (c == VK_BACK) {
-          if (!target.empty()) {
-            undo = target;
-            target.pop_back();
-          }
-        } else if (c >= L' ') {
-          undo = target;
-          target.push_back(c);
-        } else {
+        } else if (!EditFilterChar(target, &undo, c, selected)) {
           *handled = true;
           return 0;
         }

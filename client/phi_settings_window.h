@@ -735,6 +735,10 @@ class PhiSettingsWindow : public PhiSecondaryWindow,
   // A text input: the rail's "Find a setting" or the Shortcuts filter.
   // Typing goes into it, so Space types rather than activates.
   bool IsTextInput(const Item& item) const;
+  std::wstring* FilterTextOf(const Item& item);
+  static size_t NextWordEnd(const std::wstring& text, size_t caret);
+  bool EditFilterChar(std::wstring& target, std::optional<std::wstring>* undo,
+                      wchar_t c, bool selected);
   // Items in the rail (never scrolled; their ring is clipped to the rail).
   bool InRail(const Item& item) const;
   // Whether two focusable items are members of one arrow-key group.
@@ -924,6 +928,8 @@ class PhiSettingsWindow : public PhiSecondaryWindow,
   std::optional<std::wstring> rail_search_undo_;
   // 1 = shortcuts, 2 = rail, 3 = icon picker; zero means no selection.
   int selected_filter_ = 0;
+  // The typing position in the focused filter; SIZE_MAX = the end.
+  size_t filter_caret_ = SIZE_MAX;
   std::wstring search_filter_;
   int filter_hits_ = 0;
   // Whether the last AddRow was dropped by the filter (its divider and
