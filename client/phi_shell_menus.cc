@@ -866,6 +866,11 @@ PhiMenuSpec PhiBuildTabAreaMenu(const PhiTabAreaMenuInputs& in) {
     none.enabled = false;
     profiles.push_back(std::move(none));
   }
+  // The way to a second profile starts where the profile is chosen, even
+  // when the only entry is the current one (PHI-2540 #51).
+  profiles.push_back(PhiMenuItem::Separator());
+  profiles.push_back(PhiMenuItem::Command(
+      "area.newProfile", PhiStr("appMenu.newProfile")));
   items.push_back(PhiMenuItem::Separator());
   items.push_back(PhiMenuItem::Command("area.newSpace", PhiStr("contextMenu.newSpace")));
   // An Incognito Space keeps the generated name and the fixed-dark theme.

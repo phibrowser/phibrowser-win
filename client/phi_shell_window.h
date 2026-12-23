@@ -2073,6 +2073,8 @@ class PhiShellWindow : public PhiHitSource,
   // row's menu, the bare run the bar's own. False when `pt` is off the bar.
   bool ShowBookmarkBarContextMenu(POINT pt);
   void ShowAgentChipMenu(POINT pt, std::string task);
+  // "New Profile…" from the Space menu's Change Profile list (PHI-2540 #51).
+  void NewProfileFromMenu();
   // The compact pip's switcher (with_new_space false) and the overflow "…"
   // button's (true, which adds the two creation rows).
   void ShowSpaceSwitcherMenu(POINT pt, bool overflow);

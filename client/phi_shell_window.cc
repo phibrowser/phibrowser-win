@@ -11679,11 +11679,41 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
         ShowSpaceIconPicker(space,
                             {screen.x, screen.y, screen.x + 1, screen.y + 1});
       }
+    } else if (action.is("area.newProfile")) {
+      NewProfileFromMenu();
     } else if (action.is("area.deleteSpace")) {
       bar->DeleteSpace(space);
     } else if (action.is("area.closeIncognitoSpace")) {
       CloseIncognitoSpaceAsking(space);
     }
+  }
+}
+
+void PhiShellWindow::NewProfileFromMenu() {
+  if (!MenuFramework() || !services_.spaces) {
+    return;
+  }
+  // The name prompt Settings uses: blank refused, a name another profile
+  // has explained before anything is created.
+  std::wstring name;
+  if (PhiPromptText(
+          shell_hwnd_, PhiStr("settings.profiles.createDialog.title"),
+          PhiStr("settings.profiles.createDialog.message"), &name,
+          PhiStr("settings.profiles.createDialog.createButton"),
+          kPhiNameRules, [this](const std::wstring& entered) {
+            for (const std::string& summary :
+                 services_.spaces->ProfileSummaries()) {
+              const size_t tab = summary.find('\t');
+              const std::wstring existing = base::UTF8ToWide(
+                  tab == std::string::npos ? summary : summary.substr(tab + 1));
+              if (::CompareStringOrdinal(existing.c_str(), -1, entered.c_str(),
+                                         -1, TRUE) == CSTR_EQUAL) {
+                return true;
+              }
+            }
+            return false;
+          })) {
+    MenuFramework()->CreateProfile(base::WideToUTF8(name).c_str());
   }
 }
 
