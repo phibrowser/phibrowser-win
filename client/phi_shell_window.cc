@@ -10383,9 +10383,13 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
                           base::WideToUTF8(row.title), row.url);
   } else if (action.is("tab.newFolder") && services_.sidebar) {
     std::wstring name = PhiStr("common.bookmarkFolder.defaultName");
+    // The prompt names the page it will save, not only the folder
+    // (PHI-2540 #107).
+    const std::wstring message =
+        PhiStrF("bookmarkManager.folderNameForPage", {row.title});
     if (PhiPromptText(shell_hwnd_,
                       PhiStr("app.bookmarkFolderDialog.createTitle"),
-                      PhiStr("bookmarkManager.folderName"), &name,
+                      message.c_str(), &name,
                       /*confirm_label=*/nullptr, kPhiNameRules)) {
       const std::string folder = services_.sidebar->AddBookmarkFolder(
           slot_.value, std::string(), base::WideToUTF8(name));

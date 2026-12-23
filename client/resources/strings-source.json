@@ -1861,6 +1861,11 @@
     "zh-Hant": "請輸入這個資料夾的新名稱。"
    }
   },
+  "bookmarkManager.folderNameForPage": {
+   "comment": "New-folder prompt opened from a tab's Add to folder menu; {0} is the page that will be saved in it (PHI-2540 #107).",
+   "en": "Enter a name for the new folder. “{0}” will be saved in it.",
+   "translations": {"de": "Gib einen Namen für den neuen Ordner ein. „{0}“ wird darin gespeichert.", "es": "Escribe un nombre para la carpeta nueva. «{0}» se guardará en ella.", "fr": "Saisissez un nom pour le nouveau dossier. « {0} » y sera enregistré.", "ja": "新しいフォルダの名前を入力してください。「{0}」がその中に保存されます。", "ko": "새 폴더 이름을 입력하세요. “{0}”이(가) 폴더에 저장됩니다.", "nl": "Geef de nieuwe map een naam. ‘{0}’ wordt erin opgeslagen.", "pt-BR": "Digite um nome para a nova pasta. “{0}” será salva nela.", "zh-Hans": "请输入新文件夹的名称，“{0}”将保存到其中。", "zh-Hant": "請輸入新資料夾的名稱，「{0}」將儲存於其中。"}
+  },
   "bookmarkManager.folderName": {
    "comment": "bookmarkManager — used at phi_bookmark_manager.cc:667",
    "en": "Folder name:",
