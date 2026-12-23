@@ -248,7 +248,8 @@ class PhiFolderPreview::Panel : public PhiPopover {
     const HWND owner = host_->FolderPreviewOwner();
     ClassSpec spec;
     spec.name = L"PhiFolderPreview";
-    Options options;  // Activating: the search field takes the keyboard.
+    Options options;
+    options.show_without_activation = true;  // Hover leaves focus alone.
     options.pop_in = false;  // The Mac shows it at once (no animation).
     Placement placement;
     placement.side = PhiPopoverSide::kExplicit;
@@ -266,7 +267,6 @@ class PhiFolderPreview::Panel : public PhiPopover {
     pointer_timer_ = NewTimer();
     pointer_timer_.Start(kPointerCheckMs);
     Show();
-    ::SetFocus(field_);
     return true;
   }
 
@@ -556,6 +556,13 @@ class PhiFolderPreview::Panel : public PhiPopover {
       case WM_KEYDOWN:
         if (!self) {
           break;
+        }
+        if (const UINT command = self->host_->FolderPreviewShortcut(
+                static_cast<UINT>(wparam))) {
+          HWND shell = self->host_->FolderPreviewOwner();
+          self->owner_->Close();  // Deletes self and the filter window.
+          ::PostMessageW(shell, WM_COMMAND, MAKEWPARAM(command, 1), 0);
+          return 0;
         }
         if (wparam == VK_BACK && ::GetKeyState(VK_CONTROL) < 0) {
           return 0;  // WM_CHAR deletes the selection or word as one edit.

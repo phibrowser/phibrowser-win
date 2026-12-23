@@ -143,8 +143,10 @@ void PhiPopover::Show() {
       !::IsWindowVisible(hwnd())) {
     PhiPopIn(hwnd(), has_pop_source_ ? &pop_source_ : nullptr);
   }
-  ::ShowWindow(hwnd(), options_.activate ? SW_SHOW : SW_SHOWNOACTIVATE);
-  if (options_.activate && options_.foreground) {
+  ::ShowWindow(hwnd(), options_.activate && !options_.show_without_activation
+                           ? SW_SHOW : SW_SHOWNOACTIVATE);
+  if (options_.activate && options_.foreground &&
+      !options_.show_without_activation) {
     ::SetForegroundWindow(hwnd());
   }
 }

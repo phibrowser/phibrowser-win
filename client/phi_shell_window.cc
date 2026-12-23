@@ -4295,6 +4295,12 @@ bool PhiShellWindow::CancelSidebarDrag() {
   return sidebar_ && sidebar_->CancelDragEscape();
 }
 
+bool PhiShellWindow::DismissFolderPreview() {
+  if (!folder_preview_ || !folder_preview_->presented()) return false;
+  folder_preview_->Cancel();
+  return true;
+}
+
 bool PhiShellWindow::SpacesCreateFlyoutAnchor(RECT* screen) const {
   if (incognito_ || agent_ || !shell_hwnd_ || !spaces_) {
     return false;
@@ -6735,8 +6741,7 @@ bool PhiShellWindow::FolderPreviewAllowed() const {
   if (!shell_hwnd_ || !sidebar_) {
     return false;
   }
-  // The window is in front (the Mac's isKeyWindow): the preview takes the
-  // keyboard, which must not be pulled out of another window or app.
+  // Only show the hover preview for the window in front.
   const HWND foreground = ::GetForegroundWindow();
   if (foreground != shell_hwnd_ &&
       (!floating_sidebar_ || foreground != floating_sidebar_)) {
@@ -6786,6 +6791,14 @@ bool PhiShellWindow::FolderPreviewAllowed() const {
       },
       reinterpret_cast<LPARAM>(&probe));
   return !probe.found;
+}
+
+UINT PhiShellWindow::FolderPreviewShortcut(UINT vk) const {
+  if (!services_.prefs) return 0;
+  const UINT command = services_.prefs->MatchRebindableChord(
+      vk, ::GetKeyState(VK_CONTROL) < 0, ::GetKeyState(VK_SHIFT) < 0,
+      ::GetKeyState(VK_MENU) < 0);
+  return command == kCmdNewTab || command == kCmdOpenLocation ? command : 0;
 }
 
 void PhiShellWindow::FolderPreviewOpen(const PhiStoredRowView& row) {
@@ -13492,6 +13505,7 @@ void PhiShellWindow::FloatingSidebarTick() {
   const bool held = inside || ran_out || sidebar_->drag_armed() ||
                     PhiModalDepthFor(shell_hwnd_) > 0 ||
                     floating_flyout_ != nullptr ||
+                    (folder_preview_ && folder_preview_->presented()) ||
                     (site_preview_ && site_preview_->presented());
   if (held) {
     floating_outside_tick_ = 0;
@@ -14871,6 +14885,10 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         // An owned popup retains this Browser's activation tree. A different
         // shell/application does not; WS_CHILD never receives this edge itself.
         const HWND next = reinterpret_cast<HWND>(lparam);
+        if (self->folder_preview_ &&
+            (!next || ::GetAncestor(next, GA_ROOTOWNER) != hwnd)) {
+          self->folder_preview_->Cancel();
+        }
         // Tucks on deactivate, unless the keyboard went to one of this
         // window's own flyouts (an icon picker, the create-Space form) while
         // the floating sidebar is out: the flyout was shown from the panel,
@@ -15341,6 +15359,11 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
       // menu pick, 1 an accelerator — Win32's own convention, which the
       // keyboard service follows when it posts a chord (the reader's usage
       // metric tells the two apart; nothing else does).
+      if (self && lparam == 0 && HIWORD(wparam) == 1 &&
+          (LOWORD(wparam) == kCmdNewTab ||
+           LOWORD(wparam) == kCmdOpenLocation) && self->folder_preview_) {
+        self->folder_preview_->Cancel();
+      }
       if (self && lparam == 0 && HIWORD(wparam) <= 1 &&
           LOWORD(wparam) == kCmdShowAppMenu) {
         self->ShowAppMenu();

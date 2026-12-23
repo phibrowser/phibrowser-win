@@ -1678,6 +1678,7 @@ class PhiShellWindow : public PhiHitSource,
   bool TuckFloatingSidebar();
   // Esc during a sidebar drag (§4.8): cancels it; false when none.
   bool CancelSidebarDrag();
+  bool DismissFolderPreview();
   // The split view's hover chip (docs/windows-native-ui.md §4.6): while
   // the active tab is one pane of a split, a chip at the UNFOCUSED pane's
   // top-right shows its favicon, host and a ⋯ pane menu; it fades in when
@@ -2411,6 +2412,7 @@ class PhiShellWindow : public PhiHitSource,
   bool FolderPreviewAnchor(const PhiFolderPreviewSource& source,
                            RECT* screen) const override;
   bool FolderPreviewAllowed() const override;
+  UINT FolderPreviewShortcut(UINT vk) const override;
   void FolderPreviewOpen(const PhiStoredRowView& row) override;
   void FolderPreviewPresentationChanged() override;
   bool FolderPreviewFavicon(const std::string& url,

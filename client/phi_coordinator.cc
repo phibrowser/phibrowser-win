@@ -9592,6 +9592,9 @@ bool PhiCoordinator::DismissPeeksForShell(HWND shell) {
     if (controller->CancelSidebarDrag()) {
       return true;  // §4.8: Esc cancels a lifted row first.
     }
+    if (controller->DismissFolderPreview()) {
+      return true;
+    }
     if (controller->TuckFloatingSidebar()) {
       return true;
     }

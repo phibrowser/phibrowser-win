@@ -46,6 +46,8 @@ class PhiFolderPreviewHost {
   // Whether a preview may open now: the window is in front, no text field
   // of it is being typed in, no menu, popover or drag is up.
   virtual bool FolderPreviewAllowed() const = 0;
+  // A browser shortcut to route out of the explicitly focused filter, or 0.
+  virtual UINT FolderPreviewShortcut(UINT vk) const = 0;
   // A page row was chosen: open the bookmark as its sidebar row would.
   virtual void FolderPreviewOpen(const PhiStoredRowView& row) = 0;
   // The preview opened or closed: the source row keeps its hover wash
@@ -72,9 +74,8 @@ class PhiFolderPreviewHost {
 // the gap between them, unless a query is typed or a button is held; a
 // click elsewhere, the row expanding or the window going away close it too.
 //
-// The panel takes the keyboard for its search field, as the Mac's key
-// panel does. A floating sidebar it was opened from stays out while it is
-// up: the shell holds the panel for an owned flyout with the keyboard.
+// Hover leaves keyboard focus alone; clicking the search field focuses it.
+// A floating sidebar it was opened from stays out while the preview is up.
 class PhiFolderPreview {
  public:
   explicit PhiFolderPreview(PhiFolderPreviewHost* host);
