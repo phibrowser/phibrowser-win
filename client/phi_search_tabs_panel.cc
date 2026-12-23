@@ -14,6 +14,7 @@
 #include <cctype>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -54,10 +55,12 @@ struct Row {
   std::wstring url;     // Dim, after the title.
   std::wstring detail;  // Right-aligned recency text.
   std::wstring group_name;  // Also match members by their group's name.
+  std::wstring context;
   // Which of these means something depends on `kind`.
   int64_t tab_id = 0;
   int64_t window_id = 0;
   int64_t session_id = 0;
+  bool stored_split = false;
   std::string guid;
   std::string group_id;
   std::string url_utf8;
@@ -212,6 +215,9 @@ class Panel : public PhiPopover {
     phi_framework::PhiFramework* framework = controller_->framework();
     const int64_t browser = controller_->active_browser_id().value;
     std::map<int64_t, std::wstring> group_names;
+    std::map<int64_t, std::string> tab_bindings;
+    std::map<int64_t, int> window_numbers;
+    std::map<int64_t, int> tab_numbers;
     const PhiWindowModel* model = controller_->model();
     const auto* current = model ? model->Get(BrowserId{browser}) : nullptr;
     if (model && current) {
@@ -220,6 +226,14 @@ class Panel : public PhiPopover {
         if (!snapshot || snapshot->profile_id != current->profile_id ||
             snapshot->incognito != current->incognito) {
           continue;
+        }
+        window_numbers[id.value] = static_cast<int>(window_numbers.size()) + 1;
+        for (const auto& tab : snapshot->tabs) {
+          SidebarTag binding;
+          if (ParseTag(tab.tag, &binding)) {
+            tab_bindings[tab.id.value] = binding.guid;
+          }
+          tab_numbers[tab.id.value] = tab.index + 1;
         }
         for (const auto& group : snapshot->groups) {
           if (group.title.empty()) {
@@ -317,6 +331,7 @@ class Panel : public PhiPopover {
         row.url = base::UTF8ToWide(pin.url);
         row.guid = pin.guid;
         row.url_utf8 = pin.url;
+        row.stored_split = !pin.url_b.empty();
         pinned_.push_back(std::move(row));
       }
       // Bookmarks flatten depth-first, folders skipped (the palette opens
@@ -343,6 +358,67 @@ class Panel : public PhiPopover {
         }
       };
       descend(descend, std::string());
+    }
+
+    std::set<std::string> pin_guids;
+    std::set<std::wstring> pin_urls;
+    std::set<std::wstring> bookmark_urls;
+    std::set<std::wstring> open_urls;
+    for (const Row& pin : pinned_) {
+      pin_guids.insert(pin.guid);
+      pin_urls.insert(pin.url);
+    }
+    for (const Row& bookmark : bookmarks_) bookmark_urls.insert(bookmark.url);
+    for (const Row& tab : open_tabs_) open_urls.insert(tab.url);
+    const auto append = [](std::wstring* target, const std::wstring& value) {
+      if (!target->empty()) *target += L" · ";
+      *target += value;
+    };
+    for (Row& tab : open_tabs_) {
+      if (!tab.group_name.empty()) {
+        append(&tab.context, PhiStrF("searchTabs.groupContext", {tab.group_name}));
+      }
+      const auto binding = tab_bindings.find(tab.tab_id);
+      if (binding != tab_bindings.end() && pin_guids.count(binding->second)) {
+        append(&tab.context, PhiStr("sidebar.section.pinned"));
+      } else if (pin_urls.count(tab.url)) {
+        append(&tab.context, PhiStr("searchTabs.savedPin"));
+      }
+      if (bookmark_urls.count(tab.url)) {
+        append(&tab.context, PhiStr("searchTabs.saved"));
+      }
+      const auto window = window_numbers.find(tab.window_id);
+      const auto index = tab_numbers.find(tab.tab_id);
+      if (window != window_numbers.end() && index != tab_numbers.end()) {
+        append(&tab.context, PhiStrF("searchTabs.location", {
+            PhiFormatNumber(window->second), PhiFormatNumber(index->second)}));
+      }
+      tab.detail = PhiStr("searchTabs.switchAction");
+    }
+    for (Row& pin : pinned_) {
+      append(&pin.context, PhiStr("sidebar.section.pinned"));
+      if (bookmark_urls.count(pin.url)) {
+        append(&pin.context, PhiStr("searchTabs.saved"));
+      }
+      bool bound_here = false;
+      if (current) {
+        for (const auto& tab : current->tabs) {
+          const auto binding = tab_bindings.find(tab.id.value);
+          if (binding != tab_bindings.end() && binding->second == pin.guid) {
+            bound_here = true;
+            break;
+          }
+        }
+      }
+      pin.detail = PhiStr(pin.stored_split ? "searchTabs.openOrSwitchAction"
+                          : bound_here ? "searchTabs.switchAction"
+                                       : "contextMenu.open");
+    }
+    for (Row& bookmark : bookmarks_) {
+      bookmark.context = PhiStr("searchTabs.saved");
+      bookmark.detail = PhiStr(open_urls.count(bookmark.url)
+                                   ? "searchTabs.openAnotherAction"
+                                   : "contextMenu.open");
     }
   }
 
@@ -408,10 +484,11 @@ class Panel : public PhiPopover {
         RECT bounds = {list.left, std::max<LONG>(y, list.top), list.right,
                        std::min<LONG>(y + height, list.bottom)};
         if (bounds.bottom > bounds.top) {
-          const std::wstring name =
-              rows_[i].kind == Row::Kind::kGroup
-                  ? rows_[i].title + L" · " + rows_[i].detail
-                  : rows_[i].title;
+          const Row& row = rows_[i];
+          std::wstring name = row.title;
+          if (!row.context.empty()) name += L" · " + row.context;
+          if (!row.url.empty()) name += L" · " + row.url;
+          if (!row.detail.empty()) name += L" · " + row.detail;
           AddHit(bounds, static_cast<int>(i), name, PhiHitRole::kListItem,
                  static_cast<int>(i) == selected_);
         }
@@ -608,8 +685,8 @@ class Panel : public PhiPopover {
       if (static_cast<int>(i) == selected_) {
         PhiFillRoundRectAA(dc, r, Scaled(6), palette.hover_strong);
       }
-      // Recency right-aligned; title then dim url fill the rest.
-      RECT detail_rc = {r.right - Scaled(150), r.top, r.right - Scaled(10),
+      // Action or recency right-aligned; title and context precede the URL.
+      RECT detail_rc = {r.right - Scaled(175), r.top, r.right - Scaled(10),
                         r.bottom};
       if (!row.detail.empty()) {
         ::SelectObject(dc, DimFont());
@@ -621,14 +698,16 @@ class Panel : public PhiPopover {
                       detail_rc.left - Scaled(8), r.bottom};
       ::SelectObject(dc, RowFont());
       ::SetTextColor(dc, palette.label);
+      const std::wstring display_title = row.context.empty()
+          ? row.title : row.title + L" · " + row.context;
       RECT measure = text_rc;
-      ::DrawTextW(dc, row.title.c_str(), -1, &measure,
+      ::DrawTextW(dc, display_title.c_str(), -1, &measure,
                   DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
       RECT title_rc = text_rc;
       title_rc.right = std::min(
           text_rc.right,
           static_cast<LONG>(text_rc.left + (measure.right - measure.left)));
-      ::DrawTextW(dc, row.title.c_str(), -1, &title_rc,
+      ::DrawTextW(dc, display_title.c_str(), -1, &title_rc,
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
                       DT_NOPREFIX);
       if (!row.url.empty() && title_rc.right + Scaled(16) < text_rc.right) {

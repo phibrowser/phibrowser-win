@@ -6202,6 +6202,111 @@
     "zh-Hant": "Up"
    }
   },
+  "searchTabs.switchAction": {
+   "comment": "Search Tabs result context or action.",
+   "en": "Switch",
+   "translations": {
+    "de": "Wechseln",
+    "es": "Cambiar",
+    "fr": "Basculer",
+    "ja": "切り替え",
+    "ko": "전환",
+    "nl": "Wisselen",
+    "pt-BR": "Alternar",
+    "zh-Hans": "切换",
+    "zh-Hant": "切換"
+   }
+  },
+  "searchTabs.openOrSwitchAction": {
+   "comment": "Search Tabs result context or action.",
+   "en": "Open or switch",
+   "translations": {
+    "de": "Öffnen oder wechseln",
+    "es": "Abrir o cambiar",
+    "fr": "Ouvrir ou basculer",
+    "ja": "開く／切り替え",
+    "ko": "열기 또는 전환",
+    "nl": "Openen of wisselen",
+    "pt-BR": "Abrir ou alternar",
+    "zh-Hans": "打开或切换",
+    "zh-Hant": "開啟或切換"
+   }
+  },
+  "searchTabs.openAnotherAction": {
+   "comment": "Search Tabs result context or action.",
+   "en": "Open another copy",
+   "translations": {
+    "de": "Weitere Kopie öffnen",
+    "es": "Abrir otra copia",
+    "fr": "Ouvrir une autre copie",
+    "ja": "別のコピーを開く",
+    "ko": "다른 복사본 열기",
+    "nl": "Nog een kopie openen",
+    "pt-BR": "Abrir outra cópia",
+    "zh-Hans": "打开另一个副本",
+    "zh-Hant": "開啟另一個副本"
+   }
+  },
+  "searchTabs.groupContext": {
+   "comment": "Search Tabs result context or action.",
+   "en": "Group: {0}",
+   "translations": {
+    "de": "Gruppe: {0}",
+    "es": "Grupo: {0}",
+    "fr": "Groupe : {0}",
+    "ja": "グループ: {0}",
+    "ko": "그룹: {0}",
+    "nl": "Groep: {0}",
+    "pt-BR": "Grupo: {0}",
+    "zh-Hans": "分组：{0}",
+    "zh-Hant": "群組：{0}"
+   }
+  },
+  "searchTabs.location": {
+   "comment": "Search Tabs result context or action.",
+   "en": "Window/Space {0}, tab {1}",
+   "translations": {
+    "de": "Fenster/Space {0}, Tab {1}",
+    "es": "Ventana/espacio {0}, pestaña {1}",
+    "fr": "Fenêtre/espace {0}, onglet {1}",
+    "ja": "ウィンドウ／スペース {0}、タブ {1}",
+    "ko": "창/스페이스 {0}, 탭 {1}",
+    "nl": "Venster/ruimte {0}, tabblad {1}",
+    "pt-BR": "Janela/espaço {0}, aba {1}",
+    "zh-Hans": "窗口/空间 {0}，标签页 {1}",
+    "zh-Hant": "視窗/空間 {0}，分頁 {1}"
+   }
+  },
+  "searchTabs.saved": {
+   "comment": "Search Tabs result context or action.",
+   "en": "Bookmarked",
+   "translations": {
+    "de": "Als Lesezeichen gespeichert",
+    "es": "En marcadores",
+    "fr": "Dans les favoris",
+    "ja": "ブックマーク済み",
+    "ko": "북마크됨",
+    "nl": "Bladwijzer opgeslagen",
+    "pt-BR": "Nos favoritos",
+    "zh-Hans": "已添加书签",
+    "zh-Hant": "已加入書籤"
+   }
+  },
+  "searchTabs.savedPin": {
+   "comment": "Search Tabs: this URL is saved as a pin, but this live tab is not bound to it.",
+   "en": "Saved as pin",
+   "translations": {
+    "de": "Als Pin gespeichert",
+    "es": "Guardado como fijada",
+    "fr": "Enregistré comme épingle",
+    "ja": "ピンとして保存済み",
+    "ko": "고정 항목으로 저장됨",
+    "nl": "Als pin opgeslagen",
+    "pt-BR": "Salvo como fixado",
+    "zh-Hans": "已保存为固定项",
+    "zh-Hant": "已儲存為釘選項目"
+   }
+  },
   "searchTabs.noMatches": {
    "comment": "Empty Search Tabs result.",
    "en": "No matching tabs or bookmarks",
