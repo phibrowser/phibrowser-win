@@ -376,7 +376,7 @@ class Editor : public PhiPanel {
       return true;
     }
     const std::wstring title = PhiStr("browser.screenshot.discardTitle");
-    const std::wstring message = PhiStr("browser.screenshot.discardMessage");
+    const std::wstring message = PhiStr("browser.screenshot.discardMessageExport");
     const int choice = PhiAlert(
         shell_->shell_hwnd(), title.c_str(), message.c_str(),
         {{PhiStr("browser.screenshot.keepEditing"), PhiAlertRole::kPrimary},

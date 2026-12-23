@@ -3713,6 +3713,18 @@
    "zh-Hans": "将截屏导出为 JPG 或 PDF 即可保留你的编辑内容。",
    "zh-Hant": "將截圖匯出為 JPG 或 PDF，即可保留你的編輯內容。"
   },
+  "browser.screenshot.discardMessageExport": {
+   "de": "Exportiere den Screenshot als PNG, JPG oder PDF, um deine Änderungen zu behalten.",
+   "en": "Export the screenshot as PNG, JPG or PDF to keep your edits.",
+   "es": "Exporta la captura como PNG, JPG o PDF para conservar tus ediciones.",
+   "fr": "Exportez la capture en PNG, JPG ou PDF pour conserver vos modifications.",
+   "ja": "編集内容を残すには、スクリーンショットを PNG、JPG、または PDF で書き出してください。",
+   "ko": "편집 내용을 유지하려면 스크린샷을 PNG, JPG 또는 PDF로 내보내세요.",
+   "nl": "Exporteer de schermafbeelding als PNG, JPG of PDF om je bewerkingen te bewaren.",
+   "pt-BR": "Exporte a captura como PNG, JPG ou PDF para manter suas edições.",
+   "zh-Hans": "将截图导出为 PNG、JPG 或 PDF 以保留你的编辑。",
+   "zh-Hant": "將螢幕截圖匯出為 PNG、JPG 或 PDF 以保留你的編輯。"
+  },
   "browser.screenshot.discardTitle": {
    "de": "Schließen, ohne deine Änderungen zu sichern?",
    "en": "Close without saving your edits?",
