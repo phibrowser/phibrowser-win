@@ -4399,6 +4399,23 @@ void PhiShellWindow::RebuildNavState() {
     snapshot = &pulled;  // A peek presented before its first push.
   }
   RefreshPageSecurity(page, snapshot ? snapshot->version : 0);
+  if (snapshot) {
+    // A card hung off a row describes the page the pointer was resting on;
+    // when the selection changes under a stationary pointer (Ctrl+Tab, a
+    // shortcut) it would lie about the new one, so it goes until the
+    // pointer moves again (PHI-2540 #85).
+    TabId active;
+    for (const TabSnapshot& tab : snapshot->tabs) {
+      if (tab.active) {
+        active = tab.id;
+      }
+    }
+    if (active != preview_active_tab_ && preview_active_tab_.valid() &&
+        tab_preview_ && tab_preview_->visible()) {
+      tab_preview_->Cancel();
+    }
+    preview_active_tab_ = active;
+  }
   if (!snapshot) {
     omnibox_->RebuildNavState(nullptr, page);
     return;

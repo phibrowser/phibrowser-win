@@ -2392,6 +2392,9 @@ class PhiShellWindow : public PhiHitSource,
   // Unlike the Space card above it floats in its own popup, so it can hang
   // over the Chromium child window.
   std::unique_ptr<PhiTabPreview> tab_preview_;
+  // The active tab last seen by RebuildNavState: a change cancels a visible
+  // tab hover card (PHI-2540 #85).
+  TabId preview_active_tab_;
   // --- The client-drawn pages, as a component (phi_native_pages_host.h) ----
   // The bookmark manager and the native new-tab page, mounted over the
   // content card by the ACTIVE tab's URL (docs/architecture-review.md §3.5,
