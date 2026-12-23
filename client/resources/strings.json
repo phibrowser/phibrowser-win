@@ -640,6 +640,54 @@
    "zh-Hans": " 个书签已添加到「Imported from Chrome」。",
    "zh-Hant": " 個書籤已加入「Imported from Chrome」。"
   },
+  "app.browserMigration.journal.busy": {
+   "de": "Phi konnte die Aufzeichnung deiner früheren Migration aus Arc nicht öffnen. Versuche es gleich noch einmal.",
+   "en": "Phi couldn't open its record of your earlier migration from Arc. Try again in a moment.",
+   "es": "Phi no pudo abrir el registro de tu migración anterior desde Arc. Vuelve a intentarlo en un momento.",
+   "fr": "Phi n'a pas pu ouvrir l'historique de votre migration précédente depuis Arc. Réessayez dans un instant.",
+   "ja": "以前の Arc からの移行記録を開けませんでした。しばらくしてからもう一度お試しください。",
+   "ko": "이전 Arc 마이그레이션 기록을 열 수 없었어요. 잠시 후 다시 시도해 주세요.",
+   "nl": "Phi kon de registratie van je eerdere migratie vanuit Arc niet openen. Probeer het zo meteen opnieuw.",
+   "pt-BR": "O Phi não conseguiu abrir o registro da sua migração anterior do Arc. Tente de novo em instantes.",
+   "zh-Hans": "Phi 无法打开你之前从 Arc 迁移的记录。请稍后再试。",
+   "zh-Hant": "Phi 無法開啟你先前從 Arc 移轉的紀錄。請稍後再試。"
+  },
+  "app.browserMigration.journal.newer": {
+   "de": "Deine frühere Migration aus Arc wurde von einer neueren Version von Phi aufgezeichnet. Aktualisiere Phi, um erneut aus Arc zu migrieren.",
+   "en": "Your earlier migration from Arc was recorded by a newer version of Phi. Update Phi to migrate from Arc again.",
+   "es": "Tu migración anterior desde Arc la registró una versión más reciente de Phi. Actualiza Phi para volver a migrar desde Arc.",
+   "fr": "Votre migration précédente depuis Arc a été enregistrée par une version plus récente de Phi. Mettez Phi à jour pour migrer à nouveau depuis Arc.",
+   "ja": "以前の Arc からの移行は、より新しいバージョンの Phi で記録されています。Arc から再度移行するには Phi をアップデートしてください。",
+   "ko": "이전 Arc 마이그레이션은 더 최신 버전의 Phi에서 기록됐어요. Arc에서 다시 마이그레이션하려면 Phi를 업데이트해 주세요.",
+   "nl": "Je eerdere migratie vanuit Arc is vastgelegd door een nieuwere versie van Phi. Werk Phi bij om opnieuw vanuit Arc te migreren.",
+   "pt-BR": "Sua migração anterior do Arc foi registrada por uma versão mais recente do Phi. Atualize o Phi para migrar do Arc de novo.",
+   "zh-Hans": "你之前从 Arc 的迁移是由较新版本的 Phi 记录的。请更新 Phi 后再从 Arc 迁移。",
+   "zh-Hant": "你先前從 Arc 的移轉是由較新版本的 Phi 記錄的。請更新 Phi 後再從 Arc 移轉。"
+  },
+  "app.browserMigration.journal.startOverButton": {
+   "de": "Neu beginnen",
+   "en": "Start Over",
+   "es": "Empezar de nuevo",
+   "fr": "Recommencer",
+   "ja": "やり直す",
+   "ko": "다시 시작",
+   "nl": "Opnieuw beginnen",
+   "pt-BR": "Recomeçar",
+   "zh-Hans": "重新开始",
+   "zh-Hant": "重新開始"
+  },
+  "app.browserMigration.journal.unreadable": {
+   "de": "Phi kann die Aufzeichnung deiner früheren Migration aus Arc nicht lesen. Phi kann sie beiseitelegen und neu beginnen, dann werden bereits migrierte Spaces aber womöglich ein zweites Mal kopiert.",
+   "en": "Phi can't read its record of your earlier migration from Arc. Phi can set that record aside and start over, but Spaces you already migrated may then be copied a second time.",
+   "es": "Phi no puede leer el registro de tu migración anterior desde Arc. Phi puede apartar ese registro y empezar de nuevo, pero los Espacios que ya migraste podrían copiarse por segunda vez.",
+   "fr": "Phi ne peut pas lire l'historique de votre migration précédente depuis Arc. Phi peut mettre cet historique de côté et recommencer, mais les Espaces déjà migrés risquent alors d'être copiés une seconde fois.",
+   "ja": "以前の Arc からの移行記録を読み取れません。Phi はこの記録を退避してやり直すことができますが、移行済みのスペースが二重にコピーされる可能性があります。",
+   "ko": "이전 Arc 마이그레이션 기록을 읽을 수 없어요. Phi가 이 기록을 따로 옮겨 두고 다시 시작할 수 있지만, 이미 마이그레이션한 스페이스가 한 번 더 복사될 수 있어요.",
+   "nl": "Phi kan de registratie van je eerdere migratie vanuit Arc niet lezen. Phi kan die registratie opzijzetten en opnieuw beginnen, maar Spaces die je al hebt gemigreerd, worden dan mogelijk een tweede keer gekopieerd.",
+   "pt-BR": "O Phi não consegue ler o registro da sua migração anterior do Arc. O Phi pode deixar esse registro de lado e recomeçar, mas os Espaços que você já migrou podem ser copiados uma segunda vez.",
+   "zh-Hans": "Phi 无法读取你之前从 Arc 迁移的记录。Phi 可以将该记录移到一旁并重新开始，但已迁移的空间可能会再复制一份。",
+   "zh-Hant": "Phi 無法讀取你先前從 Arc 移轉的紀錄。Phi 可以將該紀錄移到一旁並重新開始，但已移轉的空間可能會再複製一份。"
+  },
   "app.browserMigration.pick.subtitle": {
    "de": "Phi baut deine Profile und Spaces aus einem anderen Browser nach. Dabei wird nur Neues erstellt; nichts, was du schon hast, wird verändert.",
    "en": "Phi recreates your Profiles and Spaces from another browser. It only ever creates — nothing you already have is changed.",
@@ -672,6 +720,30 @@
    "nl": "Je hebt voor dit account al uit {0} gemigreerd. Opnieuw migreren maakt een tweede set Profielen en Spaces aan: de eerste wordt niet bijgewerkt.",
    "zh-Hans": "你已经用此账号从 {0} 迁移过。再次迁移会创建第二套个人资料和空间，而不会更新第一套。",
    "zh-Hant": "你已經用這個帳號從 {0} 移轉過。再次移轉會建立第二組設定檔和空間，不會更新原有的那一組。"
+  },
+  "app.browserMigration.preview.alreadyPresent.one": {
+   "de": "Bereits migriert: {0} Space",
+   "en": "Already migrated: {0} Space",
+   "es": "Ya migrado: {0} espacio",
+   "fr": "Déjà migré : {0} espace",
+   "ja": "移行済み: {0} 個の Space",
+   "ko": "이미 마이그레이션됨: Space {0}개",
+   "nl": "Al gemigreerd: {0} space",
+   "pt-BR": "Já migrado: {0} espaço",
+   "zh-Hans": "已迁移：{0} 个空间",
+   "zh-Hant": "已移轉：{0} 個空間"
+  },
+  "app.browserMigration.preview.alreadyPresent.other": {
+   "de": "Bereits migriert: {0} Spaces",
+   "en": "Already migrated: {0} Spaces",
+   "es": "Ya migrados: {0} espacios",
+   "fr": "Déjà migrés : {0} espaces",
+   "ja": "移行済み: {0} 個の Space",
+   "ko": "이미 마이그레이션됨: Space {0}개",
+   "nl": "Al gemigreerd: {0} spaces",
+   "pt-BR": "Já migrados: {0} espaços",
+   "zh-Hans": "已迁移：{0} 个空间",
+   "zh-Hant": "已移轉：{0} 個空間"
   },
   "app.browserMigration.preview.cancelButton": {
    "de": "Abbrechen",
@@ -820,6 +892,18 @@
    "zh-Hans": "将创建 {0}、{1}。",
    "zh-Hant": "將建立 {0} 和 {1}。"
   },
+  "app.browserMigration.report.alreadyPresent": {
+   "de": "Bereits vorhanden: {0}",
+   "en": "Already there: {0}",
+   "es": "Ya presentes: {0}",
+   "fr": "Déjà présents : {0}",
+   "ja": "既存: {0}",
+   "ko": "이미 있음: {0}",
+   "nl": "Al aanwezig: {0}",
+   "pt-BR": "Já presentes: {0}",
+   "zh-Hans": "已存在：{0}",
+   "zh-Hant": "已存在：{0}"
+  },
   "app.browserMigration.report.bookmarkCount.one": {
    "de": "{0} Lesezeichen",
    "en": "{0} bookmark",
@@ -893,6 +977,18 @@
    "zh-Hans": "迁移完成",
    "zh-Hant": "移轉完成"
   },
+  "app.browserMigration.report.journalFailed": {
+   "de": "Phi konnte die Aufzeichnung dieser Migration nicht speichern und hat sie daher angehalten. Migriere erneut, um sie abzuschließen.",
+   "en": "Phi couldn't save its record of this migration, so it stopped. Migrate again to finish.",
+   "es": "Phi no pudo guardar el registro de esta migración, así que se detuvo. Vuelve a migrar para terminar.",
+   "fr": "Phi n'a pas pu enregistrer l'historique de cette migration et l'a arrêtée. Relancez la migration pour la terminer.",
+   "ja": "この移行の記録を保存できなかったため、Phi は移行を停止しました。完了するにはもう一度移行してください。",
+   "ko": "이 마이그레이션 기록을 저장할 수 없어 Phi가 중단했습니다. 완료하려면 다시 마이그레이션하세요.",
+   "nl": "Phi kon de registratie van deze migratie niet opslaan en is daarom gestopt. Migreer opnieuw om te voltooien.",
+   "pt-BR": "O Phi não conseguiu salvar o registro desta migração e parou. Migre de novo para concluir.",
+   "zh-Hans": "Phi 无法保存此次迁移的记录，因此已停止。请再次迁移以完成。",
+   "zh-Hant": "Phi 無法儲存此次移轉的紀錄，因此已停止。請再次移轉以完成。"
+  },
   "app.browserMigration.report.labelBrowserDataAndExtensions": {
    "de": "Verlauf, Cookies & Erweiterungen",
    "en": "History, cookies & extensions",
@@ -925,6 +1021,18 @@
    "nl": "Vastgezette tabbladen",
    "zh-Hans": "固定的标签页",
    "zh-Hant": "釘選分頁"
+  },
+  "app.browserMigration.report.pinScopeChanged": {
+   "de": "Angeheftete Tabs nicht hinzugefügt: Die Einstellung für angeheftete Tabs hat sich seit der letzten Migration geändert.",
+   "en": "Pinned tabs not added: the pinned tab setting changed since the last migration.",
+   "es": "Pestañas fijadas no añadidas: el ajuste de pestañas fijadas cambió desde la última migración.",
+   "fr": "Onglets épinglés non ajoutés : le réglage des onglets épinglés a changé depuis la dernière migration.",
+   "ja": "固定タブは追加されませんでした: 前回の移行以降、固定タブの設定が変更されています。",
+   "ko": "고정 탭이 추가되지 않음: 마지막 마이그레이션 이후 고정 탭 설정이 변경되었습니다.",
+   "nl": "Vastgezette tabbladen niet toegevoegd: de instelling voor vastgezette tabbladen is sinds de laatste migratie gewijzigd.",
+   "pt-BR": "Abas fixadas não adicionadas: a configuração de abas fixadas mudou desde a última migração.",
+   "zh-Hans": "未添加固定标签页：自上次迁移以来，固定标签页设置已更改。",
+   "zh-Hant": "未新增釘選分頁：自上次移轉以來，釘選分頁設定已變更。"
   },
   "app.browserMigration.report.pinnedTabsDropped": {
    "de": "{0} von {1} nicht hinzugefügt",
@@ -973,6 +1081,18 @@
    "zh-Hans": "{0} 个个人资料",
    "zh-Hant": "{0} 個設定檔"
   },
+  "app.browserMigration.report.profileLost": {
+   "de": "Nicht migriert: Phi führt das Profil einer früheren Migration nicht mehr, einige seiner Spaces oder angepinnten Tabs sind aber noch vorhanden.",
+   "en": "Not migrated: Phi no longer lists the Profile an earlier migration made, but some of its Spaces or pinned tabs remain.",
+   "es": "No migrado: Phi ya no muestra el perfil creado en una migración anterior, pero aún quedan algunos de sus Spaces o pestañas fijadas.",
+   "fr": "Non migré : Phi ne répertorie plus le profil créé lors d'une migration précédente, mais certains de ses Spaces ou onglets épinglés subsistent.",
+   "ja": "移行されませんでした: 以前の移行で作成したプロファイルが Phi に表示されなくなりましたが、その Space または固定タブの一部が残っています。",
+   "ko": "마이그레이션되지 않음: 이전 마이그레이션에서 만든 프로필이 Phi에 더 이상 표시되지 않지만, 일부 Space 또는 고정된 탭이 남아 있습니다.",
+   "nl": "Niet gemigreerd: Phi toont het profiel van een eerdere migratie niet meer, maar sommige Spaces of vastgezette tabbladen ervan zijn er nog.",
+   "pt-BR": "Não migrado: o Phi não lista mais o perfil criado em uma migração anterior, mas alguns de seus Spaces ou abas fixadas continuam.",
+   "zh-Hans": "未迁移：Phi 不再列出之前迁移创建的个人资料，但其部分 Space 或固定标签页仍然存在。",
+   "zh-Hant": "未移轉：Phi 不再列出先前移轉建立的設定檔，但其部分 Space 或釘選分頁仍然存在。"
+  },
   "app.browserMigration.report.profileNotCreated": {
    "de": "Profil nicht erstellt",
    "en": "Profile not created",
@@ -983,6 +1103,42 @@
    "nl": "Profiel niet aangemaakt",
    "zh-Hans": "个人资料未创建",
    "zh-Hant": "未能建立設定檔"
+  },
+  "app.browserMigration.report.profileReassigned": {
+   "de": "Nicht migriert: Das Profil einer früheren Migration sieht jetzt wie ein anderes Profil aus (anderer Name, keiner der migrierten Spaces).",
+   "en": "Not migrated: the Profile an earlier migration made now looks like another Profile (another name, and none of the migrated Spaces).",
+   "es": "No migrado: el perfil creado en una migración anterior ahora parece otro perfil (otro nombre y ninguno de los Spaces migrados).",
+   "fr": "Non migré : le profil créé lors d'une migration précédente ressemble maintenant à un autre profil (autre nom, aucun des Spaces migrés).",
+   "ja": "移行されませんでした: 以前の移行で作成したプロファイルが別のプロファイルのようになっています (名前が異なり、移行した Space がありません)。",
+   "ko": "마이그레이션되지 않음: 이전 마이그레이션에서 만든 프로필이 이제 다른 프로필처럼 보입니다(이름이 다르고 마이그레이션된 Space가 없음).",
+   "nl": "Niet gemigreerd: het profiel van een eerdere migratie lijkt nu een ander profiel (andere naam, geen van de gemigreerde Spaces).",
+   "pt-BR": "Não migrado: o perfil criado em uma migração anterior agora parece outro perfil (outro nome e nenhum dos Spaces migrados).",
+   "zh-Hans": "未迁移：之前迁移创建的个人资料现在看起来是另一个个人资料（名称不同，且没有任何已迁移的 Space）。",
+   "zh-Hant": "未移轉：先前移轉建立的設定檔現在看起來是另一個設定檔（名稱不同，且沒有任何已移轉的 Space）。"
+  },
+  "app.browserMigration.report.profileUnresolved": {
+   "de": "Nicht migriert: Phi kann nicht feststellen, welches Profil die unterbrochene Migration erstellt hat.",
+   "en": "Not migrated: Phi can't tell which Profile the interrupted migration created.",
+   "es": "No migrado: Phi no puede saber qué perfil creó la migración interrumpida.",
+   "fr": "Non migré : Phi ne peut pas savoir quel profil la migration interrompue a créé.",
+   "ja": "移行されませんでした: 中断された移行がどのプロファイルを作成したか Phi が特定できません。",
+   "ko": "마이그레이션되지 않음: 중단된 마이그레이션이 어떤 프로필을 만들었는지 Phi가 알 수 없습니다.",
+   "nl": "Niet gemigreerd: Phi kan niet bepalen welk profiel de onderbroken migratie heeft gemaakt.",
+   "pt-BR": "Não migrado: o Phi não consegue saber qual perfil a migração interrompida criou.",
+   "zh-Hans": "未迁移：Phi 无法确定中断的迁移创建了哪个个人资料。",
+   "zh-Hant": "未移轉：Phi 無法確定中斷的移轉建立了哪個設定檔。"
+  },
+  "app.browserMigration.report.removedSince": {
+   "de": "Seit der letzten Migration entfernt, nicht erneut hinzugefügt: {0}",
+   "en": "Removed since the last migration, not added again: {0}",
+   "es": "Eliminados desde la última migración, no se vuelven a añadir: {0}",
+   "fr": "Supprimés depuis la dernière migration, non ajoutés à nouveau : {0}",
+   "ja": "前回の移行以降に削除され、再追加されなかった項目: {0}",
+   "ko": "마지막 마이그레이션 이후 삭제되어 다시 추가하지 않음: {0}",
+   "nl": "Verwijderd sinds de laatste migratie, niet opnieuw toegevoegd: {0}",
+   "pt-BR": "Removidos desde a última migração, não adicionados de novo: {0}",
+   "zh-Hans": "自上次迁移后已删除，未再次添加：{0}",
+   "zh-Hant": "自上次移轉後已刪除，未再次新增：{0}"
   },
   "app.browserMigration.report.spaceCount.one": {
    "de": "{0} Space",
@@ -1012,6 +1168,30 @@
    "nl": "Space niet aangemaakt",
    "zh-Hans": "空间未创建",
    "zh-Hant": "未能建立空間"
+  },
+  "app.browserMigration.report.summaryAddedMissing.one": {
+   "de": "{0} fehlendes Element hinzugefügt.",
+   "en": "Added {0} missing item.",
+   "es": "Se añadió {0} elemento que faltaba.",
+   "fr": "{0} élément manquant ajouté.",
+   "ja": "不足していた {0} 個の項目を追加しました。",
+   "ko": "누락된 항목 {0}개를 추가했습니다.",
+   "nl": "{0} ontbrekend item toegevoegd.",
+   "pt-BR": "{0} item que faltava adicionado.",
+   "zh-Hans": "已添加 {0} 个缺失的项目。",
+   "zh-Hant": "已新增 {0} 個缺少的項目。"
+  },
+  "app.browserMigration.report.summaryAddedMissing.other": {
+   "de": "{0} fehlende Elemente hinzugefügt.",
+   "en": "Added {0} missing items.",
+   "es": "Se añadieron {0} elementos que faltaban.",
+   "fr": "{0} éléments manquants ajoutés.",
+   "ja": "不足していた {0} 個の項目を追加しました。",
+   "ko": "누락된 항목 {0}개를 추가했습니다.",
+   "nl": "{0} ontbrekende items toegevoegd.",
+   "pt-BR": "{0} itens que faltavam adicionados.",
+   "zh-Hans": "已添加 {0} 个缺失的项目。",
+   "zh-Hant": "已新增 {0} 個缺少的項目。"
   },
   "app.browserMigration.report.summaryCreated": {
    "de": "Es wurden {0} und {1} erstellt.",
@@ -1141,6 +1321,30 @@
    "zh-Hans": "迁移到 Phi",
    "zh-Hant": "移轉到 Phi"
   },
+  "app.browserMigration.win.arcOpen.message": {
+   "de": "Arc ist noch geöffnet, daher kann Phi die Cookies (die Websites, bei denen du angemeldet bist) nicht lesen. Beende Arc vollständig, auch im Infobereich, und wähle dann „Erneut versuchen“.\n\nDu kannst auch jetzt ohne Cookies migrieren und sie später über „Aus anderem Browser importieren“ holen.",
+   "en": "Arc is still open, so Phi can't read its cookies (the sites you're signed in to). Quit Arc completely, including from the system tray, then choose Try Again.\n\nYou can also migrate now without cookies and import them later from Import from Another Browser.",
+   "es": "Arc sigue abierto, así que Phi no puede leer sus cookies (los sitios en los que has iniciado sesión). Cierra Arc por completo, también desde la bandeja del sistema, y elige Reintentar.\n\nTambién puedes migrar ahora sin cookies e importarlas más tarde desde Importar desde otro navegador.",
+   "fr": "Arc est encore ouvert, Phi ne peut donc pas lire ses cookies (les sites où vous êtes connecté). Quittez complètement Arc, y compris depuis la zone de notification, puis choisissez Réessayer.\n\nVous pouvez aussi migrer maintenant sans les cookies et les importer plus tard depuis Importer depuis un autre navigateur.",
+   "ja": "Arc が開いたままのため、Phi は Cookie（ログイン中のサイト）を読み取れません。通知領域も含めて Arc を完全に終了してから、「再試行」を選んでください。\n\nCookie なしで今すぐ移行し、後で「ほかのブラウザからインポート」から Cookie をインポートすることもできます。",
+   "ko": "Arc가 아직 열려 있어 Phi가 쿠키(로그인한 사이트)를 읽을 수 없습니다. 시스템 트레이를 포함해 Arc를 완전히 종료한 다음 다시 시도를 선택하세요.\n\n지금 쿠키 없이 마이그레이션하고 나중에 다른 브라우저에서 가져오기로 쿠키를 가져올 수도 있습니다.",
+   "nl": "Arc is nog geopend, dus Phi kan de cookies (de sites waarop je bent ingelogd) niet lezen. Sluit Arc volledig af, ook in het systeemvak, en kies dan Opnieuw proberen.\n\nJe kunt ook nu zonder cookies migreren en ze later importeren via Importeren uit een andere browser.",
+   "pt-BR": "O Arc ainda está aberto, então o Phi não consegue ler os cookies (os sites em que você está conectado). Feche o Arc por completo, inclusive na bandeja do sistema, e escolha Tentar novamente.\n\nVocê também pode migrar agora sem cookies e importá-los depois em Importar de outro navegador.",
+   "zh-Hans": "Arc 仍在运行，Phi 无法读取它的 Cookie（你已登录的网站）。请完全退出 Arc（包括系统托盘中的图标），然后选择“重试”。\n\n也可以现在不含 Cookie 迁移，稍后通过“从其他浏览器导入”导入 Cookie。",
+   "zh-Hant": "Arc 仍在執行，Phi 無法讀取它的 Cookie（你已登入的網站）。請完全結束 Arc（包括系統匣中的圖示），然後選擇「重試」。\n\n也可以現在不含 Cookie 遷移，稍後透過「從其他瀏覽器匯入」匯入 Cookie。"
+  },
+  "app.browserMigration.win.arcOpen.title": {
+   "de": "Arc beenden, um Cookies zu übernehmen",
+   "en": "Quit Arc to bring over cookies",
+   "es": "Cierra Arc para trasladar las cookies",
+   "fr": "Quittez Arc pour transférer les cookies",
+   "ja": "Cookie を移行するには Arc を終了してください",
+   "ko": "쿠키를 가져오려면 Arc를 종료하세요",
+   "nl": "Sluit Arc af om cookies mee te nemen",
+   "pt-BR": "Feche o Arc para trazer os cookies",
+   "zh-Hans": "请退出 Arc 以迁移 Cookie",
+   "zh-Hant": "請結束 Arc 以遷移 Cookie"
+  },
   "app.browserMigration.win.favoritesLeftBehind.one": {
    "de": "{0} angehefteter Tab wird nicht übernommen, weil sein Arc-Profil keine Spaces hat ({1}).",
    "en": "{0} pinned tab won't come across because its Arc Profile has no Spaces ({1}).",
@@ -1188,6 +1392,18 @@
    "pt-BR": "O Phi não encontrou o Arc neste PC.",
    "zh-Hans": "Phi 未在此电脑上找到 Arc。",
    "zh-Hant": "Phi 未在此電腦上找到 Arc。"
+  },
+  "app.browserMigration.win.report.cookiesSkipped": {
+   "de": "Cookies nicht übernommen, weil Arc geöffnet war. Beende Arc und importiere sie über „Aus anderem Browser importieren“.",
+   "en": "cookies not brought over because Arc was open. Quit Arc, then import them from Import from Another Browser.",
+   "es": "no se trasladaron las cookies porque Arc estaba abierto. Cierra Arc e impórtalas desde Importar desde otro navegador.",
+   "fr": "cookies non transférés, car Arc était ouvert. Quittez Arc, puis importez-les depuis Importer depuis un autre navigateur.",
+   "ja": "Arc が開いていたため Cookie は移行されませんでした。Arc を終了してから、「ほかのブラウザからインポート」でインポートしてください。",
+   "ko": "Arc가 열려 있어 쿠키를 가져오지 못했습니다. Arc를 종료한 다음 다른 브라우저에서 가져오기로 가져오세요.",
+   "nl": "cookies niet meegenomen omdat Arc geopend was. Sluit Arc af en importeer ze via Importeren uit een andere browser.",
+   "pt-BR": "os cookies não foram trazidos porque o Arc estava aberto. Feche o Arc e importe-os em Importar de outro navegador.",
+   "zh-Hans": "由于 Arc 正在运行，Cookie 未迁移。请退出 Arc，然后通过“从其他浏览器导入”导入。",
+   "zh-Hant": "由於 Arc 正在執行，Cookie 未遷移。請結束 Arc，然後透過「從其他瀏覽器匯入」匯入。"
   },
   "app.browserMigration.win.windowsNote": {
    "de": "Phi übernimmt auch Verlauf, Cookies und Erweiterungen jedes Profils. Dafür öffnet Phi für jedes neue Profil hinter diesem ein Fenster mit dem ersten Space des Profils; das Fenster bleibt nach der Migration geöffnet.",
@@ -2952,6 +3168,17 @@
    "zh-Hans": "输入此文件夹的新名称。",
    "zh-Hant": "請輸入這個資料夾的新名稱。"
   },
+  "bookmarkManager.folderName": {
+   "de": "Ordnername:",
+   "en": "Folder name:",
+   "es": "Nombre de la carpeta:",
+   "fr": "Nom du dossier :",
+   "ja": "フォルダ名:",
+   "ko": "폴더 이름:",
+   "nl": "Mapnaam:",
+   "zh-Hans": "文件夹名称：",
+   "zh-Hant": "資料夾名稱："
+  },
   "bookmarkManager.folderNameForPage": {
    "de": "Gib einen Namen für den neuen Ordner ein. „{0}“ wird darin gespeichert.",
    "en": "Enter a name for the new folder. “{0}” will be saved in it.",
@@ -2963,17 +3190,6 @@
    "pt-BR": "Digite um nome para a nova pasta. “{0}” será salva nela.",
    "zh-Hans": "请输入新文件夹的名称，“{0}”将保存到其中。",
    "zh-Hant": "請輸入新資料夾的名稱，「{0}」將儲存於其中。"
-  },
-  "bookmarkManager.folderName": {
-   "de": "Ordnername:",
-   "en": "Folder name:",
-   "es": "Nombre de la carpeta:",
-   "fr": "Nom du dossier :",
-   "ja": "フォルダ名:",
-   "ko": "폴더 이름:",
-   "nl": "Mapnaam:",
-   "zh-Hans": "文件夹名称：",
-   "zh-Hant": "資料夾名稱："
   },
   "bookmarkManager.import": {
    "de": "Importieren…",
@@ -3062,6 +3278,50 @@
    "nl": " geselecteerde items verwijderen?",
    "zh-Hans": " 个项目吗？",
    "zh-Hant": " 個項目嗎？"
+  },
+  "browser.addressBarMenu.adaptiveDarkMode.off": {
+   "de": "Aus",
+   "en": "Off",
+   "es": "Desactivado",
+   "fr": "Désactivé",
+   "ja": "オフ",
+   "ko": "끔",
+   "nl": "Uit",
+   "zh-Hans": "关闭",
+   "zh-Hant": "關閉"
+  },
+  "browser.addressBarMenu.adaptiveDarkMode.on": {
+   "de": "Ein",
+   "en": "On",
+   "es": "Activado",
+   "fr": "Activé",
+   "ja": "オン",
+   "ko": "켬",
+   "nl": "Aan",
+   "zh-Hans": "开启",
+   "zh-Hant": "開啟"
+  },
+  "browser.addressBarMenu.adaptiveDarkMode.title": {
+   "de": "Adaptive Tönung",
+   "en": "Adaptive Tint",
+   "es": "Tinte adaptativo",
+   "fr": "Teinte adaptative",
+   "ja": "アダプティブティント",
+   "ko": "적응형 색조",
+   "nl": "Adaptieve tint",
+   "zh-Hans": "自适应着色",
+   "zh-Hant": "自適應著色"
+  },
+  "browser.addressBarMenu.adaptiveDarkMode.turnOffForSite": {
+   "de": "Für diese Website deaktivieren",
+   "en": "Turn Off for This Website",
+   "es": "Desactivar para este sitio web",
+   "fr": "Désactiver pour ce site web",
+   "ja": "このWebサイトではオフにする",
+   "ko": "이 웹사이트에서 끄기",
+   "nl": "Schakel uit voor deze website",
+   "zh-Hans": "对此网站关闭",
+   "zh-Hant": "對此網站關閉"
   },
   "browser.addressBarMenu.clearCacheAction": {
    "de": "Cache leeren",
@@ -3426,6 +3686,17 @@
    "zh-Hans": "撤销",
    "zh-Hant": "還原"
   },
+  "browser.fullscreenHint.dontShowAgain": {
+   "de": "Nicht mehr anzeigen",
+   "en": "Don't show again",
+   "es": "No volver a mostrar",
+   "fr": "Ne plus afficher",
+   "ja": "今後表示しない",
+   "ko": "다시 보지 않기",
+   "nl": "Toon niet opnieuw",
+   "zh-Hans": "不再显示",
+   "zh-Hant": "不再顯示"
+  },
   "browser.headerMoreMenu.downloadsAction": {
    "de": "Downloads\tCtrl+J",
    "en": "Downloads\tCtrl+J",
@@ -3645,6 +3916,78 @@
    "nl": "Kleur",
    "zh-Hans": "颜色",
    "zh-Hant": "顏色"
+  },
+  "browser.screenshot.colorBlack": {
+   "de": "Schwarz",
+   "en": "Black",
+   "es": "Negro",
+   "fr": "Noir",
+   "ja": "黒",
+   "ko": "검정",
+   "nl": "Zwart",
+   "pt-BR": "Preto",
+   "zh-Hans": "黑色",
+   "zh-Hant": "黑色"
+  },
+  "browser.screenshot.colorBlue": {
+   "de": "Blau",
+   "en": "Blue",
+   "es": "Azul",
+   "fr": "Bleu",
+   "ja": "青",
+   "ko": "파랑",
+   "nl": "Blauw",
+   "pt-BR": "Azul",
+   "zh-Hans": "蓝色",
+   "zh-Hant": "藍色"
+  },
+  "browser.screenshot.colorGreen": {
+   "de": "Grün",
+   "en": "Green",
+   "es": "Verde",
+   "fr": "Vert",
+   "ja": "緑",
+   "ko": "초록",
+   "nl": "Groen",
+   "pt-BR": "Verde",
+   "zh-Hans": "绿色",
+   "zh-Hant": "綠色"
+  },
+  "browser.screenshot.colorRed": {
+   "de": "Rot",
+   "en": "Red",
+   "es": "Rojo",
+   "fr": "Rouge",
+   "ja": "赤",
+   "ko": "빨강",
+   "nl": "Rood",
+   "pt-BR": "Vermelho",
+   "zh-Hans": "红色",
+   "zh-Hant": "紅色"
+  },
+  "browser.screenshot.colorWhite": {
+   "de": "Weiß",
+   "en": "White",
+   "es": "Blanco",
+   "fr": "Blanc",
+   "ja": "白",
+   "ko": "흰색",
+   "nl": "Wit",
+   "pt-BR": "Branco",
+   "zh-Hans": "白色",
+   "zh-Hant": "白色"
+  },
+  "browser.screenshot.colorYellow": {
+   "de": "Gelb",
+   "en": "Yellow",
+   "es": "Amarillo",
+   "fr": "Jaune",
+   "ja": "黄",
+   "ko": "노랑",
+   "nl": "Geel",
+   "pt-BR": "Amarelo",
+   "zh-Hans": "黄色",
+   "zh-Hant": "黃色"
   },
   "browser.screenshot.copied": {
    "de": "Bildschirmfoto der ganzen Seite kopiert",
@@ -3969,6 +4312,18 @@
    "zh-Hans": "文本大小",
    "zh-Hant": "文字大小"
   },
+  "browser.screenshot.textSizeValue": {
+   "de": "Textgröße {0}",
+   "en": "Text size {0}",
+   "es": "Tamaño de texto {0}",
+   "fr": "Taille du texte {0}",
+   "ja": "文字サイズ {0}",
+   "ko": "텍스트 크기 {0}",
+   "nl": "Tekstgrootte {0}",
+   "pt-BR": "Tamanho do texto {0}",
+   "zh-Hans": "文字大小 {0}",
+   "zh-Hant": "文字大小 {0}"
+  },
   "browser.screenshot.timedOut": {
    "de": "Zeitüberschreitung beim Bildschirmfoto. Bitte versuche es erneut.",
    "en": "Screenshot timed out. Please try again.",
@@ -3991,89 +4346,16 @@
    "zh-Hans": "撤销",
    "zh-Hant": "復原"
   },
-  "browser.screenshot.colorRed": {
-   "de": "Rot",
-   "en": "Red",
-   "es": "Rojo",
-   "fr": "Rouge",
-   "ja": "赤",
-   "ko": "빨강",
-   "nl": "Rood",
-   "pt-BR": "Vermelho",
-   "zh-Hans": "红色",
-   "zh-Hant": "紅色"
-  },
-  "browser.screenshot.colorYellow": {
-   "de": "Gelb",
-   "en": "Yellow",
-   "es": "Amarillo",
-   "fr": "Jaune",
-   "ja": "黄",
-   "ko": "노랑",
-   "nl": "Geel",
-   "pt-BR": "Amarelo",
-   "zh-Hans": "黄色",
-   "zh-Hant": "黃色"
-  },
-  "browser.screenshot.colorGreen": {
-   "de": "Grün",
-   "en": "Green",
-   "es": "Verde",
-   "fr": "Vert",
-   "ja": "緑",
-   "ko": "초록",
-   "nl": "Groen",
-   "pt-BR": "Verde",
-   "zh-Hans": "绿色",
-   "zh-Hant": "綠色"
-  },
-  "browser.screenshot.colorBlue": {
-   "de": "Blau",
-   "en": "Blue",
-   "es": "Azul",
-   "fr": "Bleu",
-   "ja": "青",
-   "ko": "파랑",
-   "nl": "Blauw",
-   "pt-BR": "Azul",
-   "zh-Hans": "蓝色",
-   "zh-Hant": "藍色"
-  },
-  "browser.screenshot.colorBlack": {
-   "de": "Schwarz",
-   "en": "Black",
-   "es": "Negro",
-   "fr": "Noir",
-   "ja": "黒",
-   "ko": "검정",
-   "nl": "Zwart",
-   "pt-BR": "Preto",
-   "zh-Hans": "黑色",
-   "zh-Hant": "黑色"
-  },
-  "browser.screenshot.colorWhite": {
-   "de": "Weiß",
-   "en": "White",
-   "es": "Blanco",
-   "fr": "Blanc",
-   "ja": "白",
-   "ko": "흰색",
-   "nl": "Wit",
-   "pt-BR": "Branco",
-   "zh-Hans": "白色",
-   "zh-Hant": "白色"
-  },
-  "browser.screenshot.textSizeValue": {
-   "de": "Textgröße {0}",
-   "en": "Text size {0}",
-   "es": "Tamaño de texto {0}",
-   "fr": "Taille du texte {0}",
-   "ja": "文字サイズ {0}",
-   "ko": "텍스트 크기 {0}",
-   "nl": "Tekstgrootte {0}",
-   "pt-BR": "Tamanho do texto {0}",
-   "zh-Hans": "文字大小 {0}",
-   "zh-Hant": "文字大小 {0}"
+  "browser.screenshot.width": {
+   "de": "Linienstärke",
+   "en": "Width",
+   "es": "Grosor",
+   "fr": "Épaisseur",
+   "ja": "線の幅",
+   "ko": "선 두께",
+   "nl": "Dikte",
+   "zh-Hans": "线宽",
+   "zh-Hant": "寬度"
   },
   "browser.screenshot.widthValue": {
    "de": "Breite {0}",
@@ -4086,17 +4368,6 @@
    "pt-BR": "Espessura {0}",
    "zh-Hans": "粗细 {0}",
    "zh-Hant": "粗細 {0}"
-  },
-  "browser.screenshot.width": {
-   "de": "Linienstärke",
-   "en": "Width",
-   "es": "Grosor",
-   "fr": "Épaisseur",
-   "ja": "線の幅",
-   "ko": "선 두께",
-   "nl": "Dikte",
-   "zh-Hans": "线宽",
-   "zh-Hant": "寬度"
   },
   "browser.screenshot.zoomIn": {
    "de": "Vergrößern",
@@ -8159,6 +8430,160 @@
    "zh-Hans": "打开到",
    "zh-Hant": "開啟於"
   },
+  "library.media.copied": {
+   "de": "Bildschirmfoto kopiert",
+   "en": "Screenshot copied",
+   "es": "Captura de pantalla copiada",
+   "fr": "Capture d'écran copiée",
+   "ja": "スクリーンショットをコピーしました",
+   "ko": "스크린샷이 복사됐어요",
+   "nl": "Schermafbeelding gekopieerd",
+   "zh-Hans": "已拷贝截屏",
+   "zh-Hant": "已複製截圖"
+  },
+  "library.media.copyFailed": {
+   "de": "Bildschirmfoto konnte nicht kopiert werden",
+   "en": "Could not copy the screenshot",
+   "es": "No se pudo copiar la captura de pantalla",
+   "fr": "Impossible de copier la capture d'écran",
+   "ja": "スクリーンショットをコピーできませんでした",
+   "ko": "스크린샷을 복사하지 못했어요",
+   "nl": "Kan de schermafbeelding niet kopiëren",
+   "zh-Hans": "无法拷贝截屏",
+   "zh-Hant": "無法複製截圖"
+  },
+  "library.media.copyImage": {
+   "de": "Bild kopieren",
+   "en": "Copy Image",
+   "es": "Copiar imagen",
+   "fr": "Copier l'image",
+   "ja": "画像をコピー",
+   "ko": "이미지 복사",
+   "nl": "Kopieer afbeelding",
+   "zh-Hans": "拷贝图像",
+   "zh-Hant": "複製圖片"
+  },
+  "library.media.delete": {
+   "de": "Löschen",
+   "en": "Delete",
+   "es": "Eliminar",
+   "fr": "Supprimer",
+   "ja": "削除",
+   "ko": "삭제",
+   "nl": "Verwijder",
+   "zh-Hans": "删除",
+   "zh-Hant": "刪除"
+  },
+  "library.media.deleteMessage": {
+   "de": "Das Bildschirmfoto und seine Anmerkungen werden aus „Medien“ entfernt.",
+   "en": "The screenshot and its annotations will be removed from Media.",
+   "es": "La captura de pantalla y sus anotaciones se eliminarán de Multimedia.",
+   "fr": "La capture d'écran et ses annotations seront supprimées de Médias.",
+   "ja": "スクリーンショットとその注釈が「メディア」から削除されます。",
+   "ko": "스크린샷과 주석이 미디어에서 제거돼요.",
+   "nl": "De schermafbeelding en de bijbehorende annotaties worden uit Media verwijderd.",
+   "zh-Hans": "此截屏及其标注将从「媒体」中移除。",
+   "zh-Hant": "截圖及其標註將從「媒體」中移除。"
+  },
+  "library.media.deleteTitle": {
+   "de": "Dieses Bildschirmfoto löschen?",
+   "en": "Delete this screenshot?",
+   "es": "¿Eliminar esta captura de pantalla?",
+   "fr": "Supprimer cette capture d'écran ?",
+   "ja": "このスクリーンショットを削除しますか？",
+   "ko": "이 스크린샷을 삭제할까요?",
+   "nl": "Deze schermafbeelding verwijderen?",
+   "zh-Hans": "要删除此截屏吗？",
+   "zh-Hant": "要刪除這張截圖嗎？"
+  },
+  "library.media.edit": {
+   "de": "Bearbeiten",
+   "en": "Edit",
+   "es": "Editar",
+   "fr": "Modifier",
+   "ja": "編集",
+   "ko": "편집",
+   "nl": "Wijzig",
+   "zh-Hans": "编辑",
+   "zh-Hant": "編輯"
+  },
+  "library.media.empty": {
+   "de": "Keine Medien",
+   "en": "No Media",
+   "es": "No hay contenido multimedia",
+   "fr": "Aucun média",
+   "ja": "メディアがありません",
+   "ko": "미디어 없음",
+   "nl": "Geen media",
+   "zh-Hans": "没有媒体",
+   "zh-Hant": "沒有媒體"
+  },
+  "library.media.noSearchResults": {
+   "de": "Keine passenden Medien",
+   "en": "No Matching Media",
+   "es": "Ningún contenido multimedia coincide",
+   "fr": "Aucun média correspondant",
+   "ja": "一致するメディアがありません",
+   "ko": "일치하는 미디어 없음",
+   "nl": "Geen overeenkomende media",
+   "zh-Hans": "没有匹配的媒体",
+   "zh-Hant": "沒有符合的媒體"
+  },
+  "library.media.openFailed": {
+   "de": "Dieses Bildschirmfoto konnte nicht geöffnet werden.",
+   "en": "This screenshot could not be opened.",
+   "es": "No se pudo abrir esta captura de pantalla.",
+   "fr": "Impossible d'ouvrir cette capture d'écran.",
+   "ja": "このスクリーンショットを開けませんでした。",
+   "ko": "이 스크린샷을 열 수 없어요.",
+   "nl": "Deze schermafbeelding kan niet worden geopend.",
+   "zh-Hans": "无法打开此截屏。",
+   "zh-Hant": "無法開啟此截圖。"
+  },
+  "library.media.openPage": {
+   "de": "Seite öffnen",
+   "en": "Open Page",
+   "es": "Abrir página",
+   "fr": "Ouvrir la page",
+   "ja": "ページを開く",
+   "ko": "페이지 열기",
+   "nl": "Open pagina",
+   "zh-Hans": "打开页面",
+   "zh-Hant": "開啟網頁"
+  },
+  "library.media.search": {
+   "de": "Medien durchsuchen",
+   "en": "Search Media",
+   "es": "Buscar contenido multimedia",
+   "fr": "Rechercher dans les médias",
+   "ja": "メディアを検索",
+   "ko": "미디어 검색",
+   "nl": "Zoek in media",
+   "zh-Hans": "搜索媒体",
+   "zh-Hant": "搜尋媒體"
+  },
+  "library.media.sources.setupDescription": {
+   "de": "Bildschirmfotos von Webseiten, die du in Phi aufnimmst, erscheinen hier.",
+   "en": "Web page screenshots you take in Phi appear here.",
+   "es": "Las capturas de pantalla de páginas web que realices en Phi aparecen aquí.",
+   "fr": "Les captures d'écran de pages web que vous effectuez dans Phi apparaissent ici.",
+   "ja": "Phiで撮ったWebページのスクリーンショットがここに表示されます。",
+   "ko": "Phi에서 찍은 웹 페이지 스크린샷이 여기에 표시돼요.",
+   "nl": "Schermafbeeldingen van webpagina’s die je in Phi maakt, verschijnen hier.",
+   "zh-Hans": "你在 Phi 中截取的网页截屏会显示在这里。",
+   "zh-Hant": "你在 Phi 中拍攝的網頁截圖會顯示在這裡。"
+  },
+  "library.media.untitled": {
+   "de": "Ohne Titel",
+   "en": "Untitled",
+   "es": "Sin título",
+   "fr": "Sans titre",
+   "ja": "無題",
+   "ko": "제목 없음",
+   "nl": "Naamloos",
+   "zh-Hans": "无标题",
+   "zh-Hant": "未命名"
+  },
   "library.navigation.downloads": {
    "de": "Downloads",
    "en": "Downloads",
@@ -8191,160 +8616,6 @@
    "nl": "Media",
    "zh-Hans": "媒体",
    "zh-Hant": "媒體"
-  },
-  "library.media.search": {
-   "de": "Medien durchsuchen",
-   "en": "Search Media",
-   "es": "Buscar contenido multimedia",
-   "fr": "Rechercher dans les médias",
-   "ja": "メディアを検索",
-   "ko": "미디어 검색",
-   "nl": "Zoek in media",
-   "zh-Hans": "搜索媒体",
-   "zh-Hant": "搜尋媒體"
-  },
-  "library.media.empty": {
-   "de": "Keine Medien",
-   "en": "No Media",
-   "es": "No hay contenido multimedia",
-   "fr": "Aucun média",
-   "ja": "メディアがありません",
-   "ko": "미디어 없음",
-   "nl": "Geen media",
-   "zh-Hans": "没有媒体",
-   "zh-Hant": "沒有媒體"
-  },
-  "library.media.noSearchResults": {
-   "de": "Keine passenden Medien",
-   "en": "No Matching Media",
-   "es": "Ningún contenido multimedia coincide",
-   "fr": "Aucun média correspondant",
-   "ja": "一致するメディアがありません",
-   "ko": "일치하는 미디어 없음",
-   "nl": "Geen overeenkomende media",
-   "zh-Hans": "没有匹配的媒体",
-   "zh-Hant": "沒有符合的媒體"
-  },
-  "library.media.edit": {
-   "de": "Bearbeiten",
-   "en": "Edit",
-   "es": "Editar",
-   "fr": "Modifier",
-   "ja": "編集",
-   "ko": "편집",
-   "nl": "Wijzig",
-   "zh-Hans": "编辑",
-   "zh-Hant": "編輯"
-  },
-  "library.media.openPage": {
-   "de": "Seite öffnen",
-   "en": "Open Page",
-   "es": "Abrir página",
-   "fr": "Ouvrir la page",
-   "ja": "ページを開く",
-   "ko": "페이지 열기",
-   "nl": "Open pagina",
-   "zh-Hans": "打开页面",
-   "zh-Hant": "開啟網頁"
-  },
-  "library.media.copyImage": {
-   "de": "Bild kopieren",
-   "en": "Copy Image",
-   "es": "Copiar imagen",
-   "fr": "Copier l'image",
-   "ja": "画像をコピー",
-   "ko": "이미지 복사",
-   "nl": "Kopieer afbeelding",
-   "zh-Hans": "拷贝图像",
-   "zh-Hant": "複製圖片"
-  },
-  "library.media.delete": {
-   "de": "Löschen",
-   "en": "Delete",
-   "es": "Eliminar",
-   "fr": "Supprimer",
-   "ja": "削除",
-   "ko": "삭제",
-   "nl": "Verwijder",
-   "zh-Hans": "删除",
-   "zh-Hant": "刪除"
-  },
-  "library.media.deleteTitle": {
-   "de": "Dieses Bildschirmfoto löschen?",
-   "en": "Delete this screenshot?",
-   "es": "¿Eliminar esta captura de pantalla?",
-   "fr": "Supprimer cette capture d'écran ?",
-   "ja": "このスクリーンショットを削除しますか？",
-   "ko": "이 스크린샷을 삭제할까요?",
-   "nl": "Deze schermafbeelding verwijderen?",
-   "zh-Hans": "要删除此截屏吗？",
-   "zh-Hant": "要刪除這張截圖嗎？"
-  },
-  "library.media.deleteMessage": {
-   "de": "Das Bildschirmfoto und seine Anmerkungen werden aus „Medien“ entfernt.",
-   "en": "The screenshot and its annotations will be removed from Media.",
-   "es": "La captura de pantalla y sus anotaciones se eliminarán de Multimedia.",
-   "fr": "La capture d'écran et ses annotations seront supprimées de Médias.",
-   "ja": "スクリーンショットとその注釈が「メディア」から削除されます。",
-   "ko": "스크린샷과 주석이 미디어에서 제거돼요.",
-   "nl": "De schermafbeelding en de bijbehorende annotaties worden uit Media verwijderd.",
-   "zh-Hans": "此截屏及其标注将从「媒体」中移除。",
-   "zh-Hant": "截圖及其標註將從「媒體」中移除。"
-  },
-  "library.media.copied": {
-   "de": "Bildschirmfoto kopiert",
-   "en": "Screenshot copied",
-   "es": "Captura de pantalla copiada",
-   "fr": "Capture d'écran copiée",
-   "ja": "スクリーンショットをコピーしました",
-   "ko": "스크린샷이 복사됐어요",
-   "nl": "Schermafbeelding gekopieerd",
-   "zh-Hans": "已拷贝截屏",
-   "zh-Hant": "已複製截圖"
-  },
-  "library.media.copyFailed": {
-   "de": "Bildschirmfoto konnte nicht kopiert werden",
-   "en": "Could not copy the screenshot",
-   "es": "No se pudo copiar la captura de pantalla",
-   "fr": "Impossible de copier la capture d'écran",
-   "ja": "スクリーンショットをコピーできませんでした",
-   "ko": "스크린샷을 복사하지 못했어요",
-   "nl": "Kan de schermafbeelding niet kopiëren",
-   "zh-Hans": "无法拷贝截屏",
-   "zh-Hant": "無法複製截圖"
-  },
-  "library.media.openFailed": {
-   "de": "Dieses Bildschirmfoto konnte nicht geöffnet werden.",
-   "en": "This screenshot could not be opened.",
-   "es": "No se pudo abrir esta captura de pantalla.",
-   "fr": "Impossible d'ouvrir cette capture d'écran.",
-   "ja": "このスクリーンショットを開けませんでした。",
-   "ko": "이 스크린샷을 열 수 없어요.",
-   "nl": "Deze schermafbeelding kan niet worden geopend.",
-   "zh-Hans": "无法打开此截屏。",
-   "zh-Hant": "無法開啟此截圖。"
-  },
-  "library.media.untitled": {
-   "de": "Ohne Titel",
-   "en": "Untitled",
-   "es": "Sin título",
-   "fr": "Sans titre",
-   "ja": "無題",
-   "ko": "제목 없음",
-   "nl": "Naamloos",
-   "zh-Hans": "无标题",
-   "zh-Hant": "未命名"
-  },
-  "library.media.sources.setupDescription": {
-   "de": "Bildschirmfotos von Webseiten, die du in Phi aufnimmst, erscheinen hier.",
-   "en": "Web page screenshots you take in Phi appear here.",
-   "es": "Las capturas de pantalla de páginas web que realices en Phi aparecen aquí.",
-   "fr": "Les captures d'écran de pages web que vous effectuez dans Phi apparaissent ici.",
-   "ja": "Phiで撮ったWebページのスクリーンショットがここに表示されます。",
-   "ko": "Phi에서 찍은 웹 페이지 스크린샷이 여기에 표시돼요.",
-   "nl": "Schermafbeeldingen van webpagina’s die je in Phi maakt, verschijnen hier.",
-   "zh-Hans": "你在 Phi 中截取的网页截屏会显示在这里。",
-   "zh-Hant": "你在 Phi 中拍攝的網頁截圖會顯示在這裡。"
   },
   "library.navigation.openInNewWindow": {
    "de": "Bibliothek in neuem Fenster öffnen",
@@ -8742,7 +9013,7 @@
    "ko": "이 스페이스의 북마크와 고정된 탭도 함께 삭제됩니다. 이 작업을 실행 취소해도 열려 있던 탭은 복원되지 않습니다.",
    "nl": "Bladwijzers en vastgezette tabbladen van deze Space worden ook verwijderd. Als u dit ongedaan maakt, worden geopende tabbladen niet hersteld.",
    "zh-Hans": "属于该空间的书签和固定标签页也将被删除。撤销此操作不会恢复已打开的标签页。",
-   "zh-Hant": "屬於此空間的書籤與釘選分頁也會一併移除。此操作無法還原。"
+   "zh-Hant": "屬於此空間的書籤與釘選分頁也會一併移除。復原此操作不會還原已開啟的分頁。"
   },
   "menuBar.developerTools": {
    "de": "Entwicklertools\tCtrl+Shift+I",
@@ -9646,6 +9917,66 @@
    "zh-Hans": "请先退出 {0}，然后再导入其数据。",
    "zh-Hant": "請先結束 {0}，再匯入它的資料。"
   },
+  "oobe.importBrowserData.windows.cookiesLocked.message": {
+   "de": "{0} ist noch geöffnet, daher kann Phi die Cookies (die Websites, bei denen du angemeldet bist) nicht lesen. Beende {0} vollständig, auch im Infobereich, und wähle dann „Erneut versuchen“.\n\nDu kannst auch alles andere jetzt importieren und die Cookies später.",
+   "en": "{0} is still open, so Phi can't read its cookies (the sites you're signed in to). Quit {0} completely, including from the system tray, then choose Try Again.\n\nYou can also import everything else now and import cookies later.",
+   "es": "{0} sigue abierto, así que Phi no puede leer sus cookies (los sitios en los que has iniciado sesión). Cierra {0} por completo, también desde la bandeja del sistema, y elige Reintentar.\n\nTambién puedes importar todo lo demás ahora y las cookies más tarde.",
+   "fr": "{0} est encore ouvert, Phi ne peut donc pas lire ses cookies (les sites où vous êtes connecté). Quittez complètement {0}, y compris depuis la zone de notification, puis choisissez Réessayer.\n\nVous pouvez aussi importer tout le reste maintenant et les cookies plus tard.",
+   "ja": "{0} が開いたままのため、Phi は Cookie（ログイン中のサイト）を読み取れません。通知領域も含めて {0} を完全に終了してから、「再試行」を選んでください。\n\nほかのデータを今インポートし、Cookie は後でインポートすることもできます。",
+   "ko": "{0}이(가) 아직 열려 있어 Phi가 쿠키(로그인한 사이트)를 읽을 수 없습니다. 시스템 트레이를 포함해 {0}을(를) 완전히 종료한 다음 다시 시도를 선택하세요.\n\n나머지는 지금 가져오고 쿠키는 나중에 가져올 수도 있습니다.",
+   "nl": "{0} is nog geopend, dus Phi kan de cookies (de sites waarop je bent ingelogd) niet lezen. Sluit {0} volledig af, ook in het systeemvak, en kies dan Opnieuw proberen.\n\nJe kunt ook nu al het andere importeren en de cookies later.",
+   "pt-BR": "O {0} ainda está aberto, então o Phi não consegue ler os cookies (os sites em que você está conectado). Feche o {0} por completo, inclusive na bandeja do sistema, e escolha Tentar novamente.\n\nVocê também pode importar todo o resto agora e os cookies depois.",
+   "zh-Hans": "{0} 仍在运行，Phi 无法读取它的 Cookie（你已登录的网站）。请完全退出 {0}（包括系统托盘中的图标），然后选择“重试”。\n\n也可以现在导入其他数据，稍后再导入 Cookie。",
+   "zh-Hant": "{0} 仍在執行，Phi 無法讀取它的 Cookie（你已登入的網站）。請完全結束 {0}（包括系統匣中的圖示），然後選擇「重試」。\n\n也可以現在匯入其他資料，稍後再匯入 Cookie。"
+  },
+  "oobe.importBrowserData.windows.cookiesLocked.retryButton": {
+   "de": "Erneut versuchen",
+   "en": "Try Again",
+   "es": "Reintentar",
+   "fr": "Réessayer",
+   "ja": "再試行",
+   "ko": "다시 시도",
+   "nl": "Opnieuw proberen",
+   "pt-BR": "Tentar novamente",
+   "zh-Hans": "重试",
+   "zh-Hant": "重試"
+  },
+  "oobe.importBrowserData.windows.cookiesLocked.title": {
+   "de": "{0} beenden, um Cookies zu importieren",
+   "en": "Quit {0} to import cookies",
+   "es": "Cierra {0} para importar las cookies",
+   "fr": "Quittez {0} pour importer les cookies",
+   "ja": "Cookie をインポートするには {0} を終了してください",
+   "ko": "쿠키를 가져오려면 {0}을(를) 종료하세요",
+   "nl": "Sluit {0} af om cookies te importeren",
+   "pt-BR": "Feche o {0} para importar os cookies",
+   "zh-Hans": "请退出 {0} 以导入 Cookie",
+   "zh-Hant": "請結束 {0} 以匯入 Cookie"
+  },
+  "oobe.importBrowserData.windows.cookiesLocked.withoutCookiesButton": {
+   "de": "Ohne Cookies",
+   "en": "Skip Cookies",
+   "es": "Sin cookies",
+   "fr": "Sans cookies",
+   "ja": "Cookie なし",
+   "ko": "쿠키 제외",
+   "nl": "Zonder cookies",
+   "pt-BR": "Sem cookies",
+   "zh-Hans": "跳过 Cookie",
+   "zh-Hant": "略過 Cookie"
+  },
+  "oobe.importBrowserData.windows.cookiesSkipped": {
+   "de": "Importiert, aber die Cookies von {0} wurden übersprungen, weil {0} geöffnet war. Beende {0} und importiere die Cookies erneut.",
+   "en": "Imported, but {0}'s cookies were skipped because {0} was open. Quit {0}, then import Cookies again.",
+   "es": "Importado, pero se omitieron las cookies de {0} porque {0} estaba abierto. Cierra {0} e importa las cookies de nuevo.",
+   "fr": "Importé, mais les cookies de {0} ont été ignorés, car {0} était ouvert. Quittez {0}, puis importez à nouveau les cookies.",
+   "ja": "インポートしましたが、{0} が開いていたため {0} の Cookie はスキップされました。{0} を終了してから、Cookie をもう一度インポートしてください。",
+   "ko": "가져왔지만 {0}이(가) 열려 있어 {0}의 쿠키를 건너뛰었습니다. {0}을(를) 종료한 다음 쿠키를 다시 가져오세요.",
+   "nl": "Geïmporteerd, maar de cookies van {0} zijn overgeslagen omdat {0} geopend was. Sluit {0} af en importeer de cookies opnieuw.",
+   "pt-BR": "Importado, mas os cookies do {0} foram ignorados porque o {0} estava aberto. Feche o {0} e importe os cookies novamente.",
+   "zh-Hans": "已导入，但由于 {0} 正在运行，{0} 的 Cookie 被跳过。请退出 {0}，然后重新导入 Cookie。",
+   "zh-Hant": "已匯入，但由於 {0} 正在執行，{0} 的 Cookie 被略過。請結束 {0}，然後重新匯入 Cookie。"
+  },
   "oobe.importBrowserData.windows.historyLimit": {
    "de": "Zu importierender Verlauf",
    "en": "History to import",
@@ -10499,42 +10830,6 @@
    "zh-Hans": "按 Esc 关闭",
    "zh-Hant": "按 Esc 關閉"
   },
-  "searchTabs.switchAction": {
-   "de": "Wechseln",
-   "en": "Switch",
-   "es": "Cambiar",
-   "fr": "Basculer",
-   "ja": "切り替え",
-   "ko": "전환",
-   "nl": "Wisselen",
-   "pt-BR": "Alternar",
-   "zh-Hans": "切换",
-   "zh-Hant": "切換"
-  },
-  "searchTabs.openOrSwitchAction": {
-   "de": "Öffnen oder wechseln",
-   "en": "Open or switch",
-   "es": "Abrir o cambiar",
-   "fr": "Ouvrir ou basculer",
-   "ja": "開く／切り替え",
-   "ko": "열기 또는 전환",
-   "nl": "Openen of wisselen",
-   "pt-BR": "Abrir ou alternar",
-   "zh-Hans": "打开或切换",
-   "zh-Hant": "開啟或切換"
-  },
-  "searchTabs.openAnotherAction": {
-   "de": "Weitere Kopie öffnen",
-   "en": "Open another copy",
-   "es": "Abrir otra copia",
-   "fr": "Ouvrir une autre copie",
-   "ja": "別のコピーを開く",
-   "ko": "다른 복사본 열기",
-   "nl": "Nog een kopie openen",
-   "pt-BR": "Abrir outra cópia",
-   "zh-Hans": "打开另一个副本",
-   "zh-Hant": "開啟另一個副本"
-  },
   "searchTabs.groupContext": {
    "de": "Gruppe: {0}",
    "en": "Group: {0}",
@@ -10559,6 +10854,42 @@
    "zh-Hans": "窗口/空间 {0}，标签页 {1}",
    "zh-Hant": "視窗/空間 {0}，分頁 {1}"
   },
+  "searchTabs.noMatches": {
+   "de": "Keine passenden Tabs oder Lesezeichen",
+   "en": "No matching tabs or bookmarks",
+   "es": "No hay pestañas ni marcadores coincidentes",
+   "fr": "Aucun onglet ni favori correspondant",
+   "ja": "一致するタブやブックマークはありません",
+   "ko": "일치하는 탭이나 북마크가 없습니다",
+   "nl": "Geen overeenkomende tabbladen of bladwijzers",
+   "pt-BR": "Nenhuma aba ou favorito correspondente",
+   "zh-Hans": "没有匹配的标签页或书签",
+   "zh-Hant": "沒有符合的分頁或書籤"
+  },
+  "searchTabs.openAnotherAction": {
+   "de": "Weitere Kopie öffnen",
+   "en": "Open another copy",
+   "es": "Abrir otra copia",
+   "fr": "Ouvrir une autre copie",
+   "ja": "別のコピーを開く",
+   "ko": "다른 복사본 열기",
+   "nl": "Nog een kopie openen",
+   "pt-BR": "Abrir outra cópia",
+   "zh-Hans": "打开另一个副本",
+   "zh-Hant": "開啟另一個副本"
+  },
+  "searchTabs.openOrSwitchAction": {
+   "de": "Öffnen oder wechseln",
+   "en": "Open or switch",
+   "es": "Abrir o cambiar",
+   "fr": "Ouvrir ou basculer",
+   "ja": "開く／切り替え",
+   "ko": "열기 또는 전환",
+   "nl": "Openen of wisselen",
+   "pt-BR": "Abrir ou alternar",
+   "zh-Hans": "打开或切换",
+   "zh-Hant": "開啟或切換"
+  },
   "searchTabs.saved": {
    "de": "Als Lesezeichen gespeichert",
    "en": "Bookmarked",
@@ -10572,8 +10903,8 @@
    "zh-Hant": "已加入書籤"
   },
   "searchTabs.savedPin": {
-   "en": "Saved as pin",
    "de": "Als Pin gespeichert",
+   "en": "Saved as pin",
    "es": "Guardado como fijada",
    "fr": "Enregistré comme épingle",
    "ja": "ピンとして保存済み",
@@ -10582,18 +10913,6 @@
    "pt-BR": "Salvo como fixado",
    "zh-Hans": "已保存为固定项",
    "zh-Hant": "已儲存為釘選項目"
-  },
-  "searchTabs.noMatches": {
-   "de": "Keine passenden Tabs oder Lesezeichen",
-   "en": "No matching tabs or bookmarks",
-   "es": "No hay pestañas ni marcadores coincidentes",
-   "fr": "Aucun onglet ni favori correspondant",
-   "ja": "一致するタブやブックマークはありません",
-   "ko": "일치하는 탭이나 북마크가 없습니다",
-   "nl": "Geen overeenkomende tabbladen of bladwijzers",
-   "pt-BR": "Nenhuma aba ou favorito correspondente",
-   "zh-Hans": "没有匹配的标签页或书签",
-   "zh-Hant": "沒有符合的分頁或書籤"
   },
   "searchTabs.searchField.placeholder": {
    "de": "Tabs suchen",
@@ -10649,6 +10968,18 @@
    "nl": "Onlangs gesloten",
    "zh-Hans": "最近关闭",
    "zh-Hant": "最近關閉的分頁"
+  },
+  "searchTabs.switchAction": {
+   "de": "Wechseln",
+   "en": "Switch",
+   "es": "Cambiar",
+   "fr": "Basculer",
+   "ja": "切り替え",
+   "ko": "전환",
+   "nl": "Wisselen",
+   "pt-BR": "Alternar",
+   "zh-Hans": "切换",
+   "zh-Hant": "切換"
   },
   "settings.a11y.labelValue": {
    "de": "{0}: {1}",
@@ -11041,24 +11372,24 @@
    "en": "Phi keeps your browsing history until you delete it.",
    "es": "Phi conserva tu historial de navegación hasta que lo elimines.",
    "fr": "Phi conserve votre historique de navigation jusqu'à ce que vous le supprimiez.",
-   "ja": "Phiは削除するまで閲覧履歴を保持します。",
-   "ko": "Phi는 직접 삭제할 때까지 방문 기록을 보관해요.",
-   "nl": "Phi bewaart je browsegeschiedenis totdat je die verwijdert.",
+   "ja": "自分で削除するまで、Phiは閲覧履歴を保持します。",
+   "ko": "직접 삭제할 때까지 Phi가 방문 기록을 유지해요.",
+   "nl": "Phi bewaart je browsegeschiedenis totdat je deze verwijdert.",
    "pt-BR": "O Phi mantém seu histórico de navegação até que você o exclua.",
    "zh-Hans": "Phi 会一直保留你的浏览历史记录，直到你将其删除。",
    "zh-Hant": "Phi 會保留你的瀏覽記錄，直到你將其刪除。"
   },
   "settings.advanced.historyRetention.limitedHint": {
-   "de": "Phi löscht älteren Browserverlauf aus allen Profilen.",
+   "de": "Phi löscht in allen Profilen den Browserverlauf, der weiter zurückliegt.",
    "en": "Phi deletes browsing history older than this from every profile.",
-   "es": "Phi elimina de todos los perfiles el historial de navegación anterior a este plazo.",
-   "fr": "Phi supprime de tous les profils l'historique de navigation antérieur à cette durée.",
-   "ja": "Phiはこれより古い閲覧履歴をすべてのプロファイルから削除します。",
-   "ko": "Phi는 이보다 오래된 방문 기록을 모든 프로필에서 삭제해요.",
-   "nl": "Phi verwijdert oudere browsegeschiedenis uit elk profiel.",
+   "es": "Phi elimina de todos los perfiles el historial de navegación que supere este plazo.",
+   "fr": "Phi supprime de tous les profils l'historique de navigation plus ancien que cette durée.",
+   "ja": "Phiは、これより古い閲覧履歴をすべてのプロファイルから削除します。",
+   "ko": "Phi가 모든 프로필에서 이보다 오래된 방문 기록을 삭제해요.",
+   "nl": "Phi verwijdert browsegeschiedenis die ouder is dan deze periode uit elk profiel.",
    "pt-BR": "O Phi exclui de todos os perfis o histórico de navegação mais antigo que isso.",
    "zh-Hans": "Phi 会从所有个人资料中删除早于此期限的浏览历史记录。",
-   "zh-Hant": "Phi 會從所有設定檔中刪除早於此期限的瀏覽記錄。"
+   "zh-Hant": "Phi 會從所有設定檔中刪除早於這個期限的瀏覽記錄。"
   },
   "settings.advanced.historyRetention.option.30Days": {
    "de": "30 Tage",
@@ -11097,13 +11428,13 @@
    "zh-Hant": "90 天"
   },
   "settings.advanced.historyRetention.option.forever": {
-   "de": "Unbegrenzt",
+   "de": "Für immer",
    "en": "Forever",
    "es": "Siempre",
-   "fr": "Toujours",
+   "fr": "Indéfiniment",
    "ja": "無期限",
-   "ko": "영구 보관",
-   "nl": "Altijd",
+   "ko": "무기한",
+   "nl": "Voor altijd",
    "pt-BR": "Para sempre",
    "zh-Hans": "永久",
    "zh-Hant": "永久"
@@ -11111,11 +11442,11 @@
   "settings.advanced.historyRetention.title": {
    "de": "Browserverlauf behalten",
    "en": "Keep browsing history",
-   "es": "Conservar historial de navegación",
+   "es": "Conservar el historial de navegación",
    "fr": "Conserver l'historique de navigation",
-   "ja": "閲覧履歴の保存期間",
-   "ko": "방문 기록 보관",
-   "nl": "Browsegeschiedenis bewaren",
+   "ja": "閲覧履歴の保持期間",
+   "ko": "방문 기록 유지",
+   "nl": "Bewaar browsegeschiedenis",
    "pt-BR": "Manter histórico de navegação",
    "zh-Hans": "保留浏览历史记录",
    "zh-Hant": "保留瀏覽記錄"
@@ -11714,6 +12045,9 @@
    "zh-Hans": "和智能体密码管理器。之后",
    "zh-Hant": "和 AI 代理密碼管理員。之後"
   },
+  "settings.appearance.adaptiveTint.hint": {
+   "en": "When Phi is dark, tint websites that don't have a dark appearance of their own to match. Change it for one website from the address bar menu."
+  },
   "settings.appearance.dimUnloadedTabIcons.hint": {
    "de": "Tab-Symbole abblenden, wenn ihre Seiten aus dem Arbeitsspeicher entladen wurden",
    "en": "Dim tab icons when their pages are unloaded from memory",
@@ -11791,28 +12125,6 @@
    "pt-BR": "O layout Confortável não tem barra lateral. Isto se aplica quando Barras de ferramentas transparentes ou Margem da página estiver ativado.",
    "zh-Hans": "「舒适」布局没有边栏。开启「透明工具栏」或「页面边距」后此项生效。",
    "zh-Hant": "「舒適」版面沒有側邊欄。開啟「透明工具列」或「頁面邊距」後此項生效。"
-  },
-  "settings.general.appearance.textSize": {
-   "de": "Textgröße",
-   "en": "Text size",
-   "es": "Tamaño del texto",
-   "fr": "Taille du texte",
-   "ja": "テキストサイズ",
-   "ko": "텍스트 크기",
-   "nl": "Tekstgrootte",
-   "zh-Hans": "文本大小",
-   "zh-Hant": "文字大小"
-  },
-  "settings.general.appearance.textSize.description": {
-   "de": "Ändert die Textgröße in Tabs, Lesezeichen, der Adressleiste und der Omnibox. Webseiten sind nicht betroffen.",
-   "en": "Changes text in tabs, bookmarks, the address bar and the Omnibox. Web pages aren't affected.",
-   "es": "Cambia el tamaño del texto de las pestañas, los marcadores, la barra de direcciones y el Omnibox. No afecta a las páginas web.",
-   "fr": "Modifie la taille du texte des onglets, des favoris, de la barre d'adresse et de l'Omnibox. Les pages web ne sont pas concernées.",
-   "ja": "タブ、ブックマーク、アドレスバー、オムニボックスのテキストサイズを変更します。Webページには影響しません。",
-   "ko": "탭, 북마크, 주소 표시줄, 옴니박스의 텍스트 크기를 바꿔요. 웹 페이지에는 영향을 주지 않아요.",
-   "nl": "Past de tekstgrootte aan in tabbladen, bladwijzers, de adresbalk en de Omnibox. Webpagina’s blijven ongewijzigd.",
-   "zh-Hans": "更改标签页、书签、地址栏和多功能框中的文本大小。网页不受影响。",
-   "zh-Hant": "變更分頁、書籤、網址列和 Omnibox 的文字大小。網頁不受影響。"
   },
   "settings.appearance.sidebarTransparency.title": {
    "de": "Transparenz der Seitenleiste",
@@ -12441,6 +12753,17 @@
    "zh-Hans": "共享匿名使用分析数据和崩溃报告",
    "zh-Hant": "分享匿名使用分析資料和當機報告"
   },
+  "settings.general.appearance.adaptiveDarkMode": {
+   "de": "Adaptive Tönung",
+   "en": "Adaptive Tint",
+   "es": "Tinte adaptativo",
+   "fr": "Teinte adaptative",
+   "ja": "アダプティブティント",
+   "ko": "적응형 색조",
+   "nl": "Adaptieve tint",
+   "zh-Hans": "自适应着色",
+   "zh-Hant": "自適應著色"
+  },
   "settings.general.appearance.hint": {
    "de": "Windows folgen oder Hell bzw. Dunkel wählen",
    "en": "Follow Windows, or pick light or dark",
@@ -12462,6 +12785,28 @@
    "nl": "Weergave",
    "zh-Hans": "外观",
    "zh-Hant": "外觀"
+  },
+  "settings.general.appearance.textSize": {
+   "de": "Textgröße",
+   "en": "Text size",
+   "es": "Tamaño del texto",
+   "fr": "Taille du texte",
+   "ja": "テキストサイズ",
+   "ko": "텍스트 크기",
+   "nl": "Tekstgrootte",
+   "zh-Hans": "文本大小",
+   "zh-Hant": "文字大小"
+  },
+  "settings.general.appearance.textSize.description": {
+   "de": "Ändert die Textgröße in Tabs, Lesezeichen, der Adressleiste und der Omnibox. Webseiten sind nicht betroffen.",
+   "en": "Changes text in tabs, bookmarks, the address bar and the Omnibox. Web pages aren't affected.",
+   "es": "Cambia el tamaño del texto de las pestañas, los marcadores, la barra de direcciones y el Omnibox. No afecta a las páginas web.",
+   "fr": "Modifie la taille du texte des onglets, des favoris, de la barre d'adresse et de l'Omnibox. Les pages web ne sont pas concernées.",
+   "ja": "タブ、ブックマーク、アドレスバー、オムニボックスのテキストサイズを変更します。Webページには影響しません。",
+   "ko": "탭, 북마크, 주소 표시줄, 옴니박스의 텍스트 크기를 바꿔요. 웹 페이지에는 영향을 주지 않아요.",
+   "nl": "Past de tekstgrootte aan in tabbladen, bladwijzers, de adresbalk en de Omnibox. Webpagina’s blijven ongewijzigd.",
+   "zh-Hans": "更改标签页、书签、地址栏和多功能框中的文本大小。网页不受影响。",
+   "zh-Hant": "變更分頁、書籤、網址列和 Omnibox 的文字大小。網頁不受影響。"
   },
   "settings.general.appearance.title": {
    "de": "Farbdarstellung",
@@ -15182,6 +15527,17 @@
    "zh-Hans": "与新标签页分屏",
    "zh-Hant": "以新分頁分割畫面"
   },
+  "settings.shortcuts.command.toggleBookmarkBar": {
+   "de": "Lesezeichenleiste ein-/ausblenden",
+   "en": "Toggle Bookmark Bar",
+   "es": "Mostrar u ocultar la barra de marcadores",
+   "fr": "Afficher/masquer la barre de favoris",
+   "ja": "ブックマークバーの表示/非表示",
+   "ko": "북마크 바 보기/가리기",
+   "nl": "Toon of verberg bladwijzerbalk",
+   "zh-Hans": "显示或隐藏书签栏",
+   "zh-Hant": "顯示或隱藏書籤列"
+  },
   "settings.shortcuts.command.toggleBookmarkBarLayouts": {
    "de": "Lesezeichenleiste ein-/ausblenden (Komfortabel)",
    "en": "Toggle Bookmark Bar (Comfortable)",
@@ -15194,17 +15550,6 @@
    "zh-Hans": "显示或隐藏书签栏 (舒适)",
    "zh-Hant": "顯示或隱藏書籤列 (舒適)"
   },
-  "settings.shortcuts.command.toggleBookmarkBar": {
-   "de": "Lesezeichenleiste ein-/ausblenden",
-   "en": "Toggle Bookmark Bar",
-   "es": "Mostrar u ocultar la barra de marcadores",
-   "fr": "Afficher/masquer la barre de favoris",
-   "ja": "ブックマークバーの表示/非表示",
-   "ko": "북마크 바 보기/가리기",
-   "nl": "Toon of verberg bladwijzerbalk",
-   "zh-Hans": "显示或隐藏书签栏",
-   "zh-Hant": "顯示或隱藏書籤列"
-  },
   "settings.shortcuts.command.toggleReaderView": {
    "de": "Lesemodus ein-/ausschalten",
    "en": "Toggle Reader View",
@@ -15215,6 +15560,17 @@
    "nl": "Schakel Reader-weergave in of uit",
    "zh-Hans": "切换阅读模式",
    "zh-Hant": "切換閱讀模式"
+  },
+  "settings.shortcuts.command.toggleSidebar": {
+   "de": "Seitenleiste ein-/ausblenden",
+   "en": "Toggle Sidebar",
+   "es": "Mostrar u ocultar la barra lateral",
+   "fr": "Afficher/masquer la barre latérale",
+   "ja": "サイドバーの表示/非表示",
+   "ko": "사이드바 보기/가리기",
+   "nl": "Toon of verberg zijbalk",
+   "zh-Hans": "显示或隐藏侧边栏",
+   "zh-Hant": "顯示或隱藏側邊欄"
   },
   "settings.shortcuts.command.toggleSidebarLayouts": {
    "de": "Seitenleiste ein-/ausblenden (Ausgewogen, Performance)",
@@ -15227,17 +15583,6 @@
    "pt-BR": "Toggle Sidebar (Balanced, Performance)",
    "zh-Hans": "显示或隐藏侧边栏 (均衡, 性能)",
    "zh-Hant": "顯示或隱藏側邊欄 (平衡, 效能)"
-  },
-  "settings.shortcuts.command.toggleSidebar": {
-   "de": "Seitenleiste ein-/ausblenden",
-   "en": "Toggle Sidebar",
-   "es": "Mostrar u ocultar la barra lateral",
-   "fr": "Afficher/masquer la barre latérale",
-   "ja": "サイドバーの表示/非表示",
-   "ko": "사이드바 보기/가리기",
-   "nl": "Toon of verberg zijbalk",
-   "zh-Hans": "显示或隐藏侧边栏",
-   "zh-Hant": "顯示或隱藏側邊欄"
   },
   "settings.shortcuts.command.undo": {
    "de": "Widerrufen",
@@ -16856,6 +17201,18 @@
    "zh-Hans": "将标签页静音",
    "zh-Hant": "將分頁靜音"
   },
+  "sidebar.media.mutedState": {
+   "de": "Stummgeschaltet",
+   "en": "Muted",
+   "es": "Silenciada",
+   "fr": "Muet",
+   "ja": "ミュート中",
+   "ko": "음소거됨",
+   "nl": "Gedempt",
+   "pt-BR": "Silenciada",
+   "zh-Hans": "已静音",
+   "zh-Hant": "已靜音"
+  },
   "sidebar.media.nextTrack": {
    "de": "Nächster Titel",
    "en": "Next track",
@@ -16921,18 +17278,6 @@
    "nl": "Afspeelpositie",
    "zh-Hans": "播放位置",
    "zh-Hant": "播放位置"
-  },
-  "sidebar.media.mutedState": {
-   "de": "Stummgeschaltet",
-   "en": "Muted",
-   "es": "Silenciada",
-   "fr": "Muet",
-   "ja": "ミュート中",
-   "ko": "음소거됨",
-   "nl": "Gedempt",
-   "pt-BR": "Silenciada",
-   "zh-Hans": "已静音",
-   "zh-Hant": "已靜音"
   },
   "sidebar.media.unmute": {
    "de": "Stummschaltung des Tabs aufheben",
@@ -17209,6 +17554,17 @@
    "zh-Hans": "关闭当前窗格",
    "zh-Hant": "關閉目前窗格"
   },
+  "sidebar.tabContextMenu.closeSplit": {
+   "de": "Split schließen",
+   "en": "Close Split",
+   "es": "Cerrar vista dividida",
+   "fr": "Fermer la Split View",
+   "ja": "分割表示を閉じる",
+   "ko": "분할 닫기",
+   "nl": "Sluit split",
+   "zh-Hans": "关闭分屏",
+   "zh-Hant": "關閉分割畫面"
+  },
   "sidebar.tabContextMenu.closeTabNamed": {
    "de": "Tab schließen: {0}",
    "en": "Close Tab: {0}",
@@ -17220,17 +17576,6 @@
    "pt-BR": "Fechar aba: {0}",
    "zh-Hans": "关闭标签页：{0}",
    "zh-Hant": "關閉分頁：{0}"
-  },
-  "sidebar.tabContextMenu.closeSplit": {
-   "de": "Split schließen",
-   "en": "Close Split",
-   "es": "Cerrar vista dividida",
-   "fr": "Fermer la Split View",
-   "ja": "分割表示を閉じる",
-   "ko": "분할 닫기",
-   "nl": "Sluit split",
-   "zh-Hans": "关闭分屏",
-   "zh-Hant": "關閉分割畫面"
   },
   "sidebar.tabContextMenu.closeTabsAbove": {
    "de": "Tabs oberhalb schließen",
@@ -18652,6 +18997,17 @@
    "zh-Hans": "关闭",
    "zh-Hant": "關閉"
   },
+  "spaces.closeIncognitoConfirmation.confirmTitle": {
+   "de": "Diesen Inkognito-Space schließen?",
+   "en": "Close this Incognito Space?",
+   "es": "¿Cerrar este Espacio de incógnito?",
+   "fr": "Fermer cet Espace de navigation privée ?",
+   "ja": "このシークレットスペースを閉じますか？",
+   "ko": "이 시크릿 스페이스를 닫을까요?",
+   "nl": "Deze Incognito-Space sluiten?",
+   "zh-Hans": "要关闭此无痕空间吗？",
+   "zh-Hant": "要關閉這個無痕空間嗎？"
+  },
   "spaces.closeIncognitoConfirmation.doNotAskAgainCheckbox": {
    "de": "Nicht erneut fragen",
    "en": "Do not ask again",
@@ -18663,22 +19019,19 @@
    "zh-Hans": "不再询问",
    "zh-Hant": "不要再詢問"
   },
-  "spaces.closeIncognitoConfirmation.confirmTitle": {
-   "en": "Close this Incognito Space?"
-  },
   "spaces.closeIncognitoConfirmation.message": {
-   "en": "Closing it also closes all of its tabs."
+   "de": "Dabei werden auch alle seine Tabs geschlossen.",
+   "en": "Closing it also closes all of its tabs.",
+   "es": "Al cerrarlo, también se cierran todas sus pestañas.",
+   "fr": "Sa fermeture entraîne aussi celle de tous ses onglets.",
+   "ja": "閉じると、その中のタブもすべて閉じられます。",
+   "ko": "닫으면 이 스페이스의 탭도 모두 닫혀요.",
+   "nl": "Als je deze sluit, worden ook alle tabbladen erin gesloten.",
+   "zh-Hans": "关闭后，其中的所有标签页也会一并关闭。",
+   "zh-Hant": "關閉後，其中的所有分頁也會一併關閉。"
   },
   "spaces.closeIncognitoConfirmation.title": {
-   "de": "Dadurch wird auch dieser Inkognito-Space geschlossen. Bist du sicher?",
-   "en": "This will also close this Incognito Space, are you sure?",
-   "es": "Esto también cerrará este Espacio de incógnito. ¿Seguro que quieres continuar?",
-   "fr": "Cela fermera également cet Espace de navigation privée. Voulez-vous vraiment continuer ?",
-   "ja": "この操作を行うと、このシークレットスペースも閉じられます。よろしいですか？",
-   "ko": "이 시크릿 스페이스도 함께 닫혀요. 계속할까요?",
-   "nl": "Hiermee wordt ook deze Incognito-Space gesloten. Weet je het zeker?",
-   "zh-Hans": "这也会关闭此无痕空间，确定吗？",
-   "zh-Hant": "這也會關閉這個無痕空間，確定要繼續嗎？"
+   "en": "This will also close this Incognito Space, are you sure?"
   },
   "spaces.hoverCard.status.completed": {
    "de": "Abgeschlossen",
@@ -19063,7 +19416,7 @@
    "ko": "복사",
    "nl": "Kopieer",
    "zh-Hans": "拷贝",
-   "zh-Hant": "拷貝"
+   "zh-Hant": "複製"
   },
   "sync.setup.code.saved": {
    "de": "Ich habe ihn gesichert",
@@ -20315,282 +20668,6 @@
    "nl": "Puur",
    "zh-Hans": "纯净",
    "zh-Hant": "純淨"
-  },
-  "app.browserMigration.journal.busy": {
-   "de": "Phi konnte die Aufzeichnung deiner früheren Migration aus Arc nicht öffnen. Versuche es gleich noch einmal.",
-   "en": "Phi couldn't open its record of your earlier migration from Arc. Try again in a moment.",
-   "es": "Phi no pudo abrir el registro de tu migración anterior desde Arc. Vuelve a intentarlo en un momento.",
-   "fr": "Phi n'a pas pu ouvrir l'historique de votre migration précédente depuis Arc. Réessayez dans un instant.",
-   "ja": "以前の Arc からの移行記録を開けませんでした。しばらくしてからもう一度お試しください。",
-   "ko": "이전 Arc 마이그레이션 기록을 열 수 없었어요. 잠시 후 다시 시도해 주세요.",
-   "nl": "Phi kon de registratie van je eerdere migratie vanuit Arc niet openen. Probeer het zo meteen opnieuw.",
-   "pt-BR": "O Phi não conseguiu abrir o registro da sua migração anterior do Arc. Tente de novo em instantes.",
-   "zh-Hans": "Phi 无法打开你之前从 Arc 迁移的记录。请稍后再试。",
-   "zh-Hant": "Phi 無法開啟你先前從 Arc 移轉的紀錄。請稍後再試。"
-  },
-  "app.browserMigration.journal.newer": {
-   "de": "Deine frühere Migration aus Arc wurde von einer neueren Version von Phi aufgezeichnet. Aktualisiere Phi, um erneut aus Arc zu migrieren.",
-   "en": "Your earlier migration from Arc was recorded by a newer version of Phi. Update Phi to migrate from Arc again.",
-   "es": "Tu migración anterior desde Arc la registró una versión más reciente de Phi. Actualiza Phi para volver a migrar desde Arc.",
-   "fr": "Votre migration précédente depuis Arc a été enregistrée par une version plus récente de Phi. Mettez Phi à jour pour migrer à nouveau depuis Arc.",
-   "ja": "以前の Arc からの移行は、より新しいバージョンの Phi で記録されています。Arc から再度移行するには Phi をアップデートしてください。",
-   "ko": "이전 Arc 마이그레이션은 더 최신 버전의 Phi에서 기록됐어요. Arc에서 다시 마이그레이션하려면 Phi를 업데이트해 주세요.",
-   "nl": "Je eerdere migratie vanuit Arc is vastgelegd door een nieuwere versie van Phi. Werk Phi bij om opnieuw vanuit Arc te migreren.",
-   "pt-BR": "Sua migração anterior do Arc foi registrada por uma versão mais recente do Phi. Atualize o Phi para migrar do Arc de novo.",
-   "zh-Hans": "你之前从 Arc 的迁移是由较新版本的 Phi 记录的。请更新 Phi 后再从 Arc 迁移。",
-   "zh-Hant": "你先前從 Arc 的移轉是由較新版本的 Phi 記錄的。請更新 Phi 後再從 Arc 移轉。"
-  },
-  "app.browserMigration.journal.startOverButton": {
-   "de": "Neu beginnen",
-   "en": "Start Over",
-   "es": "Empezar de nuevo",
-   "fr": "Recommencer",
-   "ja": "やり直す",
-   "ko": "다시 시작",
-   "nl": "Opnieuw beginnen",
-   "pt-BR": "Recomeçar",
-   "zh-Hans": "重新开始",
-   "zh-Hant": "重新開始"
-  },
-  "app.browserMigration.journal.unreadable": {
-   "de": "Phi kann die Aufzeichnung deiner früheren Migration aus Arc nicht lesen. Phi kann sie beiseitelegen und neu beginnen, dann werden bereits migrierte Spaces aber womöglich ein zweites Mal kopiert.",
-   "en": "Phi can't read its record of your earlier migration from Arc. Phi can set that record aside and start over, but Spaces you already migrated may then be copied a second time.",
-   "es": "Phi no puede leer el registro de tu migración anterior desde Arc. Phi puede apartar ese registro y empezar de nuevo, pero los Espacios que ya migraste podrían copiarse por segunda vez.",
-   "fr": "Phi ne peut pas lire l'historique de votre migration précédente depuis Arc. Phi peut mettre cet historique de côté et recommencer, mais les Espaces déjà migrés risquent alors d'être copiés une seconde fois.",
-   "ja": "以前の Arc からの移行記録を読み取れません。Phi はこの記録を退避してやり直すことができますが、移行済みのスペースが二重にコピーされる可能性があります。",
-   "ko": "이전 Arc 마이그레이션 기록을 읽을 수 없어요. Phi가 이 기록을 따로 옮겨 두고 다시 시작할 수 있지만, 이미 마이그레이션한 스페이스가 한 번 더 복사될 수 있어요.",
-   "nl": "Phi kan de registratie van je eerdere migratie vanuit Arc niet lezen. Phi kan die registratie opzijzetten en opnieuw beginnen, maar Spaces die je al hebt gemigreerd, worden dan mogelijk een tweede keer gekopieerd.",
-   "pt-BR": "O Phi não consegue ler o registro da sua migração anterior do Arc. O Phi pode deixar esse registro de lado e recomeçar, mas os Espaços que você já migrou podem ser copiados uma segunda vez.",
-   "zh-Hans": "Phi 无法读取你之前从 Arc 迁移的记录。Phi 可以将该记录移到一旁并重新开始，但已迁移的空间可能会再复制一份。",
-   "zh-Hant": "Phi 無法讀取你先前從 Arc 移轉的紀錄。Phi 可以將該紀錄移到一旁並重新開始，但已移轉的空間可能會再複製一份。"
-  },
-  "app.browserMigration.preview.alreadyPresent.one": {
-   "de": "Bereits migriert: {0} Space",
-   "en": "Already migrated: {0} Space",
-   "es": "Ya migrado: {0} espacio",
-   "fr": "Déjà migré : {0} espace",
-   "ja": "移行済み: {0} 個の Space",
-   "ko": "이미 마이그레이션됨: Space {0}개",
-   "nl": "Al gemigreerd: {0} space",
-   "pt-BR": "Já migrado: {0} espaço",
-   "zh-Hans": "已迁移：{0} 个空间",
-   "zh-Hant": "已移轉：{0} 個空間"
-  },
-  "app.browserMigration.preview.alreadyPresent.other": {
-   "de": "Bereits migriert: {0} Spaces",
-   "en": "Already migrated: {0} Spaces",
-   "es": "Ya migrados: {0} espacios",
-   "fr": "Déjà migrés : {0} espaces",
-   "ja": "移行済み: {0} 個の Space",
-   "ko": "이미 마이그레이션됨: Space {0}개",
-   "nl": "Al gemigreerd: {0} spaces",
-   "pt-BR": "Já migrados: {0} espaços",
-   "zh-Hans": "已迁移：{0} 个空间",
-   "zh-Hant": "已移轉：{0} 個空間"
-  },
-  "app.browserMigration.report.alreadyPresent": {
-   "de": "Bereits vorhanden: {0}",
-   "en": "Already there: {0}",
-   "es": "Ya presentes: {0}",
-   "fr": "Déjà présents : {0}",
-   "ja": "既存: {0}",
-   "ko": "이미 있음: {0}",
-   "nl": "Al aanwezig: {0}",
-   "pt-BR": "Já presentes: {0}",
-   "zh-Hans": "已存在：{0}",
-   "zh-Hant": "已存在：{0}"
-  },
-  "app.browserMigration.report.journalFailed": {
-   "de": "Phi konnte die Aufzeichnung dieser Migration nicht speichern und hat sie daher angehalten. Migriere erneut, um sie abzuschließen.",
-   "en": "Phi couldn't save its record of this migration, so it stopped. Migrate again to finish.",
-   "es": "Phi no pudo guardar el registro de esta migración, así que se detuvo. Vuelve a migrar para terminar.",
-   "fr": "Phi n'a pas pu enregistrer l'historique de cette migration et l'a arrêtée. Relancez la migration pour la terminer.",
-   "ja": "この移行の記録を保存できなかったため、Phi は移行を停止しました。完了するにはもう一度移行してください。",
-   "ko": "이 마이그레이션 기록을 저장할 수 없어 Phi가 중단했습니다. 완료하려면 다시 마이그레이션하세요.",
-   "nl": "Phi kon de registratie van deze migratie niet opslaan en is daarom gestopt. Migreer opnieuw om te voltooien.",
-   "pt-BR": "O Phi não conseguiu salvar o registro desta migração e parou. Migre de novo para concluir.",
-   "zh-Hans": "Phi 无法保存此次迁移的记录，因此已停止。请再次迁移以完成。",
-   "zh-Hant": "Phi 無法儲存此次移轉的紀錄，因此已停止。請再次移轉以完成。"
-  },
-  "app.browserMigration.report.pinScopeChanged": {
-   "de": "Angeheftete Tabs nicht hinzugefügt: Die Einstellung für angeheftete Tabs hat sich seit der letzten Migration geändert.",
-   "en": "Pinned tabs not added: the pinned tab setting changed since the last migration.",
-   "es": "Pestañas fijadas no añadidas: el ajuste de pestañas fijadas cambió desde la última migración.",
-   "fr": "Onglets épinglés non ajoutés : le réglage des onglets épinglés a changé depuis la dernière migration.",
-   "ja": "固定タブは追加されませんでした: 前回の移行以降、固定タブの設定が変更されています。",
-   "ko": "고정 탭이 추가되지 않음: 마지막 마이그레이션 이후 고정 탭 설정이 변경되었습니다.",
-   "nl": "Vastgezette tabbladen niet toegevoegd: de instelling voor vastgezette tabbladen is sinds de laatste migratie gewijzigd.",
-   "pt-BR": "Abas fixadas não adicionadas: a configuração de abas fixadas mudou desde a última migração.",
-   "zh-Hans": "未添加固定标签页：自上次迁移以来，固定标签页设置已更改。",
-   "zh-Hant": "未新增釘選分頁：自上次移轉以來，釘選分頁設定已變更。"
-  },
-  "app.browserMigration.report.profileUnresolved": {
-   "de": "Nicht migriert: Phi kann nicht feststellen, welches Profil die unterbrochene Migration erstellt hat.",
-   "en": "Not migrated: Phi can't tell which Profile the interrupted migration created.",
-   "es": "No migrado: Phi no puede saber qué perfil creó la migración interrumpida.",
-   "fr": "Non migré : Phi ne peut pas savoir quel profil la migration interrompue a créé.",
-   "ja": "移行されませんでした: 中断された移行がどのプロファイルを作成したか Phi が特定できません。",
-   "ko": "마이그레이션되지 않음: 중단된 마이그레이션이 어떤 프로필을 만들었는지 Phi가 알 수 없습니다.",
-   "nl": "Niet gemigreerd: Phi kan niet bepalen welk profiel de onderbroken migratie heeft gemaakt.",
-   "pt-BR": "Não migrado: o Phi não consegue saber qual perfil a migração interrompida criou.",
-   "zh-Hans": "未迁移：Phi 无法确定中断的迁移创建了哪个个人资料。",
-   "zh-Hant": "未移轉：Phi 無法確定中斷的移轉建立了哪個設定檔。"
-  },
-  "app.browserMigration.report.removedSince": {
-   "de": "Seit der letzten Migration entfernt, nicht erneut hinzugefügt: {0}",
-   "en": "Removed since the last migration, not added again: {0}",
-   "es": "Eliminados desde la última migración, no se vuelven a añadir: {0}",
-   "fr": "Supprimés depuis la dernière migration, non ajoutés à nouveau : {0}",
-   "ja": "前回の移行以降に削除され、再追加されなかった項目: {0}",
-   "ko": "마지막 마이그레이션 이후 삭제되어 다시 추가하지 않음: {0}",
-   "nl": "Verwijderd sinds de laatste migratie, niet opnieuw toegevoegd: {0}",
-   "pt-BR": "Removidos desde a última migração, não adicionados de novo: {0}",
-   "zh-Hans": "自上次迁移后已删除，未再次添加：{0}",
-   "zh-Hant": "自上次移轉後已刪除，未再次新增：{0}"
-  },
-  "app.browserMigration.report.summaryAddedMissing.one": {
-   "de": "{0} fehlendes Element hinzugefügt.",
-   "en": "Added {0} missing item.",
-   "es": "Se añadió {0} elemento que faltaba.",
-   "fr": "{0} élément manquant ajouté.",
-   "ja": "不足していた {0} 個の項目を追加しました。",
-   "ko": "누락된 항목 {0}개를 추가했습니다.",
-   "nl": "{0} ontbrekend item toegevoegd.",
-   "pt-BR": "{0} item que faltava adicionado.",
-   "zh-Hans": "已添加 {0} 个缺失的项目。",
-   "zh-Hant": "已新增 {0} 個缺少的項目。"
-  },
-  "app.browserMigration.report.summaryAddedMissing.other": {
-   "de": "{0} fehlende Elemente hinzugefügt.",
-   "en": "Added {0} missing items.",
-   "es": "Se añadieron {0} elementos que faltaban.",
-   "fr": "{0} éléments manquants ajoutés.",
-   "ja": "不足していた {0} 個の項目を追加しました。",
-   "ko": "누락된 항목 {0}개를 추가했습니다.",
-   "nl": "{0} ontbrekende items toegevoegd.",
-   "pt-BR": "{0} itens que faltavam adicionados.",
-   "zh-Hans": "已添加 {0} 个缺失的项目。",
-   "zh-Hant": "已新增 {0} 個缺少的項目。"
-  },
-  "app.browserMigration.report.profileLost": {
-   "de": "Nicht migriert: Phi führt das Profil einer früheren Migration nicht mehr, einige seiner Spaces oder angepinnten Tabs sind aber noch vorhanden.",
-   "en": "Not migrated: Phi no longer lists the Profile an earlier migration made, but some of its Spaces or pinned tabs remain.",
-   "es": "No migrado: Phi ya no muestra el perfil creado en una migración anterior, pero aún quedan algunos de sus Spaces o pestañas fijadas.",
-   "fr": "Non migré : Phi ne répertorie plus le profil créé lors d'une migration précédente, mais certains de ses Spaces ou onglets épinglés subsistent.",
-   "ja": "移行されませんでした: 以前の移行で作成したプロファイルが Phi に表示されなくなりましたが、その Space または固定タブの一部が残っています。",
-   "ko": "마이그레이션되지 않음: 이전 마이그레이션에서 만든 프로필이 Phi에 더 이상 표시되지 않지만, 일부 Space 또는 고정된 탭이 남아 있습니다.",
-   "nl": "Niet gemigreerd: Phi toont het profiel van een eerdere migratie niet meer, maar sommige Spaces of vastgezette tabbladen ervan zijn er nog.",
-   "pt-BR": "Não migrado: o Phi não lista mais o perfil criado em uma migração anterior, mas alguns de seus Spaces ou abas fixadas continuam.",
-   "zh-Hans": "未迁移：Phi 不再列出之前迁移创建的个人资料，但其部分 Space 或固定标签页仍然存在。",
-   "zh-Hant": "未移轉：Phi 不再列出先前移轉建立的設定檔，但其部分 Space 或釘選分頁仍然存在。"
-  },
-  "app.browserMigration.report.profileReassigned": {
-   "de": "Nicht migriert: Das Profil einer früheren Migration sieht jetzt wie ein anderes Profil aus (anderer Name, keiner der migrierten Spaces).",
-   "en": "Not migrated: the Profile an earlier migration made now looks like another Profile (another name, and none of the migrated Spaces).",
-   "es": "No migrado: el perfil creado en una migración anterior ahora parece otro perfil (otro nombre y ninguno de los Spaces migrados).",
-   "fr": "Non migré : le profil créé lors d'une migration précédente ressemble maintenant à un autre profil (autre nom, aucun des Spaces migrés).",
-   "ja": "移行されませんでした: 以前の移行で作成したプロファイルが別のプロファイルのようになっています (名前が異なり、移行した Space がありません)。",
-   "ko": "마이그레이션되지 않음: 이전 마이그레이션에서 만든 프로필이 이제 다른 프로필처럼 보입니다(이름이 다르고 마이그레이션된 Space가 없음).",
-   "nl": "Niet gemigreerd: het profiel van een eerdere migratie lijkt nu een ander profiel (andere naam, geen van de gemigreerde Spaces).",
-   "pt-BR": "Não migrado: o perfil criado em uma migração anterior agora parece outro perfil (outro nome e nenhum dos Spaces migrados).",
-   "zh-Hans": "未迁移：之前迁移创建的个人资料现在看起来是另一个个人资料（名称不同，且没有任何已迁移的 Space）。",
-   "zh-Hant": "未移轉：先前移轉建立的設定檔現在看起來是另一個設定檔（名稱不同，且沒有任何已移轉的 Space）。"
-  },
-  "app.browserMigration.win.arcOpen.message": {
-   "de": "Arc ist noch geöffnet, daher kann Phi die Cookies (die Websites, bei denen du angemeldet bist) nicht lesen. Beende Arc vollständig, auch im Infobereich, und wähle dann „Erneut versuchen“.\n\nDu kannst auch jetzt ohne Cookies migrieren und sie später über „Aus anderem Browser importieren“ holen.",
-   "en": "Arc is still open, so Phi can't read its cookies (the sites you're signed in to). Quit Arc completely, including from the system tray, then choose Try Again.\n\nYou can also migrate now without cookies and import them later from Import from Another Browser.",
-   "es": "Arc sigue abierto, así que Phi no puede leer sus cookies (los sitios en los que has iniciado sesión). Cierra Arc por completo, también desde la bandeja del sistema, y elige Reintentar.\n\nTambién puedes migrar ahora sin cookies e importarlas más tarde desde Importar desde otro navegador.",
-   "fr": "Arc est encore ouvert, Phi ne peut donc pas lire ses cookies (les sites où vous êtes connecté). Quittez complètement Arc, y compris depuis la zone de notification, puis choisissez Réessayer.\n\nVous pouvez aussi migrer maintenant sans les cookies et les importer plus tard depuis Importer depuis un autre navigateur.",
-   "ja": "Arc が開いたままのため、Phi は Cookie（ログイン中のサイト）を読み取れません。通知領域も含めて Arc を完全に終了してから、「再試行」を選んでください。\n\nCookie なしで今すぐ移行し、後で「ほかのブラウザからインポート」から Cookie をインポートすることもできます。",
-   "ko": "Arc가 아직 열려 있어 Phi가 쿠키(로그인한 사이트)를 읽을 수 없습니다. 시스템 트레이를 포함해 Arc를 완전히 종료한 다음 다시 시도를 선택하세요.\n\n지금 쿠키 없이 마이그레이션하고 나중에 다른 브라우저에서 가져오기로 쿠키를 가져올 수도 있습니다.",
-   "nl": "Arc is nog geopend, dus Phi kan de cookies (de sites waarop je bent ingelogd) niet lezen. Sluit Arc volledig af, ook in het systeemvak, en kies dan Opnieuw proberen.\n\nJe kunt ook nu zonder cookies migreren en ze later importeren via Importeren uit een andere browser.",
-   "pt-BR": "O Arc ainda está aberto, então o Phi não consegue ler os cookies (os sites em que você está conectado). Feche o Arc por completo, inclusive na bandeja do sistema, e escolha Tentar novamente.\n\nVocê também pode migrar agora sem cookies e importá-los depois em Importar de outro navegador.",
-   "zh-Hans": "Arc 仍在运行，Phi 无法读取它的 Cookie（你已登录的网站）。请完全退出 Arc（包括系统托盘中的图标），然后选择“重试”。\n\n也可以现在不含 Cookie 迁移，稍后通过“从其他浏览器导入”导入 Cookie。",
-   "zh-Hant": "Arc 仍在執行，Phi 無法讀取它的 Cookie（你已登入的網站）。請完全結束 Arc（包括系統匣中的圖示），然後選擇「重試」。\n\n也可以現在不含 Cookie 遷移，稍後透過「從其他瀏覽器匯入」匯入 Cookie。"
-  },
-  "app.browserMigration.win.arcOpen.title": {
-   "de": "Arc beenden, um Cookies zu übernehmen",
-   "en": "Quit Arc to bring over cookies",
-   "es": "Cierra Arc para trasladar las cookies",
-   "fr": "Quittez Arc pour transférer les cookies",
-   "ja": "Cookie を移行するには Arc を終了してください",
-   "ko": "쿠키를 가져오려면 Arc를 종료하세요",
-   "nl": "Sluit Arc af om cookies mee te nemen",
-   "pt-BR": "Feche o Arc para trazer os cookies",
-   "zh-Hans": "请退出 Arc 以迁移 Cookie",
-   "zh-Hant": "請結束 Arc 以遷移 Cookie"
-  },
-  "app.browserMigration.win.report.cookiesSkipped": {
-   "de": "Cookies nicht übernommen, weil Arc geöffnet war. Beende Arc und importiere sie über „Aus anderem Browser importieren“.",
-   "en": "cookies not brought over because Arc was open. Quit Arc, then import them from Import from Another Browser.",
-   "es": "no se trasladaron las cookies porque Arc estaba abierto. Cierra Arc e impórtalas desde Importar desde otro navegador.",
-   "fr": "cookies non transférés, car Arc était ouvert. Quittez Arc, puis importez-les depuis Importer depuis un autre navigateur.",
-   "ja": "Arc が開いていたため Cookie は移行されませんでした。Arc を終了してから、「ほかのブラウザからインポート」でインポートしてください。",
-   "ko": "Arc가 열려 있어 쿠키를 가져오지 못했습니다. Arc를 종료한 다음 다른 브라우저에서 가져오기로 가져오세요.",
-   "nl": "cookies niet meegenomen omdat Arc geopend was. Sluit Arc af en importeer ze via Importeren uit een andere browser.",
-   "pt-BR": "os cookies não foram trazidos porque o Arc estava aberto. Feche o Arc e importe-os em Importar de outro navegador.",
-   "zh-Hans": "由于 Arc 正在运行，Cookie 未迁移。请退出 Arc，然后通过“从其他浏览器导入”导入。",
-   "zh-Hant": "由於 Arc 正在執行，Cookie 未遷移。請結束 Arc，然後透過「從其他瀏覽器匯入」匯入。"
-  },
-  "oobe.importBrowserData.windows.cookiesLocked.message": {
-   "de": "{0} ist noch geöffnet, daher kann Phi die Cookies (die Websites, bei denen du angemeldet bist) nicht lesen. Beende {0} vollständig, auch im Infobereich, und wähle dann „Erneut versuchen“.\n\nDu kannst auch alles andere jetzt importieren und die Cookies später.",
-   "en": "{0} is still open, so Phi can't read its cookies (the sites you're signed in to). Quit {0} completely, including from the system tray, then choose Try Again.\n\nYou can also import everything else now and import cookies later.",
-   "es": "{0} sigue abierto, así que Phi no puede leer sus cookies (los sitios en los que has iniciado sesión). Cierra {0} por completo, también desde la bandeja del sistema, y elige Reintentar.\n\nTambién puedes importar todo lo demás ahora y las cookies más tarde.",
-   "fr": "{0} est encore ouvert, Phi ne peut donc pas lire ses cookies (les sites où vous êtes connecté). Quittez complètement {0}, y compris depuis la zone de notification, puis choisissez Réessayer.\n\nVous pouvez aussi importer tout le reste maintenant et les cookies plus tard.",
-   "ja": "{0} が開いたままのため、Phi は Cookie（ログイン中のサイト）を読み取れません。通知領域も含めて {0} を完全に終了してから、「再試行」を選んでください。\n\nほかのデータを今インポートし、Cookie は後でインポートすることもできます。",
-   "ko": "{0}이(가) 아직 열려 있어 Phi가 쿠키(로그인한 사이트)를 읽을 수 없습니다. 시스템 트레이를 포함해 {0}을(를) 완전히 종료한 다음 다시 시도를 선택하세요.\n\n나머지는 지금 가져오고 쿠키는 나중에 가져올 수도 있습니다.",
-   "nl": "{0} is nog geopend, dus Phi kan de cookies (de sites waarop je bent ingelogd) niet lezen. Sluit {0} volledig af, ook in het systeemvak, en kies dan Opnieuw proberen.\n\nJe kunt ook nu al het andere importeren en de cookies later.",
-   "pt-BR": "O {0} ainda está aberto, então o Phi não consegue ler os cookies (os sites em que você está conectado). Feche o {0} por completo, inclusive na bandeja do sistema, e escolha Tentar novamente.\n\nVocê também pode importar todo o resto agora e os cookies depois.",
-   "zh-Hans": "{0} 仍在运行，Phi 无法读取它的 Cookie（你已登录的网站）。请完全退出 {0}（包括系统托盘中的图标），然后选择“重试”。\n\n也可以现在导入其他数据，稍后再导入 Cookie。",
-   "zh-Hant": "{0} 仍在執行，Phi 無法讀取它的 Cookie（你已登入的網站）。請完全結束 {0}（包括系統匣中的圖示），然後選擇「重試」。\n\n也可以現在匯入其他資料，稍後再匯入 Cookie。"
-  },
-  "oobe.importBrowserData.windows.cookiesLocked.retryButton": {
-   "de": "Erneut versuchen",
-   "en": "Try Again",
-   "es": "Reintentar",
-   "fr": "Réessayer",
-   "ja": "再試行",
-   "ko": "다시 시도",
-   "nl": "Opnieuw proberen",
-   "pt-BR": "Tentar novamente",
-   "zh-Hans": "重试",
-   "zh-Hant": "重試"
-  },
-  "oobe.importBrowserData.windows.cookiesLocked.title": {
-   "de": "{0} beenden, um Cookies zu importieren",
-   "en": "Quit {0} to import cookies",
-   "es": "Cierra {0} para importar las cookies",
-   "fr": "Quittez {0} pour importer les cookies",
-   "ja": "Cookie をインポートするには {0} を終了してください",
-   "ko": "쿠키를 가져오려면 {0}을(를) 종료하세요",
-   "nl": "Sluit {0} af om cookies te importeren",
-   "pt-BR": "Feche o {0} para importar os cookies",
-   "zh-Hans": "请退出 {0} 以导入 Cookie",
-   "zh-Hant": "請結束 {0} 以匯入 Cookie"
-  },
-  "oobe.importBrowserData.windows.cookiesLocked.withoutCookiesButton": {
-   "de": "Ohne Cookies",
-   "en": "Skip Cookies",
-   "es": "Sin cookies",
-   "fr": "Sans cookies",
-   "ja": "Cookie なし",
-   "ko": "쿠키 제외",
-   "nl": "Zonder cookies",
-   "pt-BR": "Sem cookies",
-   "zh-Hans": "跳过 Cookie",
-   "zh-Hant": "略過 Cookie"
-  },
-  "oobe.importBrowserData.windows.cookiesSkipped": {
-   "de": "Importiert, aber die Cookies von {0} wurden übersprungen, weil {0} geöffnet war. Beende {0} und importiere die Cookies erneut.",
-   "en": "Imported, but {0}'s cookies were skipped because {0} was open. Quit {0}, then import Cookies again.",
-   "es": "Importado, pero se omitieron las cookies de {0} porque {0} estaba abierto. Cierra {0} e importa las cookies de nuevo.",
-   "fr": "Importé, mais les cookies de {0} ont été ignorés, car {0} était ouvert. Quittez {0}, puis importez à nouveau les cookies.",
-   "ja": "インポートしましたが、{0} が開いていたため {0} の Cookie はスキップされました。{0} を終了してから、Cookie をもう一度インポートしてください。",
-   "ko": "가져왔지만 {0}이(가) 열려 있어 {0}의 쿠키를 건너뛰었습니다. {0}을(를) 종료한 다음 쿠키를 다시 가져오세요.",
-   "nl": "Geïmporteerd, maar de cookies van {0} zijn overgeslagen omdat {0} geopend was. Sluit {0} af en importeer de cookies opnieuw.",
-   "pt-BR": "Importado, mas os cookies do {0} foram ignorados porque o {0} estava aberto. Feche o {0} e importe os cookies novamente.",
-   "zh-Hans": "已导入，但由于 {0} 正在运行，{0} 的 Cookie 被跳过。请退出 {0}，然后重新导入 Cookie。",
-   "zh-Hant": "已匯入，但由於 {0} 正在執行，{0} 的 Cookie 被略過。請結束 {0}，然後重新匯入 Cookie。"
   }
  }
 }

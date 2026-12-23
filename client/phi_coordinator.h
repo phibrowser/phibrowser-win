@@ -173,6 +173,16 @@ class PhiCoordinator : public SidebarHost,
   void OnWindowCloseSetSettled(const std::string& close_id);
   void OnRefreshNewTab(int64_t window_id);
   void OnContentFullscreenChanged(int64_t window_id, bool fullscreen);
+  // The answer to a window's CloseBrowserWindowGroup (token = its slot).
+  void OnWindowGroupCloseDecided(uint64_t token, bool closing);
+  // Chromium's browser fullscreen exit hint, shown as a toast over the
+  // window; true = taken (Chromium keeps its own bubble down).
+  bool OnBrowserFullscreenExitHint(int64_t window_id,
+                                   const std::string& toast_id,
+                                   const std::string& message,
+                                   const std::string& keycap);
+  void OnBrowserFullscreenExitHintDismissed(int64_t window_id,
+                                            const std::string& toast_id);
   // A key-down the focused page left unhandled; true when a shortcut took it.
   bool OnUnhandledPageKey(int vk, bool ctrl, bool shift, bool alt) {
     return accelerators_ && accelerators_->OnUnhandledPageKey(
@@ -578,6 +588,8 @@ class PhiCoordinator : public SidebarHost,
   void SetInterfaceTextSize(int size) override;
   void SetTranslucentFrame(bool enabled) override;
   void SetPageMargin(bool enabled) override;
+  bool AdaptiveTint() const override;
+  void SetAdaptiveTint(bool enabled) override;
   void SetSpaceSwitcherAtBottom(bool bottom) override;
   void SetMicaMaterial(bool mica) override;
   std::string LanguagePreference() const;
@@ -1279,6 +1291,9 @@ class PhiCoordinator : public SidebarHost,
   PhiContentBlocking content_blocking_;
   // Clear All Tabs: each browser's cleanup history (Undo / Redo).
   std::map<int64_t, PhiClearTabsHistory> clear_tabs_;
+  // The id of the browser fullscreen exit hint toast last shown (one window
+  // is in browser fullscreen at a time in practice).
+  std::string fullscreen_hint_toast_id_;
   uint64_t cleared_tabs_serial_ = 0;
   uint64_t latest_confirmed_close_serial_ = 0;
   // Each user window's Undo history, by slot (PHI-2360).

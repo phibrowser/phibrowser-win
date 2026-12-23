@@ -900,6 +900,35 @@ class PHI_ABI_INTERFACE PhiFrameworkDelegate {
   // brings that session back while CanRestoreSkippedSession is true.
   // `profile_basename` is valid for the call only.
   virtual void OnPostCrashRestoreSkipped(const char* profile_basename) {}
+
+  // --- A client window's browsers closed together (ABI 22) ------------------
+  // The answer to CloseBrowserWindowGroup(`token`), exactly once and never
+  // inside that call (a posted task when nothing had to be asked). `closing`
+  // true: every browser of the group was told to close, and
+  // OnBrowserWindowClosing follows for each. false: none was closed, because
+  // a page asked to stay (beforeunload), the user cancelled a downloads
+  // prompt, or a quit is already closing the browsers.
+  virtual void OnWindowGroupCloseDecided(uint64_t token, bool closing) {}
+
+  // --- The browser fullscreen exit hint (ABI 22) ----------------------------
+  // Chromium wants to tell the user how to leave BROWSER fullscreen (the
+  // window's own, not a page's: that stays Chromium's bubble). Set
+  // `*handled` to show it yourself, as a toast: Chromium then shows no
+  // bubble. Leave it false (the default) and Chromium shows its own bubble.
+  // `toast_id` is stable per window for as long as the hint is up: the same
+  // id again means the hint was requested again (holding Esc) and the toast
+  // should be shown again if it timed out. `message` is the localized
+  // sentence with the keycap included, `keycap` the shortcut alone ("F11",
+  // "esc"), both UTF-8 and valid for the call only.
+  virtual void OnBrowserFullscreenExitHint(int64_t window_id,
+                                           const char* toast_id,
+                                           const char* message,
+                                           const char* keycap,
+                                           bool* handled) {}
+  // The window left browser fullscreen (or the hint no longer applies):
+  // remove the toast `toast_id` if it is still up.
+  virtual void OnBrowserFullscreenExitHintDismissed(int64_t window_id,
+                                                    const char* toast_id) {}
 };
 
 // Client → framework. Implemented by the framework and handed to the client
@@ -2377,6 +2406,39 @@ class PHI_ABI_INTERFACE PhiFramework {
   // prints (100 = default, 110, 125, ...), so a menu can name the current
   // scale. -1 for an unknown window or tab.
   virtual int TabZoomPercentById(int64_t window_id, int tab_id) = 0;
+
+  // --- Closing a client window's browsers together (ABI 22) ------------------
+  // Closes the browsers `window_ids` (`count` of them: one client window's
+  // Space browsers) together or not at all. Every page is asked through
+  // beforeunload, in order, before the first browser closes, so a page the
+  // user stays on keeps the whole window. The answer is
+  // PhiFrameworkDelegate::OnWindowGroupCloseDecided(`token`, ...), always
+  // posted. `token` is the client's; 0 is allowed. Ids of unknown browsers
+  // are ignored. Not for a quit (the client's quit path closes everything).
+  virtual void CloseBrowserWindowGroup(uint64_t token,
+                                       const int64_t* window_ids,
+                                       int count) = 0;
+
+  // --- Adaptive Dark Mode (ABI 22) ------------------------------------------
+  // Forces dark rendering on light-only pages while the browser itself is
+  // dark; pages that already paint dark are left alone. Local State, shared by
+  // every profile: an app-level switch (off by default) for sites without a
+  // choice of their own, and one on/off choice per site. A change reaches open
+  // pages at once.
+  virtual bool AdaptiveDarkModeEnabled() = 0;
+  virtual void SetAdaptiveDarkModeEnabled(bool enabled) = 0;
+  // The site key (registrable host) choices are stored under for `url`; ""
+  // for a URL without one (internal pages, files). Appended to `site`.
+  virtual void AdaptiveDarkModeSiteForUrl(const char* url,
+                                          PhiStringSink* site) = 0;
+  // Whether the site is darkened: its own choice, else the app-level switch.
+  virtual bool AdaptiveDarkModeEnabledForSite(const char* site) = 0;
+  // 1 = the site has an own choice (it is on or off, see
+  // AdaptiveDarkModeEnabledForSite), 0 = it follows the app-level switch.
+  virtual int AdaptiveDarkModeSiteHasChoice(const char* site) = 0;
+  virtual void SetAdaptiveDarkModeForSite(const char* site, bool enabled) = 0;
+  // Back to following the app-level switch.
+  virtual void RemoveAdaptiveDarkModeSiteChoice(const char* site) = 0;
 };
 
 // --- In-process DevTools transport (docs/architecture-review.md §3.7) ----
@@ -2447,7 +2509,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 21;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 22;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework

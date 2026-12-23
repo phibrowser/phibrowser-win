@@ -3414,6 +3414,18 @@ void PhiShellWindow::CloseSpaceBrowser(const std::string& space_id) {
   browsers_->CloseSpaceBrowser(space_id);
 }
 
+void PhiShellWindow::MarkSpaceBrowserRecordsNothing(
+    const std::string& space_id) {
+  if (!HasSpace(space_id)) {
+    return;
+  }
+  const BrowserId browser = BrowserIdForSpace(space_id);
+  phi_framework::PhiFramework* framework = BrowserHostFramework();
+  if (browser.valid() && framework) {
+    framework->MarkWindowRecordsNothingOnClose(browser.value);
+  }
+}
+
 void PhiShellWindow::RetireSpaceBrowser(const std::string& space_id) {
   browsers_->RetireSpaceBrowser(space_id);
   PostDeferredClose();
@@ -8332,9 +8344,38 @@ void PhiShellWindow::RequestClose() {
     }
     services_.spaces->NoteWindowClosing(members, active_browser_id().value);
   }
+  // Together or not at all: every browser's page is asked (beforeunload)
+  // before the first one closes, so a page the user stays on keeps the whole
+  // window, and no Space is closed behind the one that vetoed (ABI 22). The
+  // answer is OnGroupCloseDecided; the slot is the token.
+  std::vector<int64_t> ids;
+  ids.reserve(browsers.size());
   for (BrowserId browser_id : browsers) {
-    framework->CloseBrowserWindow(browser_id.value);
+    ids.push_back(browser_id.value);
   }
+  framework->CloseBrowserWindowGroup(static_cast<uint64_t>(slot_.value),
+                                     ids.data(), static_cast<int>(ids.size()));
+}
+
+void PhiShellWindow::OnGroupCloseDecided(bool closing) {
+  if (closing || !closing_) {
+    return;  // Closing: the browsers' own close notices take it from here.
+  }
+  std::vector<int64_t> kept;
+  for (const auto& [space_id, browser_id] : browsers_->spaces().all()) {
+    kept.push_back(browser_id.value);
+  }
+  CancelClose(kept);
+}
+
+void PhiShellWindow::CancelClose(const std::vector<int64_t>& kept) {
+  LOG(INFO) << "[PhiClient] window close vetoed; " << kept.size()
+            << " browser(s) stay";
+  closing_ = false;
+  if (services_.spaces && !agent_ && !incognito_) {
+    services_.spaces->NoteWindowCloseVetoed(kept, active_browser_id().value);
+  }
+  ScheduleRefresh();
 }
 
 void PhiShellWindow::CheckCloseVeto() {
@@ -8366,13 +8407,7 @@ void PhiShellWindow::CheckCloseVeto() {
     ::SetTimer(shell_hwnd_, kCloseVetoTimer, kCloseVetoPollMs, nullptr);
     return;
   }
-  LOG(INFO) << "[PhiClient] window close vetoed; " << kept.size()
-            << " browser(s) stay";
-  closing_ = false;
-  if (services_.spaces && !agent_ && !incognito_) {
-    services_.spaces->NoteWindowCloseVetoed(kept, active_browser_id().value);
-  }
-  ScheduleRefresh();
+  CancelClose(kept);
 }
 
 void PhiShellWindow::PostDeferredClose() {
@@ -8724,6 +8759,23 @@ std::string EscapeQueryValue(const std::string& value) {
 
 }  // namespace
 
+namespace {
+// The receiving end of AdaptiveDarkModeSiteForUrl: the key lands in a
+// client-owned std::string (api rule 6: the framework never writes into one).
+class SiteKeySink : public phi_framework::PhiStringSink {
+ public:
+  explicit SiteKeySink(std::string* out) : out_(out) {}
+  void Append(const char* data, size_t length) override {
+    if (data && length > 0 && length < 256) {
+      out_->append(data, length);
+    }
+  }
+
+ private:
+  RAW_PTR_EXCLUSION std::string* out_;
+};
+}  // namespace
+
 void PhiShellWindow::ShowSiteMenu(const RECT& slot) {
   const BrowserId browser = active_browser_id();
   if (!framework_ || !browser.valid()) {
@@ -8752,6 +8804,23 @@ void PhiShellWindow::ShowSiteMenu(const RECT& slot) {
   }
   inputs.always_show_url_path =
       services_.prefs && services_.prefs->AlwaysShowFullUrl();
+  // Adaptive Tint exists only while Phi is dark (pages are darkened only
+  // then) and not in a private window, where a per-site choice would outlive
+  // the window.
+  std::string adaptive_site;
+  if (!incognito_ && CurrentPalette().dark && !url.empty()) {
+    std::string site;
+    SiteKeySink sink(&site);
+    framework_->AdaptiveDarkModeSiteForUrl(url.c_str(), &sink);
+    if (!site.empty()) {
+      adaptive_site = site;
+      inputs.adaptive_site = site;
+      inputs.adaptive_on = framework_->AdaptiveDarkModeEnabled();
+      inputs.adaptive_site_off =
+          framework_->AdaptiveDarkModeSiteHasChoice(site.c_str()) != 0 &&
+          !framework_->AdaptiveDarkModeEnabledForSite(site.c_str());
+    }
+  }
 
   // Under the button, its left edge on the button's (the Mac pops the menu
   // 6pt below its anchor).
@@ -8787,6 +8856,16 @@ void PhiShellWindow::ShowSiteMenu(const RECT& slot) {
     if (framework_->SetActiveSiteContentBlocking(
             target.value, !inputs.content_blocking_on)) {
       framework_->Reload(target.value, /*bypass_cache=*/false);
+    }
+  } else if (action.is("site.adaptiveTint.on")) {
+    framework_->SetAdaptiveDarkModeEnabled(true);
+  } else if (action.is("site.adaptiveTint.off")) {
+    framework_->SetAdaptiveDarkModeEnabled(false);
+  } else if (action.is("site.adaptiveTint.site") && !adaptive_site.empty()) {
+    if (inputs.adaptive_site_off) {
+      framework_->RemoveAdaptiveDarkModeSiteChoice(adaptive_site.c_str());
+    } else {
+      framework_->SetAdaptiveDarkModeForSite(adaptive_site.c_str(), false);
     }
   } else if (action.is("site.showFullUrl")) {
     if (services_.prefs) {

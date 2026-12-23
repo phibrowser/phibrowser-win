@@ -1065,6 +1065,32 @@ PhiMenuSpec PhiBuildSiteMenu(const PhiSiteMenuInputs& in) {
     blocking.checked = in.content_blocking_on;
     items.push_back(std::move(blocking));
   }
+  if (!in.adaptive_site.empty()) {
+    // The Mac's submenu: On / Off for every website, and with it on a check
+    // item that leaves this website out.
+    std::vector<PhiMenuItem> tint;
+    PhiMenuItem on = PhiMenuItem::Command(
+        "site.adaptiveTint.on",
+        PhiStr("browser.addressBarMenu.adaptiveDarkMode.on"));
+    on.checked = in.adaptive_on;
+    tint.push_back(std::move(on));
+    PhiMenuItem off = PhiMenuItem::Command(
+        "site.adaptiveTint.off",
+        PhiStr("browser.addressBarMenu.adaptiveDarkMode.off"));
+    off.checked = !in.adaptive_on;
+    tint.push_back(std::move(off));
+    if (in.adaptive_on) {
+      tint.push_back(PhiMenuItem::Separator());
+      PhiMenuItem site = PhiMenuItem::Command(
+          "site.adaptiveTint.site",
+          PhiStr("browser.addressBarMenu.adaptiveDarkMode.turnOffForSite"));
+      site.checked = in.adaptive_site_off;
+      tint.push_back(std::move(site));
+    }
+    items.push_back(PhiMenuItem::Submenu(
+        PhiStr("browser.addressBarMenu.adaptiveDarkMode.title"),
+        std::move(tint)));
+  }
   items.push_back(PhiMenuItem::Separator());
   PhiMenuItem full_url = PhiMenuItem::Command(
       "site.showFullUrl", PhiStr("browser.addressBarMenu.showFullURLToggle"));

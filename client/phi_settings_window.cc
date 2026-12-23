@@ -1850,6 +1850,15 @@ void PhiSettingsWindow::BuildAppearance(int* y) {
     }
   }
   AddDividerRow(y);
+  // Adaptive Tint (the Mac's adaptiveDarkMode, 796a626c): darkens websites
+  // that have no dark appearance of their own while Phi is dark. The Mac's
+  // per-site list sheet is not ported; one site is changed from the address
+  // bar's site menu.
+  AddToggleRow(y, PhiStr("settings.general.appearance.adaptiveDarkMode"),
+               host_->AdaptiveTint(), /*enabled=*/true, "adaptivetint",
+               PhiStr("settings.appearance.adaptiveTint.hint"), kChipIndent,
+               0xE706);
+  AddDividerRow(y);
   // Transparent toolbars (GitHub phibrowser/phibrowser-win#10): the same
   // backdrop through the address row, the bookmark bar and comfortable's
   // tab strip. Greyed while the slider holds the sidebar opaque.
@@ -7434,6 +7443,9 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
     host_->SetShowOpenTabIndicators(!item.on);
   } else if (item.action == "translucentframe") {
     host_->SetTranslucentFrame(!item.on);
+  } else if (item.action == "adaptivetint") {
+    host_->SetAdaptiveTint(!item.on);
+    ScheduleRebuild();  // The framework holds it; no preference notice.
   } else if (item.action == "pagemargin") {
     host_->SetPageMargin(!item.on);
   } else if (item.action == "dimunloaded") {

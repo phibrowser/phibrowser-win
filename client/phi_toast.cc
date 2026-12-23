@@ -586,6 +586,16 @@ void PhiShowStickyToast(HWND owner,
   OpenToast(owner, toast, 0);
 }
 
+void PhiDismissToast(HWND owner) {
+  if (g_toast && g_toast->owner() == owner) {
+    g_toast->Destroy();
+  }
+}
+
+bool PhiToastShownOver(HWND owner) {
+  return g_toast && g_toast->owner() == owner;
+}
+
 void PhiDismissStickyToast() {
   if (g_sticky) {
     g_sticky->Destroy();

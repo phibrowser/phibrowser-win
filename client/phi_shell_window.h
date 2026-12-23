@@ -1474,11 +1474,20 @@ class PhiShellWindow : public PhiHitSource,
   // shows a dead one. No-op when the Space is not open here. If it was the
   // slot's ONLY browser, the slot closes with it.
   void CloseSpaceBrowser(const std::string& space_id);
+  // Tells Chromium the browser this slot holds for `space_id` records
+  // nothing when it closes (not as a recently closed window, not in session
+  // restore): a deleted or re-profiled Space's windows are not something
+  // to reopen. No-op when the Space is not open here.
+  void MarkSpaceBrowserRecordsNothing(const std::string& space_id);
   void RetireSpaceBrowser(const std::string& space_id);
   // Retires the Space's browser AND stops holding the Space, so a switch to
   // it asks for a new browser while this one stays on screen until that
   // replacement attaches (PhiSpaceBrowsers::RetireAndUnmap).
   void RetireAndUnmapSpaceBrowser(const std::string& space_id);
+  // The answer to RequestClose's CloseBrowserWindowGroup: false = a page
+  // stayed (or the user cancelled), nothing closed, so the window takes the
+  // close back at once instead of waiting for the veto poll.
+  void OnGroupCloseDecided(bool closing);
   bool NeedsSpaceReplacement() const;
   // Starts closing the whole slot (its Space browsers, one per Space). MAY
   // DESTROY `this` before returning — the last browser going away tears the
@@ -2743,6 +2752,8 @@ class PhiShellWindow : public PhiHitSource,
   // off, so the window follows its Space again and counts in the restore
   // record, and the close record is taken back.
   void CheckCloseVeto();
+  // Takes a vetoed window close back: `kept` are the browsers that stay.
+  void CancelClose(const std::vector<int64_t>& kept);
   // The caption band (phi_caption_band.h): the row that replaced the OS
   // caption. It owns the menu-bar host, the measured title rects, the
   // reveal state machine, the caption buttons and the WM_NC* frame; the

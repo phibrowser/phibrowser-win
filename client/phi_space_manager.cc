@@ -401,11 +401,13 @@ void PhiSpaceManager::RetreatFromMissingSpaces() {
       // replacement came.
       host_.SurfaceSpaceInSlot(controller->slot(), retreat, nullptr);
       for (const std::string& id : missing) {
+        controller->MarkSpaceBrowserRecordsNothing(id);
         controller->RetireAndUnmapSpaceBrowser(id);
       }
       continue;
     }
     for (const std::string& id : missing) {
+      controller->MarkSpaceBrowserRecordsNothing(id);
       controller->CloseSpaceBrowser(id);
     }
   }
@@ -738,6 +740,7 @@ bool PhiSpaceManager::SetSpaceProfile(const std::string& space_id,
         break;
       }
     }
+    controller->MarkSpaceBrowserRecordsNothing(space_id);
     if (!has_other) {
       if (controller->slot() != respawn_slot) {
         host_.SurfaceSpaceInSlot(controller->slot(), retreat, nullptr);
@@ -1005,6 +1008,7 @@ void PhiSpaceManager::RetreatFromSpace(const std::string& space_id) {
     }
   }
   for (PhiShellWindow* controller : registry_.Controllers()) {
+    controller->MarkSpaceBrowserRecordsNothing(space_id);
     if (controller->is_agent()) {
       controller->CloseSpaceBrowser(space_id);
     } else {

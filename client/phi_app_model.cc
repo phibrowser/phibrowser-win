@@ -341,6 +341,9 @@ void DecodePreferences(const base::DictValue& dict, PhiSettings* out) {
   out->suppress_close_incognito_space_warning =
       dict.FindBool("suppressCloseIncognitoSpaceWarning")
           .value_or(out->suppress_close_incognito_space_warning);
+  out->suppress_browser_fullscreen_exit_hint =
+      dict.FindBool("suppressBrowserFullscreenExitHint")
+          .value_or(out->suppress_browser_fullscreen_exit_hint);
   if (const std::string* mode = dict.FindString("autoPictureInPictureMode")) {
     if (*mode == "off" || *mode == "normal" || *mode == "parked") {
       out->auto_picture_in_picture_mode = *mode;
@@ -549,6 +552,8 @@ base::DictValue PhiStoreTraits<PhiSettings>::Encode(const PhiSettings& value) {
   root.Set("skipOnboarding", value.skip_onboarding);
   root.Set("suppressCloseIncognitoSpaceWarning",
            value.suppress_close_incognito_space_warning);
+  root.Set("suppressBrowserFullscreenExitHint",
+           value.suppress_browser_fullscreen_exit_hint);
   root.Set("autoPictureInPictureMode", value.auto_picture_in_picture_mode);
   root.Set("sidebarMediaPlayerEnabled", value.mini_player_enabled);
   root.Set("sidebarMediaPresentationMode", value.mini_player_mode);

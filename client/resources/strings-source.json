@@ -1987,6 +1987,22 @@
     "zh-Hant": " 個項目嗎？"
    }
   },
+  "browser.addressBarMenu.adaptiveDarkMode.off": {
+   "comment": "Mac key (translations by key); Adaptive Tint submenu: off for every website, used at phi_shell_menus.cc",
+   "en": "Off"
+  },
+  "browser.addressBarMenu.adaptiveDarkMode.on": {
+   "comment": "Mac key (translations by key); Adaptive Tint submenu: on for every website, used at phi_shell_menus.cc",
+   "en": "On"
+  },
+  "browser.addressBarMenu.adaptiveDarkMode.title": {
+   "comment": "Mac key (translations by key); the site menu's Adaptive Tint submenu (Mac 796a626c), used at phi_shell_menus.cc",
+   "en": "Adaptive Tint"
+  },
+  "browser.addressBarMenu.adaptiveDarkMode.turnOffForSite": {
+   "comment": "Mac key (translations by key); Adaptive Tint submenu check item that leaves this website out while the feature is on, used at phi_shell_menus.cc",
+   "en": "Turn Off for This Website"
+  },
   "browser.addressBarMenu.clearCacheAction": {
    "comment": "addressBar — the in-field site menu (the Mac WebContentAddressBarMenu), phi_shell_menus.cc PhiBuildSiteMenu",
    "en": "Clear Cache"
@@ -2118,6 +2134,10 @@
   "browser.folio.undoAction": {
    "comment": "folio — the Mac key of the same name; used at phi_folio.cc",
    "en": "Undo"
+  },
+  "browser.fullscreenHint.dontShowAgain": {
+   "comment": "Mac key (translations by key); the action on the browser fullscreen exit hint toast, which hides the hint for good (Mac d35d8d30), used at phi_coordinator.cc",
+   "en": "Don't show again"
   },
   "browser.headerMoreMenu.downloadsAction": {
    "comment": "menuBar — used at phi_menu_bar.cc:384",
@@ -7068,6 +7088,10 @@
     "zh-Hant": "和 AI 代理密碼管理員。之後"
    }
   },
+  "settings.appearance.adaptiveTint.hint": {
+   "comment": "Windows-only wording (NEEDS TRANSLATION, phi-i18n-internal): the Adaptive Tint row's hint. The Mac's hint also offers a per-website list sheet that Windows has not ported, so its key is not reused; used at phi_settings_window.cc",
+   "en": "When Phi is dark, tint websites that don't have a dark appearance of their own to match. Change it for one website from the address bar menu."
+  },
   "settings.appearance.dimUnloadedTabIcons.hint": {
    "comment": "settings — Settings window (phi_settings_window.cc): Appearance ▸ Tabs, hint under the dim-unloaded switch",
    "en": "Dim tab icons when their pages are unloaded from memory",
@@ -7744,6 +7768,10 @@
     "zh-Hans": "共享匿名使用分析数据和崩溃报告",
     "zh-Hant": "分享匿名使用分析資料和當機報告"
    }
+  },
+  "settings.general.appearance.adaptiveDarkMode": {
+   "comment": "Mac key (translations by key); Settings > Appearance > Adaptive Tint toggle row (Mac 796a626c), used at phi_settings_window.cc",
+   "en": "Adaptive Tint"
   },
   "settings.general.appearance.hint": {
    "comment": "settings — Settings window (phi_settings_window.cc): Appearance ▸ Color appearance hint",

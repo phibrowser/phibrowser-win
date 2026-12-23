@@ -39,6 +39,13 @@ void PhiShowToastWithAction(HWND owner,
                             const std::wstring& action_label,
                             std::function<void()> action);
 
+// Takes down the transient toast now showing over `owner`, if any (the
+// browser fullscreen exit hint, which ends with the fullscreen). A toast
+// over another window is left alone.
+void PhiDismissToast(HWND owner);
+// Whether a transient toast is up over `owner`.
+bool PhiToastShownOver(HWND owner);
+
 // The Mac's whole-toast action (OverlayToastAction usesWholeToast, 1f585bac)
 // at the top-trailing slot: the toast itself is ONE button named `title` —
 // a click anywhere on it runs `action` once and dismisses it. It still

@@ -196,6 +196,11 @@ class PhiPreferences : public ChromePrefsHost {
   // the Mac, no Windows surface reads them yet.
   bool SuppressCloseIncognitoSpaceWarning() const override;
   void SetSuppressCloseIncognitoSpaceWarning(bool suppress) override;
+  // The browser fullscreen exit hint's "Don't show again" (local, not synced).
+  bool SuppressBrowserFullscreenExitHint() const {
+    return settings_.suppress_browser_fullscreen_exit_hint;
+  }
+  void SetSuppressBrowserFullscreenExitHint(bool suppress);
   const std::string& AutoPictureInPictureMode() const {
     return settings_.auto_picture_in_picture_mode;
   }

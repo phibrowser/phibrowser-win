@@ -300,6 +300,14 @@ void PhiPreferences::SetSuppressCloseIncognitoSpaceWarning(bool suppress) {
   Notify(PreferenceChange::kSyncedMisc);
 }
 
+void PhiPreferences::SetSuppressBrowserFullscreenExitHint(bool suppress) {
+  if (settings_.suppress_browser_fullscreen_exit_hint == suppress) {
+    return;
+  }
+  settings_.suppress_browser_fullscreen_exit_hint = suppress;
+  MarkDirty();  // Local: nothing else to refresh, and not a synced change.
+}
+
 void PhiPreferences::SetAutoPictureInPictureMode(const std::string& mode) {
   if ((mode != "off" && mode != "normal" && mode != "parked") ||
       settings_.auto_picture_in_picture_mode == mode) {

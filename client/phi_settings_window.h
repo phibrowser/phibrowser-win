@@ -185,6 +185,12 @@ class PhiSettingsHost {
   // Appearance ▸ "Text size": the chrome's title font size, 13-20 (the
   // Mac's interfaceTitleFontSize); 13 by default.
   virtual void SetInterfaceTextSize(int size) = 0;
+  // Appearance ▸ "Adaptive Tint" (ABI 22): while Phi is dark, websites with
+  // no dark appearance of their own are darkened. App-level switch, off by
+  // default; the address bar's site menu sets it per site. Kept by the
+  // framework in Local State, so the host reads it live.
+  virtual bool AdaptiveTint() const = 0;
+  virtual void SetAdaptiveTint(bool enabled) = 0;
   // Appearance ▸ "Transparent toolbars" (Windows only; off by default).
   virtual void SetTranslucentFrame(bool enabled) = 0;
   // Appearance ▸ "Page margin" (GitHub #13; Windows only; off by default).

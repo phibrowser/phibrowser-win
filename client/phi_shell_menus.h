@@ -402,6 +402,12 @@ struct PhiSiteMenuInputs {
   // The security row: "secure" | "partial" | "insecure" | "unknown", or
   // empty for none (Chromium's and Phi's own pages).
   std::string security;
+  // Adaptive Tint: the submenu exists (non-empty site key: Phi is dark, the
+  // window is not private and the page has a site), the app-level switch,
+  // and whether this site has its own choice turning it off.
+  std::string adaptive_site;
+  bool adaptive_on = false;
+  bool adaptive_site_off = false;
 };
 // Site Settings ▸ (Clear Cache · Clear Cookie · ─ · More Settings),
 // Content blocking on this site, ─, Always Show URL Path, then ─ and the

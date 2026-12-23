@@ -209,6 +209,34 @@ void PhiFrameworkDispatcher::OnPageMenuCommand(int64_t window_id,
   coordinator_.OnPageMenuCommand(command ? command : "");
 }
 
+void PhiFrameworkDispatcher::OnWindowGroupCloseDecided(uint64_t token,
+                                                       bool closing) {
+  // Framework ABI 22: the answer to CloseBrowserWindowGroup.
+  coordinator_.OnWindowGroupCloseDecided(token, closing);
+}
+
+void PhiFrameworkDispatcher::OnBrowserFullscreenExitHint(int64_t window_id,
+                                                         const char* toast_id,
+                                                         const char* message,
+                                                         const char* keycap,
+                                                         bool* handled) {
+  // Framework ABI 22: Chromium's browser fullscreen exit hint. Taking it
+  // keeps Chromium's own bubble down.
+  const bool taken = coordinator_.OnBrowserFullscreenExitHint(
+      window_id, toast_id ? toast_id : "", message ? message : "",
+      keycap ? keycap : "");
+  if (handled) {
+    *handled = taken;
+  }
+}
+
+void PhiFrameworkDispatcher::OnBrowserFullscreenExitHintDismissed(
+    int64_t window_id,
+    const char* toast_id) {
+  coordinator_.OnBrowserFullscreenExitHintDismissed(window_id,
+                                                    toast_id ? toast_id : "");
+}
+
 void PhiFrameworkDispatcher::OnPostCrashRestoreSkipped(
     const char* profile_basename) {
   // Framework ABI 20 (PHI-2501): the restore after an unclean exit was

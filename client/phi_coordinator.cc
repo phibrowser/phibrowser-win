@@ -3403,6 +3403,8 @@ HWND PhiCoordinator::FolioShellForWindow(int64_t window_id) const {
 namespace {
 // Longer than Folio's 6 s; Ctrl+Z and the ⋯ row stay after it goes.
 constexpr int kClearedTabsToastMs = 10000;
+// How long the browser fullscreen exit hint stays up (the Mac's 5 s).
+constexpr int kFullscreenHintToastMs = 5000;
 // A restore whose snapshot never arrives must not lock the history.
 constexpr uint64_t kClearTabsRestoreCapMs = 3000;
 }  // namespace
@@ -5687,6 +5689,16 @@ bool PhiCoordinator::PageMargin() const {
 
 void PhiCoordinator::SetPageMargin(bool enabled) {
   preferences_.SetPageMargin(enabled);
+}
+
+bool PhiCoordinator::AdaptiveTint() const {
+  return framework_ && framework_->AdaptiveDarkModeEnabled();
+}
+
+void PhiCoordinator::SetAdaptiveTint(bool enabled) {
+  if (framework_) {
+    framework_->SetAdaptiveDarkModeEnabled(enabled);
+  }
 }
 
 bool PhiCoordinator::SpaceSwitcherAtBottom() const {
@@ -9649,6 +9661,60 @@ void PhiCoordinator::OnContentFullscreenChanged(int64_t window_id,
   const BrowserId browser{window_id};
   if (PhiShellWindow* shell = registry_.ControllerForBrowser(browser)) {
     shell->OnContentFullscreenChanged(browser, fullscreen);
+  }
+}
+
+void PhiCoordinator::OnWindowGroupCloseDecided(uint64_t token, bool closing) {
+  // The token is the slot that asked; it may be gone already (the browsers
+  // closed and took the shell with them).
+  if (PhiShellWindow* shell =
+          ControllerForSlot(SlotId(static_cast<int64_t>(token)))) {
+    shell->OnGroupCloseDecided(closing);
+  }
+}
+
+bool PhiCoordinator::OnBrowserFullscreenExitHint(int64_t window_id,
+                                                 const std::string& toast_id,
+                                                 const std::string& message,
+                                                 const std::string& keycap) {
+  const BrowserId browser{window_id};
+  PhiShellWindow* shell = registry_.ControllerForBrowser(browser);
+  if (!shell || !shell->shell_hwnd() || message.empty()) {
+    return false;  // Chromium's own bubble.
+  }
+  if (preferences_.SuppressBrowserFullscreenExitHint()) {
+    return true;  // Opted out: no hint at all, and no bubble either.
+  }
+  // A background Space's browser must not put its hint over the Space on
+  // screen.
+  if (shell->active_browser_id() != browser) {
+    return true;
+  }
+  // Holding Esc asks again with the same id: leave a toast that is still up
+  // alone, so it keeps its original timeout.
+  if (fullscreen_hint_toast_id_ == toast_id &&
+      PhiToastShownOver(shell->shell_hwnd())) {
+    return true;
+  }
+  fullscreen_hint_toast_id_ = toast_id;
+  PhiShowToastWithAction(
+      shell->shell_hwnd(), shell->CurrentPalette(),
+      base::UTF8ToWide(message), std::wstring(), kFullscreenHintToastMs,
+      PhiStr("browser.fullscreenHint.dontShowAgain"),
+      [this] { preferences_.SetSuppressBrowserFullscreenExitHint(true); });
+  return true;
+}
+
+void PhiCoordinator::OnBrowserFullscreenExitHintDismissed(
+    int64_t window_id,
+    const std::string& toast_id) {
+  if (toast_id != fullscreen_hint_toast_id_) {
+    return;
+  }
+  fullscreen_hint_toast_id_.clear();
+  if (PhiShellWindow* shell =
+          registry_.ControllerForBrowser(BrowserId{window_id})) {
+    PhiDismissToast(shell->shell_hwnd());
   }
 }
 

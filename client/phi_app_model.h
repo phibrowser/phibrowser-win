@@ -403,6 +403,9 @@ struct PhiSettings {
   // Synced Mac settings Windows carries without a UI of its own yet, so a
   // value set on a Mac is kept, not reset (docs/user-data-parity.md §4.4).
   bool suppress_close_incognito_space_warning = false;
+  // "Don't show again" on the browser fullscreen exit hint. Local to this
+  // PC, not synced (the Mac keeps it in its local defaults the same way).
+  bool suppress_browser_fullscreen_exit_hint = false;
   std::string auto_picture_in_picture_mode = "normal";  // off|normal|parked
   // The sidebar Mini Player (the Mac's sidebarMediaPlayerEnabled and
   // sidebarMediaPresentationMode, same keys; not synced on the Mac either).

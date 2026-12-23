@@ -96,6 +96,14 @@ class PhiFrameworkDispatcher : public phi_framework::PhiFrameworkDelegate {
   void OnWindowCloseSetSettled(const char* close_id) override;
   void OnRefreshNewTab(int64_t window_id) override;
   void OnContentFullscreenChanged(int64_t window_id, bool fullscreen) override;
+  void OnWindowGroupCloseDecided(uint64_t token, bool closing) override;
+  void OnBrowserFullscreenExitHint(int64_t window_id,
+                                   const char* toast_id,
+                                   const char* message,
+                                   const char* keycap,
+                                   bool* handled) override;
+  void OnBrowserFullscreenExitHintDismissed(int64_t window_id,
+                                            const char* toast_id) override;
   void OnContentBoundsChanged(int64_t window_id) override;
   void OnExtensionsChanged(int64_t window_id) override;
   void OnExtensionsButtonRectRequested(int64_t window_id,
