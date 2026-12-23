@@ -736,7 +736,10 @@ class Editor : public PhiPanel {
     rc.left += Scaled(kMargin);
     rc.top += Scaled(kMargin);
     rc.right -= Scaled(kMargin);
-    rc.bottom -= Scaled(kBarHeight + kBarGap + kStripGap + kMargin);
+    // Both tool rows stay clear of the image: the bar and, above it, the
+    // style strip (a 28 px swatch plus its padding) — PHI-2540 #139.
+    rc.bottom -=
+        Scaled(kBarHeight + kBarGap + kStripGap + kMargin + 28 + kBarPad * 2);
     if (rc.right < rc.left) {
       rc.right = rc.left;
     }
