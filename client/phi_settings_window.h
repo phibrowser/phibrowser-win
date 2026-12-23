@@ -16,6 +16,7 @@
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/values.h"
+#include "client/phi_animator.h"
 #include "client/phi_content_blocking.h"
 #include "client/phi_popup_chrome.h"
 #include "client/phi_holographic_card.h"
@@ -199,6 +200,8 @@ class PhiSettingsHost {
   virtual void SetSpaceSwitcherAtBottom(bool bottom) = 0;
   // Appearance ▸ "Window material": Mica (true) or acrylic (false).
   virtual void SetMicaMaterial(bool mica) = 0;
+  // Appearance ▸ "Animation effects" (PHI-2085): system, on or off.
+  virtual void SetAnimationEffects(PhiAnimationMode mode) = 0;
   // The UI language. An EMPTY tag means "follow the operating system", which
   // is the default and the only value that tracks a later OS change.
   virtual void SetLanguagePreference(const std::string& tag) = 0;

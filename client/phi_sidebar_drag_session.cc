@@ -1,6 +1,7 @@
 // Copyright 2026 Phinomenon Inc.
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
+#include "client/phi_animator.h"
 #include "client/phi_text_size.h"
 #include "client/phi_sidebar_drag_session.h"
 
@@ -580,8 +581,11 @@ void PhiSidebarDragSession::RetargetDragSlide() {
   drag_slide_to_ = std::move(to);
   row_slide_from_ = std::move(row_from);
   row_slide_to_ = std::move(row_to);
-  drag_slide_start_ = ::GetTickCount64();
-  if (shell_hwnd() &&
+  // Animations off: no start, which reads as "settled" (every offset is its
+  // target now) and no timer.
+  const bool animate = PhiAnimationsEnabled();
+  drag_slide_start_ = animate ? ::GetTickCount64() : 0;
+  if (animate && shell_hwnd() &&
       (!drag_slide_to_.empty() || !row_slide_to_.empty())) {
     ::SetTimer(shell_hwnd(), kSlideTimer, 16, nullptr);
   }

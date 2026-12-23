@@ -14,6 +14,7 @@
 #include "base/auto_reset.h"
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
+#include "client/phi_animator.h"
 #include "client/phi_backdrop.h"
 #include "client/phi_dwrite.h"
 #include "client/phi_util.h"
@@ -100,9 +101,7 @@ constexpr double kDrawerSlideMs = 140.0;
 constexpr UINT kDrawerCloseDelayMs = 450;
 
 bool AnimationsOn() {
-  BOOL on = TRUE;
-  ::SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0);
-  return on != FALSE;
+  return PhiAnimationsEnabled();
 }
 
 // The drawer's ground: the sidebar's, as the glass reads on a plain desktop

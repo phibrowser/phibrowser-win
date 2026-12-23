@@ -1903,6 +1903,17 @@ void PhiSettingsWindow::BuildAppearance(int* y) {
                          ? "settings.appearance.windowMaterial.hint"
                          : "settings.appearance.windowMaterial.win10Hint"),
               kChipIndent, 0xE771);
+  AddDividerRow(y);
+  // Animation effects (PHI-2085): follow Windows' switch, or force it.
+  AddPopupRow(y, PhiStr("settings.appearance.animationEffects.title"),
+              PhiStr(prefs_->AnimationEffects() == PhiAnimationMode::kOn
+                         ? "settings.appearance.animationEffects.on"
+                     : prefs_->AnimationEffects() == PhiAnimationMode::kOff
+                         ? "settings.appearance.animationEffects.off"
+                         : "settings.appearance.animationEffects.system"),
+              "animationmenu",
+              PhiStr("settings.appearance.animationEffects.hint"),
+              kChipIndent, 0xE7B3);
   // The Mac's "Apply theme to text selection on web pages" is not drawn:
   // Windows has no web-selection tint for it to switch.
   EndSection(y);
@@ -8317,6 +8328,33 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
     ::DestroyMenu(menu);
     if (chosen == 1 || chosen == 2) {
       host_->SetSpaceSwitcherAtBottom(chosen == 2);
+    }
+  } else if (item.action == "animationmenu") {
+    // Animation effects: Follow system / Always on / Always off.
+    HMENU menu = ::CreatePopupMenu();
+    if (!menu) {
+      return;
+    }
+    const PhiAnimationMode current = prefs_->AnimationEffects();
+    ::AppendMenuW(
+        menu, MF_STRING | (current == PhiAnimationMode::kSystem ? MF_CHECKED : 0),
+        1, PhiStr("settings.appearance.animationEffects.system"));
+    ::AppendMenuW(
+        menu, MF_STRING | (current == PhiAnimationMode::kOn ? MF_CHECKED : 0), 2,
+        PhiStr("settings.appearance.animationEffects.on"));
+    ::AppendMenuW(
+        menu, MF_STRING | (current == PhiAnimationMode::kOff ? MF_CHECKED : 0), 3,
+        PhiStr("settings.appearance.animationEffects.off"));
+    POINT anchor = {item.bounds.left, item.bounds.bottom};
+    ::ClientToScreen(hwnd(), &anchor);
+    const UINT chosen = static_cast<UINT>(PhiTrackPopupMenu(
+        menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, anchor.x,
+        anchor.y, 0, hwnd(), nullptr));
+    ::DestroyMenu(menu);
+    if (chosen >= 1 && chosen <= 3) {
+      host_->SetAnimationEffects(chosen == 1   ? PhiAnimationMode::kSystem
+                                 : chosen == 2 ? PhiAnimationMode::kOn
+                                               : PhiAnimationMode::kOff);
     }
   } else if (item.action == "materialmenu") {
     // Window material: Acrylic / Mica (greyed before Windows 11 22H2).

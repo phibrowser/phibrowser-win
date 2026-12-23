@@ -47,16 +47,6 @@ namespace phi_client {
 
 namespace {
 
-// Windows' Settings ▸ Accessibility ▸ Visual effects ▸ Animation effects;
-// on when it cannot be read.
-bool AnimationsOn() {
-  BOOL on = TRUE;
-  if (!::SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0)) {
-    return true;
-  }
-  return on != FALSE;
-}
-
 // How many tabs' room a content row takes in the horizontal strip: a split
 // of three or four panes takes two.
 int StripUnits(const SidebarContentNode& node) {
@@ -2731,7 +2721,7 @@ void PhiSidebarView::Rebuild() {
     const HWND hwnd = shell_hwnd();
     SetActiveArrowEdge(BandHidden(layout) ? 0 : arrow_edge,
                        !BandHidden(layout) && hwnd &&
-                           ::IsWindowVisible(hwnd) && AnimationsOn());
+                           ::IsWindowVisible(hwnd) && PhiAnimationsEnabled());
   }
   // The reveal is consumed; the keyboard's row, if it went (closed, moved
   // into a collapsed group), falls back to the active row or the first.

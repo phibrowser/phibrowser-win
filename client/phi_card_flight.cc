@@ -13,6 +13,7 @@
 
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
+#include "client/phi_animator.h"
 #include "client/phi_frame_clock.h"
 #include "client/phi_panel.h"
 
@@ -591,6 +592,9 @@ int PhiCardFlight::FlyIn(HWND owner,
                          const Look& look,
                          std::function<void()> landed,
                          std::function<void(double)> progress) {
+  if (!PhiAnimationsEnabled()) {
+    return 0;  // The caller lands at once, as when no flight could start.
+  }
   Flight* flight = Start(owner, target, anchor, look);
   if (!flight) {
     return 0;
@@ -834,6 +838,12 @@ int PhiCardFlight::FlyInSnapshot(HWND owner,
                                  const Look& look,
                                  HBITMAP snapshot,
                                  std::function<void()> landed) {
+  if (!PhiAnimationsEnabled()) {
+    if (snapshot) {
+      ::DeleteObject(snapshot);  // Taken over, as on every other path.
+    }
+    return 0;
+  }
   return FlySnapshot(owner, target, anchor, look, snapshot, /*in=*/true,
                      /*hold=*/false, std::move(landed), nullptr);
 }
@@ -844,6 +854,9 @@ int PhiCardFlight::FlyOut(HWND owner,
                           const Anchor& anchor,
                           const Look& look,
                           std::function<void(double)> progress) {
+  if (!PhiAnimationsEnabled()) {
+    return 0;
+  }
   HBITMAP bitmap = Grab(from);
   return bitmap ? FlySnapshot(owner, from, anchor, look, bitmap, /*in=*/false,
                               /*hold=*/false, nullptr, std::move(progress))
@@ -859,7 +872,7 @@ bool PhiCardFlight::FlyInSnapshotDetached(const RECT& target,
                                           int* id) {
   FlightThread* thread = FlightThread::Get();
   const HWND receiver = Receiver();
-  if (!thread || !receiver || !snapshot) {
+  if (!PhiAnimationsEnabled() || !thread || !receiver || !snapshot) {
     return false;
   }
   const int ticket = NextId();
@@ -894,7 +907,7 @@ bool PhiCardFlight::FlyOutDetached(const RECT& from,
                                    const Anchor& anchor,
                                    const Look& look) {
   FlightThread* thread = FlightThread::Get();
-  if (!thread) {
+  if (!PhiAnimationsEnabled() || !thread) {
     return false;
   }
   HBITMAP bitmap = Grab(from);

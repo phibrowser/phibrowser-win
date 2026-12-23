@@ -4,11 +4,42 @@
 #include "client/phi_animator.h"
 
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 #include "client/phi_frame_clock.h"
 
 namespace phi_client {
+
+namespace {
+// Read by the holographic card's render thread too.
+std::atomic<PhiAnimationMode> g_mode{PhiAnimationMode::kSystem};
+}  // namespace
+
+void PhiSetAnimationMode(PhiAnimationMode mode) {
+  g_mode.store(mode);
+}
+
+PhiAnimationMode PhiGetAnimationMode() {
+  return g_mode.load();
+}
+
+bool PhiAnimationsEnabled() {
+  const PhiAnimationMode mode = g_mode.load();
+  if (mode == PhiAnimationMode::kOn) {
+    return true;
+  }
+  if (mode == PhiAnimationMode::kOff) {
+    return false;
+  }
+  // Windows' Settings ▸ Accessibility ▸ Visual effects ▸ Animation effects;
+  // on when it cannot be read.
+  BOOL on = TRUE;
+  if (!::SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0)) {
+    return true;
+  }
+  return on != FALSE;
+}
 
 // static
 PhiAnimator& PhiAnimator::ForThread() {
@@ -45,8 +76,9 @@ int PhiAnimator::Animate(HWND target,
                          PhiEasing easing,
                          TickFn on_tick,
                          DoneFn on_done) {
-  if (!target || !::IsWindow(target) || duration_ms <= 0 || !on_tick) {
-    // Degenerate: land on the end state immediately so no caller needs a
+  if (!target || !::IsWindow(target) || duration_ms <= 0 || !on_tick ||
+      !PhiAnimationsEnabled()) {
+    // Degenerate (or animations off): land on the end state immediately so no caller needs a
     // second copy of it.
     if (on_tick) {
       RECT dirty = {};

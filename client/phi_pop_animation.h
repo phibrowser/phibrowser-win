@@ -18,11 +18,13 @@
 // On the way out a picture of it shrinks back while the window is already
 // gone. The window works from the first moment either way.
 //
-// Always on: Windows' "Animation effects" switch does not turn it off.
+// It follows Settings ▸ Appearance ▸ Animation effects (system by default, so
+// Windows' "Animation effects" switch turns it off); off, a window just
+// appears and just goes (phi_animator.h, PhiAnimationsEnabled).
 
 namespace phi_client {
 
-// Whether the pop-in runs. Always, at present.
+// Whether the pop-in runs: PhiAnimationsEnabled().
 bool PhiPopAnimationsEnabled();
 
 // Arms the pop-in for a top-level window that is about to be shown. Call it

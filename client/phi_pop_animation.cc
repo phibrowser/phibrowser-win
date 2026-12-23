@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <map>
 
+#include "client/phi_animator.h"
 #include "client/phi_card_flight.h"
 #include "client/phi_frame_clock.h"
 #include "client/phi_menu_paint.h"
@@ -385,9 +386,9 @@ LRESULT CALLBACK MenuHook(int code, WPARAM wparam, LPARAM lparam) {
 }  // namespace
 
 bool PhiPopAnimationsEnabled() {
-  // Always: these are part of how Phi looks, not an effect Windows'
-  // "Animation effects" switch governs (decided 2026-11-11).
-  return true;
+  // The shared gate (phi_animator.h); the always-animate call of 2026-11-11
+  // was reversed on 2026-12-24 (PHI-2085).
+  return PhiAnimationsEnabled();
 }
 
 void PhiPopIn(HWND hwnd, const POINT* source) {
@@ -443,8 +444,9 @@ void PhiPopOut(HWND hwnd) {
     Arriving().erase(arriving);
     return;
   }
-  if (!::IsWindow(hwnd) || !::IsWindowVisible(hwnd) || ::IsIconic(hwnd)) {
-    return;
+  if (!PhiPopAnimationsEnabled() || !::IsWindow(hwnd) ||
+      !::IsWindowVisible(hwnd) || ::IsIconic(hwnd)) {
+    return;  // Animations off: the window is simply gone.
   }
   RECT rect = {};
   ::GetWindowRect(hwnd, &rect);

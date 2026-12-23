@@ -29,6 +29,7 @@
 #include "base/no_destructor.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
+#include "client/phi_animator.h"
 #include "client/phi_dwrite.h"
 #include "client/phi_fonts.h"
 #include "client/phi_gdiplus.h"
@@ -1973,11 +1974,7 @@ void PhiHolographicCard::ReplayEntrance() {
 }
 
 bool PhiHolographicCard::ReducedMotion() const {
-  BOOL animations = TRUE;
-  if (!::SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0)) {
-    return false;
-  }
-  return !animations;
+  return !PhiAnimationsEnabled();
 }
 
 bool PhiHolographicCard::Tick() {

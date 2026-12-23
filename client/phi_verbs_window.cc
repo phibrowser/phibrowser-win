@@ -17,6 +17,7 @@
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_window_snapshot.h"
 #include "client/phi_control_dispatcher.h"
+#include "client/phi_animator.h"
 #include "client/phi_coordinator.h"
 #include "client/phi_feedback_outbox.h"
 #include "client/phi_feedback_window.h"
@@ -1229,6 +1230,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsGet(
   out.Set("sidebarSpaceStripPosition",
           coordinator_->settings().space_switcher_bottom ? "bottom" : "top");
   out.Set("windowMaterial", coordinator_->settings().window_material);
+  out.Set("animationEffects", coordinator_->settings().animation_effects);
+  out.Set("animationsRunning", PhiAnimationsEnabled());
   out.Set("restoreLastSession", coordinator_->settings().restore_last_session);
   // Advanced ▸ "Keep browsing history": days, 0 for Forever.
   out.Set("historyRetentionDays", coordinator_->HistoryRetentionDays());
@@ -1364,6 +1367,16 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
     coordinator_->SetMicaMaterial(*material == "mica");
     ok = true;
   }
+  if (const std::string* effects = ctx.params.FindString("animationEffects")) {
+    // "system", "on" or "off"; anything else is refused.
+    if (*effects != "system" && *effects != "on" && *effects != "off") {
+      return PhiVerbOk(false);
+    }
+    coordinator_->SetAnimationEffects(*effects == "on"    ? PhiAnimationMode::kOn
+                                      : *effects == "off" ? PhiAnimationMode::kOff
+                                                          : PhiAnimationMode::kSystem);
+    ok = true;
+  }
   if (std::optional<bool> restore =
           ctx.params.FindBool("restoreLastSession")) {
     coordinator_->SetRestoreLastSession(*restore);
@@ -1479,6 +1492,8 @@ PhiVerbResult PhiControlDispatcher::VerbSettingsSet(
   out.Set("sidebarSpaceStripPosition",
           coordinator_->settings().space_switcher_bottom ? "bottom" : "top");
   out.Set("windowMaterial", coordinator_->settings().window_material);
+  out.Set("animationEffects", coordinator_->settings().animation_effects);
+  out.Set("animationsRunning", PhiAnimationsEnabled());
   out.Set("restoreLastSession", coordinator_->settings().restore_last_session);
   // Advanced ▸ "Keep browsing history": days, 0 for Forever.
   out.Set("historyRetentionDays", coordinator_->HistoryRetentionDays());

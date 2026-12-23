@@ -14,6 +14,24 @@
 
 namespace phi_client {
 
+// Whether the shell animates (PHI-2085, MD15). Settings ▸ Appearance ▸
+// "Animation effects": follow the system (the default), always on, always
+// off. "System" is Windows' Settings ▸ Accessibility ▸ Visual effects ▸
+// Animation effects (SPI_GETCLIENTAREAANIMATION), and this header is the ONE
+// place in the client that reads it: PhiAnimator::Animate, PhiPopIn/PhiPopOut
+// and PhiCardFlight ask PhiAnimationsEnabled(), and so does any surface that
+// still runs a timer of its own. With animations off an animation jumps to
+// its final frame (on_tick(1.0), then on_done) rather than skipping the state
+// change it carries.
+enum class PhiAnimationMode { kSystem = 0, kOn = 1, kOff = 2 };
+
+// The preference (PhiPreferences pushes it on load and on change).
+void PhiSetAnimationMode(PhiAnimationMode mode);
+PhiAnimationMode PhiGetAnimationMode();
+// The mode's answer now: always/never, or the system switch (on when it
+// cannot be read).
+bool PhiAnimationsEnabled();
+
 // ONE animation clock for the UI thread (docs/architecture-review.md §3.6,
 // lane 3 §6.3). Seven hand-rolled easing loops exist today, each with its
 // own SetTimer, its own tick period and its own whole-window
@@ -55,7 +73,8 @@ class PhiAnimator {
   PhiAnimator& operator=(const PhiAnimator&) = delete;
 
   // Starts an animation over `duration_ms`. Returns a handle for Cancel(),
-  // or 0 when it could not start (no target, no duration) — in which case
+  // or 0 when it could not start (no target, no duration, or animations are
+  // off — PhiAnimationsEnabled) — in which case
   // on_tick(1.0) and on_done are still run synchronously, so a caller
   // never has to duplicate the end state.
   int Animate(HWND target,
