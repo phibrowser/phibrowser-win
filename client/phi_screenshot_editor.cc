@@ -28,6 +28,7 @@
 #include "client/phi_menu_paint.h"
 #include "client/phi_panel.h"
 #include "client/phi_prompt.h"
+#include "client/phi_screenshot_media.h"
 #include "client/phi_screenshot_render.h"
 #include "client/phi_shell_menus.h"
 #include "client/phi_client_analytics.h"
@@ -190,13 +191,15 @@ class Editor : public PhiPanel {
  public:
   Editor(PhiShellWindow* shell,
          const std::string& space_id,
-         PhiScreenshotImageRef image,
+         std::unique_ptr<PhiScreenshotDocument> doc,
          const std::wstring& title,
-         double device_pixel_ratio)
+         double device_pixel_ratio,
+         const std::string& media_id)
       : shell_(shell),
         space_id_(space_id),
         title_(title),
-        doc_(std::make_unique<PhiScreenshotDocument>(std::move(image))),
+        media_id_(media_id),
+        doc_(std::move(doc)),
         captured_width_(doc_->image().width),
         captured_height_(doc_->image().height),
         unit_(PhiScreenshotStyleUnit(device_pixel_ratio)),
@@ -212,6 +215,13 @@ class Editor : public PhiPanel {
       return;
     }
     DeleteWhenDestroyed();
+    if (!media_id_.empty()) {
+      // A screenshot kept in Library Media saves every committed edit (and
+      // undo, and redo), so closing never loses one (the Mac's autosave).
+      doc_->SetOnChange([this] {
+        PhiScreenshotMedia::Get().Save(media_id_, doc_->state());
+      });
+    }
     // The canvas takes no text: with an IME on (Chinese, Japanese, Korean)
     // the tool letters would arrive as VK_PROCESSKEY and never reach
     // OnKey (the Mac's 7fe71d5c non-Latin shortcuts). The text field keeps
@@ -375,7 +385,8 @@ class Editor : public PhiPanel {
   // Asks about unsaved edits; true when it is fine to close.
   bool ConfirmDiscard() {
     SettleEdits();
-    if (!doc_->dirty()) {
+    // Media keeps every edit: there is nothing to lose by closing.
+    if (!doc_->dirty() || !media_id_.empty()) {
       return true;
     }
     const std::wstring title = PhiStr("browser.screenshot.discardTitle");
@@ -2336,6 +2347,7 @@ class Editor : public PhiPanel {
   std::wstring title_;
   std::unique_ptr<PhiScreenshotDocument> doc_;
   // The capture's own size: an export at another size was cropped.
+  std::string media_id_;  // The Library Media item this edits, or empty.
   int captured_width_ = 0;
   int captured_height_ = 0;
   // PhiScreenshotStyleUnit of the capture: the Mac's sizes times this.
@@ -2413,18 +2425,48 @@ bool PhiScreenshotEditor::Open(PhiShellWindow* shell,
                                const std::string& space_id,
                                PhiScreenshotImageRef image,
                                const std::wstring& title,
-                               double device_pixel_ratio) {
+                               double device_pixel_ratio,
+                               const std::string& media_id) {
   if (!shell || !image) {
     return false;
   }
+  return OpenDocument(shell, space_id,
+                      std::make_unique<PhiScreenshotDocument>(std::move(image)),
+                      title, device_pixel_ratio, media_id);
+}
+
+// static
+bool PhiScreenshotEditor::OpenMedia(PhiShellWindow* shell,
+                                    const std::string& space_id,
+                                    const std::string& media_id) {
+  PhiMediaEditable editable;
+  if (!shell || !PhiScreenshotMedia::Get().LoadEditable(media_id, &editable)) {
+    return false;
+  }
+  return OpenDocument(
+      shell, space_id,
+      std::make_unique<PhiScreenshotDocument>(
+          std::move(editable.image), std::move(editable.annotations),
+          editable.crop_x, editable.crop_y),
+      editable.title, editable.dpr, media_id);
+}
+
+// static
+bool PhiScreenshotEditor::OpenDocument(
+    PhiShellWindow* shell,
+    const std::string& space_id,
+    std::unique_ptr<PhiScreenshotDocument> doc,
+    const std::wstring& title,
+    double device_pixel_ratio,
+    const std::string& media_id) {
   if (Editor::instance) {
     if (!Editor::instance->ConfirmDiscard()) {
       return false;
     }
     DestroyEditor();
   }
-  auto* editor =
-      new Editor(shell, space_id, std::move(image), title, device_pixel_ratio);
+  auto* editor = new Editor(shell, space_id, std::move(doc), title,
+                            device_pixel_ratio, media_id);
   if (!editor->alive()) {
     delete editor;
     return false;

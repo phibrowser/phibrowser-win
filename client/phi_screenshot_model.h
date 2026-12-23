@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -239,6 +240,12 @@ void PhiBlurBlocks(const PhiScreenshotImage& image,
                    double block,
                    std::vector<PhiBlurBlock>* out);
 
+// `image` scaled down so its longer side is at most `max_dim`, by averaging
+// the source pixels under each target pixel (premultiplied); `image` itself
+// when it already fits.
+PhiScreenshotImageRef PhiDownscaleImage(const PhiScreenshotImageRef& image,
+                                        int max_dim);
+
 // A new image holding `rect` (rounded, clamped) of `image`; null when the
 // rect has no pixels.
 PhiScreenshotImageRef PhiCropImage(const PhiScreenshotImage& image,
@@ -252,11 +259,26 @@ class PhiScreenshotDocument {
     // Which edit this state is; undo / redo bring theirs back, so undoing
     // to what was exported is clean again.
     uint64_t generation = 0;
+    // Where `image`'s top-left sits in the capture as taken (a crop moves
+    // it), so a saved screenshot can name its kept region.
+    int crop_x = 0;
+    int crop_y = 0;
   };
 
   static constexpr size_t kMaxUndo = 100;
 
   explicit PhiScreenshotDocument(PhiScreenshotImageRef image);
+  // A reopened screenshot: the kept region's image with its saved objects
+  // and where the region sits in the original. No undo history.
+  PhiScreenshotDocument(PhiScreenshotImageRef image,
+                        std::vector<PhiAnnotation> annotations,
+                        int crop_x,
+                        int crop_y);
+  // Called after every change that is a new undo step, an undo or a redo
+  // (the Library's Media autosave).
+  void SetOnChange(std::function<void()> on_change) {
+    on_change_ = std::move(on_change);
+  }
   ~PhiScreenshotDocument();
   PhiScreenshotDocument(const PhiScreenshotDocument&) = delete;
   PhiScreenshotDocument& operator=(const PhiScreenshotDocument&) = delete;
@@ -314,6 +336,7 @@ class PhiScreenshotDocument {
   State state_;
   std::vector<State> undo_;
   std::vector<State> redo_;
+  std::function<void()> on_change_;
   uint64_t next_id_ = 1;
   uint64_t next_generation_ = 1;
   uint64_t saved_generation_ = 0;

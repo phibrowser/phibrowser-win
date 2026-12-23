@@ -117,6 +117,36 @@ zoom, while the selection is in CSS px (Mac e56a6c68). Without it a 90 %
 page gave a shot offset and 11 % too large, and above 100 % a full page lost
 its right and bottom edges.
 
+## Library Media
+
+Every capture taken outside a private window is kept as an editable item
+(the Mac's `7af43c4a` and the Media commits after it) and listed in the
+Library's Media section (Ctrl+Shift+L, rail item after Downloads; not offered
+in private windows). `phi_screenshot_media.{h,cc}` keeps each item as a
+folder, `<user data dir>\Media\<id>\`: `original.png` (the capture as taken,
+corners rounded for an area capture; never rewritten), `document.json`
+(source URL, page title, capture kind, device pixel ratio, the kept region of
+the original and the annotations), `flattened.png` (the edited image at full
+size, only while edited) and `thumbnail.png` (the flattened image, at most
+800 px).
+
+The editor autosaves every committed edit, undo and redo
+(`PhiScreenshotDocument::SetOnChange`): `document.json` is written at once
+and the two renderings follow on a worker thread, the newest edit per item
+winning. Because an edit is never lost, closing the editor no longer asks to
+discard for a kept screenshot. Opening a tile reopens the kept region
+(`PhiScreenshotEditor::OpenMedia`) with its objects as editable objects.
+
+The section is a search field (title and source URL) over tiles of the whole
+screenshot, newest first. A click opens the editor and the Library steps
+aside; the context menu has Edit, Open Page, Copy Image (the flattened image,
+so a mosaic never leaves Phi undone) and Delete (after a confirmation).
+
+Not ported from the Mac: Media Sources (system screenshots and the Downloads,
+Desktop and Documents folders), the first-use prompt that offers them, the
+preview pane with previous / next, and sharing or dragging a screenshot out
+(Copy Image is the way out).
+
 An area capture gets 12 CSS px rounded corners baked into its PNG (the Mac's
 cece4cdb): `PhiScreenshotRoundCorners` clears the corners with an
 antialiased edge before the PNG goes to the clipboard, the Save toast and

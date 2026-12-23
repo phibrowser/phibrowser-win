@@ -653,6 +653,21 @@ PhiScreenshotDocument::PhiScreenshotDocument(PhiScreenshotImageRef image) {
   state_.generation = 0;
 }
 
+PhiScreenshotDocument::PhiScreenshotDocument(
+    PhiScreenshotImageRef image,
+    std::vector<PhiAnnotation> annotations,
+    int crop_x,
+    int crop_y) {
+  state_.image = std::move(image);
+  state_.annotations = std::move(annotations);
+  state_.crop_x = crop_x;
+  state_.crop_y = crop_y;
+  state_.generation = 0;
+  for (PhiAnnotation& a : state_.annotations) {
+    a.id = next_id_++;
+  }
+}
+
 PhiScreenshotDocument::~PhiScreenshotDocument() = default;
 
 void PhiScreenshotDocument::Commit(State before) {
@@ -666,6 +681,9 @@ void PhiScreenshotDocument::Commit(State before) {
     undo_.erase(undo_.begin());
   }
   redo_.clear();
+  if (on_change_) {
+    on_change_();
+  }
 }
 
 PhiAnnotation* PhiScreenshotDocument::Find(uint64_t id) {
@@ -750,6 +768,8 @@ bool PhiScreenshotDocument::Crop(const PhiRectF& rect) {
   std::erase_if(state_.annotations, [&](const PhiAnnotation& a) {
     return !PhiRectsIntersect(PhiAnnotationBounds(a), canvas);
   });
+  state_.crop_x += static_cast<int>(-dx);
+  state_.crop_y += static_cast<int>(-dy);
   state_.image = std::move(cropped);
   return true;
 }
@@ -782,6 +802,9 @@ bool PhiScreenshotDocument::Undo() {
   redo_.push_back(std::move(state_));
   state_ = std::move(undo_.back());
   undo_.pop_back();
+  if (on_change_) {
+    on_change_();
+  }
   return true;
 }
 
@@ -792,6 +815,9 @@ bool PhiScreenshotDocument::Redo() {
   undo_.push_back(std::move(state_));
   state_ = std::move(redo_.back());
   redo_.pop_back();
+  if (on_change_) {
+    on_change_();
+  }
   return true;
 }
 
@@ -841,6 +867,53 @@ bool PhiScreenshotIsOpaque(const PhiScreenshotImage& image) {
     }
   }
   return true;
+}
+
+PhiScreenshotImageRef PhiDownscaleImage(const PhiScreenshotImageRef& image,
+                                        int max_dim) {
+  if (!image || max_dim <= 0 ||
+      std::max(image->width, image->height) <= max_dim) {
+    return image;
+  }
+  const double scale =
+      static_cast<double>(max_dim) / std::max(image->width, image->height);
+  auto out = std::make_shared<PhiScreenshotImage>();
+  out->width = std::max(1, static_cast<int>(std::lround(image->width * scale)));
+  out->height =
+      std::max(1, static_cast<int>(std::lround(image->height * scale)));
+  out->bgra.assign(static_cast<size_t>(out->width) * out->height * 4, 0);
+  for (int y = 0; y < out->height; ++y) {
+    const int y0 = static_cast<int>(static_cast<int64_t>(y) * image->height /
+                                    out->height);
+    const int y1 = std::max(
+        y0 + 1, static_cast<int>(static_cast<int64_t>(y + 1) * image->height /
+                                 out->height));
+    for (int x = 0; x < out->width; ++x) {
+      const int x0 = static_cast<int>(static_cast<int64_t>(x) * image->width /
+                                      out->width);
+      const int x1 = std::max(
+          x0 + 1, static_cast<int>(static_cast<int64_t>(x + 1) * image->width /
+                                   out->width));
+      uint64_t sum[4] = {0, 0, 0, 0};
+      for (int sy = y0; sy < std::min(y1, image->height); ++sy) {
+        const uint8_t* row =
+            image->bgra.data() + (static_cast<size_t>(sy) * image->width) * 4;
+        for (int sx = x0; sx < std::min(x1, image->width); ++sx) {
+          for (int c = 0; c < 4; ++c) {
+            sum[c] += row[static_cast<size_t>(sx) * 4 + c];
+          }
+        }
+      }
+      const uint64_t n = static_cast<uint64_t>(
+          (std::min(y1, image->height) - y0) * (std::min(x1, image->width) - x0));
+      uint8_t* dst =
+          out->bgra.data() + (static_cast<size_t>(y) * out->width + x) * 4;
+      for (int c = 0; c < 4; ++c) {
+        dst[c] = n ? static_cast<uint8_t>((sum[c] + n / 2) / n) : 0;
+      }
+    }
+  }
+  return out;
 }
 
 }  // namespace phi_client

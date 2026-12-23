@@ -13,8 +13,11 @@ class PhiShellWindow;
 // The Library's sections (the Mac's LibraryViewModule.Section without Folio,
 // which Windows opens as Mirage's page instead, and Media). History hosts
 // the native History page (65351d8e); private windows keep no history, so
-// it is not offered there. The rail lists Spaces, History, Downloads.
-enum class PhiLibrarySection { kSpaces, kDownloads, kHistory };
+// it is not offered there. Media shows the page screenshots kept for editing
+// (65351d8e and the Media commits of the Mac's Library); private windows keep
+// none, so it is not offered there either. The rail lists Spaces, History,
+// Downloads, Media.
+enum class PhiLibrarySection { kSpaces, kDownloads, kHistory, kMedia };
 
 // The Mac Library (LibraryOverlayController + LibraryViewModule): a card
 // over the browser window — a 136-wide rail (Spaces, History, Downloads) beside the

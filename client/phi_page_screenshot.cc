@@ -32,6 +32,7 @@
 #include "client/phi_new_tab_page.h"
 #include "client/phi_screenshot_area.h"
 #include "client/phi_screenshot_editor.h"
+#include "client/phi_screenshot_media.h"
 #include "client/phi_screenshot_render.h"
 #include "client/phi_client_analytics.h"
 #include "client/phi_shell_window.h"
@@ -103,6 +104,7 @@ struct PendingEditor {
   PhiScreenshotImageRef image;
   std::wstring title;
   double dpr = 2;
+  std::string media_id;  // The Library Media item this capture became.
 };
 
 // The Save toast's action: the captured PNG, unchanged, where the user says.
@@ -844,8 +846,15 @@ class Capture : public phi_framework::PhiDevToolsClient,
         copied ? PhiStr("browser.screenshot.copyEditsHint") : L"", kSaveToastMs,
         PhiStr("browser.screenshot.saveAction"),
         [owner, png, title] { SaveCapture(owner, png, title); });
-    auto* pending =
-        new PendingEditor{shell_hwnd_, space_id_, std::move(image), title, dpr_};
+    // Every capture outside a private window is kept in Library Media, the
+    // editor autosaving into it (the Mac's 7af43c4a).
+    std::string media_id;
+    if (!shell_->ShowsIncognito()) {
+      media_id = PhiScreenshotMedia::Get().Add(png_, url_, title_, area(),
+                                               dpr_);
+    }
+    auto* pending = new PendingEditor{shell_hwnd_, space_id_, std::move(image),
+                                      title, dpr_, media_id};
     if (!::PostMessageW(MessageWindow(), kMsgOpenEditor, 0,
                         reinterpret_cast<LPARAM>(pending))) {
       delete pending;
@@ -964,7 +973,7 @@ LRESULT CALLBACK MessageProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) 
       if (PhiShellWindow* shell = PhiShellWindow::FromHwnd(pending->shell)) {
         PhiScreenshotEditor::Open(shell, pending->space_id,
                                   std::move(pending->image), pending->title,
-                                  pending->dpr);
+                                  pending->dpr, pending->media_id);
       }
       return 0;
     }

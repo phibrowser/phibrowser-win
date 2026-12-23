@@ -6,6 +6,7 @@
 
 #include <windows.h>
 
+#include <memory>
 #include <string>
 
 #include "base/values.h"
@@ -30,9 +31,25 @@ class PhiScreenshotEditor {
                    const std::string& space_id,
                    PhiScreenshotImageRef image,
                    const std::wstring& title,
-                   double device_pixel_ratio = 2);
+                   double device_pixel_ratio = 2,
+                   const std::string& media_id = std::string());
+  // Reopens a screenshot kept in Library Media, with its crop and its
+  // objects as editable objects. False when its files cannot be read.
+  static bool OpenMedia(PhiShellWindow* shell,
+                        const std::string& space_id,
+                        const std::string& media_id);
   static bool IsOpen();
   static bool OwnsFocus();
+
+ private:
+  static bool OpenDocument(PhiShellWindow* shell,
+                           const std::string& space_id,
+                           std::unique_ptr<PhiScreenshotDocument> doc,
+                           const std::wstring& title,
+                           double device_pixel_ratio,
+                           const std::string& media_id);
+
+ public:
   // Closes; with unsaved edits and `discard` false, asks first. True when
   // the editor is gone.
   static bool RequestClose(bool discard);

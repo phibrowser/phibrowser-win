@@ -1,6 +1,7 @@
 // Copyright 2026 Phinomenon Inc.
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
+#include "client/phi_screenshot_media.h"
 #include "client/phi_coordinator.h"
 
 #include <windows.h>
@@ -5133,6 +5134,8 @@ void PhiCoordinator::LoadStores(const std::wstring& user_data_dir) {
   // preferences apply the display language and resolve the palette as they
   // load; the Space palettes follow once both are in.
   preferences_.Load(user_data_dir);
+  // Library Media keeps page screenshots under the profile's data folder.
+  PhiScreenshotMedia::Get().SetRoot(user_data_dir + L"\\Media");
   site_preview_store_->SetSettings(preferences_.SitePreviewSettings());
   // The account's own data (docs/user-data-parity.md): its LocalStore
   // (Spaces, rules, pins, bookmarks) and defaults, and its restore file —

@@ -48,11 +48,15 @@
 #include "client/phi_opaque_edit.h"
 #include "client/phi_panel.h"
 #include "client/phi_prompt.h"
+#include "client/phi_screenshot_editor.h"
+#include "client/phi_screenshot_media.h"
+#include "client/phi_screenshot_render.h"
 #include "client/phi_secondary_window.h"
 #include "client/phi_shell_menus.h"
 #include "client/phi_shell_window.h"
 #include "client/phi_space_theme_panel.h"
 #include "client/phi_theme.h"
+#include "client/phi_toast.h"
 #include "client/phi_util.h"
 
 namespace phi_client {
@@ -121,6 +125,12 @@ constexpr int kDlPadH = 80;
 constexpr int kDlHeaderPad = 16;
 constexpr int kDlSearchHeight = 32;
 constexpr int kDlListPadH = 20;
+// Media: tiles of the kept screenshots (the whole picture, fitted).
+constexpr int kMediaTileWidth = 188;
+constexpr int kMediaTileHeight = 132;
+constexpr int kMediaTileGap = 12;
+constexpr int kMediaTileInset = 6;
+constexpr int kMediaTileRadius = 8;
 constexpr int kDlListPadBottom = 16;
 constexpr int kDlGroupPadH = 10;
 constexpr int kDlGroupPadTop = 16;
@@ -143,6 +153,7 @@ constexpr int kSlideMs = 150;
 // MDL2 glyphs that fluent.h does not name.
 constexpr wchar_t kGlyphStack[] = L"";  // MapLayers: square.stack.3d.
 constexpr wchar_t kGlyphMove[] = L"";   // Move: the drag handle.
+constexpr wchar_t kGlyphPhoto[] = L"\uEB9F";  // Photo2: the Media rail item.
 
 // hits_ keys: kind in the top byte, the card ordinal in the next, the
 // index (pin, row, download, action) below. Kinds are small so the key
@@ -151,6 +162,7 @@ enum HitKind : int {
   kHitRailSpaces = 1,
   kHitRailDownloads,
   kHitRailHistory,
+  kHitRailMedia,
   kHitRailOpenWindow,
   kHitAddSpace,
   kHitCardIcon,
@@ -163,6 +175,7 @@ enum HitKind : int {
   kHitCardBody,  // The blank body: right-click target.
   kHitDownloadRow,
   kHitDownloadAction,
+  kHitMediaTile,
 };
 
 constexpr int MakeKey(HitKind kind, int card, int index) {
@@ -192,6 +205,8 @@ const char* SectionName(PhiLibrarySection section) {
       return "spaces";
     case PhiLibrarySection::kHistory:
       return "history";
+    case PhiLibrarySection::kMedia:
+      return "media";
     case PhiLibrarySection::kDownloads:
       break;
   }
@@ -296,7 +311,9 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
 
   // Shows `section`, counting the view (the Mac's task(id: selection)).
   void SetSection(PhiLibrarySection section, bool force_event) {
-    if (section == PhiLibrarySection::kHistory && !HistoryAvailable()) {
+    if ((section == PhiLibrarySection::kHistory ||
+         section == PhiLibrarySection::kMedia) &&
+        !HistoryAvailable()) {
       section = PhiLibrarySection::kDownloads;  // Private windows keep none.
     }
     const bool changed = section != section_;
@@ -431,7 +448,9 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
   // Ctrl+F: Spaces has no search and swallows it; Downloads and History
   // focus their search field.
   bool HandleFind() {
-    if (section_ == PhiLibrarySection::kDownloads && search_) {
+    if ((section_ == PhiLibrarySection::kDownloads ||
+         section_ == PhiLibrarySection::kMedia) &&
+        search_) {
       ::SetFocus(search_);
       ::SendMessageW(search_, EM_SETSEL, 0, -1);
     }
@@ -459,6 +478,8 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
       LayoutSpaces(ContentRect(rc));
     } else if (section_ == PhiLibrarySection::kHistory) {
       LayoutHistory(ContentRect(rc));
+    } else if (section_ == PhiLibrarySection::kMedia) {
+      LayoutMedia(ContentRect(rc));
     } else {
       LayoutDownloads(ContentRect(rc));
     }
@@ -547,7 +568,11 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
   void OnEscape() override;
   void OnTimerFired(UINT_PTR id) override {
     if (id == poll_.id()) {
-      PollDownloads();
+      if (section_ == PhiLibrarySection::kMedia) {
+        PollMedia();
+      } else {
+        PollDownloads();
+      }
     } else if (id == focus_retake_.id()) {
       focus_retake_.Stop();
       TakeFocus();
@@ -685,6 +710,12 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
     }
     rail_downloads_ = {x, y, x + Scaled(kRailItemWidth),
                        y + Scaled(kRailItemHeight)};
+    rail_media_ = {0, 0, 0, 0};
+    if (HistoryAvailable()) {
+      y = rail_downloads_.bottom + Scaled(kRailItemGap);
+      rail_media_ = {x, y, x + Scaled(kRailItemWidth),
+                     y + Scaled(kRailItemHeight)};
+    }
     AddHit(rail_spaces_, MakeKey(kHitRailSpaces, 0, 0),
            PhiStr("library.navigation.spaces"), PhiHitRole::kTab,
            section_ == PhiLibrarySection::kSpaces);
@@ -696,6 +727,11 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
     AddHit(rail_downloads_, MakeKey(kHitRailDownloads, 0, 0),
            PhiStr("library.navigation.downloads"), PhiHitRole::kTab,
            section_ == PhiLibrarySection::kDownloads);
+    if (rail_media_.right > rail_media_.left) {
+      AddHit(rail_media_, MakeKey(kHitRailMedia, 0, 0),
+             PhiStr("library.navigation.media"), PhiHitRole::kTab,
+             section_ == PhiLibrarySection::kMedia);
+    }
     const int button = Scaled(kRailButton);
     const int mid = client.left + Scaled(kRailWidth) / 2;
     rail_open_ = {mid - button / 2,
@@ -735,6 +771,8 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
          PhiLibrarySection::kHistory, kHitRailHistory},
         {rail_downloads_, fluent::kDownload, "library.navigation.downloads",
          PhiLibrarySection::kDownloads, kHitRailDownloads},
+        {rail_media_, kGlyphPhoto, "library.navigation.media",
+         PhiLibrarySection::kMedia, kHitRailMedia},
     };
     const int hovered_key = HoveredKey();
     for (const auto& item : items) {
@@ -794,6 +832,8 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
       RebuildCards();
     } else if (section_ == PhiLibrarySection::kDownloads) {
       PollDownloads(/*force=*/true);
+    } else if (section_ == PhiLibrarySection::kMedia) {
+      FilterMedia();
     }
   }
 
@@ -1439,9 +1479,15 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
     if (section_ != PhiLibrarySection::kHistory) {
       HideHistory();
     }
-    if (section_ == PhiLibrarySection::kDownloads) {
+    if (section_ == PhiLibrarySection::kDownloads ||
+        section_ == PhiLibrarySection::kMedia) {
       EnsureSearchField();
       if (search_) {
+        ::SendMessageW(search_, EM_SETCUEBANNER, TRUE,
+                       reinterpret_cast<LPARAM>(PhiStr(
+                           section_ == PhiLibrarySection::kMedia
+                               ? "library.media.search"
+                               : "downloads.all.search")));
         ::ShowWindow(search_, SW_SHOWNA);
       }
       if (!poll_.running()) {
@@ -1576,6 +1622,261 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
     const int w = std::max(1, std::min(max_w, Width(content) - 2 * Scaled(kDlPadH)));
     const int left = (content.left + content.right - w) / 2;
     return {left, content.top, left + w, content.bottom};
+  }
+
+  // --- Media ----------------------------------------------------------------
+
+  // The screenshots kept in Library Media, newest first, that match the
+  // search; one tile each.
+  void FilterMedia() {
+    PhiScreenshotMedia& media = PhiScreenshotMedia::Get();
+    media.LoadIfNeeded();
+    media_ids_.clear();
+    for (const PhiMediaItem* item : media.Matching(query_)) {
+      media_ids_.push_back(item->id);
+    }
+  }
+
+  // A rendering finished (a new thumbnail, an edit saved behind the
+  // editor), or an item went: the tiles re-read.
+  void PollMedia() {
+    PhiScreenshotMedia& media = PhiScreenshotMedia::Get();
+    const uint64_t changes = media.change_count();
+    if (changes == media_changes_seen_) {
+      return;
+    }
+    media_changes_seen_ = changes;
+    FilterMedia();
+    Relayout();
+    Invalidate();
+  }
+
+  void LayoutMedia(const RECT& content) {
+    content_ = content;
+    const RECT inner = DownloadsInner(content);
+    const int pad = Scaled(kDlHeaderPad);
+    media_search_ = {inner.left + pad, inner.top + pad, inner.right - pad,
+                     inner.top + pad + Scaled(kDlSearchHeight)};
+    if (search_) {
+      const RECT field = {media_search_.left + Scaled(32),
+                          media_search_.top + Scaled(7),
+                          media_search_.right - Scaled(8),
+                          media_search_.bottom - Scaled(7)};
+      ::SetWindowPos(search_, nullptr, field.left, field.top, Width(field),
+                     Height(field), SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    // The tiles use the whole content width: as many columns as fit, the
+    // tile growing to share the leftover.
+    media_list_ = {content.left, media_search_.bottom + pad, content.right,
+                   content.bottom};
+    const int side = Scaled(24);
+    const int gap = Scaled(kMediaTileGap);
+    const int avail = std::max(1, Width(media_list_) - 2 * side);
+    const int min_w = Scaled(kMediaTileWidth);
+    const int columns = std::max(1, (avail + gap) / (min_w + gap));
+    const int tile_w = (avail - gap * (columns - 1)) / columns;
+    const int tile_h = Scaled(kMediaTileHeight) * tile_w / min_w;
+    const int rows = (static_cast<int>(media_ids_.size()) + columns - 1) /
+                     columns;
+    const int total = rows * (tile_h + gap) + Scaled(kDlListPadBottom);
+    media_max_scroll_ = std::max(0, total - Height(media_list_));
+    media_scroll_ = std::clamp(media_scroll_, 0, media_max_scroll_);
+    media_tiles_.clear();
+    for (size_t i = 0; i < media_ids_.size(); ++i) {
+      const int column = static_cast<int>(i) % columns;
+      const int row = static_cast<int>(i) / columns;
+      const RECT tile = {
+          media_list_.left + side + column * (tile_w + gap),
+          media_list_.top + row * (tile_h + gap) - media_scroll_,
+          media_list_.left + side + column * (tile_w + gap) + tile_w,
+          media_list_.top + row * (tile_h + gap) - media_scroll_ + tile_h};
+      media_tiles_.push_back(tile);
+      RECT visible = tile;
+      visible.top = std::max(visible.top, media_list_.top);
+      visible.bottom = std::min(visible.bottom, media_list_.bottom);
+      if (visible.bottom > visible.top) {
+        const PhiMediaItem* item =
+            PhiScreenshotMedia::Get().Find(media_ids_[i]);
+        const std::wstring name =
+            item && !item->DisplayTitle().empty()
+                ? item->DisplayTitle()
+                : std::wstring(PhiStr("library.media.untitled"));
+        AddHit(visible, MakeKey(kHitMediaTile, 0, static_cast<int>(i)), name,
+               PhiHitRole::kListItem);
+      }
+    }
+  }
+
+  void PaintMedia(HDC dc, const RECT& content) {
+    const PhiPalette& p = palette();
+    const int saved = ::SaveDC(dc);
+    ::IntersectClipRect(dc, content.left, content.top, content.right,
+                        content.bottom);
+    PhiFillRoundRectAA(dc, media_search_, Scaled(fluent::kButtonRadius),
+                       search_fill_);
+    const RECT glass = {media_search_.left + Scaled(8), media_search_.top,
+                        media_search_.left + Scaled(28), media_search_.bottom};
+    PhiDrawIconGlyph(dc, glass, fluent::kSearch, Scaled(14), p.label_dim);
+    const COLORREF dim = p.label_dim;
+    if (media_ids_.empty()) {
+      const bool searching = !PhiTrim(query_).empty();
+      const int mid_y = (media_list_.top + media_list_.bottom) / 2;
+      const int glyph = Scaled(kDlEmptyGlyph);
+      const int center = (media_list_.left + media_list_.right) / 2;
+      const RECT icon = {center - glyph / 2, mid_y - glyph - Scaled(10),
+                         center + glyph / 2, mid_y - Scaled(10)};
+      PhiDrawIconGlyph(dc, icon, searching ? fluent::kSearch : kGlyphPhoto,
+                       glyph, dim);
+      HGDIOBJ old = ::SelectObject(dc, BodyFont());
+      ::SetTextColor(dc, dim);
+      RECT title = {media_list_.left, mid_y + Scaled(2), media_list_.right,
+                    mid_y + Scaled(24)};
+      PhiDrawTextAA(dc,
+                    PhiStr(searching ? "library.media.noSearchResults"
+                                     : "library.media.empty"),
+                    -1, &title, DT_CENTER | DT_TOP | DT_SINGLELINE);
+      if (!searching) {
+        RECT detail = {media_list_.left + Scaled(24), mid_y + Scaled(26),
+                       media_list_.right - Scaled(24), mid_y + Scaled(48)};
+        PhiDrawTextAA(dc, PhiStr("library.media.sources.setupDescription"),
+                      -1, &detail, DT_CENTER | DT_TOP | DT_SINGLELINE);
+      }
+      ::SelectObject(dc, old);
+      ::RestoreDC(dc, saved);
+      return;
+    }
+    ::IntersectClipRect(dc, media_list_.left, media_list_.top,
+                        media_list_.right, media_list_.bottom);
+    const int hovered_key = HoveredKey();
+    const int hover_tile =
+        hovered_key >= 0 && KindOf(hovered_key) == kHitMediaTile
+            ? IndexOf(hovered_key)
+            : -1;
+    PhiScreenshotMedia& media = PhiScreenshotMedia::Get();
+    for (size_t i = 0; i < media_tiles_.size() && i < media_ids_.size(); ++i) {
+      const RECT& tile = media_tiles_[i];
+      if (tile.bottom < media_list_.top || tile.top > media_list_.bottom) {
+        continue;
+      }
+      PhiFillRoundRectAA(dc, tile, Scaled(kMediaTileRadius),
+                         PhiBlend(p.ink, ContentGround(), 8));
+      // The whole picture, fitted inside the tile.
+      const int inset = Scaled(kMediaTileInset);
+      const int box_w = Width(tile) - 2 * inset;
+      const int box_h = Height(tile) - 2 * inset;
+      int revision = 0;
+      const PhiScreenshotImageRef thumb =
+          media.Thumbnail(media_ids_[i], &revision);
+      if (thumb && box_w > 0 && box_h > 0) {
+        const PhiScreenshotImageRef fitted = FittedThumbnail(
+            media_ids_[i], revision, thumb, box_w, box_h);
+        if (fitted) {
+          const int x = tile.left + inset + (box_w - fitted->width) / 2;
+          const int y = tile.top + inset + (box_h - fitted->height) / 2;
+          const RECT dest = {x, y, x + fitted->width, y + fitted->height};
+          PhiBlendBgra(dc, dest, fitted->bgra.data(), fitted->width,
+                       fitted->height);
+        }
+      }
+      PhiStrokeRoundRectAA(dc, tile, Scaled(kMediaTileRadius),
+                           hover_tile == static_cast<int>(i) ? p.accent
+                                                             : p.border,
+                           1);
+    }
+    ::RestoreDC(dc, saved);
+  }
+
+  // `thumb` scaled to fit `box_w` x `box_h`, cached per item and size.
+  PhiScreenshotImageRef FittedThumbnail(const std::string& id,
+                                        int revision,
+                                        const PhiScreenshotImageRef& thumb,
+                                        int box_w,
+                                        int box_h) {
+    const double scale = std::min(static_cast<double>(box_w) / thumb->width,
+                                  static_cast<double>(box_h) / thumb->height);
+    const int max_dim = std::max(
+        1, static_cast<int>(std::lround(std::max(thumb->width, thumb->height) *
+                                        std::min(scale, 1.0))));
+    MediaFit& fit = media_fit_[id];
+    if (fit.image && fit.revision == revision && fit.max_dim == max_dim) {
+      return fit.image;
+    }
+    fit.image = PhiDownscaleImage(thumb, max_dim);
+    fit.revision = revision;
+    fit.max_dim = max_dim;
+    return fit.image;
+  }
+
+  // Click: the screenshot opens in the editor, the Library stepping aside.
+  void OpenMediaItem(const std::string& id) {
+    if (!PhiScreenshotEditor::OpenMedia(shell_, shell_->active_space(), id)) {
+      PhiShowToast(shell_->shell_hwnd(), shell_->BarPalette(),
+                   PhiStr("library.media.openFailed"));
+      return;
+    }
+    ::PostMessageW(hwnd(), kMsgHistoryOpened, 0, 0);
+  }
+
+  void ShowMediaMenu(int index, POINT pt) {
+    if (index < 0 || index >= static_cast<int>(media_ids_.size())) {
+      return;
+    }
+    const std::string id = media_ids_[static_cast<size_t>(index)];
+    const PhiMediaItem* item = PhiScreenshotMedia::Get().Find(id);
+    if (!item) {
+      return;
+    }
+    const std::string url = item->source_url;
+    PhiMenuSpec spec;
+    spec.items.push_back(
+        PhiMenuItem::Command("media.edit", PhiStr("library.media.edit")));
+    if (!url.empty()) {
+      spec.items.push_back(PhiMenuItem::Command(
+          "media.openPage", PhiStr("library.media.openPage")));
+    }
+    spec.items.push_back(PhiMenuItem::Command(
+        "media.copyImage", PhiStr("library.media.copyImage")));
+    spec.items.push_back(PhiMenuItem::Separator());
+    spec.items.push_back(
+        PhiMenuItem::Command("media.delete", PhiStr("library.media.delete")));
+    const RECT at = {pt.x, pt.y, pt.x, pt.y};
+    const std::weak_ptr<int> alive_token = token_;
+    const PhiMenuAction action = RunMenu(spec, at, /*above_anchor=*/false);
+    if (alive_token.expired() || !action.valid()) {
+      return;  // The menu's loop closed the Library, or nothing was picked.
+    }
+    if (action.is("media.edit")) {
+      OpenMediaItem(id);
+    } else if (action.is("media.openPage")) {
+      phi_framework::PhiFramework* framework = shell_->framework();
+      const BrowserId browser = shell_->active_browser_id();
+      if (framework && browser.valid()) {
+        framework->NewTab(browser.value, url.c_str());
+        ::PostMessageW(hwnd(), kMsgHistoryOpened, 0, 0);
+      }
+    } else if (action.is("media.copyImage")) {
+      std::string png;
+      const PhiScreenshotImageRef image =
+          PhiScreenshotMedia::Get().ShareImage(id, &png);
+      const bool copied =
+          image && PhiScreenshotCopyImage(shell_->shell_hwnd(), *image, png);
+      PhiShowToast(shell_->shell_hwnd(), shell_->BarPalette(),
+                   PhiStr(copied ? "library.media.copied"
+                                 : "library.media.copyFailed"));
+    } else if (action.is("media.delete")) {
+      PhiModalScope modal(shell_->shell_hwnd());
+      if (PhiConfirm(shell_->shell_hwnd(), PhiStr("library.media.deleteTitle"),
+                     PhiStr("library.media.deleteMessage"),
+                     PhiStr("library.media.delete"))) {
+        if (!alive_token.expired()) {
+          PhiScreenshotMedia::Get().Delete(id);
+          media_fit_.erase(id);
+          FilterMedia();
+          Relayout();
+          Invalidate();
+        }
+      }
+    }
   }
 
   void LayoutDownloads(const RECT& content) {
@@ -2520,7 +2821,8 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
   std::optional<COLORREF> fringe_fill_;
 
   // Rail.
-  RECT rail_spaces_{}, rail_history_{}, rail_downloads_{}, rail_open_{};
+  RECT rail_spaces_{}, rail_history_{}, rail_downloads_{}, rail_media_{},
+      rail_open_{};
   std::unique_ptr<PhiHistoryPage> history_;
 
   // Spaces.
@@ -2569,6 +2871,20 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
   RECT dl_search_{}, dl_list_{};
   int dl_scroll_ = 0;
   int dl_max_scroll_ = 0;
+
+  // Media.
+  std::vector<std::string> media_ids_;  // The filtered items, newest first.
+  std::vector<RECT> media_tiles_;
+  RECT media_search_{}, media_list_{};
+  int media_scroll_ = 0;
+  int media_max_scroll_ = 0;
+  uint64_t media_changes_seen_ = 0;
+  struct MediaFit {
+    PhiScreenshotImageRef image;
+    int revision = -1;
+    int max_dim = 0;
+  };
+  std::map<std::string, MediaFit> media_fit_;
 };
 
 void LibraryView::Paint(HDC dc, const RECT&) {
@@ -2589,6 +2905,8 @@ void LibraryView::Paint(HDC dc, const RECT&) {
       PaintSpaces(dc, content);
     } else if (section_ == PhiLibrarySection::kDownloads) {
       PaintDownloads(dc, content);
+    } else if (section_ == PhiLibrarySection::kMedia) {
+      PaintMedia(dc, content);
     }  // History paints itself: a child fills the content area.
   }
   // The 1 px border, ink 8 %, along the card's rounded edge.
@@ -2655,6 +2973,14 @@ void LibraryView::OnClick(int hit, POINT pt) {
     case kHitRailDownloads:
       SwitchSection(PhiLibrarySection::kDownloads);
       break;
+    case kHitRailMedia:
+      SwitchSection(PhiLibrarySection::kMedia);
+      break;
+    case kHitMediaTile:
+      if (index >= 0 && index < static_cast<int>(media_ids_.size())) {
+        OpenMediaItem(media_ids_[static_cast<size_t>(index)]);
+      }
+      break;
     case kHitRailOpenWindow: {
       PhiShellWindow* shell = shell_;
       const PhiLibrarySection section = section_;
@@ -2705,6 +3031,17 @@ void LibraryView::OnClick(int hit, POINT pt) {
 
 void LibraryView::OnWheel(int delta, POINT pt) {
   if (flying_) {
+    return;
+  }
+  if (section_ == PhiLibrarySection::kMedia) {
+    const int before = media_scroll_;
+    media_scroll_ = std::clamp(
+        media_scroll_ - delta * Scaled(kMediaTileHeight) / WHEEL_DELTA / 2, 0,
+        media_max_scroll_);
+    if (media_scroll_ != before) {
+      Relayout();
+      Invalidate();
+    }
     return;
   }
   if (section_ == PhiLibrarySection::kDownloads) {
@@ -2839,6 +3176,9 @@ LRESULT LibraryView::OnMessage(UINT message,
         case kHitCardBody:
           ShowBodyMenu(CardOf(key), pt);
           break;
+        case kHitMediaTile:
+          ShowMediaMenu(IndexOf(key), pt);
+          break;
         default:
           break;
       }
@@ -2851,7 +3191,12 @@ LRESULT LibraryView::OnMessage(UINT message,
         query_.resize(static_cast<size_t>(length) + 1);
         ::GetWindowTextW(search_, query_.data(), length + 1);
         query_.resize(static_cast<size_t>(length));
-        FilterDownloads();
+        if (section_ == PhiLibrarySection::kMedia) {
+          media_scroll_ = 0;
+          FilterMedia();
+        } else {
+          FilterDownloads();
+        }
         Relayout();
         Invalidate();
         *handled = true;
