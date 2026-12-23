@@ -9024,6 +9024,11 @@
    "comment": "shortcuts — Mac key (translations by key)",
    "en": "Split with New Tab"
   },
+  "settings.shortcuts.command.toggleBookmarkBarLayouts": {
+   "comment": "Toggle Bookmark Bar row: names the layout where it applies (PHI-2540 #171).",
+   "en": "Toggle Bookmark Bar (Comfortable)",
+   "translations": {"de": "Lesezeichenleiste ein-/ausblenden (Komfortabel)", "es": "Mostrar u ocultar la barra de marcadores (Cómodo)", "fr": "Afficher/masquer la barre de favoris (Confortable)", "ja": "ブックマークバーの表示/非表示 (ゆったり)", "ko": "북마크 바 보기/가리기 (여유)", "nl": "Toon of verberg bladwijzerbalk (Comfortabel)", "pt-BR": "Toggle Bookmark Bar (Comfortable)", "zh-Hans": "显示或隐藏书签栏 (舒适)", "zh-Hant": "顯示或隱藏書籤列 (舒適)"}
+  },
   "settings.shortcuts.command.toggleBookmarkBar": {
    "comment": "Mac key (translations by key); settings — Shortcuts pane row title (phi_preferences.cc kRebindableShortcuts)",
    "en": "Toggle Bookmark Bar"
@@ -9031,6 +9036,11 @@
   "settings.shortcuts.command.toggleReaderView": {
    "comment": "Mac key (translations by key); settings — Shortcuts pane row title (phi_preferences.cc kRebindableShortcuts)",
    "en": "Toggle Reader View"
+  },
+  "settings.shortcuts.command.toggleSidebarLayouts": {
+   "comment": "Toggle Sidebar row: names the layouts where it applies (PHI-2540 #171).",
+   "en": "Toggle Sidebar (Balanced, Performance)",
+   "translations": {"de": "Seitenleiste ein-/ausblenden (Ausgewogen, Performance)", "es": "Mostrar u ocultar la barra lateral (Equilibrado, Rendimiento)", "fr": "Afficher/masquer la barre latérale (Équilibré, Performance)", "ja": "サイドバーの表示/非表示 (バランス, パフォーマンス)", "ko": "사이드바 보기/가리기 (균형, 성능)", "nl": "Toon of verberg zijbalk (Gebalanceerd, Prestaties)", "pt-BR": "Toggle Sidebar (Balanced, Performance)", "zh-Hans": "显示或隐藏侧边栏 (均衡, 性能)", "zh-Hant": "顯示或隱藏側邊欄 (平衡, 效能)"}
   },
   "settings.shortcuts.command.toggleSidebar": {
    "comment": "Mac key (translations by key); settings — Shortcuts pane row title (phi_preferences.cc kRebindableShortcuts)",

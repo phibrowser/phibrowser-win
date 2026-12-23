@@ -116,7 +116,7 @@ constexpr RebindableShortcut kRebindableShortcuts[] = {
      kCmdDevTools, {'I', true, true, false}},
     {"jsConsole", "View", "settings.shortcuts.command.openDeveloperConsole",
      kCmdJsConsole, {'J', true, true, false}},
-    {"toggleSidebar", "View", "settings.shortcuts.command.toggleSidebar",
+    {"toggleSidebar", "View", "settings.shortcuts.command.toggleSidebarLayouts",
      kCmdToggleSidebar, {'S', true, false, false}},
     // Ctrl+Alt+R, the Mac's Cmd-Opt-R: Safari's reader chord (Cmd-Shift-R)
     // is Chromium's hard reload on both platforms.
@@ -127,7 +127,7 @@ constexpr RebindableShortcut kRebindableShortcuts[] = {
     {"toggleChatbar", "View", "app.viewMenu.toggleChatbar", kCmdToggleChatbar,
      {'S', true, true, false}},
     {"toggleBookmarkBar", "View",
-     "settings.shortcuts.command.toggleBookmarkBar", kCmdAlwaysShowBookmarkBar,
+     "settings.shortcuts.command.toggleBookmarkBarLayouts", kCmdAlwaysShowBookmarkBar,
      {'B', true, true, false}},
     // The history chords Chrome reserves: Alt+Home / Left / Right.
     {"home", "History", "settings.shortcuts.command.goHome", kCmdHome,

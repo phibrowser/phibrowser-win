@@ -14961,6 +14961,18 @@
    "zh-Hans": "与新标签页分屏",
    "zh-Hant": "以新分頁分割畫面"
   },
+  "settings.shortcuts.command.toggleBookmarkBarLayouts": {
+   "de": "Lesezeichenleiste ein-/ausblenden (Komfortabel)",
+   "en": "Toggle Bookmark Bar (Comfortable)",
+   "es": "Mostrar u ocultar la barra de marcadores (Cómodo)",
+   "fr": "Afficher/masquer la barre de favoris (Confortable)",
+   "ja": "ブックマークバーの表示/非表示 (ゆったり)",
+   "ko": "북마크 바 보기/가리기 (여유)",
+   "nl": "Toon of verberg bladwijzerbalk (Comfortabel)",
+   "pt-BR": "Toggle Bookmark Bar (Comfortable)",
+   "zh-Hans": "显示或隐藏书签栏 (舒适)",
+   "zh-Hant": "顯示或隱藏書籤列 (舒適)"
+  },
   "settings.shortcuts.command.toggleBookmarkBar": {
    "de": "Lesezeichenleiste ein-/ausblenden",
    "en": "Toggle Bookmark Bar",
@@ -14982,6 +14994,18 @@
    "nl": "Schakel Reader-weergave in of uit",
    "zh-Hans": "切换阅读模式",
    "zh-Hant": "切換閱讀模式"
+  },
+  "settings.shortcuts.command.toggleSidebarLayouts": {
+   "de": "Seitenleiste ein-/ausblenden (Ausgewogen, Performance)",
+   "en": "Toggle Sidebar (Balanced, Performance)",
+   "es": "Mostrar u ocultar la barra lateral (Equilibrado, Rendimiento)",
+   "fr": "Afficher/masquer la barre latérale (Équilibré, Performance)",
+   "ja": "サイドバーの表示/非表示 (バランス, パフォーマンス)",
+   "ko": "사이드바 보기/가리기 (균형, 성능)",
+   "nl": "Toon of verberg zijbalk (Gebalanceerd, Prestaties)",
+   "pt-BR": "Toggle Sidebar (Balanced, Performance)",
+   "zh-Hans": "显示或隐藏侧边栏 (均衡, 性能)",
+   "zh-Hant": "顯示或隱藏側邊欄 (平衡, 效能)"
   },
   "settings.shortcuts.command.toggleSidebar": {
    "de": "Seitenleiste ein-/ausblenden",
