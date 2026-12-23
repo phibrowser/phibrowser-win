@@ -4755,6 +4755,15 @@ void PhiSettingsWindow::PublishHits() {
                          {row_label(i), item.text});
         }
         break;
+      case ItemKind::kKeycap: {
+        // The pill reads only the chord: the name says which command it
+        // belongs to (PHI-2540 #165).
+        const std::wstring label = row_label(i);
+        if (!label.empty() && !item.text.empty()) {
+          name = PhiStrF("settings.a11y.labelValue", {label, item.text});
+        }
+        break;
+      }
       case ItemKind::kButton:
         // "+ New Space": the leading icon-face glyph is paint, not words.
         if (!name.empty() && PhiIsPrivateGlyph(name.substr(0, 1))) {
