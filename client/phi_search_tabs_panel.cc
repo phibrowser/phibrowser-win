@@ -42,7 +42,6 @@ constexpr int kHeaderHeight = 26;
 constexpr int kPad = 10;
 // Section caps: a browse-y handful unfiltered, more once the user types.
 constexpr size_t kUnfilteredCap = 6;
-constexpr size_t kFilteredCap = 20;
 
 // One visible line of the palette: either a section header or an openable
 // result.
@@ -129,6 +128,8 @@ class Panel : public PhiPopover {
     if (!CreatePopover(spec, owner, probe, placement, options)) {
       return false;
     }
+    // Result rows change under a stationary pointer while filtering.
+    EnableTooltips(false);
     instance = this;  // Before Show(): activation churn can destroy us.
     SIZE size = {Scaled(kPanelWidth), Scaled(kPanelHeight)};
     // Never larger than the work area either (the list scrolls).
@@ -424,7 +425,12 @@ class Panel : public PhiPopover {
 
   void AppendSection(const wchar_t* header, const std::vector<Row>& source,
                      const std::wstring& query) {
-    const size_t cap = query.empty() ? kUnfilteredCap : kFilteredCap;
+    const size_t cap = query.empty() ? kUnfilteredCap : source.size();
+    const size_t matching = static_cast<size_t>(std::count_if(
+        source.begin(), source.end(), [&](const Row& row) {
+          return query.empty() || Matches(
+              Lower(row.title + L" " + row.url + L" " + row.group_name), query);
+        }));
     size_t added = 0;
     for (const Row& row : source) {
       if (added >= cap) {
@@ -439,6 +445,9 @@ class Panel : public PhiPopover {
         Row head;
         head.kind = Row::Kind::kHeader;
         head.title = header;
+        if (!query.empty()) {
+          head.title += L" (" + PhiFormatNumber(matching) + L")";
+        }
         rows_.push_back(std::move(head));
       }
       rows_.push_back(row);
@@ -486,12 +495,13 @@ class Panel : public PhiPopover {
     }
     const RECT list = ListRect();
     int y = list.top - scroll_;
+    const int hit_top = list.top + (StickyHeader() >= 0 ? Scaled(kHeaderHeight) : 0);
     for (size_t i = 0; i < rows_.size(); ++i) {
       const int height = rows_[i].kind == Row::Kind::kHeader
                              ? Scaled(kHeaderHeight)
                              : Scaled(kRowHeight);
       if (rows_[i].kind != Row::Kind::kHeader) {
-        RECT bounds = {list.left, std::max<LONG>(y, list.top), list.right,
+        RECT bounds = {list.left, std::max<LONG>(y, hit_top), list.right,
                        std::min<LONG>(y + height, list.bottom)};
         if (bounds.bottom > bounds.top) {
           const Row& row = rows_[i];
@@ -555,6 +565,9 @@ class Panel : public PhiPopover {
 
   int RowAtY(int client_y) const {
     const RECT list = ListRect();
+    if (StickyHeader() >= 0 && client_y < list.top + Scaled(kHeaderHeight)) {
+      return -1;
+    }
     int y = list.top - scroll_;
     for (size_t i = 0; i < rows_.size(); ++i) {
       const int h = rows_[i].kind == Row::Kind::kHeader
@@ -567,6 +580,18 @@ class Panel : public PhiPopover {
       y += h;
     }
     return -1;
+  }
+
+  int StickyHeader() const {
+    int header = -1;
+    int top = 0;
+    for (size_t i = 0; i < rows_.size(); ++i) {
+      if (top >= scroll_) break;
+      if (rows_[i].kind == Row::Kind::kHeader) header = static_cast<int>(i);
+      top += rows_[i].kind == Row::Kind::kHeader ? Scaled(kHeaderHeight)
+                                                 : Scaled(kRowHeight);
+    }
+    return header;
   }
 
   void MoveSelection(int direction) {
@@ -597,8 +622,9 @@ class Panel : public PhiPopover {
     const int view = list.bottom - list.top;
     const int top = RowTop(index);
     const int bottom = top + Scaled(kRowHeight);
-    if (top - scroll_ < 0) {
-      scroll_ = top;
+    const int pinned = StickyHeader() >= 0 ? Scaled(kHeaderHeight) : 0;
+    if (top - scroll_ < pinned) {
+      scroll_ = std::max(0, top - pinned);
     } else if (bottom - scroll_ > view) {
       scroll_ = bottom - view;
     }
@@ -730,6 +756,28 @@ class Panel : public PhiPopover {
                         DT_NOPREFIX);
       }
       y += Scaled(kRowHeight);
+    }
+    const int sticky = StickyHeader();
+    if (sticky >= 0) {
+      RECT header = {list.left, list.top, list.right, list.top + Scaled(kHeaderHeight)};
+      HBRUSH background = ::CreateSolidBrush(palette.card);
+      ::FillRect(dc, &header, background);
+      ::DeleteObject(background);
+      header.left += Scaled(6);
+      ::SelectObject(dc, HeaderFont());
+      ::SetTextColor(dc, palette.label_dim);
+      ::DrawTextW(dc, rows_[static_cast<size_t>(sticky)].title.c_str(), -1,
+                  &header, DT_LEFT | DT_BOTTOM | DT_SINGLELINE | DT_NOPREFIX);
+    }
+    const int max_scroll = MaxScroll();
+    if (max_scroll > 0) {
+      const int track = list.bottom - list.top;
+      const int thumb = std::max(Scaled(20), track * track / (track + max_scroll));
+      const int top = list.top + (track - thumb) * scroll_ / max_scroll;
+      RECT bar = {list.right - Scaled(5), top, list.right - Scaled(1), top + thumb};
+      HBRUSH ink = ::CreateSolidBrush(palette.label_dim);
+      ::FillRect(dc, &bar, ink);
+      ::DeleteObject(ink);
     }
     ::SelectClipRgn(dc, nullptr);
   }
