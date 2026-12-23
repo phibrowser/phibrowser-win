@@ -25,6 +25,7 @@
 #include "client/phi_dwrite.h"
 #include "client/phi_floating_omnibox.h"
 #include "client/phi_i18n.h"
+#include "client/phi_text_size.h"
 #include "client/phi_panel.h"
 #include "client/phi_shell_menus.h"
 
@@ -273,7 +274,8 @@ void PhiOmniboxSession::Position() {
   }
   // Sits INSIDE the painted field box, vertically centred.
   const RECT target = ToRect(PhiOmniboxTextRect(
-      shell_->OmniboxCapsule(), /*text_height=*/Scaled(20),
+      shell_->OmniboxCapsule(),
+      /*text_height=*/Scaled(20 + text_size::RowGrowth() / 2),
       // SideAddressBar: text starts 12 in from the pill's leading edge, 8
       // clear before the in-field trailing stack (or the bare trailing edge
       // without one).

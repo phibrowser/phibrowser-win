@@ -1,6 +1,7 @@
 // Copyright 2026 Phinomenon Inc.
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
+#include "client/phi_text_size.h"
 #include "client/phi_features.h"
 #include "client/phi_shell_window.h"
 
@@ -648,7 +649,7 @@ void PhiShellWindow::EnsureFont() {
     // The face tracks the system (Segoe UI), the SIZE is the Mac's: 13pt row
     // titles everywhere (TabContentView.titleFontSize).
     LOGFONTW ui = metrics.lfMessageFont;
-    ui.lfHeight = -Scaled(13);
+    ui.lfHeight = -Scaled(text_size::Title());
     built = ::CreateFontIndirectW(&ui);
   }
   if (!built) {
@@ -669,7 +670,7 @@ void PhiShellWindow::EnsureFont() {
   // font. Other faces (the CJK UI fonts) synthesize it.
   {
     LOGFONTW semibold = metrics.lfMessageFont;
-    semibold.lfHeight = -Scaled(13);
+    semibold.lfHeight = -Scaled(text_size::Title());
     semibold.lfWeight = FW_SEMIBOLD;
     if (std::wstring_view(semibold.lfFaceName) == L"Segoe UI") {
       const std::wstring face = L"Segoe UI Semibold";
@@ -700,7 +701,7 @@ void PhiShellWindow::EnsureFont() {
     return;
   }
   LOGFONTW small = metrics.lfMessageFont;
-  small.lfHeight = -Scaled(11);
+  small.lfHeight = -Scaled(text_size::Scale(11));
   if (HFONT small_built = ::CreateFontIndirectW(&small)) {
     if (small_font_) {
       ::DeleteObject(small_font_);
@@ -935,6 +936,7 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
     in.top_bar_chat =
         services_.prefs->BottomBarShows(PhiBottomButton::kTopBarChat);
   }
+  in.row_growth_dip = text_size::RowGrowth();
   // The bottom bar's item order: the drag's preview while one is in flight.
   if (!bottom_preview_order_.empty()) {
     in.bottom_order = bottom_preview_order_;
@@ -1361,7 +1363,7 @@ int PhiShellWindow::tabs_top() {
 
 
 int PhiShellWindow::tab_row_height() const {
-  return Scaled(kTabRowHeight);
+  return Scaled(kTabRowHeight + text_size::RowGrowth());
 }
 
 int PhiShellWindow::tab_row_gap() const {
@@ -1598,6 +1600,20 @@ void PhiShellWindow::PushSplitViewStyle() {
     }
     split_style_pushed_[browser.value] = style;
     framework_->SetSplitViewStyle(browser.value, style);
+  }
+}
+
+void PhiShellWindow::ApplyTextSize() {
+  // EnsureFont keys its faces on the DPI alone: drop the keys so the new
+  // size rebuilds them (the system-font change takes the same road).
+  ui_font_dpi_ = 0;
+  emoji_font_dpi_ = 0;
+  security_label_dpi_ = 0;
+  EnsureFont();
+  LayoutContents();
+  RefreshTabs();
+  if (shell_hwnd_) {
+    ::InvalidateRect(shell_hwnd_, nullptr, FALSE);
   }
 }
 

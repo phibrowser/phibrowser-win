@@ -250,6 +250,9 @@ struct PhiSettings {
   // The bottom bar's item order (the Mac's sidebarBottomBarOrder): item
   // names and the spacer, comma separated. Empty is the default order.
   std::string bottom_bar_order;
+  // Settings ▸ Appearance ▸ Text size: the chrome's title font size, 13-20
+  // (the Mac's interfaceTitleFontSize); 13 is the shipped size.
+  int interface_text_size = 13;
   // The Mac's GeneralSettings.topBarShowsChat: comfortable's toolbar Chat
   // capsule (Toolbar Buttons). On by default; this device only.
   bool top_bar_chat = true;

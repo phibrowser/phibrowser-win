@@ -1,6 +1,7 @@
 // Copyright 2026 Phinomenon Inc.
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
+#include "client/phi_text_size.h"
 #include "client/phi_sidebar_view.h"
 
 #include "client/phi_agent_spaces.h"
@@ -2423,9 +2424,9 @@ void PhiSidebarView::Rebuild() {
     m.left = layout.tabs_left;
     m.right = Scaled(sidebar_dip() - kEdgeInset);
     m.top = layout.tabs_top;
-    m.row_height = Scaled(kTabRowHeight);
+    m.row_height = Scaled(kTabRowHeight + text_size::RowGrowth());
     m.row_gap = Scaled(kTabRowGap);
-    m.header_height = Scaled(kGroupHeaderHeight);
+    m.header_height = Scaled(kGroupHeaderHeight + text_size::RowGrowth());
     m.scroll = scroll_offset_;
     m.clip = true;
     m.viewport_top = layout.tabs_top;
@@ -3060,7 +3061,7 @@ void PhiSidebarView::RebuildShortcuts(const PhiSidebarRects& layout,
                 ? layout.bookmarks.top
                 : layout.favorites.bottom +
                       (pinned_grid_rows_ > 0 ? Scaled(kFavoritesSpacer) : 0);
-    m.row_height = Scaled(kTabRowHeight);
+    m.row_height = Scaled(kTabRowHeight + text_size::RowGrowth());
     m.row_gap = Scaled(kTabRowGap);
     m.scroll = stored_scroll_;
     // The root takes the outline's first row.
@@ -3500,7 +3501,7 @@ bool PhiSidebarView::OnWheel(POINT client_pt, int wheel_delta) {
   if (!::PtInRect(&layout.sidebar, client_pt)) {
     return false;
   }
-  const int step = Scaled(kTabRowHeight + kTabRowGap);
+  const int step = Scaled(kTabRowHeight + text_size::RowGrowth() + kTabRowGap);
   if (stored_scroll_max_ > 0 && ::PtInRect(&layout.stored_band, client_pt)) {
     // Over the stored bands' capped viewport: the pinned grid and the
     // outline scroll together, an outline row per notch.
@@ -5169,7 +5170,7 @@ void PhiSidebarView::PaintBand(HDC dc,
     RECT zone = layout.bookmarks;  // The one reserved row, pill-inset.
     ::OffsetRect(&zone, 0, band_shift - stored_scroll_);
     zone.top += Scaled(kRowPad);
-    zone.bottom = zone.top + Scaled(kTabRowHeight) - 2 * Scaled(kRowPad);
+    zone.bottom = zone.top + Scaled(kTabRowHeight + text_size::RowGrowth()) - 2 * Scaled(kRowPad);
     PaintDropZone(dc, zone, drag_band == PhiDropBand::kBookmarks, L"\uE8A4",
                   16, PhiStr("sidebar.bookmarks.dropHint"), /*stacked=*/false,
                   palette);
@@ -5212,7 +5213,7 @@ void PhiSidebarView::PaintBand(HDC dc,
     // A gap right after the subtree is the folder's end: the rows under
     // it slid, the folder's own did not, so the area grows by the pitch.
     if (any && drag_->insert_slot() == last_row + 1) {
-      area.bottom += Scaled(kTabRowHeight + kTabRowGap);
+      area.bottom += Scaled(kTabRowHeight + text_size::RowGrowth() + kTabRowGap);
     }
     if (any) {
       area.top += Scaled(kRowPad);

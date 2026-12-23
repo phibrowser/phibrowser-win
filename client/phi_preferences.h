@@ -62,6 +62,7 @@ class PhiPreferences : public ChromePrefsHost {
     kBottomBar,       // A bottom-bar button came or went: every slot re-fits.
     kSpaceSwitcher,   // The Space switcher moved: every slot re-fits.
     kBookmarkRoot,    // A Space's bookmark root: every sidebar rebuilds.
+    kTextSize,  // The chrome's text size: fonts and row heights re-fit.
     kSidebarTransparency,  // The acrylic slider: every slot re-applies it.
     kPeek,           // The peek switches: the framework mirror is due.
     kPeekPanelSize,  // Open Peek panels re-fit to the new width.
@@ -132,6 +133,8 @@ class PhiPreferences : public ChromePrefsHost {
   void SetBottomBarShows(PhiBottomButton button, bool shown) override;
   std::string BottomBarOrder() const override;
   void SetBottomBarOrder(const std::string& order) override;
+  int InterfaceTextSize() const;
+  void SetInterfaceTextSize(int size);
   bool TabSwitcherIncludesAllSpaces() const override;
   bool DirectionalTabClosing() const override;
   bool GroupTabsOpenedFromLinks() const override;

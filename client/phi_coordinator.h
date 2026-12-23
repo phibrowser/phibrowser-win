@@ -575,6 +575,7 @@ class PhiCoordinator : public SidebarHost,
   void SetGroupTabsOpenedFromLinks(bool enabled) override;
   void SetNewTabsAtTop(bool enabled) override;
   void SetSidebarTransparency(int percent) override;
+  void SetInterfaceTextSize(int size) override;
   void SetTranslucentFrame(bool enabled) override;
   void SetPageMargin(bool enabled) override;
   void SetSpaceSwitcherAtBottom(bool bottom) override;

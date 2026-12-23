@@ -1,6 +1,7 @@
 // Copyright 2026 Phinomenon Inc.
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
+#include "client/phi_text_size.h"
 #include "client/phi_sidebar_drag_session.h"
 
 #include "client/phi_drop_badge.h"
@@ -188,7 +189,7 @@ void PhiSidebarDragSession::RetargetDragSlide() {
   std::map<std::string, SlideVec> row_to;
   const PhiSidebarRects layout = shell_->SidebarRects();
   const std::vector<ShortcutRow>& pins = view_->pinned();
-  const int pitch = Scaled(kTabRowHeight + kTabRowGap);
+  const int pitch = Scaled(kTabRowHeight + text_size::RowGrowth() + kTabRowGap);
   int preview_rows = -1;  // The grid preview's rows, when one was walked.
 
   if (active_ && layout.horizontal_tabs) {
@@ -1923,7 +1924,7 @@ bool PhiSidebarDragSession::DragRowSize(int* width, int* height) {
   }
   // The rows' pill: the list's width, a row less the pad above and below.
   *width = layout.sidebar.right - layout.sidebar.left - 2 * layout.tabs_left;
-  *height = Scaled(kTabRowHeight) - 2 * Scaled(kRowPad);
+  *height = Scaled(kTabRowHeight + text_size::RowGrowth()) - 2 * Scaled(kRowPad);
   return *width > 0 && *height > 0;
 }
 

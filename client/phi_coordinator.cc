@@ -5662,6 +5662,10 @@ int PhiCoordinator::SidebarTransparency() const {
   return preferences_.SidebarTransparency();
 }
 
+void PhiCoordinator::SetInterfaceTextSize(int size) {
+  preferences_.SetInterfaceTextSize(size);
+}
+
 void PhiCoordinator::SetSidebarTransparency(int percent) {
   preferences_.SetSidebarTransparency(percent);
 }
@@ -6571,6 +6575,14 @@ void PhiCoordinator::OnPreferencesChanged(
       }
       registry_.InvalidateAll();
       return;
+    case PreferenceChange::kTextSize:
+      // Fonts and row heights change in every window: the shells rebuild
+      // their faces, then lay the sidebar out again.
+      for (PhiShellWindow* controller : registry_.Controllers()) {
+        controller->ApplyTextSize();
+      }
+      registry_.InvalidateAll();
+      break;
     case PreferenceChange::kSpaceSwitcher:
       // The header's Space row and the bottom switcher trade places in
       // every window; the open Settings picker follows below.

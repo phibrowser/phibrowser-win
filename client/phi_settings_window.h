@@ -182,6 +182,9 @@ class PhiSettingsHost {
   // Appearance ▸ "Sidebar transparency", 0-100 % (Windows only; 50 by
   // default).
   virtual void SetSidebarTransparency(int percent) = 0;
+  // Appearance ▸ "Text size": the chrome's title font size, 13-20 (the
+  // Mac's interfaceTitleFontSize); 13 by default.
+  virtual void SetInterfaceTextSize(int size) = 0;
   // Appearance ▸ "Transparent toolbars" (Windows only; off by default).
   virtual void SetTranslucentFrame(bool enabled) = 0;
   // Appearance ▸ "Page margin" (GitHub #13; Windows only; off by default).

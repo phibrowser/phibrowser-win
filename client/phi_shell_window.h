@@ -1543,6 +1543,9 @@ class PhiShellWindow : public PhiHitSource,
   // Re-lays the chrome for `mode` and repaints. Cheap: all geometry is derived
   // from the client rect on demand, so nothing is cached across the switch.
   void ApplyLayoutMode(PhiLayoutMode mode);
+  // The text size setting moved (phi_text_size.h): the chrome's fonts are
+  // rebuilt and the rows re-laid out at their new height.
+  void ApplyTextSize();
   // Repaints for a palette the host just changed.
   void ApplyPalette();
   // The site preview store changed (phi_site_preview_store.h): the pinned

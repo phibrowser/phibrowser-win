@@ -11627,6 +11627,28 @@
    "zh-Hans": "「舒适」布局没有边栏。开启「透明工具栏」或「页面边距」后此项生效。",
    "zh-Hant": "「舒適」版面沒有側邊欄。開啟「透明工具列」或「頁面邊距」後此項生效。"
   },
+  "settings.general.appearance.textSize": {
+   "de": "Textgröße",
+   "en": "Text size",
+   "es": "Tamaño del texto",
+   "fr": "Taille du texte",
+   "ja": "テキストサイズ",
+   "ko": "텍스트 크기",
+   "nl": "Tekstgrootte",
+   "zh-Hans": "文本大小",
+   "zh-Hant": "文字大小"
+  },
+  "settings.general.appearance.textSize.description": {
+   "de": "Ändert die Textgröße in Tabs, Lesezeichen, der Adressleiste und der Omnibox. Webseiten sind nicht betroffen.",
+   "en": "Changes text in tabs, bookmarks, the address bar and the Omnibox. Web pages aren't affected.",
+   "es": "Cambia el tamaño del texto de las pestañas, los marcadores, la barra de direcciones y el Omnibox. No afecta a las páginas web.",
+   "fr": "Modifie la taille du texte des onglets, des favoris, de la barre d'adresse et de l'Omnibox. Les pages web ne sont pas concernées.",
+   "ja": "タブ、ブックマーク、アドレスバー、オムニボックスのテキストサイズを変更します。Webページには影響しません。",
+   "ko": "탭, 북마크, 주소 표시줄, 옴니박스의 텍스트 크기를 바꿔요. 웹 페이지에는 영향을 주지 않아요.",
+   "nl": "Past de tekstgrootte aan in tabbladen, bladwijzers, de adresbalk en de Omnibox. Webpagina’s blijven ongewijzigd.",
+   "zh-Hans": "更改标签页、书签、地址栏和多功能框中的文本大小。网页不受影响。",
+   "zh-Hant": "變更分頁、書籤、網址列和 Omnibox 的文字大小。網頁不受影響。"
+  },
   "settings.appearance.sidebarTransparency.title": {
    "de": "Transparenz der Seitenleiste",
    "en": "Sidebar transparency",

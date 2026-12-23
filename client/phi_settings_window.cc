@@ -52,6 +52,7 @@
 #include "client/phi_sidebar_view.h"
 #include "client/phi_glyph_bitmap.h"
 #include "client/phi_i18n.h"
+#include "client/phi_text_size.h"
 #include "client/phi_icon_picker.h"
 #include "client/phi_icons.h"
 #include "client/phi_log.h"
@@ -1818,6 +1819,34 @@ void PhiSettingsWindow::BuildAppearance(int* y) {
     // track and readout.
     for (size_t i = first; i < items_.size(); ++i) {
       items_[i].enabled = live;
+    }
+  }
+  AddDividerRow(y);
+  {
+    // Text size, 13-20 pt (the Mac's stepped slider, 72ea19b6): the title
+    // font of the sidebar's rows and the chrome; the track holds the size
+    // as a percentage of the 13-20 range, the readout names the size.
+    const int size = prefs_->InterfaceTextSize();
+    const RECT area =
+        AddRow(y, PhiStr("settings.general.appearance.textSize"),
+               kSliderHeight, kSliderGeneral + kSliderReadout,
+               PhiStr("settings.general.appearance.textSize.description"),
+               kChipIndent, 0xE8D2);
+    if (!last_row_skipped_) {
+      Item slider;
+      slider.kind = ItemKind::kSliderTrack;
+      slider.value = (size - text_size::kMin) * 100 /
+                     (text_size::kMax - text_size::kMin);
+      slider.action = "textsize";
+      slider.bounds = area;
+      slider.bounds.right -= Scaled(kSliderReadout);
+      items_.push_back(std::move(slider));
+      Item readout;
+      readout.kind = ItemKind::kHint;
+      readout.text = PhiFormatNumber(static_cast<long long>(size)) + L" pt";
+      readout.bounds = {area.right - Scaled(kSliderReadout) + Scaled(12),
+                        area.top, area.right, area.bottom};
+      items_.push_back(std::move(readout));
     }
   }
   AddDividerRow(y);
@@ -5350,6 +5379,10 @@ void PhiSettingsWindow::StepSlider(const Item& item, int delta) {
   const int value = std::max(0, std::min(100, item.value + delta));
   if (action == "sidebartransparency") {
     host_->SetSidebarTransparency(value);
+  } else if (action == "textsize") {
+    // One keyboard step is one point.
+    host_->SetInterfaceTextSize(prefs_->InterfaceTextSize() +
+                                (delta > 0 ? 1 : -1));
   }
   ScheduleRebuild();
 }
@@ -8234,6 +8267,17 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
     if (span > 0) {
       const int value = (x - item.bounds.left) * 100 / span;
       host_->SetSidebarTransparency(std::clamp(value, 0, 100));
+    }
+  } else if (item.action == "textsize") {
+    const int span = item.bounds.right - item.bounds.left;
+    if (span > 0) {
+      // The track snaps to the eight sizes.
+      const int steps = text_size::kMax - text_size::kMin;
+      const int step = std::clamp(
+          static_cast<int>(std::lround((x - item.bounds.left) * steps /
+                                       static_cast<double>(span))),
+          0, steps);
+      host_->SetInterfaceTextSize(text_size::kMin + step);
     }
   } else if (item.action == "spacecolor") {
     // Copied out first: the editor's writes rebuild items_ under `item`.

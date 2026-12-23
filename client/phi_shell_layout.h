@@ -227,6 +227,10 @@ struct ShellLayoutInputs {
   // The bottom bar's item order (ShellBottomItem values); empty is the
   // default order. A drag in flight puts its preview here.
   std::vector<int> bottom_order;
+  // How much taller than the default a one-line text row is (the text size
+  // setting, text_size::RowGrowth()), in dip: tab and bookmark rows, the
+  // New Tab row.
+  int row_growth_dip = 0;
   // The Chat capsule in comfortable's toolbar (the Mac's topBarShowsChat,
   // the tab strip menu's Toolbar Buttons). Hidden, it leaves no slot: the
   // cluster closes up to the card's edge. Balanced does not read it.
@@ -303,6 +307,7 @@ struct ShellLayoutInputs {
            a.bottom_archive == b.bottom_archive &&
            a.bottom_chat == b.bottom_chat &&
            a.bottom_order == b.bottom_order &&
+           a.row_growth_dip == b.row_growth_dip &&
            a.top_bar_chat == b.top_bar_chat &&
            a.field_ext_count == b.field_ext_count &&
            a.ext_pinned_count == b.ext_pinned_count &&

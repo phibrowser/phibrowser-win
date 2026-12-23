@@ -15,6 +15,7 @@
 #include "client/phi_file_io.h"
 #include "client/phi_folio.h"
 #include "client/phi_i18n.h"
+#include "client/phi_text_size.h"
 #include "client/phi_app_menu.h"
 
 namespace phi_client {
@@ -194,6 +195,7 @@ void PhiPreferences::Load(const std::wstring& user_data_dir) {
   // comes up in the chosen language rather than flashing English; an empty
   // preference follows the system.
   PhiSetLanguage(settings_.language);
+  text_size::Set(settings_.interface_text_size);
   // The palette depends on the theme AND the saturation, so it is resolved
   // once both are known.
   ResolvePalette();
@@ -705,6 +707,21 @@ void PhiPreferences::SetBottomBarShows(PhiBottomButton button, bool shown) {
   *value = shown;
   MarkDirty();
   Notify(PreferenceChange::kBottomBar);
+}
+
+int PhiPreferences::InterfaceTextSize() const {
+  return settings_.interface_text_size;
+}
+
+void PhiPreferences::SetInterfaceTextSize(int size) {
+  size = std::clamp(size, text_size::kMin, text_size::kMax);
+  if (size == settings_.interface_text_size) {
+    return;
+  }
+  settings_.interface_text_size = size;
+  text_size::Set(size);
+  MarkDirty();
+  Notify(PreferenceChange::kTextSize);
 }
 
 void PhiPreferences::SetBottomBarOrder(const std::string& order) {

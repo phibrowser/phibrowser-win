@@ -202,7 +202,10 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   // slots: the site-info slot leading; Reader (when offered), Copy link and
   // the site menu trailing, in the Mac's order.
   const auto place_omnibox = [&](int left, int right, int mid) {
-    const int field_h = scaled(kOmniboxHeight);
+    // The field grows with the text size, up to the row it stands in.
+    const int field_h =
+        std::min(scaled(kOmniboxHeight + in.row_growth_dip),
+                 tb - scaled(4));
     out.url_field = {left, mid - field_h / 2, right, mid + field_h / 2};
     const int slot = scaled(kFieldSlot);
     const int slot_inset = scaled(kFieldSlotInset);
@@ -532,7 +535,7 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
       in.bookmark_row_count > 0 ? in.bookmark_row_count
       : in.bookmark_drop_zone   ? 1
                                 : 0;
-  const int bookmarks_height = bookmark_rows * scaled(kTabRowHeight + kTabRowGap);
+  const int bookmarks_height = bookmark_rows * scaled(kTabRowHeight + in.row_growth_dip + kTabRowGap);
   out.bookmarks_label = SidebarRect{};
   if (bookmark_rows > 0 && pinned_height > 0) {
     y += gap;
@@ -553,12 +556,12 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     const int room = media_top - scaled(kFavoritesSpacer) - sidebar_header_bottom;
     const int list_chrome = scaled(kTabsSeparatorHeight) +
                             (in.owned_tabs_label ? label_h : 0) +
-                            scaled(kNewTabRowHeight);
+                            scaled(kNewTabRowHeight + in.row_growth_dip);
     const int list_floor =
-        list_chrome + kMinTabListRows * scaled(kTabRowHeight + kTabRowGap);
+        list_chrome + kMinTabListRows * scaled(kTabRowHeight + in.row_growth_dip + kTabRowGap);
     int stored_cap = std::max(room * 2 / 5, room - list_floor);
     if (performance) {
-      const int one_row = scaled(kTabRowHeight) +
+      const int one_row = scaled(kTabRowHeight + in.row_growth_dip) +
                           (in.new_tab_row_at_bottom ? 0 : scaled(kTabRowGap));
       stored_cap = std::min(stored_cap, room - list_chrome - one_row);
     }
@@ -586,7 +589,7 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     // bottom edge is known.
     out.tabs_top = y;
   } else {
-    out.new_tab_row = {inset, y, sidebar - inset, y + scaled(kNewTabRowHeight)};
+    out.new_tab_row = {inset, y, sidebar - inset, y + scaled(kNewTabRowHeight + in.row_growth_dip)};
     out.tabs_top = out.new_tab_row.bottom + scaled(kTabRowGap);
   }
 
@@ -692,7 +695,7 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   out.tabs_left = inset;
   out.tabs_limit = media_top - scaled(kFavoritesSpacer);
   if (in.new_tab_row_at_bottom) {
-    out.new_tab_row = {inset, out.tabs_limit - scaled(kNewTabRowHeight),
+    out.new_tab_row = {inset, out.tabs_limit - scaled(kNewTabRowHeight + in.row_growth_dip),
                        sidebar - inset, out.tabs_limit};
   }
   if (hide_sidebar) {
