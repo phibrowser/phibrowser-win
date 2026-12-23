@@ -22,6 +22,8 @@ PhiKeyboardCommandQueue::~PhiKeyboardCommandQueue() = default;
 #include "client/phi_tab_switcher.h"
 #include "client/phi_shell_window.h"
 
+#include <imm.h>
+
 namespace phi_client {
 
 namespace {
@@ -83,6 +85,27 @@ bool TextFieldFocused() {
   ::GetClassNameW(focus, name, static_cast<int>(std::size(name)));
   return ::_wcsicmp(name, L"Edit") == 0 ||
          ::_wcsnicmp(name, L"RichEdit", 8) == 0;
+}
+
+// An address field with no typing left to undo gives Ctrl+Z to the window's
+// history, so a tab closed just before can still be reopened after the
+// page's close moved focus into the omnibox (the Mac's PHI-2490). A classic
+// EDIT has no redo of its own (a second Undo undoes the undo), so Redo
+// always goes to the window; an IME composition keeps the key.
+bool OmniboxHasNothingToReplay(bool redo) {
+  const HWND focus = ::GetFocus();
+  if (!PhiOmniboxSession::IsAddressField(focus)) {
+    return false;
+  }
+  if (HIMC context = ::ImmGetContext(focus)) {
+    const bool composing =
+        ::ImmGetCompositionStringW(context, GCS_COMPSTR, nullptr, 0) > 0;
+    ::ImmReleaseContext(focus, context);
+    if (composing) {
+      return false;
+    }
+  }
+  return redo || ::SendMessageW(focus, EM_CANUNDO, 0, 0) == 0;
 }
 
 bool IsClearTabsHistoryCommand(UINT command) {
@@ -419,7 +442,21 @@ LRESULT PhiKeyboardAccelerators::OnKey(WPARAM wparam, LPARAM lparam) {
            host_.PageTakesKeys(shell);
   };
   if (command && IsClearTabsHistoryCommand(command) && TextFieldFocused()) {
-    return 0;  // The field's own Undo / Redo.
+    if (!OmniboxHasNothingToReplay(command == kCmdRedoClearTabs)) {
+      return 0;  // The field's own Undo / Redo.
+    }
+    // The floating omnibox's field lives in a card owned by the shell, so
+    // the focus is not inside the shell's own window tree.
+    HWND shell = host_.FocusedShellHwnd();
+    if (!shell) {
+      shell = ::GetWindow(::GetAncestor(::GetFocus(), GA_ROOT), GW_OWNER);
+    }
+    if (shell &&
+        PhiAppMenu::PostAccelerator(shell, command,
+                                    host_.FocusedPeekBrowser(shell))) {
+      return 1;
+    }
+    return 0;
   }
   if (command) {
     if (HWND shell = host_.FocusedShellHwnd()) {

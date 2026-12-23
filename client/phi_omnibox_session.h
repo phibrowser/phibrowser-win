@@ -699,6 +699,11 @@ class PhiOmniboxSession {
   HWND FocusedField() const;
   // The address field itself has focus (the native page's does not count).
   bool FieldHasFocus() const;
+  // True when `hwnd` is an address field this class subclasses: the shell's
+  // own, a floating omnibox's or the native New Tab page's. The window
+  // Undo uses it to tell an omnibox (which hands Ctrl+Z to the window once
+  // it has no typing left to undo, PHI-2490 on the Mac) from other edits.
+  static bool IsAddressField(HWND hwnd);
   // The shell's UI font changed (a DPI move).
   void SetFont(HFONT font);
   // Re-seats the EDIT inside this turn's capsule. Idempotent: the paint path

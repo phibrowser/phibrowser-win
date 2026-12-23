@@ -1740,9 +1740,22 @@ void PhiOmniboxSession::PaintPopup(HWND popup, HDC dc) {
     RECT measure = text_rc;
     PhiDrawTextAA(dc, title.c_str(), -1, &measure,
                   DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+    // A long title gives way to its subtitle only down to the subtitle's
+    // preferred width, at most 120 pt (the Mac's PHI-2420-era rule), so the
+    // URL stays readable beside it instead of being squeezed out.
+    const std::wstring desc =
+        subtitle.empty() ? std::wstring() : L"\u2014 " + subtitle;
+    LONG subtitle_reserve = 0;
+    if (!desc.empty()) {
+      RECT desc_measure = text_rc;
+      PhiDrawTextAA(dc, desc.c_str(), -1, &desc_measure,
+                    DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+      subtitle_reserve = std::min<LONG>(
+          desc_measure.right - desc_measure.left, Scaled(120)) + Scaled(8);
+    }
     RECT contents_rc = text_rc;
     contents_rc.right = std::min(
-        text_rc.right,
+        std::max(text_rc.left, text_rc.right - subtitle_reserve),
         static_cast<LONG>(text_rc.left + (measure.right - measure.left)));
     PhiDrawTextAA(dc, title.c_str(), -1, &contents_rc,
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
@@ -1751,7 +1764,6 @@ void PhiOmniboxSession::PaintPopup(HWND popup, HDC dc) {
       RECT desc_rc = {contents_rc.right + Scaled(8), r.top, text_rc.right,
                       r.bottom};
       ::SetTextColor(dc, palette.label_dim);
-      const std::wstring desc = L"— " + subtitle;
       PhiDrawTextAA(dc, desc.c_str(), -1, &desc_rc,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
                         DT_NOPREFIX);
@@ -2271,6 +2283,12 @@ bool PhiUrlWordAt(std::wstring_view text, int at, int* start, int* end) {
   *start = lo;
   *end = hi;
   return true;
+}
+
+bool PhiOmniboxSession::IsAddressField(HWND hwnd) {
+  return hwnd && ::IsWindow(hwnd) &&
+         ::GetWindowLongPtrW(hwnd, GWLP_WNDPROC) ==
+             reinterpret_cast<LONG_PTR>(&FieldProc);
 }
 
 LRESULT CALLBACK PhiOmniboxSession::FieldProc(HWND hwnd,
