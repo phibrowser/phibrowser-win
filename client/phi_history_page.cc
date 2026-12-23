@@ -401,7 +401,8 @@ void PhiHistoryPage::EnsureWindow() {
   if (alive()) {
     return;
   }
-  HWND owner = controller_ ? controller_->shell_hwnd() : nullptr;
+  HWND owner = embedded_parent_ ? embedded_parent_
+               : controller_ ? controller_->shell_hwnd() : nullptr;
   if (!owner) {
     return;
   }
@@ -820,6 +821,30 @@ void PhiHistoryPage::Show(bool archives, int tab_id) {
   ShowPanel();
 }
 
+void PhiHistoryPage::ShowEmbedded(HWND parent,
+                                  const RECT& bounds,
+                                  std::function<void()> on_open) {
+  embedded_ = true;
+  embedded_parent_ = parent;
+  embedded_bounds_ = bounds;
+  on_open_ = std::move(on_open);
+  Show(/*archives=*/false, /*tab_id=*/0);
+}
+
+void PhiHistoryPage::FocusSearch() {
+  if (search_.hwnd && ::IsWindowVisible(search_.hwnd)) {
+    ::SetFocus(search_.hwnd);
+    ::SendMessageW(search_.hwnd, EM_SETSEL, 0, -1);
+  }
+}
+
+void PhiHistoryPage::MoveEmbedded(const RECT& bounds) {
+  embedded_bounds_ = bounds;
+  if (embedded_ && alive()) {
+    Reposition();
+  }
+}
+
 void PhiHistoryPage::Hide() {
   CloseContext();
   HidePanel();
@@ -830,7 +855,11 @@ void PhiHistoryPage::Reposition() {
     return;
   }
   SyncDpiFromParent();
-  SetPagePanelBounds(controller_->ContentRect(), Scaled(8));
+  if (embedded_) {
+    SetPanelBounds(embedded_bounds_);
+  } else {
+    SetPagePanelBounds(controller_->ContentRect(), Scaled(8));
+  }
   RaisePanel();
   LayoutChrome();
   LayoutRows();
@@ -1231,8 +1260,11 @@ void PhiHistoryPage::OpenUrl(const std::string& url, bool new_tab) {
     SetMessage(PhiStr("history.error.unsafeURL"));
     return;
   }
-  if (new_tab) {
+  if (new_tab || embedded_) {
     framework->NewTab(ActiveBrowser(), url.c_str());
+    if (embedded_ && on_open_) {
+      on_open_();  // May destroy this page: touch nothing after it.
+    }
   } else {
     // In place: the History tab becomes the page (the Mac's open in place).
     framework->Navigate(ActiveBrowser(), url.c_str());
@@ -1286,6 +1318,9 @@ void PhiHistoryPage::OpenSelection() {
   LayoutChrome();
   LayoutRows();
   Invalidate();
+  if (embedded_ && on_open_) {
+    on_open_();  // The tabs opened behind the Library: it steps aside.
+  }
 }
 
 void PhiHistoryPage::DeleteSelection(bool confirm) {
@@ -1756,9 +1791,12 @@ void PhiHistoryPage::OnMouseDown(int hit, POINT pt) {
       if (controller_ && controller_->framework() && ActiveBrowser() &&
           archives != (tab_ == Tab::kArchives)) {
         // The route decides the tab: the Mac's chrome://history/archived.
-        controller_->framework()->Navigate(
-            ActiveBrowser(),
-            archives ? "chrome://history/archived" : "chrome://history/");
+        // Embedded in the Library there is no History tab to route.
+        if (!embedded_) {
+          controller_->framework()->Navigate(
+              ActiveBrowser(),
+              archives ? "chrome://history/archived" : "chrome://history/");
+        }
         tab_ = archives ? Tab::kArchives : Tab::kVisits;
         selected_.clear();
         Reload();

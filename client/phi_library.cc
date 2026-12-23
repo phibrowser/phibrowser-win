@@ -39,6 +39,7 @@
 #include "client/phi_downloads_model.h"
 #include "client/phi_dwrite.h"
 #include "client/phi_fluent.h"
+#include "client/phi_history_page.h"
 #include "client/phi_folder_icons.h"
 #include "client/phi_i18n.h"
 #include "client/phi_icons.h"
@@ -149,6 +150,7 @@ constexpr wchar_t kGlyphMove[] = L"";   // Move: the drag handle.
 enum HitKind : int {
   kHitRailSpaces = 1,
   kHitRailDownloads,
+  kHitRailHistory,
   kHitRailOpenWindow,
   kHitAddSpace,
   kHitCardIcon,
@@ -185,7 +187,15 @@ int Height(const RECT& r) {
 }
 
 const char* SectionName(PhiLibrarySection section) {
-  return section == PhiLibrarySection::kSpaces ? "spaces" : "downloads";
+  switch (section) {
+    case PhiLibrarySection::kSpaces:
+      return "spaces";
+    case PhiLibrarySection::kHistory:
+      return "history";
+    case PhiLibrarySection::kDownloads:
+      break;
+  }
+  return "downloads";
 }
 
 // True while a Win32 popup menu is up (the menu window class, #32768): a
@@ -286,6 +296,9 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
 
   // Shows `section`, counting the view (the Mac's task(id: selection)).
   void SetSection(PhiLibrarySection section, bool force_event) {
+    if (section == PhiLibrarySection::kHistory && !HistoryAvailable()) {
+      section = PhiLibrarySection::kDownloads;  // Private windows keep none.
+    }
     const bool changed = section != section_;
     section_ = section;
     if (changed) {
@@ -415,12 +428,15 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
     }
   }
 
-  // Ctrl+F: Spaces has no search and swallows it; Downloads focuses the
-  // search field.
+  // Ctrl+F: Spaces has no search and swallows it; Downloads and History
+  // focus their search field.
   bool HandleFind() {
     if (section_ == PhiLibrarySection::kDownloads && search_) {
       ::SetFocus(search_);
       ::SendMessageW(search_, EM_SETSEL, 0, -1);
+    }
+    if (section_ == PhiLibrarySection::kHistory && history_) {
+      history_->FocusSearch();
     }
     return true;
   }
@@ -441,8 +457,38 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
     }
     if (section_ == PhiLibrarySection::kSpaces) {
       LayoutSpaces(ContentRect(rc));
+    } else if (section_ == PhiLibrarySection::kHistory) {
+      LayoutHistory(ContentRect(rc));
     } else {
       LayoutDownloads(ContentRect(rc));
+    }
+  }
+
+  // Private windows keep no history: the section is not offered there.
+  bool HistoryAvailable() const { return shell_ && !shell_->ShowsIncognito(); }
+
+  // The History section: the native History page as a child filling the
+  // content area (created on first use, kept for the view's life so its
+  // filters and scroll survive a trip to another section).
+  void LayoutHistory(const RECT& content) {
+    content_ = content;
+    if (!history_) {
+      history_ = std::make_unique<PhiHistoryPage>(shell_);
+      const HWND self = hwnd();
+      history_->ShowEmbedded(self, content, [self] {
+        // A page opened in a new tab: the Library steps aside, on the next
+        // turn (the History page is mid-handler, and is part of this view).
+        ::PostMessageW(self, kMsgHistoryOpened, 0, 0);
+      });
+    } else {
+      history_->MoveEmbedded(content);
+      history_->Show(/*archives=*/false, /*tab_id=*/0);
+    }
+  }
+
+  void HideHistory() {
+    if (history_) {
+      history_->Hide();
     }
   }
 
@@ -519,6 +565,7 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
                     bool* handled) override;
   void OnNcDestroy() override {
     poll_.Stop();
+    history_.reset();  // Its child window goes before this one.
     PhiAnimator::ForThread().CancelForWindow(hwnd());
     creation_.reset();
     if (host_) {
@@ -574,6 +621,8 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
   static constexpr UINT kMsgEndCreation = WM_APP + 41;
   // Posted by Present(): retake the keyboard after Chromium's own re-focus.
   static constexpr UINT kMsgTakeFocus = WM_APP + 42;
+  // Posted by the History section when it opened a page in a new tab.
+  static constexpr UINT kMsgHistoryOpened = WM_APP + 43;
   static constexpr UINT_PTR kRenameFieldId = 0x4C01;
   static constexpr UINT_PTR kSearchFieldId = 0x4C02;
 
@@ -628,11 +677,22 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
     rail_spaces_ = {x, y, x + Scaled(kRailItemWidth),
                     y + Scaled(kRailItemHeight)};
     y = rail_spaces_.bottom + Scaled(kRailItemGap);
+    rail_history_ = {0, 0, 0, 0};
+    if (HistoryAvailable()) {
+      rail_history_ = {x, y, x + Scaled(kRailItemWidth),
+                       y + Scaled(kRailItemHeight)};
+      y = rail_history_.bottom + Scaled(kRailItemGap);
+    }
     rail_downloads_ = {x, y, x + Scaled(kRailItemWidth),
                        y + Scaled(kRailItemHeight)};
     AddHit(rail_spaces_, MakeKey(kHitRailSpaces, 0, 0),
            PhiStr("library.navigation.spaces"), PhiHitRole::kTab,
            section_ == PhiLibrarySection::kSpaces);
+    if (rail_history_.right > rail_history_.left) {
+      AddHit(rail_history_, MakeKey(kHitRailHistory, 0, 0),
+             PhiStr("library.navigation.history"), PhiHitRole::kTab,
+             section_ == PhiLibrarySection::kHistory);
+    }
     AddHit(rail_downloads_, MakeKey(kHitRailDownloads, 0, 0),
            PhiStr("library.navigation.downloads"), PhiHitRole::kTab,
            section_ == PhiLibrarySection::kDownloads);
@@ -667,20 +727,22 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
       const wchar_t* glyph;
       const char* key;
       PhiLibrarySection section;
+      HitKind kind;
     } items[] = {
         {rail_spaces_, kGlyphStack, "library.navigation.spaces",
-         PhiLibrarySection::kSpaces},
+         PhiLibrarySection::kSpaces, kHitRailSpaces},
+        {rail_history_, fluent::kHistory, "library.navigation.history",
+         PhiLibrarySection::kHistory, kHitRailHistory},
         {rail_downloads_, fluent::kDownload, "library.navigation.downloads",
-         PhiLibrarySection::kDownloads},
+         PhiLibrarySection::kDownloads, kHitRailDownloads},
     };
     const int hovered_key = HoveredKey();
     for (const auto& item : items) {
+      if (item.bounds.right <= item.bounds.left) {
+        continue;  // Not offered (History in a private window).
+      }
       const bool selected = item.section == section_;
-      const bool hot =
-          hovered_key >= 0 &&
-          KindOf(hovered_key) == (item.section == PhiLibrarySection::kSpaces
-                                      ? kHitRailSpaces
-                                      : kHitRailDownloads);
+      const bool hot = hovered_key >= 0 && KindOf(hovered_key) == item.kind;
       if (selected) {
         // accent 12 % (dark 22 %).
         PhiFillRoundRectAA(dc, item.bounds, Scaled(kRailItemRadius),
@@ -730,7 +792,7 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
   void RebuildModel() {
     if (section_ == PhiLibrarySection::kSpaces) {
       RebuildCards();
-    } else {
+    } else if (section_ == PhiLibrarySection::kDownloads) {
       PollDownloads(/*force=*/true);
     }
   }
@@ -1374,6 +1436,9 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
 
   // --- Downloads --------------------------------------------------------
   void SyncPolling() {
+    if (section_ != PhiLibrarySection::kHistory) {
+      HideHistory();
+    }
     if (section_ == PhiLibrarySection::kDownloads) {
       EnsureSearchField();
       if (search_) {
@@ -2455,7 +2520,8 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
   std::optional<COLORREF> fringe_fill_;
 
   // Rail.
-  RECT rail_spaces_{}, rail_downloads_{}, rail_open_{};
+  RECT rail_spaces_{}, rail_history_{}, rail_downloads_{}, rail_open_{};
+  std::unique_ptr<PhiHistoryPage> history_;
 
   // Spaces.
   std::vector<SpaceCard> cards_;
@@ -2521,9 +2587,9 @@ void LibraryView::Paint(HDC dc, const RECT&) {
     ::DeleteObject(wash);
     if (section_ == PhiLibrarySection::kSpaces) {
       PaintSpaces(dc, content);
-    } else {
+    } else if (section_ == PhiLibrarySection::kDownloads) {
       PaintDownloads(dc, content);
-    }
+    }  // History paints itself: a child fills the content area.
   }
   // The 1 px border, ink 8 %, along the card's rounded edge.
   PhiStrokeRoundRectAA(dc, client, Scaled(kCardRadius), p.border, 1);
@@ -2582,6 +2648,9 @@ void LibraryView::OnClick(int hit, POINT pt) {
   switch (KindOf(key)) {
     case kHitRailSpaces:
       SwitchSection(PhiLibrarySection::kSpaces);
+      break;
+    case kHitRailHistory:
+      SwitchSection(PhiLibrarySection::kHistory);
       break;
     case kHitRailDownloads:
       SwitchSection(PhiLibrarySection::kDownloads);
@@ -2833,6 +2902,12 @@ LRESULT LibraryView::OnMessage(UINT message,
       return 0;
     case kMsgTakeFocus:
       TakeFocus();
+      *handled = true;
+      return 0;
+    case kMsgHistoryOpened:
+      if (host_) {
+        host_->ViewRequestsDismiss();  // May destroy this view.
+      }
       *handled = true;
       return 0;
     case WM_DESTROY:

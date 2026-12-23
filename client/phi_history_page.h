@@ -6,6 +6,7 @@
 
 #include <windows.h>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -54,6 +55,21 @@ class PhiHistoryPage : public PhiPanel {
   // tab `tab_id`. Each History tab starts with clear filters, as each Mac
   // History tab has its own page.
   void Show(bool archives, int tab_id);
+  // The Library's History section (the Mac's LibraryHistoryPane, 65351d8e):
+  // the same page as a child of `parent` filling `bounds` (the parent's
+  // client px) instead of standing over the content card. It has no tab of
+  // its own to navigate, so an opened page goes to a new tab and
+  // `on_open` (the Library dismissing itself) runs after it; the
+  // Visits / Archived Tabs switch only changes the page's own tab.
+  void ShowEmbedded(HWND parent,
+                    const RECT& bounds,
+                    std::function<void()> on_open);
+  // The Library's content rect moved.
+  void MoveEmbedded(const RECT& bounds);
+  bool embedded() const { return embedded_; }
+  // Ctrl+F in the Library: the keyword field takes the focus, its text
+  // selected.
+  void FocusSearch();
   void Hide();
   bool visible() const;
   void Reposition();
@@ -171,6 +187,11 @@ class PhiHistoryPage : public PhiPanel {
   RAW_PTR_EXCLUSION PhiShellWindow* const controller_;
   Tab tab_ = Tab::kVisits;
   int tab_id_ = 0;  // The History tab the page stands over.
+  // Embedded in the Library (ShowEmbedded).
+  bool embedded_ = false;
+  HWND embedded_parent_ = nullptr;
+  RECT embedded_bounds_{};
+  std::function<void()> on_open_;
   Range range_ = Range::kAll;
   double custom_begin_ = 0;  // Local day starts, seconds since 1970.
   double custom_end_ = 0;

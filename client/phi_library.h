@@ -10,12 +10,14 @@ namespace phi_client {
 
 class PhiShellWindow;
 
-// The Library's two sections (the Mac's LibraryViewModule.Section without
-// Folio, which Windows opens as Mirage's page instead).
-enum class PhiLibrarySection { kSpaces, kDownloads };
+// The Library's sections (the Mac's LibraryViewModule.Section without Folio,
+// which Windows opens as Mirage's page instead, and Media). History hosts
+// the native History page (65351d8e); private windows keep no history, so
+// it is not offered there. The rail lists Spaces, History, Downloads.
+enum class PhiLibrarySection { kSpaces, kDownloads, kHistory };
 
 // The Mac Library (LibraryOverlayController + LibraryViewModule): a card
-// over the browser window — a 136-wide rail (Spaces, Downloads) beside the
+// over the browser window — a 136-wide rail (Spaces, History, Downloads) beside the
 // section's content — under a 28 % scrim, flown in from the control that
 // opened it. Spaces is one horizontal row of per-Space cards (icon, name,
 // theme, pins grid, bookmark outline, a drag handle to reorder, a "…" menu)

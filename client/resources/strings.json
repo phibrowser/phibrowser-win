@@ -8170,6 +8170,17 @@
    "zh-Hans": "下载内容",
    "zh-Hant": "下載項目"
   },
+  "library.navigation.history": {
+   "de": "Verlauf",
+   "en": "History",
+   "es": "Historial",
+   "fr": "Historique",
+   "ja": "履歴",
+   "ko": "방문 기록",
+   "nl": "Geschiedenis",
+   "zh-Hans": "历史记录",
+   "zh-Hant": "歷史記錄"
+  },
   "library.navigation.openInNewWindow": {
    "de": "Bibliothek in neuem Fenster öffnen",
    "en": "Open Library in New Window",
