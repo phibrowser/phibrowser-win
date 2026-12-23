@@ -488,13 +488,9 @@ void PhiPopupChrome::Attach(HWND hwnd,
   }
   EnsureFonts();
   ApplyColors(colors);
-  if (HICON big = PhiAppIcon(32)) {
-    ::SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
-  }
-  if (HICON small_icon = PhiAppIcon(16)) {
-    ::SendMessageW(hwnd, WM_SETICON, ICON_SMALL,
-                   reinterpret_cast<LPARAM>(small_icon));
-  }
+  // At this window's scale, from the shared cache (a 32 / 16 px pair was
+  // stretched at 125 % and up, and leaked per popup).
+  PhiApplyAppIcons(hwnd, dpi_);
   // Re-run WM_NCCALCSIZE so the caption is ours from the first paint.
   ::SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
@@ -708,6 +704,7 @@ bool PhiPopupChrome::HandleMessage(UINT msg,
     case WM_DPICHANGED:
       dpi_ = HIWORD(wparam);
       EnsureFonts();
+      PhiApplyAppIcons(hwnd_, dpi_);
       return false;
     default:
       break;

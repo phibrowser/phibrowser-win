@@ -78,9 +78,32 @@ bool PhiDrawCatalogIcon(HDC dc,
 // when the artwork is missing. Defined in phi_shell_window.cc.
 HICON PhiAppIcon(int size);
 
+// Sets `hwnd`'s caption and taskbar/alt-tab icons (WM_SETICON) at the sizes
+// the system uses at `dpi` (SM_CXSMICON / SM_CXICON for that dpi: 20 / 40 px
+// at 125 %, 24 / 48 at 150 %), so neither is a 16 / 32 px icon stretched.
+// Call on creation and again on WM_DPICHANGED. The icons come from a
+// process-wide cache per size and live for the process: nothing to free.
+void PhiApplyAppIcons(HWND hwnd, UINT dpi);
+
 // The Phi logo as premultiplied BGRA, extracted once from the ICO's 256px
 // entry — crisp at any size through the D2D downscale path.
 const std::vector<unsigned char>& PhiLogoBgra256();
+
+// PHI-2554: whether `sharp` (a stored or history favicon, up to 64 px) is
+// the same picture as `live` (a live tab's icon, often 16 px), so a cell
+// can keep drawing the sharp one. `sharp` is box-filtered down to `live`'s
+// size and compared pixel by pixel: resampling moves edge pixels a little,
+// while a changed picture (an unread badge, a new count, a rebrand) changes
+// at least one pixel by a lot — then the caller draws the live icon. A site's
+// hand-tuned 16 px art counts as different (the conservative side). Both
+// buffers are premultiplied BGRA of exactly width*height*4 bytes; false on
+// any other size, or when `sharp` is not larger.
+bool PhiFaviconLooksSame(const std::vector<unsigned char>& sharp,
+                         int sharp_w,
+                         int sharp_h,
+                         const std::vector<unsigned char>& live,
+                         int live_w,
+                         int live_h);
 
 // Where a `width` x `height` favicon is drawn inside its `slot`: across the
 // whole slot, so the icon is the size the layout gives it at every display

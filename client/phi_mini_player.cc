@@ -12,6 +12,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
 #include "client/phi_dwrite.h"
+#include "client/phi_icons.h"
 #include "client/phi_fluent.h"
 #include "client/phi_i18n.h"
 #include "client/phi_theme.h"
@@ -1101,7 +1102,7 @@ void PhiMiniPlayer::Paint(HDC dc, const RECT& band, const PhiPalette& palette) {
                                                   &h)
                   : nullptr;
     if (!(bgra && w > 0 && h > 0 &&
-          PhiDrawBgra(dc, icon, bgra, w, h))) {
+          PhiDrawBgra(dc, PhiFaviconDrawRect(icon, w, h), bgra, w, h))) {
       PhiDrawIconGlyph(dc, icon, kGlyphAudio, Scaled(16), palette.label_dim);
     }
   }

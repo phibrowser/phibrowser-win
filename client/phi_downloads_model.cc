@@ -7,17 +7,20 @@
 #include <commoncontrols.h>  // IImageList, for SHGetImageList.
 #include <shellapi.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <optional>
+#include <utility>
 
 #include "base/compiler_specific.h"
 #include "base/json/json_reader.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
+#include "client/phi_dwrite.h"
 #include "client/phi_i18n.h"
 #include "client/phi_util.h"
 
@@ -205,6 +208,46 @@ std::wstring PhiFormatDownloadRelative(double unix_seconds) {
                        PhiDateStyle::kShortDate);
 }
 
+namespace {
+
+// The system image list a `px` icon comes from.
+int ShellImageListFor(int px) {
+  return px <= 32 ? SHIL_LARGE : px <= 48 ? SHIL_EXTRALARGE : SHIL_JUMBO;
+}
+
+HICON ShellIconFromList(int sys_index, int list_id) {
+  IImageList* list = nullptr;
+  if (FAILED(::SHGetImageList(list_id, IID_PPV_ARGS(&list))) || !list) {
+    return nullptr;
+  }
+  HICON icon = nullptr;
+  if (FAILED(list->GetIcon(sys_index, ILD_TRANSPARENT, &icon))) {
+    icon = nullptr;
+  }
+  list->Release();
+  return icon;
+}
+
+// The widest side of `bgra`'s opaque content.
+int ContentExtent(const std::vector<unsigned char>& bgra,
+                  int width,
+                  int height) {
+  int left = width, top = height, right = -1, bottom = -1;
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      if (bgra[(static_cast<size_t>(y) * width + x) * 4 + 3] != 0) {
+        left = std::min(left, x);
+        right = std::max(right, x);
+        top = std::min(top, y);
+        bottom = std::max(bottom, y);
+      }
+    }
+  }
+  return right < 0 ? 0 : std::max(right - left, bottom - top) + 1;
+}
+
+}  // namespace
+
 HICON PhiShellIconForPath(const std::wstring& path, int px) {
   SHFILEINFOW info = {};
   if (!::SHGetFileInfoW(path.c_str(), FILE_ATTRIBUTE_NORMAL, &info,
@@ -212,18 +255,96 @@ HICON PhiShellIconForPath(const std::wstring& path, int px) {
                         SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES)) {
     return nullptr;
   }
-  IImageList* list = nullptr;
-  if (FAILED(::SHGetImageList(px <= 32 ? SHIL_LARGE : SHIL_EXTRALARGE,
-                              IID_PPV_ARGS(&list))) ||
-      !list) {
-    return nullptr;
+  const int list_id = ShellImageListFor(px);
+  HICON icon = ShellIconFromList(info.iIcon, list_id);
+  if (icon && list_id == SHIL_JUMBO) {
+    // A type with no large art gets its 48 px (or 32 px) icon in the top
+    // corner of a transparent 256 px square: scaled to `px` that is a small
+    // icon off-centre. The 48 px list is the better source then.
+    std::vector<unsigned char> bgra;
+    int width = 0, height = 0;
+    if (!PhiIconToBgra(icon, &bgra, &width, &height) ||
+        ContentExtent(bgra, width, height) * 2 < width) {
+      ::DestroyIcon(icon);
+      icon = ShellIconFromList(info.iIcon, SHIL_EXTRALARGE);
+    }
   }
-  HICON icon = nullptr;
-  if (FAILED(list->GetIcon(info.iIcon, ILD_TRANSPARENT, &icon))) {
-    icon = nullptr;
-  }
-  list->Release();
   return icon;
+}
+
+bool PhiIconToBgra(HICON icon,
+                   std::vector<unsigned char>* bgra,
+                   int* width,
+                   int* height) {
+  ICONINFO info = {};
+  if (!icon || !::GetIconInfo(icon, &info)) {
+    return false;
+  }
+  bool ok = false;
+  BITMAP bitmap = {};
+  if (info.hbmColor &&
+      ::GetObjectW(info.hbmColor, sizeof(bitmap), &bitmap) &&
+      bitmap.bmWidth > 0 && bitmap.bmHeight > 0) {
+    const int w = bitmap.bmWidth;
+    const int h = bitmap.bmHeight;
+    BITMAPINFO bmi = {};
+    bmi.bmiHeader.biSize = sizeof(bmi.bmiHeader);
+    bmi.bmiHeader.biWidth = w;
+    bmi.bmiHeader.biHeight = -h;  // Top-down.
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    std::vector<unsigned char> pixels(static_cast<size_t>(w) * h * 4);
+    HDC screen = ::GetDC(nullptr);
+    if (screen && ::GetDIBits(screen, info.hbmColor, 0, h, pixels.data(),
+                              &bmi, DIB_RGB_COLORS) == h) {
+      bool has_alpha = false;
+      for (size_t i = 3; i < pixels.size(); i += 4) {
+        if (pixels[i] != 0) {
+          has_alpha = true;
+          break;
+        }
+      }
+      if (!has_alpha) {
+        // An icon without an alpha channel: its AND mask says which pixels
+        // are transparent (set bits).
+        std::vector<unsigned char> mask(pixels.size());
+        if (info.hbmMask && ::GetDIBits(screen, info.hbmMask, 0, h,
+                                        mask.data(), &bmi,
+                                        DIB_RGB_COLORS) == h) {
+          for (size_t i = 0; i < pixels.size(); i += 4) {
+            pixels[i + 3] = mask[i] ? 0 : 255;
+          }
+        } else {
+          for (size_t i = 3; i < pixels.size(); i += 4) {
+            pixels[i] = 255;
+          }
+        }
+      }
+      // GetDIBits gives straight alpha; the painters take premultiplied.
+      for (size_t i = 0; i < pixels.size(); i += 4) {
+        const int alpha = pixels[i + 3];
+        for (int c = 0; c < 3; ++c) {
+          pixels[i + c] =
+              static_cast<unsigned char>((pixels[i + c] * alpha + 127) / 255);
+        }
+      }
+      *bgra = std::move(pixels);
+      *width = w;
+      *height = h;
+      ok = true;
+    }
+    if (screen) {
+      ::ReleaseDC(nullptr, screen);
+    }
+  }
+  if (info.hbmColor) {
+    ::DeleteObject(info.hbmColor);
+  }
+  if (info.hbmMask) {
+    ::DeleteObject(info.hbmMask);
+  }
+  return ok;
 }
 
 PhiDownloadIconCache::PhiDownloadIconCache() = default;
@@ -232,12 +353,16 @@ PhiDownloadIconCache::~PhiDownloadIconCache() {
   Clear();
 }
 
-HICON PhiDownloadIconCache::IconFor(const std::wstring& path, int px) {
+PhiDownloadIconCache::Entry* PhiDownloadIconCache::EntryFor(
+    const std::wstring& path,
+    int px) {
   const size_t dot = path.find_last_of(L'.');
   const std::wstring ext = dot == std::wstring::npos ? L"" : path.substr(dot);
-  auto found = icons_.find(ext);
+  const std::wstring key =
+      ext + L"|" + std::to_wstring(ShellImageListFor(px));
+  auto found = icons_.find(key);
   if (found != icons_.end()) {
-    return found->second;
+    return &found->second;
   }
   HICON icon = PhiShellIconForPath(L"file" + ext, px);
   if (!icon) {
@@ -247,43 +372,48 @@ HICON PhiDownloadIconCache::IconFor(const std::wstring& path, int px) {
                      SHGFI_ICON | SHGFI_LARGEICON | SHGFI_USEFILEATTRIBUTES);
     icon = info.hIcon;
   }
-  icons_[ext] = icon;
-  return icon;
+  Entry& entry = icons_[key];
+  entry.icon = icon;
+  return &entry;
+}
+
+HICON PhiDownloadIconCache::IconFor(const std::wstring& path, int px) {
+  return EntryFor(path, px)->icon;
 }
 
 void PhiDownloadIconCache::Draw(HDC dc,
                                 const RECT& rect,
                                 const std::wstring& path,
                                 int px) {
-  HICON handle = IconFor(path, px);
-  if (!handle) {
+  Entry* entry = EntryFor(path, px);
+  if (!entry->icon) {
     return;
   }
-  int draw = px;
-  ICONINFO info = {};
-  if (::GetIconInfo(handle, &info)) {
-    BITMAP bitmap = {};
-    if (info.hbmColor &&
-        ::GetObjectW(info.hbmColor, sizeof(bitmap), &bitmap) &&
-        std::abs(static_cast<int>(bitmap.bmWidth) - px) <= 3) {
-      draw = static_cast<int>(bitmap.bmWidth);
-    }
-    if (info.hbmColor) {
-      ::DeleteObject(info.hbmColor);
-    }
-    if (info.hbmMask) {
-      ::DeleteObject(info.hbmMask);
-    }
+  if (entry->bgra.empty() &&
+      !PhiIconToBgra(entry->icon, &entry->bgra, &entry->width,
+                     &entry->height)) {
+    entry->width = entry->height = 0;
   }
+  const int own = entry->width;
+  const int draw = own > 0 && std::abs(own - px) <= 3 ? own : px;
   const int x = (rect.left + rect.right - draw) / 2;
   const int y = (rect.top + rect.bottom - draw) / 2;
-  ::DrawIconEx(dc, x, y, handle, draw, draw, 0, nullptr, DI_NORMAL);
+  if (own > 0 && draw != own) {
+    // Another size than the list's: resample the pixels (48 px at 125 %
+    // down to 38, 256 px down to 80 at 200 %) instead of a GDI stretch.
+    const RECT dest = {x, y, x + draw, y + draw};
+    if (PhiDrawBgra(dc, dest, entry->bgra.data(), entry->width,
+                    entry->height)) {
+      return;
+    }
+  }
+  ::DrawIconEx(dc, x, y, entry->icon, draw, draw, 0, nullptr, DI_NORMAL);
 }
 
 void PhiDownloadIconCache::Clear() {
-  for (auto& [ext, icon] : icons_) {
-    if (icon) {
-      ::DestroyIcon(icon);
+  for (auto& [key, entry] : icons_) {
+    if (entry.icon) {
+      ::DestroyIcon(entry.icon);
     }
   }
   icons_.clear();

@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -572,6 +573,41 @@ HICON PhiAppIcon(int size) {
   path += L"resources\\phi.ico";
   return reinterpret_cast<HICON>(::LoadImageW(
       nullptr, path.c_str(), IMAGE_ICON, size, size, LR_LOADFROMFILE));
+}
+
+void PhiApplyAppIcons(HWND hwnd, UINT dpi) {
+  if (!hwnd) {
+    return;
+  }
+  if (!dpi) {
+    dpi = ::GetDpiForWindow(hwnd);
+  }
+  if (!dpi) {
+    dpi = 96;
+  }
+  // A handful of sizes over a session (one pair per display scale): kept,
+  // never destroyed, so a window holding one can never draw a freed icon.
+  static base::NoDestructor<std::map<int, HICON>> cache;
+  const auto icon_at = [&](int size) -> HICON {
+    if (size <= 0) {
+      return nullptr;
+    }
+    auto found = cache->find(size);
+    if (found != cache->end()) {
+      return found->second;
+    }
+    HICON icon = PhiAppIcon(size);
+    (*cache)[size] = icon;
+    return icon;
+  };
+  if (HICON big = icon_at(::GetSystemMetricsForDpi(SM_CXICON, dpi))) {
+    ::SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
+  }
+  if (HICON small_icon =
+          icon_at(::GetSystemMetricsForDpi(SM_CXSMICON, dpi))) {
+    ::SendMessageW(hwnd, WM_SETICON, ICON_SMALL,
+                   reinterpret_cast<LPARAM>(small_icon));
+  }
 }
 
 // The Phi logo as premultiplied BGRA, extracted ONCE from the ICO's 256px
@@ -1888,6 +1924,8 @@ PhiShellWindow::PhiShellWindow(SlotId slot,
     ::SetWindowPos(shell_hwnd_, nullptr, 0, 0, scaled_w, scaled_h,
                    SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
   }
+  // The class icons are 32 / 16 px: the window's own at its monitor's scale.
+  PhiApplyAppIcons(shell_hwnd_, dpi_);
 
   caption_band_->Install(shell_hwnd_);
   // The app menu (⋯): a popup tree, never attached with SetMenu.
@@ -16393,6 +16431,7 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
           self->dpi_ = dpi;
         }
         self->EnsureFont();
+        PhiApplyAppIcons(hwnd, self->dpi_);
         const RECT* suggested = reinterpret_cast<const RECT*>(lparam);
         // A move this controller asked for (SetBounds, the watch frame)
         // keeps the size it asked for; Windows' rect is rescaled from it.

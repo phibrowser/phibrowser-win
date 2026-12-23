@@ -8,6 +8,7 @@
 #include "client/phi_card_flight.h"
 
 #include "client/phi_dwrite.h"
+#include "client/phi_icons.h"
 #include "client/phi_fluent.h"
 
 #include <windowsx.h>
@@ -782,7 +783,9 @@ void PhiPeekPanel::PaintHeader(HDC dc, const Layout& layout) {
 
   // The favicon (the globe until the page has one).
   if (!favicon_.empty()) {
-    PhiDrawBgra(dc, layout.favicon, favicon_.data(), favicon_w_, favicon_h_);
+    // A 16 px icon in a 20 px slot (125 %) keeps its own pixels.
+    PhiDrawBgra(dc, PhiFaviconDrawRect(layout.favicon, favicon_w_, favicon_h_),
+                favicon_.data(), favicon_w_, favicon_h_);
   } else {
     PhiDrawIconGlyph(dc, layout.favicon, fluent::kGlobe, Scaled(kFaviconSize),
                      palette.label_dim);

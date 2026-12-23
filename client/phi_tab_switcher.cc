@@ -19,6 +19,7 @@
 #include "client/phi_agent_spaces.h"
 #include "client/phi_bookmark_manager.h"
 #include "client/phi_dwrite.h"
+#include "client/phi_icons.h"
 #include "client/phi_ids.h"
 #include "client/phi_popover.h"
 #include "client/phi_theme.h"
@@ -423,8 +424,9 @@ class Hud : public PhiPopover {
       RECT shot = card_rc;
       shot.bottom -= Scaled(kFooterHeight);
       if (!card.thumbnail.empty()) {
-        PhiDrawBgra(dc, shot, card.thumbnail.data(), card.thumb_w,
-                    card.thumb_h);
+        // Cropped to the card, not squashed into it (the tab preview's rule).
+        PhiDrawBgraFill(dc, shot, card.thumbnail.data(), card.thumb_w,
+                        card.thumb_h);
       } else {
         HBRUSH ground = ::CreateSolidBrush(palette.hover);
         ::FillRect(dc, &shot, ground);
@@ -432,9 +434,17 @@ class Hud : public PhiPopover {
       }
       RECT footer = card_rc;
       footer.top = shot.bottom + Scaled(4);
-      RECT icon_rc = {footer.left + Scaled(6), footer.top,
-                      footer.left + Scaled(22), footer.bottom - Scaled(4)};
-      if (!card.favicon.empty()) {
+      // A square 16 dip slot centred where the old 16 x 20 box was: the
+      // GDI stretch into a taller box squashed the icon and blocked it up.
+      const int icon_mid = (footer.top + footer.bottom - Scaled(4)) / 2;
+      const int icon_px = Scaled(16);
+      RECT icon_rc = {footer.left + Scaled(6), icon_mid - icon_px / 2,
+                      footer.left + Scaled(6) + icon_px,
+                      icon_mid - icon_px / 2 + icon_px};
+      if (!card.favicon.empty() &&
+          !PhiDrawBgra(dc,
+                       PhiFaviconDrawRect(icon_rc, card.fav_w, card.fav_h),
+                       card.favicon.data(), card.fav_w, card.fav_h)) {
         PhiBlendBgra(dc, icon_rc, card.favicon.data(), card.fav_w,
                      card.fav_h);
       }

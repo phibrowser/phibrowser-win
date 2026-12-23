@@ -4,6 +4,7 @@
 #include "client/phi_mac_icons.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "base/compiler_specific.h"
 
@@ -647,7 +648,34 @@ std::vector<unsigned char> PhiTintedIconBgra(const PhiMacIcon& icon,
   std::vector<double> mask(static_cast<size_t>(out_size) * out_size, 0.0);
   const double step_x = static_cast<double>(icon.width) / out_size;
   const double step_y = static_cast<double>(icon.height) / out_size;
-  for (int y = 0; y < out_size; ++y) {
+  if (step_x < 1.0 || step_y < 1.0) {
+    // Larger than the mask (a 48 px mask at 20+ dip on 250 %, a Space
+    // letter's canvas from 150 %): the box below would repeat source pixels
+    // (nearest neighbour, stair-stepped edges). Bilinear keeps them smooth.
+    const auto alpha_at = [&](int sx, int sy) -> double {
+      sx = std::clamp(sx, 0, icon.width - 1);
+      sy = std::clamp(sy, 0, icon.height - 1);
+      // SAFETY: `alpha` is a width*height array; sx/sy are clamped to it.
+      return UNSAFE_BUFFERS(icon.alpha[sy * icon.width + sx]);
+    };
+    for (int y = 0; y < out_size; ++y) {
+      const double fy = (y + 0.5) * step_y - 0.5;
+      const int y0 = static_cast<int>(std::floor(fy));
+      const double ty = fy - y0;
+      for (int x = 0; x < out_size; ++x) {
+        const double fx = (x + 0.5) * step_x - 0.5;
+        const int x0 = static_cast<int>(std::floor(fx));
+        const double tx = fx - x0;
+        const double top = alpha_at(x0, y0) * (1.0 - tx) +
+                           alpha_at(x0 + 1, y0) * tx;
+        const double bottom = alpha_at(x0, y0 + 1) * (1.0 - tx) +
+                              alpha_at(x0 + 1, y0 + 1) * tx;
+        mask[static_cast<size_t>(y) * out_size + x] =
+            top * (1.0 - ty) + bottom * ty;
+      }
+    }
+  }
+  for (int y = 0; y < out_size && step_x >= 1.0 && step_y >= 1.0; ++y) {
     const int sy0 = static_cast<int>(y * step_y);
     const int sy1 = std::min(icon.height,
                              std::max(sy0 + 1, static_cast<int>((y + 1) * step_y)));

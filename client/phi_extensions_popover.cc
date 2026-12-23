@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <map>
 #include <optional>
 #include <string>
@@ -91,7 +92,8 @@ void FillRounded(HDC dc, const RECT& r, COLORREF color, int radius) {
 }
 
 // Box-averages a premultiplied BGRA buffer down to `out_px` square — the
-// manifest icons arrive at 48 or 128 and the tile's icon is 18.
+// manifest icons arrive at 48 or 128 and the tile's icon is 18 — or, for a
+// smaller icon, enlarges it bilinearly.
 std::vector<unsigned char> ScaleBgra(const unsigned char* bgra,
                                      int width,
                                      int height,
@@ -103,6 +105,44 @@ std::vector<unsigned char> ScaleBgra(const unsigned char* bgra,
   }
   const auto source = UNSAFE_BUFFERS(base::span<const unsigned char>(
       bgra, static_cast<size_t>(width) * static_cast<size_t>(height) * 4));
+  if (out_px > width || out_px > height) {
+    // Enlarging (a 16 px action icon in the 18 dip tile from 125 %): the
+    // box below would repeat source pixels, a blocky nearest-neighbour
+    // upscale. Bilinear between the four nearest pixels instead.
+    const double step_x = static_cast<double>(width) / out_px;
+    const double step_y = static_cast<double>(height) / out_px;
+    const auto at = [&](int sx, int sy, int c) -> double {
+      sx = std::clamp(sx, 0, width - 1);
+      sy = std::clamp(sy, 0, height - 1);
+      return source[(static_cast<size_t>(sy) * static_cast<size_t>(width) +
+                     static_cast<size_t>(sx)) *
+                        4 +
+                    static_cast<size_t>(c)];
+    };
+    for (int y = 0; y < out_px; ++y) {
+      const double fy = (y + 0.5) * step_y - 0.5;
+      const int y0 = static_cast<int>(std::floor(fy));
+      const double ty = fy - y0;
+      for (int x = 0; x < out_px; ++x) {
+        const double fx = (x + 0.5) * step_x - 0.5;
+        const int x0 = static_cast<int>(std::floor(fx));
+        const double tx = fx - x0;
+        const size_t to =
+            (static_cast<size_t>(y) * static_cast<size_t>(out_px) +
+             static_cast<size_t>(x)) *
+            4;
+        for (int c = 0; c < 4; ++c) {
+          const double top =
+              at(x0, y0, c) * (1.0 - tx) + at(x0 + 1, y0, c) * tx;
+          const double bottom =
+              at(x0, y0 + 1, c) * (1.0 - tx) + at(x0 + 1, y0 + 1, c) * tx;
+          out[to + static_cast<size_t>(c)] = static_cast<unsigned char>(
+              std::lround(top * (1.0 - ty) + bottom * ty));
+        }
+      }
+    }
+    return out;
+  }
   for (int y = 0; y < out_px; ++y) {
     const int sy0 = y * height / out_px;
     const int sy1 = std::max(sy0 + 1, (y + 1) * height / out_px);

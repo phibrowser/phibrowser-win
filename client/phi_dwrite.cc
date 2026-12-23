@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -662,6 +663,36 @@ bool PhiDrawBgra(HDC dc,
     return false;
   }
   return true;
+}
+
+bool PhiDrawBgraFill(HDC dc,
+                     const RECT& band,
+                     const unsigned char* bgra,
+                     int width,
+                     int height) {
+  const int band_w = band.right - band.left;
+  const int band_h = band.bottom - band.top;
+  if (!bgra || width <= 0 || height <= 0 || band_w <= 0 || band_h <= 0) {
+    return false;
+  }
+  // Cross-multiplied, so no float rounding decides which side overhangs.
+  RECT fill = band;
+  const int64_t source_vs_band = static_cast<int64_t>(width) * band_h -
+                                 static_cast<int64_t>(band_w) * height;
+  if (source_vs_band > 0) {  // Wider than the band: the right overhangs.
+    fill.right = band.left + static_cast<int>(
+                                 (static_cast<int64_t>(band_h) * width +
+                                  height / 2) / height);
+  } else if (source_vs_band < 0) {  // Taller: the bottom overhangs.
+    fill.bottom = band.top + static_cast<int>(
+                                 (static_cast<int64_t>(band_w) * height +
+                                  width / 2) / width);
+  }
+  const int saved = ::SaveDC(dc);
+  ::IntersectClipRect(dc, band.left, band.top, band.right, band.bottom);
+  const bool drawn = PhiDrawBgra(dc, fill, bgra, width, height);
+  ::RestoreDC(dc, saved);
+  return drawn;
 }
 
 bool PhiBlendBgra(HDC dc,

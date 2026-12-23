@@ -158,7 +158,10 @@ void DrawPlaceholder(Gdiplus::Graphics* g,
   // The favicon across its 28pt box at every display scale; only a bitmap
   // within an eighth of the box keeps its own pixels (PhiFaviconDrawRect's
   // rule, phi_icons.h).
-  const Gdiplus::RectF box(rect.X + (rect.Width - icon) / 2, top, icon, icon);
+  // Whole pixels: a box at a fractional origin resamples even a favicon
+  // drawn at its own size, a half-pixel blur.
+  const Gdiplus::RectF box(std::floor(rect.X + (rect.Width - icon) / 2),
+                           std::floor(top), icon, icon);
   if (!pane.favicon.empty()) {
     Gdiplus::Bitmap favicon(pane.favicon.width, pane.favicon.height,
                             pane.favicon.width * 4, PixelFormat32bppPARGB,
@@ -166,8 +169,9 @@ void DrawPlaceholder(Gdiplus::Graphics* g,
     const Gdiplus::REAL own = static_cast<Gdiplus::REAL>(
         std::max(pane.favicon.width, pane.favicon.height));
     const Gdiplus::REAL side = own <= icon && own * 8 >= icon * 7 ? own : icon;
-    const Gdiplus::RectF draw(box.X + (icon - side) / 2,
-                              box.Y + (icon - side) / 2, side, side);
+    const Gdiplus::RectF draw(std::floor(box.X + (icon - side) / 2),
+                              std::floor(box.Y + (icon - side) / 2), side,
+                              side);
     g->SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
     g->SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
     g->DrawImage(&favicon, draw);

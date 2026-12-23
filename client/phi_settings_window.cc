@@ -6776,10 +6776,18 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
       }
       case ItemKind::kAppMark: {
         // The brand mark at the item's size (About).
+        // The 256 px artwork resampled to the item (LoadImage's GDI
+        // resample jagged sizes the .ico lacks, and leaked an icon per
+        // paint).
+        const std::vector<unsigned char>& logo = PhiLogoBgra256();
         const int px = bounds.right - bounds.left;
-        if (HICON mark = PhiAppIcon(px)) {
-          ::DrawIconEx(dc, bounds.left, bounds.top, mark, px, px, 0, nullptr,
-                       DI_NORMAL);
+        if (logo.empty() ||
+            !PhiDrawBgra(dc, bounds, logo.data(), 256, 256)) {
+          if (HICON mark = PhiAppIcon(px)) {
+            ::DrawIconEx(dc, bounds.left, bounds.top, mark, px, px, 0,
+                         nullptr, DI_NORMAL);
+            ::DestroyIcon(mark);
+          }
         }
         break;
       }

@@ -360,10 +360,17 @@ void PhiAboutWindow::Paint(HDC dc, const RECT&) {
   ::DeleteObject(ground);
   PaintBand(dc, L"");  // The band carries the close button alone.
 
+  // The 256 px artwork resampled to the mark (96 dip is 144 or 192 px,
+  // sizes the .ico lacks — LoadImage's GDI resample jagged it, and the
+  // icon it loaded per paint was never destroyed).
+  const std::vector<unsigned char>& logo = PhiLogoBgra256();
   const int px = mark_.right - mark_.left;
-  if (HICON mark = PhiAppIcon(px)) {
-    ::DrawIconEx(dc, mark_.left, mark_.top, mark, px, px, 0, nullptr,
-                 DI_NORMAL);
+  if (logo.empty() || !PhiDrawBgra(dc, mark_, logo.data(), 256, 256)) {
+    if (HICON mark = PhiAppIcon(px)) {
+      ::DrawIconEx(dc, mark_.left, mark_.top, mark, px, px, 0, nullptr,
+                   DI_NORMAL);
+      ::DestroyIcon(mark);
+    }
   }
   ::SetBkMode(dc, TRANSPARENT);
   for (const Run& run : runs_) {

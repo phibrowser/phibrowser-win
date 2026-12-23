@@ -2205,26 +2205,45 @@ bool PhiCoordinator::ApplyCommand(int64_t slot_number,
 void PhiCoordinator::UpgradeFavicon(SlotId slot,
                                     const std::string& url,
                                     PhiStoredRowView* view) const {
-  if (!framework_ || url.empty()) {
+  if (!framework_) {
     return;
   }
+  const int64_t browser = ResolveBrowser(slot).value;
   // The history-backed icon (async; misses schedule a fetch and repaint on
-  // arrival) beats the 16px live-tab capture stored with the row.
-  int width = 0;
-  int height = 0;
-  const unsigned char* pixels = framework_->FaviconForUrlBgra(
-      ResolveBrowser(slot).value, url.c_str(), &width, &height);
-  if (!pixels || width <= view->favicon_width) {
-    return;
+  // arrival) beats the 16px live-tab capture stored with the row — for
+  // every pane of a split cell, not only the first (a split's pane B and
+  // later panes kept their 16 px capture and drew it blurry).
+  const auto upgrade = [&](const std::string& page_url,
+                           std::vector<unsigned char>* bgra, int* stored_width,
+                           int* stored_height) {
+    if (page_url.empty()) {
+      return;
+    }
+    int width = 0;
+    int height = 0;
+    const unsigned char* pixels = framework_->FaviconForUrlBgra(
+        browser, page_url.c_str(), &width, &height);
+    if (!pixels || width <= 0 || height <= 0 || width <= *stored_width) {
+      return;
+    }
+    const size_t bytes =
+        static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
+    // SAFETY: FaviconForUrlBgra reports the dimensions of the buffer it
+    // just returned (scratch, valid until its next call: copied here).
+    const auto span =
+        UNSAFE_BUFFERS(base::span<const unsigned char>(pixels, bytes));
+    bgra->assign(span.begin(), span.end());
+    *stored_width = width;
+    *stored_height = height;
+  };
+  upgrade(url, &view->favicon_bgra, &view->favicon_width,
+          &view->favicon_height);
+  upgrade(view->url_b, &view->favicon_b_bgra, &view->favicon_b_width,
+          &view->favicon_b_height);
+  for (PhiStoredRowView::ExtraPane& pane : view->more) {
+    upgrade(pane.url, &pane.favicon_bgra, &pane.favicon_width,
+            &pane.favicon_height);
   }
-  const size_t bytes = static_cast<size_t>(width) * height * 4;
-  // SAFETY: FaviconForUrlBgra reports the dimensions of the buffer it just
-  // returned.
-  const auto span =
-      UNSAFE_BUFFERS(base::span<const unsigned char>(pixels, bytes));
-  view->favicon_bgra.assign(span.begin(), span.end());
-  view->favicon_width = width;
-  view->favicon_height = height;
 }
 
 void PhiCoordinator::RequestOpen(int64_t slot, const std::string& url) {

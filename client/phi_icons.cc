@@ -5,8 +5,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
 #include <map>
 #include <string_view>
+#include <vector>
 
 #include "base/compiler_specific.h"
 #include "base/no_destructor.h"
@@ -551,6 +554,86 @@ bool PhiDrawCatalogIcon(HDC dc,
                                              scale));
   const RECT dest = {x, y, x + canvas, y + canvas};
   return PhiBlendBgra(dc, dest, bgra.data(), canvas, canvas);
+}
+
+bool PhiFaviconLooksSame(const std::vector<unsigned char>& sharp,
+                         int sharp_w,
+                         int sharp_h,
+                         const std::vector<unsigned char>& live,
+                         int live_w,
+                         int live_h) {
+  if (sharp_w <= live_w || sharp_h <= live_h || live_w <= 0 || live_h <= 0 ||
+      sharp.size() != static_cast<size_t>(sharp_w) * sharp_h * 4 ||
+      live.size() != static_cast<size_t>(live_w) * live_h * 4) {
+    return false;
+  }
+  // Only the same shape: a wide image squeezed into a square says nothing.
+  if (static_cast<int64_t>(sharp_w) * live_h !=
+      static_cast<int64_t>(sharp_h) * live_w) {
+    return false;
+  }
+  // An exact area-weighted box filter, at any ratio: each live pixel covers
+  // `ratio` sharp pixels per axis, the edge ones in part. (Point samples at a
+  // ratio like 48 -> 32 differed from a real resample by up to 112 of 255,
+  // and the threshold below would reject the same picture.)
+  struct Tap {
+    int index;
+    double weight;
+  };
+  const auto taps_for = [](int sharp_px, int live_px) {
+    const double ratio = static_cast<double>(sharp_px) / live_px;
+    std::vector<std::vector<Tap>> taps(static_cast<size_t>(live_px));
+    for (int out = 0; out < live_px; ++out) {
+      const double from = out * ratio;
+      const double to = (out + 1) * ratio;
+      const int last = std::min(sharp_px, static_cast<int>(std::ceil(to)));
+      for (int in = static_cast<int>(std::floor(from)); in < last; ++in) {
+        const double overlap =
+            std::min(to, in + 1.0) - std::max(from, static_cast<double>(in));
+        if (overlap > 0) {
+          taps[static_cast<size_t>(out)].push_back({in, overlap});
+        }
+      }
+    }
+    return taps;
+  };
+  const std::vector<std::vector<Tap>> taps_x = taps_for(sharp_w, live_w);
+  const std::vector<std::vector<Tap>> taps_y = taps_for(sharp_h, live_h);
+  const double area = (static_cast<double>(sharp_w) / live_w) *
+                      (static_cast<double>(sharp_h) / live_h);
+  int64_t total = 0;
+  int largest = 0;
+  for (int y = 0; y < live_h; ++y) {
+    for (int x = 0; x < live_w; ++x) {
+      double sum[4] = {0, 0, 0, 0};
+      for (const Tap& ty : taps_y[static_cast<size_t>(y)]) {
+        for (const Tap& tx : taps_x[static_cast<size_t>(x)]) {
+          const size_t at =
+              (static_cast<size_t>(ty.index) * sharp_w + tx.index) * 4;
+          const double weight = ty.weight * tx.weight;
+          for (int c = 0; c < 4; ++c) {
+            sum[c] += sharp[at + c] * weight;
+          }
+        }
+      }
+      const size_t at = (static_cast<size_t>(y) * live_w + x) * 4;
+      int diff = 0;
+      for (int c = 0; c < 4; ++c) {
+        const int averaged = static_cast<int>(sum[c] / area + 0.5);
+        diff = std::max(diff, std::abs(averaged - live[at + c]));
+      }
+      total += diff;
+      largest = std::max(largest, diff);
+    }
+  }
+  const int pixels = live_w * live_h;
+  // The same picture resampled two ways moves edge pixels a little (at most
+  // 55 of 255 over Lanczos, bicubic, bilinear and box scalers, at 64 -> 32,
+  // 64/48/32 -> 16, 48 -> 32, 64 -> 48, 96 -> 32); a changed picture flips
+  // some pixel almost entirely (a badge digit 6 -> 8: at least 73 at 16 px,
+  // 185 at 32 px). A COUNT of changed pixels could not tell those apart at
+  // 16 px; the largest change can.
+  return largest <= 64 && total <= static_cast<int64_t>(pixels) * 16;
 }
 
 }  // namespace phi_client

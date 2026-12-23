@@ -82,6 +82,16 @@ bool PhiDrawBgra(HDC dc,
                  int width,
                  int height);
 
+// PhiDrawBgra into `band`, aspect-FILLED: the image keeps its proportions
+// and its overhang is cropped off the right or the bottom (never the left
+// or the top, where a page's header and line starts are; the tab preview's
+// PHI-2183 rule). The DC's own clip is kept.
+bool PhiDrawBgraFill(HDC dc,
+                     const RECT& band,
+                     const unsigned char* bgra,
+                     int width,
+                     int height);
+
 // Alpha-blends a PREMULTIPLIED BGRA buffer over whatever the DC already
 // holds — no background read-back, so it survives gradients and curved
 // fills where PhiDrawBgra's flat-colour assumption breaks. GDI blending is

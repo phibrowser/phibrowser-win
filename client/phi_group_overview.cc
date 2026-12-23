@@ -18,6 +18,7 @@
 #include "chrome/browser/phinomenon/phi_framework/phi_window_snapshot.h"
 #include "client/phi_bookmark_manager.h"
 #include "client/phi_dwrite.h"
+#include "client/phi_icons.h"
 #include "client/phi_ids.h"
 #include "client/phi_panel.h"
 #include "client/phi_theme.h"
@@ -317,8 +318,9 @@ class Overview : public PhiPanel {
       RECT shot = card.bounds;
       shot.bottom -= Scaled(kFooterHeight);
       if (!card.thumbnail.empty()) {
-        PhiDrawBgra(dc, shot, card.thumbnail.data(), card.thumb_w,
-                    card.thumb_h);
+        // Cropped to the card, not squashed into it (the tab preview's rule).
+        PhiDrawBgraFill(dc, shot, card.thumbnail.data(), card.thumb_w,
+                        card.thumb_h);
       } else {
         HBRUSH ground = ::CreateSolidBrush(palette.card);
         ::FillRect(dc, &shot, ground);
@@ -340,9 +342,17 @@ class Overview : public PhiPanel {
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE);
       RECT footer = card.bounds;
       footer.top = shot.bottom + Scaled(4);
-      RECT icon_rc = {footer.left + Scaled(8), footer.top,
-                      footer.left + Scaled(24), footer.bottom - Scaled(6)};
-      if (!card.favicon.empty()) {
+      // A square 16 dip slot centred where the old 16 x 20 box was: the
+      // GDI stretch into a taller box squashed the icon and blocked it up.
+      const int icon_mid = (footer.top + footer.bottom - Scaled(6)) / 2;
+      const int icon_px = Scaled(16);
+      RECT icon_rc = {footer.left + Scaled(8), icon_mid - icon_px / 2,
+                      footer.left + Scaled(8) + icon_px,
+                      icon_mid - icon_px / 2 + icon_px};
+      if (!card.favicon.empty() &&
+          !PhiDrawBgra(dc,
+                       PhiFaviconDrawRect(icon_rc, card.fav_w, card.fav_h),
+                       card.favicon.data(), card.fav_w, card.fav_h)) {
         PhiBlendBgra(dc, icon_rc, card.favicon.data(), card.fav_w,
                      card.fav_h);
       }

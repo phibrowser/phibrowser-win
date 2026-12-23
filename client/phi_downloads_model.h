@@ -78,8 +78,16 @@ std::wstring PhiFormatDownloadBytes(double bytes);
 std::wstring PhiFormatDownloadRelative(double unix_seconds);
 
 // The icon the shell shows for `path`'s type, from the system image list
-// nearest `px` (32, 48), not a 32 px icon stretched. Caller destroys it.
+// nearest `px` (32, 48, or the 256 px jumbo list above 48 — a 40 dip icon
+// is 80 px at 200 %), not a 32 px icon stretched. Caller destroys it.
 HICON PhiShellIconForPath(const std::wstring& path, int px);
+
+// `icon` as premultiplied, top-down BGRA (32 bpp icons keep their alpha;
+// older ones take their AND mask); false when it cannot be read.
+bool PhiIconToBgra(HICON icon,
+                   std::vector<unsigned char>* bgra,
+                   int* width,
+                   int* height);
 
 // Per-extension cache of the shell icons at one size; owns the handles.
 class PhiDownloadIconCache {
@@ -91,15 +99,26 @@ class PhiDownloadIconCache {
 
   // The icon for `path`'s extension at `px`; null when the shell has none.
   HICON IconFor(const std::wstring& path, int px);
-  // Draws it centred in `rect` at the image list's own size when that is
-  // within a pixel or two of `px` (a GDI stretch of an icon is
-  // nearest-neighbour, and blurs or jags it).
+  // Draws it centred in `rect`: at the image list's own size when that is
+  // within a pixel or two of `px`, otherwise its pixels resampled to `px`
+  // with high-quality filtering (a GDI stretch of an icon is
+  // nearest-neighbour, and jags it).
   void Draw(HDC dc, const RECT& rect, const std::wstring& path, int px);
   // Drops every icon (a dpi change picked them for the old size).
   void Clear();
 
  private:
-  std::map<std::wstring, HICON> icons_;
+  struct Entry {
+    HICON icon = nullptr;
+    // The icon's pixels, read once on the first resampled draw.
+    std::vector<unsigned char> bgra;
+    int width = 0;
+    int height = 0;
+  };
+  // Keyed by extension and image list: a popover row (30 dip) and a
+  // Library row (40 dip) ask for different lists at the same scale.
+  Entry* EntryFor(const std::wstring& path, int px);
+  std::map<std::wstring, Entry> icons_;
 };
 
 // Puts `text` on the clipboard as CF_UNICODETEXT, owned by `owner`.

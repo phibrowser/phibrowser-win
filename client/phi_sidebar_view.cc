@@ -1975,6 +1975,29 @@ void PhiSidebarView::Rebuild() {
       *fw = w;
       *fh = h;
     }
+    // The live icon is 32 px at most (Chromium keeps the 1x and 2x frames
+    // only), and a row draws up to 16 pt: 48 px at 300 %. Only when the
+    // live icon is smaller than that is the history icon (up to 64 px)
+    // asked for, and it takes the live one's place only while it is the
+    // same picture (PHI-2554's rule: a badge the page drew still shows).
+    if (!favicon->empty() && (*fw < Scaled(16) || *fh < Scaled(16)) &&
+        !tab.url.empty()) {
+      int hw = 0, hh = 0;
+      const unsigned char* history = framework_->FaviconForUrlBgra(
+          browser.value, tab.url.c_str(), &hw, &hh);
+      if (history && hw > *fw && hh > 0) {
+        // SAFETY: FaviconForUrlBgra reports the dimensions of the buffer
+        // it just returned (scratch, valid until its next call: copied).
+        const auto copy = UNSAFE_BUFFERS(base::span<const unsigned char>(
+            history, static_cast<size_t>(hw) * static_cast<size_t>(hh) * 4));
+        std::vector<unsigned char> sharp(copy.begin(), copy.end());
+        if (PhiFaviconLooksSame(sharp, hw, hh, *favicon, *fw, *fh)) {
+          *favicon = std::move(sharp);
+          *fw = hw;
+          *fh = hh;
+        }
+      }
+    }
   };
   const auto make_row = [&](const SidebarContentNode& node) {
     TabRow row;
@@ -2844,7 +2867,17 @@ void PhiSidebarView::RebuildShortcuts(const PhiSidebarRects& layout,
     // just returned (scratch, valid until its next call: copied here).
     const auto copy =
         UNSAFE_BUFFERS(base::span<const unsigned char>(pixels, bytes));
-    bgra->assign(copy.begin(), copy.end());
+    std::vector<unsigned char> live(copy.begin(), copy.end());
+    // PHI-2554: the live icon is often only 16 px, the stored or history
+    // one up to 64 px, and the cell draws at 18 pt (27 px at 150 %): the
+    // small one upscaled is blurry. While the live icon is the same picture
+    // as the larger one, the larger one stays; once the page changes its
+    // icon (an unread badge, PHI-2009) the live one is drawn.
+    if (w < *width &&
+        PhiFaviconLooksSame(*bgra, *width, *height, live, w, h)) {
+      return;
+    }
+    *bgra = std::move(live);
     *width = w;
     *height = h;
   };

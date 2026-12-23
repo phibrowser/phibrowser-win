@@ -14,6 +14,7 @@
 
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
+#include "base/strings/utf_string_conversions.h"
 #include "client/phi_app_model.h"
 #include "client/phi_dwrite.h"
 #include "client/phi_i18n.h"
@@ -1970,11 +1971,13 @@ PhiDragBitmap PhiSidebarDragSession::BuildDragRow(int width, int height) {
   const int mid = height / 2;
   const int slot_px = Scaled(shell_metrics::kFaviconSlot);
   const int icon_px = Scaled(sidebar_metrics::kFaviconSize);
+  // Top + size, not mid +- size/2: an odd pixel size (14 pt = 21 px at
+  // 150 %) made a 21 x 20 rect, a non-square resample of the favicon.
   const RECT slot = {Scaled(6), mid - slot_px / 2, Scaled(6) + slot_px,
-                     mid + slot_px / 2};
+                     mid - slot_px / 2 + slot_px};
   const RECT icon = {slot.left + (slot_px - icon_px) / 2, mid - icon_px / 2,
                      slot.left + (slot_px - icon_px) / 2 + icon_px,
-                     mid + icon_px / 2};
+                     mid - icon_px / 2 + icon_px};
   bool drawn = false;
   if (!row.favicon.empty() && row.favicon_width > 0 &&
       row.favicon_height > 0) {
@@ -2169,6 +2172,35 @@ PhiDragCard PhiSidebarDragSession::BuildDragCard() {
       out->height = height;
     }
   };
+  // A tab row holds the live icon, often only 16 px, and the card draws it
+  // in a 28 pt box (56 px at 200 %). The history icon (up to 64 px) takes
+  // its place while it is the same picture (PHI-2554's rule, so a badge the
+  // page added still shows).
+  const auto sharpen_favicon = [&](const std::wstring& page_url,
+                                   PhiDragBitmap* out) {
+    if (!framework_ || !browser.valid() || page_url.empty() ||
+        out->bgra.empty()) {
+      return;
+    }
+    int width = 0;
+    int height = 0;
+    const unsigned char* pixels = framework_->FaviconForUrlBgra(
+        browser.value, base::WideToUTF8(page_url).c_str(), &width, &height);
+    if (!pixels || width <= out->width || height <= 0) {
+      return;
+    }
+    // SAFETY: FaviconForUrlBgra reports the dimensions of the buffer it
+    // just returned (scratch, valid until its next call: copied here).
+    const auto copy = UNSAFE_BUFFERS(base::span<const unsigned char>(
+        pixels, static_cast<size_t>(width) * static_cast<size_t>(height) * 4));
+    std::vector<unsigned char> history(copy.begin(), copy.end());
+    if (PhiFaviconLooksSame(history, width, height, out->bgra, out->width,
+                            out->height)) {
+      out->bgra = std::move(history);
+      out->width = width;
+      out->height = height;
+    }
+  };
   TabId tab_a;
   TabId tab_b;
   switch (kind_) {
@@ -2181,6 +2213,7 @@ PhiDragCard PhiSidebarDragSession::BuildDragCard() {
       card.a.title = row.title;
       copy_favicon(row.favicon, row.favicon_width, row.favicon_height,
                    &card.a.favicon);
+      sharpen_favicon(row.url, &card.a.favicon);
       if (row.b_index >= 0) {
         card.split = true;
         card.stacked = shell_->SidebarSplitIsStacked(row.id);
@@ -2188,6 +2221,7 @@ PhiDragCard PhiSidebarDragSession::BuildDragCard() {
         card.b.title = row.b_title;
         copy_favicon(row.b_favicon, row.b_favicon_width, row.b_favicon_height,
                      &card.b.favicon);
+        sharpen_favicon(row.b_url, &card.b.favicon);
       }
       break;
     }
