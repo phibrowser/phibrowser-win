@@ -2023,9 +2023,15 @@ class Editor : public PhiPanel {
     brush->SetColor(selected ? Ink(p.on_accent)
                              : Ink(p.label, enabled ? 1.0f : 0.35f));
     draw();
-    AddHit(box, key, name, selected ? PhiHitRole::kToggle : PhiHitRole::kButton,
-           selected, enabled);
+    // The crop's Apply is filled as the primary action, yet stays a button
+    // for assistive technology (PHI-2540 #138).
+    AddHit(box, key, name,
+           selected && !next_is_action_ ? PhiHitRole::kToggle
+                                        : PhiHitRole::kButton,
+           selected && !next_is_action_, enabled);
+    next_is_action_ = false;
   }
+  bool next_is_action_ = false;
 
   void PaintChrome(ID2D1SolidColorBrush* brush) {
     const PhiPalette& p = palette();
@@ -2094,7 +2100,11 @@ class Editor : public PhiPanel {
       const RECT apply = {x, y, x + crop_w_apply_, y + b};
       const bool can_apply = crop_ && crop_->width() >= 1 &&
                              crop_->height() >= 1 && drag_ == Drag::kNone;
-      Button(brush, apply, kHitCropApply, PhiStr("browser.screenshot.applyCrop"),
+      next_is_action_ = true;
+      Button(brush, apply, kHitCropApply,
+             can_apply ? std::wstring(PhiStr("browser.screenshot.applyCrop")) + L" (" +
+                             crop_label + L")"
+                       : std::wstring(PhiStr("browser.screenshot.applyCrop")),
              can_apply, can_apply, [&] {
                Text(brush, PhiStr("browser.screenshot.applyCrop"), apply, fs,
                     true);
