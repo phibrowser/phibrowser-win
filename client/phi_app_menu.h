@@ -476,6 +476,7 @@ class PhiAppMenu {
 
   RAW_PTR_EXCLUSION PhiAppMenuShell* const services_;  // Owns this.
   PhiMenuRowStore rows_;
+  PhiMenuRow* zoom_info_ = nullptr;  // Zoom's read-out row (PHI-2540 #159).
   // The Undo / Redo rows, relabelled on every open.
   RAW_PTR_EXCLUSION PhiMenuRow* undo_row_ = nullptr;
   RAW_PTR_EXCLUSION PhiMenuRow* redo_row_ = nullptr;

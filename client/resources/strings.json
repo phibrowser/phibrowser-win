@@ -2841,6 +2841,18 @@
    "zh-Hans": "缩放",
    "zh-Hant": "縮放"
   },
+  "appMenu.zoomCurrent": {
+   "de": "Zoom: {0} %",
+   "en": "Zoom: {0}%",
+   "es": "Zoom: {0} %",
+   "fr": "Zoom : {0} %",
+   "ja": "ズーム: {0}%",
+   "ko": "확대/축소: {0}%",
+   "nl": "Zoom: {0}%",
+   "pt-BR": "Zoom: {0}%",
+   "zh-Hans": "缩放：{0}%",
+   "zh-Hant": "縮放：{0}%"
+  },
   "appMenu.zoomIn": {
    "de": "Vergrößern\tCtrl++",
    "en": "Zoom in\tCtrl++",

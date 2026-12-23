@@ -1745,6 +1745,11 @@
     "zh-Hant": "縮放"
    }
   },
+  "appMenu.zoomCurrent": {
+   "comment": "Zoom submenu's read-only first row: the active tab's zoom percent (PHI-2540 #159).",
+   "en": "Zoom: {0}%",
+   "translations": {"de": "Zoom: {0} %", "es": "Zoom: {0} %", "fr": "Zoom : {0} %", "ja": "ズーム: {0}%", "ko": "확대/축소: {0}%", "nl": "Zoom: {0}%", "pt-BR": "Zoom: {0}%", "zh-Hans": "缩放：{0}%", "zh-Hant": "縮放：{0}%"}
+  },
   "appMenu.zoomIn": {
    "comment": "appMenu — the ⋯ Settings-and-more flyout (docs/windows-native-ui.md §3.1); \"\\t<chord>\" is the right-aligned shortcut. Translations authored for Windows (impl log D14).",
    "en": "Zoom in\tCtrl++",

@@ -257,8 +257,7 @@ struct TabSnapshotView {
   // Appended (ABI 7, the Mac's isCurrentlyAudible / audioMutePublisher):
   // `audible` is Chromium's debounced "recently audible" (the tab strip's
   // speaker icon: it holds ~2 s after the sound stops); `audio_muted` is tab
-  // mute OR the media session's element mute (SetTabAudioMutedById may take
-  // either). A change of either is a WindowChangeReason::kAudio push.
+  // mute. A change of either is a WindowChangeReason::kAudio push.
   bool audible = false;
   bool audio_muted = false;
   // Appended (ABI 12, the Mac's TabMetadata.url): the address the tab is
@@ -2017,8 +2016,8 @@ class PHI_ABI_INTERFACE PhiFramework {
   // picture-in-picture.
   virtual void SetMediaControlsEnabled(bool enabled) = 0;
   // A JSON array, one object per watched tab with a controllable session:
-  // windowId, tabId, token, sourceToken, title, artist, playing, muted (the
-  // sole player's element mute), sourceSilent, canSetMute, tabMuted,
+  // windowId, tabId, token, sourceToken, title, artist, playing, muted (tab
+  // mute), sourceSilent, canSetMute, tabMuted,
   // canSetVolume, volume (only after ReadMediaSessionVolume), volumePending,
   // canPlay, canPause, canSeek, currentTime (extrapolated to now),
   // playbackRate, duration (finite only), canPreviousTrack, canNextTrack,
@@ -2052,17 +2051,14 @@ class PHI_ABI_INTERFACE PhiFramework {
   virtual bool SetMediaSessionVolume(int tab_id,
                                      double volume,
                                      const char* expected_token) = 0;
-  // Mutes the session's single player without touching tab mute or the
-  // element volume. Needs canSetMute.
+  // Sets tab mute; the session and element volume are kept.
   virtual bool SetMediaSessionMuted(int tab_id,
                                     bool muted,
                                     const char* expected_token) = 0;
 
   // --- Tab mute (ABI 7) ------------------------------------------------------
   // The Mac's Tab.toggleAudioMuted for one tab, made idempotent: brings the
-  // tab's TabSnapshotView::audio_muted to `muted`. Muting a tab whose media
-  // session can mute its player mutes that player (the Mini Player keeps the
-  // session); otherwise, and for every unmute, it is Chromium's tab mute.
+  // tab's TabSnapshotView::audio_muted to `muted` with Chromium's tab mute.
   // True when the tab resolved (already in that state included); the new
   // state arrives as a kAudio OnWindowChanged.
   virtual bool SetTabAudioMutedById(int64_t window_id,
@@ -2375,6 +2371,12 @@ class PHI_ABI_INTERFACE PhiFramework {
   // those profiles even beside their blank startup windows, and the guard
   // does not apply to it.
   virtual bool CanRestoreSkippedSession() = 0;
+
+  // --- The page zoom of a tab (ABI 21, PHI-2540 #159) -----------------------
+  // The zoom level `tab_id` shows, as the percentage Chromium's zoom bubble
+  // prints (100 = default, 110, 125, ...), so a menu can name the current
+  // scale. -1 for an unknown window or tab.
+  virtual int TabZoomPercentById(int64_t window_id, int tab_id) = 0;
 };
 
 // --- In-process DevTools transport (docs/architecture-review.md §3.7) ----
@@ -2445,7 +2447,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 20;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 21;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework

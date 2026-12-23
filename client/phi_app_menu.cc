@@ -270,6 +270,10 @@ void PhiAppMenu::BuildStatic() {
   row(root_, kCmdQuit, "appMenu.exit", fluent::kPowerButton);
 
   // Zoom ▸ (impl log D7: a submenu, not Chrome's inline row).
+  // The page's current scale, read out first (PHI-2540 #159); its text is set
+  // each time the submenu opens.
+  zoom_info_ = rows_.AppendCommand(zoom_, 0, std::wstring(), nullptr, false);
+  rows_.AppendSeparator(zoom_);
   row(zoom_, kCmdZoomIn, "appMenu.zoomIn", fluent::kZoomIn, false);
   row(zoom_, kCmdZoomOut, "appMenu.zoomOut", fluent::kZoomOut, false);
   row(zoom_, kCmdActualSize, "appMenu.actualSize", nullptr, false);
@@ -381,7 +385,21 @@ void PhiAppMenu::OnMenuOpening(HMENU menu) {
     RefreshTools();
   } else if (menu == help_) {
     RefreshHelp();
-  } else if (menu != zoom_) {
+  } else if (menu == zoom_) {
+    // The active tab's zoom, which the bubble shows for a moment only.
+    int percent = -1;
+    const BrowserId window = services_->MenuActiveBrowser();
+    const TabId tab = services_->MenuActiveTab();
+    if (services_->MenuFramework() && window.valid() && tab.valid()) {
+      percent = services_->MenuFramework()->TabZoomPercentById(window.value,
+                                                               tab.value);
+    }
+    if (zoom_info_) {
+      zoom_info_->label =
+          PhiStrF("appMenu.zoomCurrent",
+                  {std::to_wstring(percent < 0 ? 100 : percent)});
+    }
+  } else {
     return;  // A nested submenu; its parent's open already refreshed it.
   }
   RefreshChromiumCommands();
