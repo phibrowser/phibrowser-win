@@ -2188,8 +2188,12 @@ class Editor : public PhiPanel {
     for (int i = 0; i < 6; ++i) {
       const RECT box = {x, y, x + sw, y + sw};
       const uint32_t c = kPhiScreenshotSwatches[i];
-      Button(brush, box, kHitSwatch + i, PhiStr("browser.screenshot.color"),
-             false, true, [&] {
+      static constexpr const char* kColorNames[6] = {
+          "browser.screenshot.colorRed",   "browser.screenshot.colorYellow",
+          "browser.screenshot.colorGreen", "browser.screenshot.colorBlue",
+          "browser.screenshot.colorBlack", "browser.screenshot.colorWhite"};
+      Button(brush, box, kHitSwatch + i, PhiStr(kColorNames[i]),
+             c == current, true, [&] {
                const D2D1_ELLIPSE dot = D2D1::Ellipse(
                    D2D1::Point2F((box.left + box.right) / 2.0f,
                                  (box.top + box.bottom) / 2.0f),
@@ -2220,8 +2224,9 @@ class Editor : public PhiPanel {
       // The Mac's numbers on the buttons; what they apply is scaled.
       const bool on = std::abs(value * unit_ - size) < 0.01;
       Button(brush, box, kHitSize + i,
-             PhiStr(text ? "browser.screenshot.textSize"
-                         : "browser.screenshot.width"),
+             PhiStrF(text ? "browser.screenshot.textSizeValue"
+                          : "browser.screenshot.widthValue",
+                     {std::to_wstring(static_cast<int>(value))}),
              on, true, [&] {
                if (text) {
                  Text(brush, std::to_wstring(static_cast<int>(value)), box,

@@ -12170,6 +12170,46 @@
    "comment": "Mac key (translations by key); page screenshots (docs/page-screenshots.md): editor toolbar or menu label",
    "en": "Text Size"
   },
+  "browser.screenshot.colorRed": {
+   "comment": "Annotation editor accessible name (PHI-2540 #135).",
+   "en": "Red",
+   "translations": {"de": "Rot", "es": "Rojo", "fr": "Rouge", "ja": "赤", "ko": "빨강", "nl": "Rood", "pt-BR": "Vermelho", "zh-Hans": "红色", "zh-Hant": "紅色"}
+  },
+  "browser.screenshot.colorYellow": {
+   "comment": "Annotation editor accessible name (PHI-2540 #135).",
+   "en": "Yellow",
+   "translations": {"de": "Gelb", "es": "Amarillo", "fr": "Jaune", "ja": "黄", "ko": "노랑", "nl": "Geel", "pt-BR": "Amarelo", "zh-Hans": "黄色", "zh-Hant": "黃色"}
+  },
+  "browser.screenshot.colorGreen": {
+   "comment": "Annotation editor accessible name (PHI-2540 #135).",
+   "en": "Green",
+   "translations": {"de": "Grün", "es": "Verde", "fr": "Vert", "ja": "緑", "ko": "초록", "nl": "Groen", "pt-BR": "Verde", "zh-Hans": "绿色", "zh-Hant": "綠色"}
+  },
+  "browser.screenshot.colorBlue": {
+   "comment": "Annotation editor accessible name (PHI-2540 #135).",
+   "en": "Blue",
+   "translations": {"de": "Blau", "es": "Azul", "fr": "Bleu", "ja": "青", "ko": "파랑", "nl": "Blauw", "pt-BR": "Azul", "zh-Hans": "蓝色", "zh-Hant": "藍色"}
+  },
+  "browser.screenshot.colorBlack": {
+   "comment": "Annotation editor accessible name (PHI-2540 #135).",
+   "en": "Black",
+   "translations": {"de": "Schwarz", "es": "Negro", "fr": "Noir", "ja": "黒", "ko": "검정", "nl": "Zwart", "pt-BR": "Preto", "zh-Hans": "黑色", "zh-Hant": "黑色"}
+  },
+  "browser.screenshot.colorWhite": {
+   "comment": "Annotation editor accessible name (PHI-2540 #135).",
+   "en": "White",
+   "translations": {"de": "Weiß", "es": "Blanco", "fr": "Blanc", "ja": "白", "ko": "흰색", "nl": "Wit", "pt-BR": "Branco", "zh-Hans": "白色", "zh-Hant": "白色"}
+  },
+  "browser.screenshot.textSizeValue": {
+   "comment": "Annotation editor accessible name (PHI-2540 #135).",
+   "en": "Text size {0}",
+   "translations": {"de": "Textgröße {0}", "es": "Tamaño de texto {0}", "fr": "Taille du texte {0}", "ja": "文字サイズ {0}", "ko": "텍스트 크기 {0}", "nl": "Tekstgrootte {0}", "pt-BR": "Tamanho do texto {0}", "zh-Hans": "文字大小 {0}", "zh-Hant": "文字大小 {0}"}
+  },
+  "browser.screenshot.widthValue": {
+   "comment": "Annotation editor accessible name (PHI-2540 #135).",
+   "en": "Width {0}",
+   "translations": {"de": "Breite {0}", "es": "Grosor {0}", "fr": "Épaisseur {0}", "ja": "太さ {0}", "ko": "두께 {0}", "nl": "Dikte {0}", "pt-BR": "Espessura {0}", "zh-Hans": "粗细 {0}", "zh-Hant": "粗細 {0}"}
+  },
   "browser.screenshot.width": {
    "comment": "Mac key (translations by key); page screenshots (docs/page-screenshots.md): editor toolbar or menu label",
    "en": "Width"
