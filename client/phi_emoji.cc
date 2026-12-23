@@ -188,8 +188,65 @@ std::string StripVariationSelectors(const std::string& text) {
 }
 
 // A catalog id ("phi-icon-mail") or a legacy numbered one ("phi-icon-22")
-// as the canonical catalog id, or empty. The Mac matched legacy numbers by
-// shape: the first 47 pictograms count down from 47, the map is 48.
+// as the canonical catalog id, or empty. Releases before the semantic
+// catalog stored the first 48 pictograms by number; the picker has been
+// reordered by category since (Mac 9a989a0b), so the numbers keep their
+// artwork through this table, which is the Mac's `legacyNumber` list.
+struct LegacyIcon {
+  int number;
+  const char* id;
+};
+constexpr LegacyIcon kLegacyIcons[] = {
+    {1, "phi-icon-rss"},
+    {2, "phi-icon-identification"},
+    {3, "phi-icon-server"},
+    {4, "phi-icon-database"},
+    {5, "phi-icon-film"},
+    {6, "phi-icon-music-note"},
+    {7, "phi-icon-device-mobile"},
+    {8, "phi-icon-paper-airplane"},
+    {9, "phi-icon-table"},
+    {10, "phi-icon-beaker"},
+    {11, "phi-icon-cake"},
+    {12, "phi-icon-truck"},
+    {13, "phi-icon-gift"},
+    {14, "phi-icon-academic-cap"},
+    {15, "phi-icon-cloud"},
+    {16, "phi-icon-search-circle"},
+    {17, "phi-icon-cube-transparent"},
+    {18, "phi-icon-chip"},
+    {19, "phi-icon-presentation-chart-line"},
+    {20, "phi-icon-play"},
+    {21, "phi-icon-md-library"},
+    {22, "phi-icon-view-grid-add"},
+    {23, "phi-icon-light-bulb"},
+    {24, "phi-icon-lightning-bolt"},
+    {25, "phi-icon-clipboard-list"},
+    {26, "phi-icon-qrcode"},
+    {27, "phi-icon-filter"},
+    {28, "phi-icon-cog"},
+    {29, "phi-icon-photograph"},
+    {30, "phi-icon-shield-exclamation"},
+    {31, "phi-icon-chart-pie"},
+    {32, "phi-icon-office-building"},
+    {33, "phi-icon-lock-closed"},
+    {34, "phi-icon-archive"},
+    {35, "phi-icon-briefcase"},
+    {36, "phi-icon-moon"},
+    {37, "phi-icon-ticket"},
+    {38, "phi-icon-credit-card"},
+    {39, "phi-icon-sparkles"},
+    {40, "phi-icon-sun"},
+    {41, "phi-icon-globe-alt"},
+    {42, "phi-icon-user"},
+    {43, "phi-icon-bell"},
+    {44, "phi-icon-chat"},
+    {45, "phi-icon-camera"},
+    {46, "phi-icon-color-swatch"},
+    {47, "phi-icon-mail"},
+    {48, "phi-icon-map"},
+};
+
 std::string CanonicalIconId(const std::string& id) {
   const std::vector<PhiCatalogIcon>& icons = PhiIconCatalogAll();
   for (const PhiCatalogIcon& icon : icons) {
@@ -207,11 +264,12 @@ std::string CanonicalIconId(const std::string& id) {
     return std::string();
   }
   const int legacy = std::stoi(number);
-  const int index = legacy == 48 ? 47 : 47 - legacy;
-  if (legacy < 1 || legacy > 48 || index >= static_cast<int>(icons.size())) {
-    return std::string();
+  for (const LegacyIcon& entry : kLegacyIcons) {
+    if (entry.number == legacy) {
+      return entry.id;
+    }
   }
-  return icons[index].id;
+  return std::string();
 }
 
 std::string IconIdForName(const std::string& name) {
