@@ -1320,6 +1320,8 @@ class PhiSidebarView {
   PhiLayoutMode multi_layout_mode_ = PhiLayoutMode::kBalanced;
 
   std::vector<TabRow> tabs_;
+  // Split id -> the pane that was active last (see Rebuild).
+  std::map<std::string, int> split_last_pane_;
   std::optional<PhiPalette> active_tab_page_palette_;
   // The model — what every live tab IS (docs/sidebar-architecture.md §4.5).
   // tabs_, pinned_ and bookmarks_ are paint/hit-test caches derived from it

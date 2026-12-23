@@ -2614,6 +2614,17 @@ void PhiSidebarView::Rebuild() {
       tabs_.push_back(std::move(row));
     }
   }
+  // Which pane of each split was in front last: Enter or a click on the row
+  // resumes it (PHI-2540 #124). Forgotten with the split.
+  for (const TabRow& row : tabs_) {
+    if (row.key.kind != SidebarKey::Kind::kSplit || row.PaneCount() < 2) {
+      continue;
+    }
+    const int pane = row.PaneOf(active_tab_id_);
+    if (pane >= 0) {
+      split_last_pane_[row.key.id] = pane;
+    }
+  }
   if (layout.horizontal_tabs) {
     // The "+" follows the last tab, centred on the strip's line — the tabs
     // run from tabs_top to the band's bottom edge, and the band's other
@@ -4007,9 +4018,17 @@ void PhiSidebarView::ActivateKey(const SidebarKey& key, bool toggle) {
       }
       return;
     case SidebarKey::Kind::kTab:
-    case SidebarKey::Kind::kSplit:
-      Apply(SidebarActivate{key, 0});
+    case SidebarKey::Kind::kSplit: {
+      int pane = 0;
+      if (key.kind == SidebarKey::Kind::kSplit) {
+        const auto last = split_last_pane_.find(key.id);
+        if (last != split_last_pane_.end()) {
+          pane = last->second;
+        }
+      }
+      Apply(SidebarActivate{key, pane});
       return;
+    }
     case SidebarKey::Kind::kNone:
       break;
   }
