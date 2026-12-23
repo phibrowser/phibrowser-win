@@ -5435,12 +5435,14 @@ void PhiCoordinator::TransferTabToSpace(PhiShellWindow* source,
                                         TabId tab,
                                         const std::string& space_id,
                                         bool move) {
-  // The tab's URL — the clone and cold-Space paths re-open it.
+  // The page address a re-open uses; its first page may not have committed.
+  const auto address_of = [](const phi_framework::TabSnapshot& live) {
+    return live.url.empty() ? live.visible_url : live.url;
+  };
   std::string url;
   if (const phi_framework::TabSnapshot* live =
           window_model_.FindTab(source_browser, tab)) {
-    // Its first page may not have committed yet.
-    url = live->url.empty() ? live->visible_url : live->url;
+    url = address_of(*live);
   }
   // A clone follows the same window-local routing as an opened URL. A move
   // can transfer the existing tab to an open browser in another slot.
@@ -5470,12 +5472,97 @@ void PhiCoordinator::TransferTabToSpace(PhiShellWindow* source,
     // Refused: a page cannot leave its profile, nor can a window lose its
     // last tab this way. Re-opened there by URL and closed here instead.
   }
-  if (url.empty()) {
-    return;
+  // The pages a re-open carries: the tab, or every pane of its split (a
+  // split moves whole, as on the Mac; one pane left behind would be orphaned).
+  struct Page {
+    TabId tab;
+    std::string url;
+    std::string title;
+  };
+  std::vector<Page> pages;
+  std::optional<phi_framework::SplitSnapshot> split;  // A copy: refreshes follow.
+  if (move) {
+    // A move closes the original, so read the strip as it is now: a tab that
+    // went with its split, or is closing already, must not be re-opened.
+    window_model_.Refresh(framework_, source_browser);
+    const phi_framework::TabSnapshot* live =
+        window_model_.FindTab(source_browser, tab);
+    if (!live) {
+      return;
+    }
+    // A pin- or bookmark-bound tab keeps its sidebar row: it never leaves
+    // by URL (the Mac does not move a pinned tab at all).
+    if (const auto* live_split = window_model_.SplitOfTab(source_browser, tab)) {
+      split = *live_split;
+    }
+    std::vector<TabId> panes = {tab};
+    if (split) {
+      panes = PhiSplitPanes(*split);
+    }
+    for (const TabId pane : panes) {
+      const phi_framework::TabSnapshot* snapshot =
+          window_model_.FindTab(source_browser, pane);
+      if (!snapshot || !snapshot->tag.empty() ||
+          address_of(*snapshot).empty()) {
+        return;  // Nothing opened, nothing closed: no state lost.
+      }
+      pages.push_back({pane, address_of(*snapshot), snapshot->title});
+    }
+  } else {
+    if (url.empty()) {
+      return;
+    }
+    pages.push_back({tab, url, std::string()});
   }
   if (target_browser.valid()) {
-    framework_->OpenTabBypassingSpaceRouting(target_browser.value,
-                                             url.c_str());
+    // A target the framework no longer knows (it closed meanwhile) cannot
+    // take a page: keep the source tab rather than close it for nothing.
+    if (move && !window_model_.Refresh(framework_, target_browser)) {
+      return;
+    }
+    bool as_split = false;
+    if (split && pages.size() >= 2) {
+      base::ListValue order;
+      base::ListValue keys;
+      for (const Page& page : pages) {
+        const std::string key = base::NumberToString(page.tab.value);
+        base::DictValue entry;
+        entry.Set("key", key);
+        entry.Set("url", page.url);
+        entry.Set("title", page.title);
+        order.Append(std::move(entry));
+        keys.Append(key);
+      }
+      base::ListValue fractions;
+      for (const double share : PhiSplitFractions(*split)) {
+        fractions.Append(share);
+      }
+      base::DictValue split_entry;
+      split_entry.Set("keys", std::move(keys));
+      split_entry.Set("fractions", std::move(fractions));
+      split_entry.Set("layout",
+                      split->layout == phi_framework::SplitLayout::kHorizontal
+                          ? "horizontal"
+                          : "vertical");
+      base::ListValue splits;
+      splits.Append(std::move(split_entry));
+      const auto json = [](const base::ListValue& list) {
+        std::string out;
+        base::JSONWriter::Write(list, &out);
+        return out;
+      };
+      const char* result = framework_->RestoreTabs(
+          target_browser.value, json(order).c_str(), "[]", json(splits).c_str());
+      std::optional<base::DictValue> made = base::JSONReader::ReadDict(
+          result ? result : "", base::JSON_PARSE_RFC);
+      as_split = made && !made->empty();
+    }
+    if (!as_split) {
+      for (const Page& page : pages) {
+        framework_->OpenTabBypassingSpaceRouting(target_browser.value,
+                                                 page.url.c_str());
+      }
+    }
     // Re-opened by URL, it is the target's active tab (PHI-2305).
     if (PhiShellWindow* target =
             registry_.ControllerForBrowser(target_browser)) {
@@ -5485,15 +5572,19 @@ void PhiCoordinator::TransferTabToSpace(PhiShellWindow* source,
   } else {
     // The routed-URL path opens a cold Space in the source slot for a user
     // window, even when the Space is already open in another slot.
-    url_router_->RouteUrlToSpace(space_id, url, source_browser);
+    for (const Page& page : pages) {
+      url_router_->RouteUrlToSpace(space_id, page.url, source_browser);
+    }
   }
   if (move) {
-    if (const auto undo = window_undo_.find(source->slot().value);
-        target_browser.valid() && undo != window_undo_.end() &&
-        undo->second.depth > 0) {
-      undo->second.closing.insert(tab.value);
+    const auto undo = window_undo_.find(source->slot().value);
+    for (const Page& page : pages) {
+      if (target_browser.valid() && undo != window_undo_.end() &&
+          undo->second.depth > 0) {
+        undo->second.closing.insert(page.tab.value);
+      }
+      framework_->CloseTabById(source_browser.value, page.tab.value);
     }
-    framework_->CloseTabById(source_browser.value, tab.value);
   }
   source->ScheduleRefresh();
 }
