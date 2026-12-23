@@ -10742,12 +10742,22 @@ void PhiShellWindow::DuplicateTabRow(BrowserId browser, const MenuRow& row) {
       return;
     }
   }
+  // A split goes through the fork's batch duplicate (ABI 15): every pane
+  // with its history, the split rebuilt as a split next to the original, the
+  // divider kept (PHI-2540 #65). The URL route below stays as the fallback.
+  if (row.merged && row.id.valid() && row.b_id.valid()) {
+    std::vector<TabId> panes = {row.id, row.b_id};
+    panes.insert(panes.end(), row.more_ids.begin(), row.more_ids.end());
+    if (framework_->DuplicateTabsByIds(browser, panes.data(),
+                                       static_cast<int>(panes.size()))) {
+      return;
+    }
+  }
   // A split duplicates as a fresh split (both panes), as on Mac — in the
   // same arrangement as the one it came from, right below the original
   // (the Mac's 7b31b645). Ids all the way: OpenTab answers with the stable
   // id, and the split is created in its axis rather than re-oriented after
-  // the fact. The panes reopen from their URLs: the fork's batch
-  // DuplicateTabs, which keeps history, is not in phi_framework_api.h.
+  // the fact. The panes reopen from their URLs (the fallback).
   const bool stacked = row.merged && SplitIsStacked(row.id);
   const TabId fresh_a =
       row.url.empty() ? TabId() : framework_->OpenTab(browser, row.url.c_str());
