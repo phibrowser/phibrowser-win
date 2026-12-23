@@ -200,6 +200,7 @@ struct PhiClearedTabsBatch {
     std::string group_id;
     // Pinned or bookmark-bound: such a row stays in the sidebar.
     std::string tag;
+    bool muted = false;  // Put back muted (PHI-2540 #162).
   };
   uint64_t serial = 0;
   // A tab multi-selection's Close Tabs / Ctrl+W / Close Other Tabs (the
@@ -320,7 +321,8 @@ inline PhiClearedTabsBatch PhiCaptureClearedTabs(
     batch.order.push_back(tab.id.value);
     if (batch.pending.count(tab.id.value)) {
       batch.pages.push_back(
-          {tab.id.value, tab.url, tab.title, tab.group_id, tab.tag});
+          {tab.id.value, tab.url, tab.title, tab.group_id, tab.tag,
+           tab.audio_muted});
       group_ids.insert(tab.group_id);
     }
   }

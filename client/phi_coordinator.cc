@@ -4076,6 +4076,10 @@ std::vector<int> PhiCoordinator::RestoreClearedTabs(
     restored.push_back(*now);
     aliases.AliasTab(id, *now);
     const auto page = pages.find(id);
+    if (page != pages.end() && page->second->muted) {
+      // The page was muted when it closed and comes back muted.
+      framework_->SetTabAudioMutedById(browser.value, *now, true);
+    }
     if (read_groups && page != pages.end() && !page->second->group_id.empty()) {
       const auto tab = std::ranges::find(after.tabs, TabId{*now}, &TabSnapshot::id);
       if (tab != after.tabs.end() && !tab->group_id.empty()) {
