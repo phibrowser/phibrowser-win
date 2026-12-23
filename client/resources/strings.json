@@ -16832,6 +16832,18 @@
    "zh-Hans": "关闭当前窗格",
    "zh-Hant": "關閉目前窗格"
   },
+  "sidebar.tabContextMenu.closeTabNamed": {
+   "de": "Tab schließen: {0}",
+   "en": "Close Tab: {0}",
+   "es": "Cerrar pestaña: {0}",
+   "fr": "Fermer l’onglet : {0}",
+   "ja": "タブを閉じる: {0}",
+   "ko": "탭 닫기: {0}",
+   "nl": "Tabblad sluiten: {0}",
+   "pt-BR": "Fechar aba: {0}",
+   "zh-Hans": "关闭标签页：{0}",
+   "zh-Hant": "關閉分頁：{0}"
+  },
   "sidebar.tabContextMenu.closeSplit": {
    "de": "Split schließen",
    "en": "Close Split",

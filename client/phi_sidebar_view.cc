@@ -1628,8 +1628,10 @@ void PhiSidebarView::PublishHits(const PhiSidebarRects& layout) {
     // The close box is its own button: a screen reader has to be able to
     // close a tab without simulating a click on a coordinate.
     add(row.close_box, kTabKey + static_cast<int>(i) + 0x800,
-        PhiStr(row.PaneCount() > 1 ? "sidebar.tabContextMenu.closeSplit"
-                                    : "app.closeTab"),
+        (row.title.empty() || row.PaneCount() > 1)
+            ? PhiStr(row.PaneCount() > 1 ? "sidebar.tabContextMenu.closeSplit"
+                                         : "app.closeTab")
+            : PhiStrF("sidebar.tabContextMenu.closeTabNamed", {row.title}),
         PhiHitRole::kButton, false);
   }
   if (new_tab_row_.right > new_tab_row_.left) {
