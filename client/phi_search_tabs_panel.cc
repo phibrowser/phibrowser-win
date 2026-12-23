@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -45,16 +46,20 @@ constexpr size_t kFilteredCap = 20;
 // One visible line of the palette: either a section header or an openable
 // result.
 struct Row {
-  enum class Kind { kHeader, kOpenTab, kPinned, kBookmark, kRecentlyClosed };
+  enum class Kind {
+    kHeader, kGroup, kOpenTab, kPinned, kBookmark, kRecentlyClosed
+  };
   Kind kind = Kind::kHeader;
   std::wstring title;
   std::wstring url;     // Dim, after the title.
   std::wstring detail;  // Right-aligned recency text.
+  std::wstring group_name;  // Also match members by their group's name.
   // Which of these means something depends on `kind`.
   int64_t tab_id = 0;
   int64_t window_id = 0;
   int64_t session_id = 0;
   std::string guid;
+  std::string group_id;
   std::string url_utf8;
 };
 
@@ -198,6 +203,7 @@ class Panel : public PhiPopover {
 
   // Reads every source ONCE at open; typing only re-filters.
   void FetchSources() {
+    groups_.clear();
     open_tabs_.clear();
     pinned_.clear();
     bookmarks_.clear();
@@ -205,6 +211,41 @@ class Panel : public PhiPopover {
     SidebarHost* host = controller_->sidebar_host();
     phi_framework::PhiFramework* framework = controller_->framework();
     const int64_t browser = controller_->active_browser_id().value;
+    std::map<int64_t, std::wstring> group_names;
+    const PhiWindowModel* model = controller_->model();
+    const auto* current = model ? model->Get(BrowserId{browser}) : nullptr;
+    if (model && current) {
+      for (BrowserId id : model->Browsers()) {
+        const auto* snapshot = model->Get(id);
+        if (!snapshot || snapshot->profile_id != current->profile_id ||
+            snapshot->incognito != current->incognito) {
+          continue;
+        }
+        for (const auto& group : snapshot->groups) {
+          if (group.title.empty()) {
+            continue;
+          }
+          const int count = static_cast<int>(std::count_if(
+              snapshot->tabs.begin(), snapshot->tabs.end(),
+              [&](const auto& tab) { return tab.group_id == group.id; }));
+          if (!count) {
+            continue;
+          }
+          Row row;
+          row.kind = Row::Kind::kGroup;
+          row.title = base::UTF8ToWide(group.title);
+          row.detail = PhiStrN("tabs.tabGroup.memberCount", count);
+          row.group_id = group.id;
+          row.window_id = id.value;
+          for (const auto& tab : snapshot->tabs) {
+            if (tab.group_id == group.id) {
+              group_names[tab.id.value] = row.title;
+            }
+          }
+          groups_.push_back(std::move(row));
+        }
+      }
+    }
     if (framework && browser) {
       std::optional<base::DictValue> data = base::JSONReader::ReadDict(
           framework->SearchTabsDataJson(browser), base::JSON_PARSE_RFC);
@@ -230,6 +271,10 @@ class Panel : public PhiPopover {
                 static_cast<int64_t>(d->FindDouble("tabId").value_or(0));
             row.window_id =
                 static_cast<int64_t>(d->FindDouble("windowId").value_or(0));
+            const auto group = group_names.find(row.tab_id);
+            if (group != group_names.end()) {
+              row.group_name = group->second;
+            }
             open_tabs_.push_back(std::move(row));
           }
         }
@@ -309,8 +354,9 @@ class Panel : public PhiPopover {
       if (added >= cap) {
         break;
       }
-      if (!query.empty() && !Matches(Lower(row.title + L" " + row.url),
-                                     query)) {
+      if (!query.empty() &&
+          !Matches(Lower(row.title + L" " + row.url + L" " + row.group_name),
+                   query)) {
         continue;
       }
       if (added == 0) {
@@ -327,6 +373,9 @@ class Panel : public PhiPopover {
   void BuildRows(const std::wstring& query) {
     rows_.clear();
     selected_ = -1;
+    if (!query.empty()) {
+      AppendSection(L"Groups", groups_, query);
+    }
     AppendSection(L"Open Tabs", open_tabs_, query);
     AppendSection(L"Pinned Tabs", pinned_, query);
     AppendSection(L"Bookmarks", bookmarks_, query);
@@ -359,8 +408,11 @@ class Panel : public PhiPopover {
         RECT bounds = {list.left, std::max<LONG>(y, list.top), list.right,
                        std::min<LONG>(y + height, list.bottom)};
         if (bounds.bottom > bounds.top) {
-          AddHit(bounds, static_cast<int>(i), rows_[i].title,
-                 PhiHitRole::kListItem,
+          const std::wstring name =
+              rows_[i].kind == Row::Kind::kGroup
+                  ? rows_[i].title + L" · " + rows_[i].detail
+                  : rows_[i].title;
+          AddHit(bounds, static_cast<int>(i), name, PhiHitRole::kListItem,
                  static_cast<int>(i) == selected_);
         }
       }
@@ -480,6 +532,13 @@ class Panel : public PhiPopover {
     phi_framework::PhiFramework* framework = controller->framework();
     const int64_t browser = controller->active_browser_id().value;
     switch (row.kind) {
+      case Row::Kind::kGroup:
+        if (framework && framework->SetTabGroupCollapsed(
+                             row.window_id, row.group_id.c_str(), false) &&
+            window_host) {
+          window_host->FocusWindowForBrowser(row.window_id);
+        }
+        break;
       case Row::Kind::kOpenTab:
         if (framework && framework->ActivateSearchTab(row.tab_id) &&
             window_host) {
@@ -785,6 +844,7 @@ class Panel : public PhiPopover {
   HBRUSH field_brush_ = nullptr;
   COLORREF field_brush_color_ = 0;
   std::vector<Row> open_tabs_;
+  std::vector<Row> groups_;
   std::vector<Row> pinned_;
   std::vector<Row> bookmarks_;
   std::vector<Row> recently_closed_;
