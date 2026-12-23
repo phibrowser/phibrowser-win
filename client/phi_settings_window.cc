@@ -8252,13 +8252,19 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
     show_agent_profiles_ = !show_agent_profiles_;
   } else if (item.action == "spaceprofile") {
     // The Profile ComboBox: a menu of the profiles, the bound one checked.
+    // The menu runs a nested message loop, so copy the row before the
+    // scheduled selection repaint can rebuild items_.
+    const std::string space_id = item.payload;
+    const RECT bounds = item.bounds;
+    SelectSpace(space_id, /*reveal=*/false);
+    ScheduleRebuild();
     HMENU menu = ::CreatePopupMenu();
     if (!menu) {
       return;
     }
     std::string bound;
     for (const PhiSpaceSummary& space : spaces_->Summaries()) {
-      if (space.id == item.payload) {
+      if (space.id == space_id) {
         bound = space.profile_id;
       }
     }
@@ -8269,7 +8275,7 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
           menu, MF_STRING | (profile.id == bound ? MF_CHECKED : 0), id++,
           PhiEscapeMenuText(base::UTF8ToWide(profile.name)).c_str());
     }
-    POINT anchor = {item.bounds.left, item.bounds.bottom};
+    POINT anchor = {bounds.left, bounds.bottom};
     ::ClientToScreen(hwnd(), &anchor);
     const UINT chosen = static_cast<UINT>(PhiTrackPopupMenu(
         menu, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, anchor.x,
@@ -8295,7 +8301,7 @@ void PhiSettingsWindow::Apply(const Item& item, int x) {
                      PhiStr(message),
                      PhiStr("app.changeSpaceProfileConfirmation.confirmButton"),
                      /*destructive=*/false)) {
-        host_->SetSpaceProfile(item.payload, target.id);
+        host_->SetSpaceProfile(space_id, target.id);
       }
     }
   } else if (item.action == "newspace") {
