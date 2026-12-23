@@ -452,7 +452,17 @@ class Panel : public PhiPopover {
     if (!query.empty()) {
       AppendSection(L"Groups", groups_, query);
     }
-    AppendSection(L"Open Tabs", open_tabs_, query);
+    std::vector<Row> ranked = open_tabs_;
+    if (query.find(L"://") != std::wstring::npos) {
+      const int64_t current = controller_->active_browser_id().value;
+      const auto rank = [&](const Row& row) {
+        return row.url == query ? (row.window_id == current ? 0 : 1) : 2;
+      };
+      std::stable_sort(ranked.begin(), ranked.end(), [&](const Row& a, const Row& b) {
+        return rank(a) < rank(b);
+      });
+    }
+    AppendSection(L"Open Tabs", ranked, query);
     AppendSection(L"Pinned Tabs", pinned_, query);
     AppendSection(L"Bookmarks", bookmarks_, query);
     AppendSection(L"Recently Closed", recently_closed_, query);
