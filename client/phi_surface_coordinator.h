@@ -218,6 +218,7 @@ class PhiSurfaceCoordinator {
   BrowserId PresentedPeek(BrowserId window_id) const;
   // That Peek's page window (PhiPeekPanel::browser_hwnd), or null.
   HWND PresentedPeekHwnd(BrowserId window_id) const;
+  HWND PresentedPeekControlsHwnd(BrowserId window_id) const;
   // A mouse button went down in `target`: when that is inside a reader over
   // a split pane other than the focused one, focus that pane (the Mac's
   // activateOriginPaneIfClicked) — Chromium's pane under the reader never

@@ -795,6 +795,25 @@ PhiMenuSpec PhiBuildTabAreaMenu(const PhiTabAreaMenuInputs& in) {
     layouts.push_back(std::move(item));
   }
   items.push_back(PhiMenuItem::Submenu(PhiStr("contextMenu.layout"), std::move(layouts)));
+  if (in.bottom_buttons) {
+    struct HeaderEntry { const char* id; const char* label; bool shown; bool offered; };
+    const HeaderEntry entries[] = {
+      {"back", "common.tabAreaContextMenu.topButtons.back", in.header_back, in.mode == PhiLayoutMode::kPerformance},
+      {"forward", "common.tabAreaContextMenu.topButtons.forward", in.header_forward, in.mode == PhiLayoutMode::kPerformance},
+      {"reload", "common.tabAreaContextMenu.topButtons.reload", in.header_reload, in.mode == PhiLayoutMode::kPerformance},
+      {"search", "common.tabAreaContextMenu.topButtons.searchTabs", in.header_search, in.mode == PhiLayoutMode::kBalanced},
+      {"sidebar", "common.tabAreaContextMenu.topButtons.sidebarToggle", in.header_sidebar, true},
+    };
+    std::vector<PhiMenuItem> buttons;
+    for (const auto& entry : entries) {
+      if (!entry.offered) continue;
+      PhiMenuItem item = PhiMenuItem::Command("area.headerButton", PhiStr(entry.label));
+      item.target.id = entry.id;
+      item.checked = entry.shown;
+      buttons.push_back(std::move(item));
+    }
+    items.push_back(PhiMenuItem::Submenu(PhiStr("common.tabAreaContextMenu.topButtonsSubmenu"), std::move(buttons)));
+  }
   // The menu's last entry either way.
   const auto append_bottom_buttons = [&] {
     if (in.toolbar_chat_offered) {

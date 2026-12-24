@@ -205,6 +205,11 @@ struct ShellLayoutInputs {
   // Collapsed AND not being drawn for the floating panel: the content card
   // widens to the left margin and the sidebar's bands are empty.
   bool sidebar_hidden = false;
+  bool header_sidebar = true;
+  bool header_search = true;
+  bool header_back = true;
+  bool header_forward = true;
+  bool header_reload = true;
   // The hosted child owns every pixel; every chrome rect stays empty.
   bool content_fullscreen = false;
   bool bookmark_bar = false;      // The bar takes the content's first band.
@@ -297,6 +302,11 @@ struct ShellLayoutInputs {
            a.client_height == b.client_height && a.dpi == b.dpi &&
            a.sidebar_dip == b.sidebar_dip &&
            a.sidebar_hidden == b.sidebar_hidden &&
+           a.header_sidebar == b.header_sidebar &&
+           a.header_search == b.header_search &&
+           a.header_back == b.header_back &&
+           a.header_forward == b.header_forward &&
+           a.header_reload == b.header_reload &&
            a.content_fullscreen == b.content_fullscreen &&
            a.bookmark_bar == b.bookmark_bar &&
            a.reader_offerable == b.reader_offerable &&

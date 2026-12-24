@@ -382,6 +382,11 @@ bool PhiPreferences::BottomBarShows(PhiBottomButton button) const {
       return settings_.top_bar_chat;
     case PhiBottomButton::kArchive:
       return settings_.bottom_bar_archive;
+    case PhiBottomButton::kHeaderSidebar: return settings_.header_sidebar;
+    case PhiBottomButton::kHeaderSearch: return settings_.header_search;
+    case PhiBottomButton::kHeaderBack: return settings_.header_back;
+    case PhiBottomButton::kHeaderForward: return settings_.header_forward;
+    case PhiBottomButton::kHeaderReload: return settings_.header_reload;
   }
   return true;
 }
@@ -710,6 +715,16 @@ void PhiPreferences::SetBottomBarShows(PhiBottomButton button, bool shown) {
                     ? &settings_.top_bar_chat
                 : button == PhiBottomButton::kArchive
                     ? &settings_.bottom_bar_archive
+                : button == PhiBottomButton::kHeaderSidebar
+                    ? &settings_.header_sidebar
+                : button == PhiBottomButton::kHeaderSearch
+                    ? &settings_.header_search
+                : button == PhiBottomButton::kHeaderBack
+                    ? &settings_.header_back
+                : button == PhiBottomButton::kHeaderForward
+                    ? &settings_.header_forward
+                : button == PhiBottomButton::kHeaderReload
+                    ? &settings_.header_reload
                     : &settings_.bottom_bar_feedback;
   if (*value == shown) {
     return;

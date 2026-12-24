@@ -317,6 +317,11 @@ struct PhiTabAreaMenuInputs {
   // the sidebar's bottom bar shows. Offered in the vertical layout only,
   // where the bar is.
   bool bottom_buttons = false;
+  bool header_sidebar = true;
+  bool header_search = true;
+  bool header_back = true;
+  bool header_forward = true;
+  bool header_reload = true;
   bool bottom_profile = true;
   bool bottom_downloads = true;
   bool bottom_archive = false;

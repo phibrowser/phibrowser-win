@@ -375,6 +375,7 @@ struct TabRow {
   int favicon_width = 0;
   int favicon_height = 0;
   bool active = false;
+  bool loading[4] = {};
   std::wstring title;
   // The page address, as the hover preview card's second line wants it.
   std::wstring url;
@@ -578,6 +579,7 @@ struct ShortcutRow {
   // closed cell has no tab and so is never dormant.
   bool unloaded = false;
   bool unloaded_b = false;
+  bool loading[4] = {};
   // A single bookmark row whose open tab is on a page other than the saved
   // one: a slash sits between the favicon and the title (the Mac's
   // NavigatedAwaySeparator, `e917b732`).
@@ -1323,6 +1325,7 @@ class PhiSidebarView {
   PhiLayoutMode multi_layout_mode_ = PhiLayoutMode::kBalanced;
 
   std::vector<TabRow> tabs_;
+  bool loading_timer_running_ = false;
   // Split id -> the pane that was active last (see Rebuild).
   std::map<std::string, int> split_last_pane_;
   std::optional<PhiPalette> active_tab_page_palette_;

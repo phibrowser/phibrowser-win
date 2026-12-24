@@ -158,6 +158,7 @@ void PhiAppMenu::Install(HWND shell) {
   bookmarks_ = ::CreatePopupMenu();
   extensions_ = ::CreatePopupMenu();
   zoom_ = ::CreatePopupMenu();
+  screenshots_ = ::CreatePopupMenu();
   layout_ = ::CreatePopupMenu();
   appearance_ = ::CreatePopupMenu();
   tools_ = ::CreatePopupMenu();
@@ -223,21 +224,17 @@ void PhiAppMenu::BuildStatic() {
     return r;
   };
   row(root_, kCmdNewTab, "appMenu.newTab", fluent::kAdd);
-  row(root_, kCmdSplitWithNewTab, "app.tabMenu.splitWithNewTab", fluent::kDockLeft,
+  row(tools_, kCmdSplitWithNewTab, "app.tabMenu.splitWithNewTab", fluent::kDockLeft,
       false);
   row(root_, kCmdNewWindow, "appMenu.newWindow", fluent::kNewWindow);
   row(root_, kCmdNewIncognitoWindow, "appMenu.newIncognitoWindow",
       fluent::kIncognito, false);
   // The Mac's File ▸ New Incognito Space (docs/incognito-space-port.md):
   // joins this window's Spaces, unlike the incognito window above it.
-  row(root_, kCmdNewIncognitoSpace, "appMenu.newIncognitoSpace", fluent::kIncognito);
+  row(tools_, kCmdNewIncognitoSpace, "appMenu.newIncognitoSpace", fluent::kIncognito);
   // The Mac's File ▸ Clear All Tabs, then its Edit ▸ Undo / Redo (the
   // cleanup history of the Space on screen).
-  row(root_, kCmdClearAllTabs, "appMenu.clearAllTabs", fluent::kDelete);
-  undo_row_ =
-      row(root_, kCmdUndoClearTabs, "appMenu.undoClearAllTabs", nullptr, false);
-  redo_row_ =
-      row(root_, kCmdRedoClearTabs, "appMenu.redoClearAllTabs", nullptr, false);
+  row(tools_, kCmdClearAllTabs, "appMenu.clearAllTabs", fluent::kDelete);
   rows_.AppendSeparator(root_);
   sub(root_, spaces_, "appMenu.spaces", fluent::kTabs);
   sub(root_, history_, "appMenu.history", fluent::kHistory);
@@ -248,17 +245,18 @@ void PhiAppMenu::BuildStatic() {
   sub(root_, zoom_, "appMenu.zoom", fluent::kZoomIn);
   // The Mac's File ▸ Capture Full Page / Capture Area…, just above Print
   // as there (docs/page-screenshots.md).
-  row(root_, kCmdCaptureFullPage, "app.fileMenu.copyFullPageScreenshot",
+  sub(root_, screenshots_, "browser.screenshot.fileName", fluent::kScreenshot);
+  row(screenshots_, kCmdCaptureFullPage, "app.fileMenu.copyFullPageScreenshot",
       fluent::kScreenshot, false);
-  row(root_, kCmdCaptureArea, "app.fileMenu.capturePageArea",
+  row(screenshots_, kCmdCaptureArea, "app.fileMenu.capturePageArea",
       fluent::kCaptureArea, false);
-  row(root_, kCmdPrint, "appMenu.print", fluent::kPrint, false);
-  row(root_, kCmdFind, "appMenu.findOnPage", fluent::kFind, false);
-  row(root_, kCmdToggleReader, "appMenu.readerView", fluent::kReadingMode);
+  row(tools_, kCmdPrint, "appMenu.print", fluent::kPrint, false);
+  row(tools_, kCmdFind, "appMenu.findOnPage", fluent::kFind, false);
+  row(tools_, kCmdToggleReader, "appMenu.readerView", fluent::kReadingMode);
   // The Mac's Library (its profile menu row; here the View area), under
   // the Mac's own title key.
   // ViewAll's grid, not Open Folio's book (fluent::kLibrary).
-  row(root_, kCmdLibrary, "library.navigation.title", fluent::kTaskView);
+  row(tools_, kCmdLibrary, "library.navigation.title", fluent::kTaskView);
   // Folio (docs/folio-port.md): the Mac's File ▸ Save to Folio / Open Folio.
   // RefreshRoot takes them out off the record and puts them back here.
   ShowFolioRows(PhiFolio::Enabled());
@@ -441,27 +439,27 @@ bool PhiAppMenu::CanReopenClosedTab() const {
 
 void PhiAppMenu::ShowFolioRows(bool shown) {
   const bool present =
-      ::GetMenuState(root_, kCmdSaveToFolio, MF_BYCOMMAND) != UINT(-1);
+      ::GetMenuState(tools_, kCmdSaveToFolio, MF_BYCOMMAND) != UINT(-1);
   if (present == shown) {
     return;
   }
   if (!shown) {
-    rows_.DeleteCommand(root_, kCmdSaveToFolio);
-    rows_.DeleteCommand(root_, kCmdOpenFolio);
+    rows_.DeleteCommand(tools_, kCmdSaveToFolio);
+    rows_.DeleteCommand(tools_, kCmdOpenFolio);
     return;
   }
-  UINT at = static_cast<UINT>(::GetMenuItemCount(root_));
-  for (int i = 0; i < ::GetMenuItemCount(root_); ++i) {
-    if (::GetMenuItemID(root_, i) == kCmdLibrary) {
+  UINT at = static_cast<UINT>(::GetMenuItemCount(tools_));
+  for (int i = 0; i < ::GetMenuItemCount(tools_); ++i) {
+    if (::GetMenuItemID(tools_, i) == kCmdLibrary) {
       at = static_cast<UINT>(i + 1);
       break;
     }
   }
-  rows_.InsertCommandAt(root_, at, kCmdSaveToFolio,
+  rows_.InsertCommandAt(tools_, at, kCmdSaveToFolio,
                         Label(kCmdSaveToFolio, "appMenu.saveToFolio"),
                         fluent::kSaveLocal)
       ->min_width_dip = kRootWidth;
-  rows_.InsertCommandAt(root_, at + 1, kCmdOpenFolio,
+  rows_.InsertCommandAt(tools_, at + 1, kCmdOpenFolio,
                         Label(kCmdOpenFolio, "appMenu.openFolio"),
                         fluent::kLibrary)
       ->min_width_dip = kRootWidth;
@@ -474,13 +472,23 @@ void PhiAppMenu::RefreshRoot() {
   ShowFolioRows(PhiFolio::Enabled() && !services_->MenuIncognito());
   SetEnabled(root_, kCmdSplitWithNewTab, services_->MenuCanSplitWithNewTab());
   SetEnabled(root_, kCmdClearAllTabs, services_->MenuCanClearAllTabs());
-  SetEnabled(root_, kCmdUndoClearTabs, services_->MenuCanUndoClearTabs());
-  SetEnabled(root_, kCmdRedoClearTabs, services_->MenuCanRedoClearTabs());
+  const auto history_row = [&](UINT id, bool shown, bool redo, PhiMenuRow*& slot) {
+    if (!shown && slot) {
+      rows_.DeleteCommand(tools_, id);
+      slot = nullptr;
+    } else if (shown && !slot) {
+      slot = rows_.InsertCommandAt(tools_, static_cast<UINT>(::GetMenuItemCount(tools_)),
+                                   id, services_->MenuUndoLabel(redo), nullptr);
+    }
+    if (slot) slot->label = PhiEscapeMenuText(services_->MenuUndoLabel(redo));
+  };
+  history_row(kCmdUndoClearTabs, services_->MenuCanUndoClearTabs(), false, undo_row_);
+  history_row(kCmdRedoClearTabs, services_->MenuCanRedoClearTabs(), true, redo_row_);
   // The window history's next step names the rows (the Mac's Edit menu).
-  if (undo_row_ && rows_.Find(root_, kCmdUndoClearTabs) == undo_row_) {
+  if (undo_row_ && rows_.Find(tools_, kCmdUndoClearTabs) == undo_row_) {
     undo_row_->label = PhiEscapeMenuText(services_->MenuUndoLabel(false));
   }
-  if (redo_row_ && rows_.Find(root_, kCmdRedoClearTabs) == redo_row_) {
+  if (redo_row_ && rows_.Find(tools_, kCmdRedoClearTabs) == redo_row_) {
     redo_row_->label = PhiEscapeMenuText(services_->MenuUndoLabel(true));
   }
   const bool can_capture = services_->MenuCanCapturePage();

@@ -247,6 +247,11 @@ struct PhiSettings {
   // The bottom bar's Archive button (Archived Tabs). Windows-only, so no Mac
   // key; off by default, as Auto Archive is.
   bool bottom_bar_archive = false;
+  bool header_sidebar = true;
+  bool header_search = true;
+  bool header_back = true;
+  bool header_forward = true;
+  bool header_reload = true;
   // The bottom bar's item order (the Mac's sidebarBottomBarOrder): item
   // names and the spacer, comma separated. Empty is the default order.
   std::string bottom_bar_order;
@@ -281,7 +286,7 @@ struct PhiSettings {
   // Appearance ▸ "Sidebar transparency", 0-100 %: how much of the Desktop
   // Acrylic backdrop shows through the sidebar's theme tint. 0 paints the
   // palette opaque; 20 is the Mac's 80 % overlay. Windows only.
-  int sidebar_transparency = 50;
+  int sidebar_transparency = 20;
   // Appearance ▸ "Transparent toolbars" (GitHub phibrowser/phibrowser-win#10):
   // the address row, the bookmark bar and comfortable's tab strip show the
   // same backdrop as the sidebar, at its transparency. Pages stay opaque.

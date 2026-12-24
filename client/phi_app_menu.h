@@ -489,6 +489,7 @@ class PhiAppMenu {
   HMENU bookmarks_ = nullptr;
   HMENU extensions_ = nullptr;
   HMENU zoom_ = nullptr;
+  HMENU screenshots_ = nullptr;
   HMENU layout_ = nullptr;
   HMENU appearance_ = nullptr;  // Layout ▸ Appearance.
   HMENU tools_ = nullptr;

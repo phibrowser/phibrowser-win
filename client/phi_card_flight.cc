@@ -194,8 +194,13 @@ void Paint(Flight& flight,
       static_cast<size_t>(width) * height));
   const bool snapshot = flight.snapshot_dc != nullptr;
   const double scrim = dimmed ? look.scrim_alpha : 0.0;
-  const uint32_t ground =
-      static_cast<uint32_t>(scrim * 255.0 + 0.5) << 24;  // Premultiplied black.
+  const auto scrim_pixel = [&](double alpha) {
+    return (static_cast<uint32_t>(alpha * 255.0 + 0.5) << 24) |
+           (static_cast<uint32_t>(GetRValue(look.scrim_color) * alpha + 0.5) << 16) |
+           (static_cast<uint32_t>(GetGValue(look.scrim_color) * alpha + 0.5) << 8) |
+           static_cast<uint32_t>(GetBValue(look.scrim_color) * alpha + 0.5);
+  };
+  const uint32_t ground = scrim_pixel(scrim);
   const uint32_t fill = 0xFF000000u | (GetRValue(look.fill) << 16) |
                         (GetGValue(look.fill) << 8) | GetBValue(look.fill);
   // Where the card and its shadow can reach; everything else is ground.
@@ -265,12 +270,13 @@ void Paint(Flight& flight,
                  (mix(GetGValue(look.fill), GetGValue(look.stroke)) << 8) |
                  mix(GetBValue(look.fill), GetBValue(look.stroke));
       }
-      // The card over its shadow over the dim, premultiplied (the two under
-      // it are black, so only their alphas count).
+      // The card over its black shadow and the coloured, premultiplied dim.
       const double under = shadow + (1.0 - shadow) * scrim;
       const double alpha = cover + (1.0 - cover) * under;
       const auto channel = [&](int shift) {
-        return static_cast<uint32_t>(((source >> shift) & 0xFF) * cover + 0.5);
+        const double dim = ((ground >> shift) & 0xFF) * (1.0 - shadow);
+        return static_cast<uint32_t>(((source >> shift) & 0xFF) * cover +
+                                     dim * (1.0 - cover) + 0.5);
       };
       pixel = (static_cast<uint32_t>(alpha * 255.0 + 0.5) << 24) |
               (channel(16) << 16) | (channel(8) << 8) | channel(0);
@@ -286,8 +292,7 @@ void Paint(Flight& flight,
         const double py = r - (y + 0.5);
         const double keep =
             std::clamp(0.5 - (std::sqrt(px * px + py * py) - r), 0.0, 1.0);
-        const uint32_t value =
-            static_cast<uint32_t>(scrim * keep * 255.0 + 0.5) << 24;
+        const uint32_t value = scrim_pixel(scrim * keep);
         pixels[static_cast<size_t>(y) * width + x] = value;
         pixels[static_cast<size_t>(y) * width + (width - 1 - x)] = value;
         pixels[static_cast<size_t>(height - 1 - y) * width + x] = value;

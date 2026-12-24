@@ -97,6 +97,7 @@ void PhiCaptionBand::SetCaptionHot(int code) {
 namespace {
 constexpr UINT_PTR kDrawerSlideTimer = 1;
 constexpr UINT_PTR kDrawerCloseTimer = 2;
+constexpr UINT_PTR kDrawerWatchTimer = 3;
 constexpr double kDrawerSlideMs = 140.0;
 constexpr UINT kDrawerCloseDelayMs = 450;
 
@@ -151,6 +152,7 @@ void PhiCaptionBand::SyncIsland() {
     island_ = ::CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE,
         wc.lpszClassName, L"Window controls", WS_CHILD,
         0, 0, 0, 0, shell_hwnd_, nullptr, wc.hInstance, this);
+    if (island_) ::SetTimer(island_, kDrawerWatchTimer, 100, nullptr);
   }
   if (!island_) return;
   if (rects.drawer_pinned != drawer_pinned_) {
@@ -329,10 +331,28 @@ LRESULT CALLBACK PhiCaptionBand::IslandProc(HWND hwnd, UINT msg,
     case WM_TIMER:
       if (wp == kDrawerSlideTimer) {
         self->StepDrawer();
+      } else if (wp == kDrawerWatchTimer) {
+        if (!::IsWindowVisible(hwnd)) break;
+        POINT pt = {};
+        RECT window = {};
+        const bool inactive = ::GetForegroundWindow() != self->shell_hwnd_;
+        const bool top_edge = ::GetCursorPos(&pt) &&
+            ::GetWindowRect(self->shell_hwnd_, &window) &&
+            pt.x >= window.left && pt.x < window.right &&
+            pt.y >= window.top &&
+            pt.y < window.top + self->shell_->CaptionScaled(8) &&
+            ::GetAncestor(::WindowFromPoint(pt), GA_ROOT) == self->shell_hwnd_;
+        if (inactive || top_edge) {
+          self->SetDrawerOpen(true);
+        } else if (!self->PointerOnIsland() && !self->pressed_caption_ &&
+                   !self->drawer_pinned_ && self->drawer_open_) {
+          self->SetDrawerOpen(false);
+        }
       } else if (wp == kDrawerCloseTimer) {
         ::KillTimer(hwnd, kDrawerCloseTimer);
         if (!self->PointerOnIsland() && !self->pressed_caption_ &&
-            !self->drawer_pinned_) {
+            !self->drawer_pinned_ &&
+            ::GetForegroundWindow() == self->shell_hwnd_) {
           self->SetDrawerOpen(false);
         }
       }
