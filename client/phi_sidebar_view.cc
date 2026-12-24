@@ -118,6 +118,7 @@ using sidebar_metrics::kGroupMemberLeadInset;
 using sidebar_metrics::kGroupMemberTrailInset;
 using sidebar_metrics::kHTabActiveMinWidth;
 using sidebar_metrics::kHTabActiveWidth;
+using sidebar_metrics::kHTabCornerRadius;
 using sidebar_metrics::kHTabGap;
 using sidebar_metrics::kHTabHeight;
 using sidebar_metrics::kHTabMinWidth;
@@ -2055,9 +2056,9 @@ void PhiSidebarView::Rebuild() {
   // they fit and shrink toward the minimum as more open. Fixed widths meant
   // the tabs past the edge were simply dropped — and the ACTIVE tab was
   // among them as soon as a fourth opened, which is not a strip at all.
-  // The active tab gives up its extra room first, then all of them shrink
-  // evenly; only below the active minimum does the active tab hold its
-  // width while the others go on to the floor (the Mac's rule, PHI-2115).
+  // Beyond the ideal width all of them shrink evenly; only below the active
+  // minimum does the active tab hold its width while the others go on to
+  // the floor (the Mac's rule, PHI-2115).
   StripWidths strip_widths{Scaled(kHTabWidth), Scaled(kHTabActiveWidth)};
   // The strip's group chips (the Mac's TabGroupChipView, placed by
   // TabStripLayoutEngine.layoutNormalWithGroups): a chip stands before each
@@ -2254,9 +2255,9 @@ void PhiSidebarView::Rebuild() {
       if (node.active) {
         active_item = static_cast<int>(items.size());
       }
-      // The active tab takes the wider slot while there is room for it —
-      // it is the one carrying the page; under pressure it shares evenly
-      // and then holds its minimum (SolveStripWidths).
+      // The active tab shares the same ideal width as the others; under
+      // pressure it shrinks evenly and then holds its minimum
+      // (SolveStripWidths).
       const int extra = (StripUnits(node) - 1) * strip_widths.rest;
       items.push_back(
           {&node, 0,
@@ -5891,14 +5892,15 @@ void PhiSidebarView::PaintBand(HDC dc,
       // rounds the bottom — that is the whole point of the merge.
       if (row.active) {
         PhiFillRoundedTop(dc, pill, row_palette.window_bg,
-                          Scaled(kCornerRadius));
+                          Scaled(kHTabCornerRadius));
       } else {
         if (row_multi_selected) {
           // A multi-selection member: the emphasized wash, as in the list.
           PhiFillRoundedTop(dc, pill, palette.hover_strong,
-                            Scaled(kCornerRadius));
+                            Scaled(kHTabCornerRadius));
         } else if (row_hovered || strip_lifted) {
-          PhiFillRoundedTop(dc, pill, palette.hover, Scaled(kCornerRadius));
+          PhiFillRoundedTop(dc, pill, palette.hover,
+                            Scaled(kHTabCornerRadius));
         }
         // The divider rides the tab's trailing edge, inset vertically so it
         // reads as a separator and not as a full-height rule.
@@ -6146,7 +6148,7 @@ void PhiSidebarView::PaintBand(HDC dc,
     }
     ::DeleteObject(ink);
     if (has_active) {
-      const int radius = Scaled(kCornerRadius);
+      const int radius = Scaled(kHTabCornerRadius);
       const int save = ::SaveDC(dc);
       ::IntersectClipRect(dc, active_bounds.left - 1, active_bounds.top - 1,
                           active_bounds.right + 1, line_y + 1);
@@ -6179,8 +6181,9 @@ void PhiSidebarView::PaintBand(HDC dc,
         ring.top += Scaled(kRowPad);
         ring.bottom -= Scaled(kRowPad);
       }
-      PhiStrokeRoundRectAA(dc, ring, Scaled(kCornerRadius), palette.accent,
-                           Scaled(2));
+      const int ring_radius =
+          Scaled(layout.horizontal_tabs ? kHTabCornerRadius : kCornerRadius);
+      PhiStrokeRoundRectAA(dc, ring, ring_radius, palette.accent, Scaled(2));
     }
   }
   if (layout.horizontal_tabs) {
@@ -6216,7 +6219,7 @@ void PhiSidebarView::PaintStripGroups(HDC dc,
   const int hover_index = shell_->SidebarHoverIndex();
   const int hovered_tab = hover_kind == HoverKind::kTab ? hover_index : -1;
   const std::string overview_group = PhiGroupOverview::OpenGroupId();
-  const int radius = Scaled(kCornerRadius);
+  const int radius = Scaled(kHTabCornerRadius);
   const int strip_bottom = layout.tabs_top + Scaled(kHTabHeight);
   // A tab drag in flight: the chips glide with their slots and each run's
   // underline follows its gliding members (the session's group slide); the

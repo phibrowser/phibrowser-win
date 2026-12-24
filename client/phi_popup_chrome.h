@@ -46,8 +46,8 @@ struct PhiPopupColors {
 
 // Resolves the ladder above for one appearance and accent.
 PhiPopupColors PhiPopupColorsFor(bool dark, COLORREF accent);
-// The app-wide answer: the appearance and accent of the palette registered
-// below, else the system appearance with the default accent.
+// The app-wide answer: the appearance of the palette registered below (else
+// the system appearance), with the Windows system accent.
 PhiPopupColors PhiPopupColorsNow();
 // The coordinator registers its live app palette once; every popup then
 // follows theme and appearance changes without being told.

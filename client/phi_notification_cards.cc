@@ -23,10 +23,10 @@ namespace {
 // The shared queue's depth (NotificationCardManager.maxQueueSize).
 constexpr size_t kMaxCards = 5;
 
-// NotificationMessageCardView's metrics, in DIP: the sidebar card is 275
-// wide, 10/8 padded, a 12 pt semibold title over up to three 12 pt lines,
-// 20 pt icon buttons, and an accent button row under it.
-constexpr int kCardWidth = 275;
+// NotificationMessageCardView's metrics, in DIP: the card is 220 wide
+// (the Mac overlay card), 10/8 padded, a 12 pt semibold title over up to
+// three 12 pt lines, 20 pt icon buttons, and an accent button row under it.
+constexpr int kCardWidth = 220;
 constexpr int kPadX = 10;
 constexpr int kPadY = 8;
 constexpr int kIconSize = 20;
@@ -42,8 +42,10 @@ constexpr int kMessageSize = 12;
 constexpr int kButtonSize = 11;
 constexpr int kGlyphSize = 10;
 constexpr int kMessageMaxLines = 3;
-// How far in from the owner's client corner the card sits.
-constexpr int kInset = 16;
+// The Mac overlay card's top-right placement: 36 from the top and 18 from
+// the trailing edge of the owner's client area.
+constexpr int kInsetTop = 36;
+constexpr int kInsetTrailing = 18;
 
 // MDL2 glyphs: ChromeClose, ChromeMinimize, ChevronLeft, ChevronRight.
 constexpr wchar_t kGlyphClose[] = L"\xE8BB";
@@ -91,7 +93,7 @@ class PhiNotificationCardView : public PhiPopover {
     return true;
   }
 
-  // Shows `card` (index `index` of `count`) in the owner's bottom-right
+  // Shows `card` (index `index` of `count`) in the owner's top-right
   // corner.
   void Render(const PhiNotificationCards::Card& card,
               size_t index,
@@ -122,10 +124,10 @@ class PhiNotificationCardView : public PhiPopover {
     }
     RECT client = {};
     ::GetClientRect(owner(), &client);
-    POINT corner = {client.right, client.bottom};
+    POINT corner = {client.right, client.top};
     ::ClientToScreen(owner(), &corner);
-    const LONG x = corner.x - Scaled(kInset) - size_.cx;
-    const LONG y = corner.y - Scaled(kInset) - size_.cy;
+    const LONG x = corner.x - Scaled(kInsetTrailing) - size_.cx;
+    const LONG y = corner.y + Scaled(kInsetTop);
     Placement placement;
     placement.side = PhiPopoverSide::kExplicit;
     placement.clamp = false;

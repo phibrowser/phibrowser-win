@@ -42,7 +42,7 @@
   },
   "addressBar.configuration.defaultPlaceholder": {
    "comment": "sidebar — used at phi_shell_window.cc:1116",
-   "en": "Search or Enter URL"
+   "en": "Search or enter URL"
   },
   "addressBar.keywordSearch.queryPlaceholder": {
    "comment": "sidebar — the empty address field beside the search-engine chip (used at phi_omnibox_session.cc)",
@@ -251,7 +251,7 @@
   },
   "app.activeSpaceContextMenu.profileSubmenuTitle": {
    "comment": "menuBar — used at phi_menu_bar.cc:613",
-   "en": "Change Profile"
+   "en": "Change profile"
   },
   "app.activeSpaceContextMenu.renameSpaceAction": {
    "comment": "menuBar — used at phi_menu_bar.cc:524",
@@ -584,11 +584,11 @@
   },
   "app.copyTabURLsToast.multiple": {
    "comment": "Mac key (translations by key); toast after Copy URL (Ctrl+Shift+C) copied every address of the tab multi-selection (phi_app_menu.cc kCmdCopyUrl)",
-   "en": "URLs Copied"
+   "en": "URLs copied"
   },
   "app.copyTabURLsToast.single": {
    "comment": "menuBar — used at phi_menu_bar.cc:927",
-   "en": "URL Copied"
+   "en": "URL copied"
   },
   "app.copyUrl": {
    "comment": "app — used in phi_coordinator.cc",
@@ -889,7 +889,7 @@
   },
   "app.phiMenu.checkForUpdatesMenuItem": {
    "comment": "menuBar — used at phi_menu_bar.cc:286",
-   "en": "Check for Update..."
+   "en": "Check for update..."
   },
   "app.phiMenu.importFromAnotherBrowser": {
    "comment": "menuBar — used at phi_menu_bar.cc:290",
@@ -961,11 +961,11 @@
   },
   "app.spacesMenu.closeActiveIncognitoSpace": {
    "comment": "spaces — Incognito Spaces (docs/incognito-space-port.md), phi_space_manager.cc / phi_shell_window.cc",
-   "en": "Close Incognito Space"
+   "en": "Close incognito Space"
   },
   "app.spacesMenu.deleteProfile.emptyPlaceholder": {
    "comment": "menuBar — used at phi_menu_bar.cc:610",
-   "en": "No Profiles to Delete"
+   "en": "No profiles to delete"
   },
   "app.spacesMenu.deleteProfile.submenuTitle": {
    "comment": "menuBar — used at phi_menu_bar.cc:642",
@@ -993,7 +993,7 @@
   },
   "app.tabMenu.splitWithNewTab": {
    "comment": "app menu — Mac key (translations by key)",
-   "en": "Split with New Tab"
+   "en": "Split with new tab"
   },
   "app.theImportDidNotFinish": {
    "comment": "app — used at phi_coordinator.cc:6348",
@@ -2001,15 +2001,15 @@
   },
   "browser.addressBarMenu.adaptiveDarkMode.turnOffForSite": {
    "comment": "Mac key (translations by key); Adaptive Tint submenu check item that leaves this website out while the feature is on, used at phi_shell_menus.cc",
-   "en": "Turn Off for This Website"
+   "en": "Turn off for this website"
   },
   "browser.addressBarMenu.clearCacheAction": {
    "comment": "addressBar — the in-field site menu (the Mac WebContentAddressBarMenu), phi_shell_menus.cc PhiBuildSiteMenu",
-   "en": "Clear Cache"
+   "en": "Clear cache"
   },
   "browser.addressBarMenu.clearCookiesAction": {
    "comment": "addressBar — the in-field site menu (the Mac WebContentAddressBarMenu), phi_shell_menus.cc PhiBuildSiteMenu",
-   "en": "Clear Cookie"
+   "en": "Clear cookies"
   },
   "browser.addressBarMenu.contentBlocking.toggle": {
    "comment": "addressBar — the in-field site menu (the Mac WebContentAddressBarMenu), phi_shell_menus.cc PhiBuildSiteMenu",
@@ -2017,7 +2017,7 @@
   },
   "browser.addressBarMenu.openBrowserSettingsAction": {
    "comment": "addressBar — the in-field site menu (the Mac WebContentAddressBarMenu), phi_shell_menus.cc PhiBuildSiteMenu",
-   "en": "More Settings"
+   "en": "More settings"
   },
   "browser.addressBarMenu.security.notSecureStatus": {
    "comment": "addressBar — the in-field site menu (the Mac WebContentAddressBarMenu), phi_shell_menus.cc PhiBuildSiteMenu",
@@ -2037,11 +2037,11 @@
   },
   "browser.addressBarMenu.showFullURLToggle": {
    "comment": "addressBar — the in-field site menu (the Mac WebContentAddressBarMenu), phi_shell_menus.cc PhiBuildSiteMenu",
-   "en": "Always Show URL Path"
+   "en": "Always show URL path"
   },
   "browser.addressBarMenu.siteSettingsAction": {
    "comment": "addressBar — the in-field site menu (the Mac WebContentAddressBarMenu), phi_shell_menus.cc PhiBuildSiteMenu",
-   "en": "Site Settings"
+   "en": "Site settings"
   },
   "browser.bookmarkShortcut.alreadySavedToast": {
    "comment": "Mac key; toast when Bookmark this tab / Ctrl+D finds the page already bookmarked (phi_coordinator.cc RequestBookmarkActiveTab)",
@@ -2333,7 +2333,7 @@
   },
   "common.iconPicker.reset": {
    "comment": "sidebar — used at phi_shell_menus.cc (pinned cell Reset Icon)",
-   "en": "Reset Icon",
+   "en": "Reset icon",
    "interim": {
     "de": "Symbol zurücksetzen",
     "es": "Restablecer icono",
@@ -2359,7 +2359,7 @@
   },
   "common.tabAreaContextMenu.bookmarkAllTabsAction": {
    "comment": "app — used at phi_coordinator.cc:101",
-   "en": "Bookmark All Tabs"
+   "en": "Bookmark all tabs"
   },
   "common.tabAreaContextMenu.reopenClosedTabAction": {
    "comment": "menuBar — used at phi_menu_bar.cc:300",
@@ -2367,15 +2367,15 @@
   },
   "common.tabMultiSelectionContextMenu.addToBookmarksAction": {
    "comment": "sidebar — used at phi_shell_window.cc:5563",
-   "en": "Add to Bookmark"
+   "en": "Add to bookmark"
   },
   "common.tabMultiSelectionContextMenu.addToFolderSubmenu": {
    "comment": "sidebar — used at phi_shell_window.cc:5595",
-   "en": "Add to Folder"
+   "en": "Add to folder"
   },
   "common.tabMultiSelectionContextMenu.addToNewGroupAction": {
    "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: group every selected tab into one new tab group",
-   "en": "Add Tabs to New Group"
+   "en": "Add tabs to new group"
   },
   "common.tabMultiSelectionContextMenu.cloneToSpaceSubmenu": {
    "comment": "sidebar — used at phi_shell_window.cc:5672",
@@ -2383,15 +2383,15 @@
   },
   "common.tabMultiSelectionContextMenu.closeOtherTabsAction": {
    "comment": "sidebar — used at phi_shell_window.cc:5701",
-   "en": "Close Other Tabs"
+   "en": "Close other tabs"
   },
   "common.tabMultiSelectionContextMenu.closeTabsAction": {
    "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: close every selected tab",
-   "en": "Close Tabs"
+   "en": "Close tabs"
   },
   "common.tabMultiSelectionContextMenu.copyLinksAction": {
    "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: copy the links of every selected tab, one per line",
-   "en": "Copy Links"
+   "en": "Copy links"
   },
   "common.tabMultiSelectionContextMenu.deleteBookmarks.one": {
    "comment": "sidebar tab multi-selection (Mac key common.tabMultiSelectionContextMenu.deleteSingleBookmarkAction), batch menu: delete the selected bookmarks, singular",
@@ -2419,11 +2419,11 @@
   },
   "common.tabMultiSelectionContextMenu.duplicateTabsAction": {
    "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: duplicate every selected tab",
-   "en": "Duplicate Tabs"
+   "en": "Duplicate tabs"
   },
   "common.tabMultiSelectionContextMenu.moveToGroupSubmenu": {
    "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: submenu: move every selected tab into an existing tab group",
-   "en": "Move Tabs to Group"
+   "en": "Move tabs to group"
   },
   "common.tabMultiSelectionContextMenu.moveToSpaceSubmenu": {
    "comment": "sidebar — used at phi_shell_window.cc:5669",
@@ -2431,11 +2431,11 @@
   },
   "common.tabMultiSelectionContextMenu.newFolderAction": {
    "comment": "sidebar tab multi-selection menu (PHI-2163), phi_shell_menus.cc PhiBuildTabMultiSelectionMenu: bookmark every selected tab into a new folder",
-   "en": "New Folder"
+   "en": "New folder"
   },
   "common.tabMultiSelectionContextMenu.openAsSplitAction": {
    "comment": "sidebar — used at phi_shell_window.cc:5560",
-   "en": "Open as Split"
+   "en": "Open as split"
   },
   "contextMenu.addSplitToBookmarks": {
    "comment": "contextMenu — the sidebar/strip/omnibox context menus (docs/windows-native-ui.md §3.5), phi_shell_menus.cc. Translations authored for Windows (impl log D14).",
@@ -4795,7 +4795,7 @@
   },
   "menuBar.bookmarksExported": {
    "comment": "menuBar — used at phi_menu_bar.cc:1135",
-   "en": "Bookmarks Exported",
+   "en": "Bookmarks exported",
    "translations": {
     "de": "Lesezeichen exportiert",
     "es": "Marcadores exportados",
@@ -4814,7 +4814,7 @@
   },
   "menuBar.checkForUpdate": {
    "comment": "menuBar — used at phi_menu_bar.cc:838",
-   "en": "Check for Update",
+   "en": "Check for update",
    "sameAs": "app.phiMenu.checkForUpdatesMenuItem"
   },
   "menuBar.copy": {
@@ -4970,7 +4970,7 @@
   },
   "menuBar.exportBookmarks.htmlFileFilter": {
    "comment": "menuBar — Export Bookmarks save dialog: the file-type filter label for *.html; used at phi_app_menu.cc",
-   "en": "HTML File",
+   "en": "HTML file",
    "translations": {
     "de": "HTML-Datei",
     "es": "Archivo HTML",
@@ -5137,7 +5137,7 @@
   },
   "menuBar.noProfiles": {
    "comment": "menuBar — used at phi_menu_bar.cc:608",
-   "en": "No Profiles",
+   "en": "No profiles",
    "translations": {
     "de": "Keine Profile",
     "es": "Sin perfiles",
@@ -5269,7 +5269,7 @@
   },
   "menuBar.savedTabs": {
    "comment": "menuBar — used at phi_menu_bar.cc:1063",
-   "en": "Saved Tabs",
+   "en": "Saved tabs",
    "translations": {
     "de": "Gesicherte Tabs",
     "es": "Pestañas guardadas",
@@ -5360,7 +5360,7 @@
   },
   "menuBar.tabsBookmarkedToast": {
    "comment": "Toast after Bookmark All Tabs. {0} is the number of tabs saved",
-   "en": "{0} Tabs Bookmarked",
+   "en": "{0} tabs bookmarked",
    "translations": {
     "de": "{0} Tabs als Lesezeichen gesichert",
     "es": "{0} pestañas guardadas en marcadores",
@@ -5981,27 +5981,27 @@
   },
   "profile.menu.bookmarks": {
    "comment": "profile menu — Mac key (translations by key); Manage Bookmarks row, phi_shell_menus.cc",
-   "en": "Manage Bookmarks"
+   "en": "Manage bookmarks"
   },
   "profile.menu.downloads": {
    "comment": "profile menu — Mac key (translations by key); Download List row (opens Library ▸ Downloads), phi_shell_menus.cc",
-   "en": "Download List"
+   "en": "Download list"
   },
   "profile.menu.extensions": {
    "comment": "profile menu — Mac key (translations by key); Manage Extensions row, phi_shell_menus.cc",
-   "en": "Manage Extensions"
+   "en": "Manage extensions"
   },
   "profile.menu.newIncognitoSpace": {
    "comment": "profile menu — Mac key (translations by key); New Incognito Space row, phi_shell_menus.cc",
-   "en": "New Incognito Space"
+   "en": "New incognito Space"
   },
   "profile.menu.newIncognitoWindow": {
    "comment": "profile menu — Mac key (translations by key); New Incognito Window row, phi_shell_menus.cc",
-   "en": "New Incognito Window"
+   "en": "New incognito window"
   },
   "profile.menu.newTab": {
    "comment": "profile menu — Mac key (translations by key); New Tab row, phi_shell_menus.cc",
-   "en": "New Tab"
+   "en": "New tab"
   },
   "profile.menu.settings": {
    "comment": "profile menu — Mac key (translations by key); Settings row, phi_shell_menus.cc",
@@ -6134,7 +6134,7 @@
   },
   "prompt.keepHere": {
    "comment": "prompt — used at phi_prompt.cc:460",
-   "en": "Keep Here",
+   "en": "Keep here",
    "translations": {
     "de": "Hier behalten",
     "es": "Mantener aquí",
@@ -6692,7 +6692,7 @@
   },
   "settings.account.renameDialog.nameTooLongError.title": {
    "comment": "account — Mac key (translations by key)",
-   "en": "Invalid Input",
+   "en": "Invalid input",
    "interim": {
     "de": "Ungültige Eingabe",
     "es": "Entrada no válida",
@@ -8651,7 +8651,7 @@
   },
   "settings.profiles.createDialog.title": {
    "comment": "menuBar — used at phi_menu_bar.cc:1008",
-   "en": "New Profile"
+   "en": "New profile"
   },
   "settings.profiles.dataLinks.clearBrowsingData": {
    "comment": "settings — used at phi_settings_window.cc:1804",
@@ -10011,7 +10011,7 @@
   },
   "sidebar.bookmarkContextMenu.editSubmenu": {
    "comment": "Mac key (translations by key); contextMenu — bookmark row: submenu holding Edit URL and Replace Saved URL with Current",
-   "en": "Edit Bookmark"
+   "en": "Edit bookmark"
   },
   "sidebar.bookmarkContextMenu.newNestedFolderAction": {
    "comment": "bookmarkManager — used at phi_bookmark_manager.cc:764",
@@ -10019,15 +10019,15 @@
   },
   "sidebar.bookmarkContextMenu.openInNewTabAction": {
    "comment": "sidebar — used at phi_shell_window.cc:6005",
-   "en": "Open in New Tab"
+   "en": "Open in new tab"
   },
   "sidebar.bookmarkContextMenu.replaceSavedURL": {
    "comment": "Mac key (translations by key); contextMenu — bookmark row: saves the open page's address as the bookmark's",
-   "en": "Replace URL with Current Page"
+   "en": "Replace URL with current page"
   },
   "sidebar.bookmarkContextMenu.replaceSavedURLAndTitle": {
    "comment": "Mac key (translations by key); contextMenu — bookmark row: saves the open page's address and title as the bookmark's (Mac 68ff87a9)",
-   "en": "Replace URL and Title with Current Page"
+   "en": "Replace URL and title with current page"
   },
   "sidebar.bookmarks.dropHint": {
    "comment": "sidebar — the empty bookmark band's one-row drop zone while a tab or pin drags (no Mac counterpart); used at phi_sidebar_view.cc",
@@ -10289,19 +10289,19 @@
   },
   "sidebar.pinnedTabContextMenu.editSubmenu": {
    "comment": "Mac key (translations by key); contextMenu — pinned cell: submenu holding Edit URL and Replace Saved URL with Current",
-   "en": "Edit Pinned Tab"
+   "en": "Edit pinned tab"
   },
   "sidebar.pinnedTabContextMenu.changeIcon": {
    "comment": "sidebar — used at phi_shell_menus.cc (pinned cell Change Icon…)",
-   "en": "Change Icon…"
+   "en": "Change icon…"
   },
   "sidebar.pinnedTabContextMenu.replaceSavedURL": {
    "comment": "Mac key (translations by key); contextMenu — pinned cell: saves the open page's address as the pin's",
-   "en": "Replace URL with Current Page"
+   "en": "Replace URL with current page"
   },
   "sidebar.pinnedTabContextMenu.replaceSavedURLAndTitle": {
    "comment": "Mac key (translations by key); contextMenu — pinned cell: saves the open page's address and title as the pin's (Mac 68ff87a9)",
-   "en": "Replace URL and Title with Current Page"
+   "en": "Replace URL and title with current page"
   },
   "sidebar.pinnedTabs.emptyHint": {
    "comment": "sidebar — the empty pinned band's drop zone while a tab drags (the Mac's emptyView hint); used at phi_sidebar_view.cc",
@@ -10433,7 +10433,7 @@
   },
   "sidebar.tabContextMenu.closeSplit": {
    "comment": "Mac key (translations by key); contextMenu — split row: closes every pane",
-   "en": "Close Split"
+   "en": "Close split"
   },
   "sidebar.tabContextMenu.closeTabsAbove": {
    "comment": "Mac key (translations by key); contextMenu — tab row, phi_shell_menus.cc",
@@ -10475,7 +10475,7 @@
   },
   "sidebar.tabContextMenu.copyPaneURLAtPosition": {
    "comment": "Mac key (translations by key); contextMenu — split row of three or four panes; {0} is the pane's position, from 1",
-   "en": "Copy Pane {0} URL"
+   "en": "Copy pane {0} URL"
   },
   "sidebar.tabContextMenu.duplicateSplit": {
    "comment": "sidebar — used at phi_shell_window.cc:5682",
@@ -10487,19 +10487,19 @@
   },
   "sidebar.tabContextMenu.movePaneDown": {
    "comment": "Mac key (translations by key); contextMenu — split row of three or four panes, moves the focused pane",
-   "en": "Move Focused Pane Down"
+   "en": "Move focused pane down"
   },
   "sidebar.tabContextMenu.movePaneLeft": {
    "comment": "Mac key (translations by key); contextMenu — split row of three or four panes, moves the focused pane",
-   "en": "Move Focused Pane Left"
+   "en": "Move focused pane left"
   },
   "sidebar.tabContextMenu.movePaneRight": {
    "comment": "Mac key (translations by key); contextMenu — split row of three or four panes, moves the focused pane",
-   "en": "Move Focused Pane Right"
+   "en": "Move focused pane right"
   },
   "sidebar.tabContextMenu.movePaneUp": {
    "comment": "Mac key (translations by key); contextMenu — split row of three or four panes, moves the focused pane",
-   "en": "Move Focused Pane Up"
+   "en": "Move focused pane up"
   },
   "sidebar.tabContextMenu.moveToGroupSubmenu": {
    "comment": "sidebar — used at phi_shell_window.cc:5636",
@@ -10837,7 +10837,7 @@
   },
   "spaceUndo.action.addBookmark": {
    "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
-   "en": "Add Bookmark"
+   "en": "Add bookmark"
   },
   "spaceUndo.action.addBookmarks": {
    "comment": "Mac key (translations by key); an Undo/Redo action name in the ⋯ menu's Undo and Redo rows and the can't-undo toast (phi_coordinator_undo.cc, PHI-2360).",
@@ -11911,11 +11911,11 @@
   },
   "common.tabAreaContextMenu.bottomButtonsSubmenu": {
    "comment": "Mac key (translations by key); contextMenu — sidebar area menu, submenu choosing the bottom bar buttons",
-   "en": "Bottom Buttons"
+   "en": "Bottom buttons"
   },
   "common.tabAreaContextMenu.toolbarButtonsSubmenu": {
    "comment": "Mac key (translations by key); contextMenu — comfortable's tab strip menu, submenu choosing the toolbar buttons",
-   "en": "Toolbar Buttons"
+   "en": "Toolbar buttons"
   },
   "common.tabAreaContextMenu.bottomButtons.profile": {
    "comment": "Mac key (translations by key); contextMenu — Bottom Buttons ▸ profile button",
@@ -12157,15 +12157,15 @@
   },
   "app.fileMenu.copyFullPageScreenshot": {
    "comment": "Mac key (translations by key); the ⋯ menu row and the Shortcuts pane row Capture Full Page (Ctrl+Shift+1)",
-   "en": "Capture Full Page"
+   "en": "Capture full page"
   },
   "app.fileMenu.capturePageArea": {
    "comment": "Mac key (translations by key); the ⋯ menu row and the Shortcuts pane row Capture Area… (Ctrl+Shift+2)",
-   "en": "Capture Area…"
+   "en": "Capture area…"
   },
   "app.historyMenu.viewArchive": {
    "comment": "Mac key (translations by key); app menu History submenu (phi_app_menu.cc): History menu - Opens archived tabs in the History page",
-   "en": "View Archive"
+   "en": "View archive"
   },
   "browser.screenshot.saveAction": {
    "comment": "Mac key (translations by key); page screenshots (docs/page-screenshots.md): the capture toast's Save button",

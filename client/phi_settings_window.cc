@@ -381,7 +381,7 @@ constexpr std::array<SectionDef, 12> kSections = {{
     {"spaces", "settings.navigation.spacesTitle", 0xE8A9},         // ViewAll
     {"profiles", "settings.navigation.profilesTitle", 0xE716},     // People
     {"navigation", "settings.navigation.navigationsTitle", 0xE71B},  // Link
-    {"ai", "settings.navigation.aiTitle", 0xE734},  // FavoriteStar
+    {"ai", "settings.navigation.aiTitle", 0xE99A},  // Robot (fluent::kRobot).
     {"shortcuts", "settings.navigation.shortcutsTitle", 0xE765},  // Keyboard
     {"advanced", "settings.navigation.advancedTitle", 0xE9F5},  // Processing
     // DeveloperTools.
@@ -1744,7 +1744,7 @@ void PhiSettingsWindow::BuildAppearance(int* y) {
                            ? "themes.appearance.darkOption"
                            : "settings.general.appearance.useSystemOption"),
                 "appearancemenu", PhiStr("settings.general.appearance.hint"),
-                kChipIndent, 0xE7B3);
+                kChipIndent, 0xE790);  // Color.
   }
   AddDividerRow(y);
   if (locked) {
@@ -1933,7 +1933,7 @@ void PhiSettingsWindow::BuildAppearance(int* y) {
                prefs_->DimUnloadedTabIcons(),
                /*enabled=*/true, "dimunloaded",
                PhiStr("settings.appearance.dimUnloadedTabIcons.hint"),
-               kChipIndent, 0xE7B3);
+               kChipIndent, 0xEA80);  // Brightness.
   AddDividerRow(y);
   AddToggleRow(y, PhiStr("settings.general.addressBar.showFullURLToggle"),
                prefs_->AlwaysShowFullUrl(),
@@ -2114,7 +2114,8 @@ void PhiSettingsWindow::BuildAdvanced(int* y) {
                            ? "settings.advanced.pictureInPicture.parkAtEdgeDescription"
                            : "settings.advanced.pictureInPicture.normalDescription";
     AddPopupRow(y, PhiStr("settings.advanced.pictureInPicture.title"),
-                PhiStr(label), "autopip", PhiStr(hint), kChipIndent, 0xE8A7);
+                PhiStr(label), "autopip", PhiStr(hint), kChipIndent,
+                0xEE49);  // PictureInPicture.
   }
   // The Mac's Divider() between the two media rows; every other card
   // has one between its rows (PHI-2178).
@@ -4349,7 +4350,7 @@ void PhiSettingsWindow::BuildDeveloper(int* y) {
   AddToggleRow(y, PhiStr("settings.developer.agentControl.enableToggle"),
                prefs_->AllowAgentControl(), /*enabled=*/true, "agentcontrol",
                PhiStr("settings.developer.agentControl.descriptionWindows"),
-               kChipIndent, 0xE735, 0);
+               kChipIndent, 0xE943, 0);  // Code.
   if (prefs_->AllowAgentControl()) {
     // Under the gate, the Mac's SkillInstallRowView: the phi-browser
     // skill shipped beside the exe, linked into an agent's skills folder
@@ -5843,7 +5844,8 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
   const COLORREF rule_ink = Blend(ink, card_bg, 18);
   // The pointer's wash — the one cue every control here lacked.
   const COLORREF hover_wash = Blend(ink, bg, dark ? 15 : 11);
-  const COLORREF accent = prefs_->Palette().accent;
+  // Settings follows the Windows system accent, not the Phi theme accent.
+  const COLORREF accent = PhiSystemAccentColor();
   // Settings › Spaces (design node 9056:18105, light only; dark derived as
   // the same alphas of white): rules and the card's border at 10 %, text
   // at 85 %, the wells at 3 %, a selected row's content at white 85 %.
