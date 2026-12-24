@@ -124,7 +124,7 @@
   },
   "addressBar.configuration.defaultPlaceholder": {
    "de": "Suchen oder URL eingeben",
-   "en": "Search or Enter URL",
+   "en": "Search or enter URL",
    "es": "Buscar o introducir URL",
    "fr": "Rechercher ou saisir une URL",
    "ja": "検索またはURLを入力",
@@ -422,7 +422,7 @@
   },
   "app.activeSpaceContextMenu.profileSubmenuTitle": {
    "de": "Profil wechseln",
-   "en": "Change Profile",
+   "en": "Change profile",
    "es": "Cambiar perfil",
    "fr": "Changer de profil",
    "ja": "プロファイルを変更",
@@ -1496,7 +1496,7 @@
   },
   "app.copyTabURLsToast.multiple": {
    "de": "URLs kopiert",
-   "en": "URLs Copied",
+   "en": "URLs copied",
    "es": "URL copiadas",
    "fr": "URL copiées",
    "ja": "複数のURLをコピーしました",
@@ -1507,7 +1507,7 @@
   },
   "app.copyTabURLsToast.single": {
    "de": "URL kopiert",
-   "en": "URL Copied",
+   "en": "URL copied",
    "es": "URL copiada",
    "fr": "URL copiée",
    "ja": "URLをコピーしました",
@@ -1628,7 +1628,7 @@
   },
   "app.fileMenu.capturePageArea": {
    "de": "Bildschirmfoto eines Bereichs aufnehmen…",
-   "en": "Capture Area…",
+   "en": "Capture area…",
    "es": "Capturar área…",
    "fr": "Capturer une zone…",
    "ja": "範囲をキャプチャ…",
@@ -1639,7 +1639,7 @@
   },
   "app.fileMenu.copyFullPageScreenshot": {
    "de": "Bildschirmfoto der ganzen Seite aufnehmen",
-   "en": "Capture Full Page",
+   "en": "Capture full page",
    "es": "Capturar página completa",
    "fr": "Capturer la page entière",
    "ja": "ページ全体をキャプチャ",
@@ -1727,7 +1727,7 @@
   },
   "app.historyMenu.viewArchive": {
    "de": "Archiv anzeigen",
-   "en": "View Archive",
+   "en": "View archive",
    "es": "Ver pestañas archivadas",
    "fr": "Afficher les archives",
    "ja": "アーカイブを表示",
@@ -1925,7 +1925,7 @@
   },
   "app.phiMenu.checkForUpdatesMenuItem": {
    "de": "Nach Updates suchen…",
-   "en": "Check for Update...",
+   "en": "Check for update...",
    "es": "Buscar actualizaciones…",
    "fr": "Rechercher des mises à jour…",
    "ja": "アップデートを確認…",
@@ -2035,7 +2035,7 @@
   },
   "app.spacesMenu.closeActiveIncognitoSpace": {
    "de": "Inkognito-Space schließen",
-   "en": "Close Incognito Space",
+   "en": "Close incognito Space",
    "es": "Cerrar Espacio de incógnito",
    "fr": "Fermer l'Espace de navigation privée",
    "ja": "シークレットスペースを閉じる",
@@ -2046,7 +2046,7 @@
   },
   "app.spacesMenu.deleteProfile.emptyPlaceholder": {
    "de": "Keine Profile zum Löschen",
-   "en": "No Profiles to Delete",
+   "en": "No profiles to delete",
    "es": "No hay perfiles que eliminar",
    "fr": "Aucun profil à supprimer",
    "ja": "削除できるプロファイルがありません",
@@ -2123,7 +2123,7 @@
   },
   "app.tabMenu.splitWithNewTab": {
    "de": "Split View mit neuem Tab",
-   "en": "Split with New Tab",
+   "en": "Split with new tab",
    "es": "Dividir con nueva pestaña",
    "fr": "Créer une Split View avec un nouvel onglet",
    "ja": "新しいタブと分割表示にする",
@@ -3314,7 +3314,7 @@
   },
   "browser.addressBarMenu.adaptiveDarkMode.turnOffForSite": {
    "de": "Für diese Website deaktivieren",
-   "en": "Turn Off for This Website",
+   "en": "Turn off for this website",
    "es": "Desactivar para este sitio web",
    "fr": "Désactiver pour ce site web",
    "ja": "このWebサイトではオフにする",
@@ -3325,7 +3325,7 @@
   },
   "browser.addressBarMenu.clearCacheAction": {
    "de": "Cache leeren",
-   "en": "Clear Cache",
+   "en": "Clear cache",
    "es": "Borrar caché",
    "fr": "Vider le cache",
    "ja": "キャッシュを消去",
@@ -3336,7 +3336,7 @@
   },
   "browser.addressBarMenu.clearCookiesAction": {
    "de": "Cookies löschen",
-   "en": "Clear Cookie",
+   "en": "Clear cookies",
    "es": "Borrar cookies",
    "fr": "Effacer les cookies",
    "ja": "Cookieを消去",
@@ -3358,7 +3358,7 @@
   },
   "browser.addressBarMenu.openBrowserSettingsAction": {
    "de": "Weitere Einstellungen",
-   "en": "More Settings",
+   "en": "More settings",
    "es": "Más configuración",
    "fr": "Plus de paramètres",
    "ja": "その他の設定",
@@ -3413,7 +3413,7 @@
   },
   "browser.addressBarMenu.showFullURLToggle": {
    "de": "URL-Pfad immer anzeigen",
-   "en": "Always Show URL Path",
+   "en": "Always show URL path",
    "es": "Mostrar siempre la ruta de la URL",
    "fr": "Toujours afficher le chemin de l'URL",
    "ja": "URLパスを常に表示",
@@ -3424,7 +3424,7 @@
   },
   "browser.addressBarMenu.siteSettingsAction": {
    "de": "Website-Einstellungen",
-   "en": "Site Settings",
+   "en": "Site settings",
    "es": "Configuración del sitio",
    "fr": "Paramètres du site",
    "ja": "サイトの設定",
@@ -4957,7 +4957,7 @@
   },
   "common.iconPicker.reset": {
    "de": "Symbol zurücksetzen",
-   "en": "Reset Icon",
+   "en": "Reset icon",
    "es": "Restablecer icono",
    "fr": "Réinitialiser l'icône",
    "ja": "アイコンをリセット",
@@ -5034,7 +5034,7 @@
   },
   "common.tabAreaContextMenu.bookmarkAllTabsAction": {
    "de": "Lesezeichen für alle Tabs hinzufügen",
-   "en": "Bookmark All Tabs",
+   "en": "Bookmark all tabs",
    "es": "Agregar todas las pestañas a marcadores",
    "fr": "Ajouter tous les onglets aux favoris",
    "ja": "すべてのタブをブックマークに追加",
@@ -5101,7 +5101,7 @@
   },
   "common.tabAreaContextMenu.bottomButtonsSubmenu": {
    "de": "Untere Tasten",
-   "en": "Bottom Buttons",
+   "en": "Bottom buttons",
    "es": "Botones inferiores",
    "fr": "Boutons du bas",
    "ja": "下部のボタン",
@@ -5123,7 +5123,7 @@
   },
   "common.tabAreaContextMenu.toolbarButtonsSubmenu": {
    "de": "Symbolleisten-Tasten",
-   "en": "Toolbar Buttons",
+   "en": "Toolbar buttons",
    "es": "Botones de la barra de herramientas",
    "fr": "Boutons de la barre d'outils",
    "ja": "ツールバーのボタン",
@@ -5134,7 +5134,7 @@
   },
   "common.tabMultiSelectionContextMenu.addToBookmarksAction": {
    "de": "Zu Lesezeichen hinzufügen",
-   "en": "Add to Bookmark",
+   "en": "Add to bookmark",
    "es": "Agregar a marcadores",
    "fr": "Ajouter aux favoris",
    "ja": "ブックマークに追加",
@@ -5145,7 +5145,7 @@
   },
   "common.tabMultiSelectionContextMenu.addToFolderSubmenu": {
    "de": "Zu Ordner hinzufügen",
-   "en": "Add to Folder",
+   "en": "Add to folder",
    "es": "Agregar a carpeta",
    "fr": "Ajouter à un dossier",
    "ja": "フォルダに追加",
@@ -5156,7 +5156,7 @@
   },
   "common.tabMultiSelectionContextMenu.addToNewGroupAction": {
    "de": "Tabs zu neuer Gruppe hinzufügen",
-   "en": "Add Tabs to New Group",
+   "en": "Add tabs to new group",
    "es": "Agregar pestañas a un grupo nuevo",
    "fr": "Ajouter les onglets à un nouveau groupe",
    "ja": "タブを新しいグループに追加",
@@ -5178,7 +5178,7 @@
   },
   "common.tabMultiSelectionContextMenu.closeOtherTabsAction": {
    "de": "Andere Tabs schließen",
-   "en": "Close Other Tabs",
+   "en": "Close other tabs",
    "es": "Cerrar las demás pestañas",
    "fr": "Fermer les autres onglets",
    "ja": "ほかのタブを閉じる",
@@ -5189,7 +5189,7 @@
   },
   "common.tabMultiSelectionContextMenu.closeTabsAction": {
    "de": "Tabs schließen",
-   "en": "Close Tabs",
+   "en": "Close tabs",
    "es": "Cerrar pestañas",
    "fr": "Fermer les onglets",
    "ja": "タブを閉じる",
@@ -5200,7 +5200,7 @@
   },
   "common.tabMultiSelectionContextMenu.copyLinksAction": {
    "de": "Links kopieren",
-   "en": "Copy Links",
+   "en": "Copy links",
    "es": "Copiar enlaces",
    "fr": "Copier les liens",
    "ja": "リンクをコピー",
@@ -5277,7 +5277,7 @@
   },
   "common.tabMultiSelectionContextMenu.duplicateTabsAction": {
    "de": "Tabs duplizieren",
-   "en": "Duplicate Tabs",
+   "en": "Duplicate tabs",
    "es": "Duplicar pestañas",
    "fr": "Dupliquer les onglets",
    "ja": "タブを複製",
@@ -5288,7 +5288,7 @@
   },
   "common.tabMultiSelectionContextMenu.moveToGroupSubmenu": {
    "de": "Tabs in Gruppe verschieben",
-   "en": "Move Tabs to Group",
+   "en": "Move tabs to group",
    "es": "Mover pestañas a un grupo",
    "fr": "Déplacer les onglets vers un groupe",
    "ja": "タブをグループに移動",
@@ -5310,7 +5310,7 @@
   },
   "common.tabMultiSelectionContextMenu.newFolderAction": {
    "de": "Neuer Ordner",
-   "en": "New Folder",
+   "en": "New folder",
    "es": "Nueva carpeta",
    "fr": "Nouveau dossier",
    "ja": "新しいフォルダ",
@@ -5321,7 +5321,7 @@
   },
   "common.tabMultiSelectionContextMenu.openAsSplitAction": {
    "de": "Als Split öffnen",
-   "en": "Open as Split",
+   "en": "Open as split",
    "es": "Abrir en vista dividida",
    "fr": "Ouvrir en Split View",
    "ja": "分割表示で開く",
@@ -8918,7 +8918,7 @@
   },
   "menuBar.bookmarksExported": {
    "de": "Lesezeichen exportiert",
-   "en": "Bookmarks Exported",
+   "en": "Bookmarks exported",
    "es": "Marcadores exportados",
    "fr": "Favoris exportés",
    "ja": "ブックマークを書き出しました",
@@ -8940,7 +8940,7 @@
   },
   "menuBar.checkForUpdate": {
    "de": "Nach Updates suchen",
-   "en": "Check for Update",
+   "en": "Check for update",
    "es": "Buscar actualizaciones",
    "fr": "Rechercher des mises à jour",
    "ja": "アップデートを確認",
@@ -9083,7 +9083,7 @@
   },
   "menuBar.exportBookmarks.htmlFileFilter": {
    "de": "HTML-Datei",
-   "en": "HTML File",
+   "en": "HTML file",
    "es": "Archivo HTML",
    "fr": "Fichier HTML",
    "ja": "HTML ファイル",
@@ -9226,7 +9226,7 @@
   },
   "menuBar.noProfiles": {
    "de": "Keine Profile",
-   "en": "No Profiles",
+   "en": "No profiles",
    "es": "Sin perfiles",
    "fr": "Aucun profil",
    "ja": "プロファイルなし",
@@ -9358,7 +9358,7 @@
   },
   "menuBar.savedTabs": {
    "de": "Gesicherte Tabs",
-   "en": "Saved Tabs",
+   "en": "Saved tabs",
    "es": "Pestañas guardadas",
    "fr": "Onglets enregistrés",
    "ja": "保存されたタブ",
@@ -9435,7 +9435,7 @@
   },
   "menuBar.tabsBookmarkedToast": {
    "de": "{0} Tabs als Lesezeichen gesichert",
-   "en": "{0} Tabs Bookmarked",
+   "en": "{0} tabs bookmarked",
    "es": "{0} pestañas guardadas en marcadores",
    "fr": "{0} onglets ajoutés aux favoris",
    "ja": "{0} 個のタブをブックマークしました",
@@ -10445,7 +10445,7 @@
   },
   "profile.menu.bookmarks": {
    "de": "Lesezeichen verwalten",
-   "en": "Manage Bookmarks",
+   "en": "Manage bookmarks",
    "es": "Administrar marcadores",
    "fr": "Gérer les signets",
    "ja": "ブックマークを管理",
@@ -10456,7 +10456,7 @@
   },
   "profile.menu.downloads": {
    "de": "Downloadliste",
-   "en": "Download List",
+   "en": "Download list",
    "es": "Lista de descargas",
    "fr": "Liste des téléchargements",
    "ja": "ダウンロードリスト",
@@ -10467,7 +10467,7 @@
   },
   "profile.menu.extensions": {
    "de": "Erweiterungen verwalten",
-   "en": "Manage Extensions",
+   "en": "Manage extensions",
    "es": "Administrar extensiones",
    "fr": "Gérer les extensions",
    "ja": "拡張機能を管理",
@@ -10478,7 +10478,7 @@
   },
   "profile.menu.newIncognitoSpace": {
    "de": "Neuer Inkognito-Space",
-   "en": "New Incognito Space",
+   "en": "New incognito Space",
    "es": "Nuevo Espacio de incógnito",
    "fr": "Nouvel Espace de navigation privée",
    "ja": "新しいシークレットスペース",
@@ -10489,7 +10489,7 @@
   },
   "profile.menu.newIncognitoWindow": {
    "de": "Neues Inkognitofenster",
-   "en": "New Incognito Window",
+   "en": "New incognito window",
    "es": "Nueva ventana de incógnito",
    "fr": "Nouvelle fenêtre de navigation privée",
    "ja": "新しいシークレットウインドウ",
@@ -10500,7 +10500,7 @@
   },
   "profile.menu.newTab": {
    "de": "Neuer Tab",
-   "en": "New Tab",
+   "en": "New tab",
    "es": "Nueva pestaña",
    "fr": "Nouvel onglet",
    "ja": "新しいタブ",
@@ -10643,7 +10643,7 @@
   },
   "prompt.keepHere": {
    "de": "Hier behalten",
-   "en": "Keep Here",
+   "en": "Keep here",
    "es": "Mantener aquí",
    "fr": "Garder ici",
    "ja": "ここに残す",
@@ -11280,7 +11280,7 @@
   },
   "settings.account.renameDialog.nameTooLongError.title": {
    "de": "Ungültige Eingabe",
-   "en": "Invalid Input",
+   "en": "Invalid input",
    "es": "Entrada no válida",
    "fr": "Saisie non valide",
    "ja": "入力が無効です",
@@ -14620,7 +14620,7 @@
   },
   "settings.profiles.createDialog.title": {
    "de": "Neues Profil",
-   "en": "New Profile",
+   "en": "New profile",
    "es": "Nuevo perfil",
    "fr": "Nouveau profil",
    "ja": "新しいプロファイル",
@@ -16800,7 +16800,7 @@
   },
   "sidebar.bookmarkContextMenu.editSubmenu": {
    "de": "Lesezeichen bearbeiten",
-   "en": "Edit Bookmark",
+   "en": "Edit bookmark",
    "es": "Editar marcador",
    "fr": "Modifier le favori",
    "ja": "ブックマークを編集",
@@ -16822,7 +16822,7 @@
   },
   "sidebar.bookmarkContextMenu.openInNewTabAction": {
    "de": "In neuem Tab öffnen",
-   "en": "Open in New Tab",
+   "en": "Open in new tab",
    "es": "Abrir en una pestaña nueva",
    "fr": "Ouvrir dans un nouvel onglet",
    "ja": "新しいタブで開く",
@@ -16833,7 +16833,7 @@
   },
   "sidebar.bookmarkContextMenu.replaceSavedURL": {
    "de": "URL durch aktuelle Seite ersetzen",
-   "en": "Replace URL with Current Page",
+   "en": "Replace URL with current page",
    "es": "Reemplazar la URL por la de la página actual",
    "fr": "Remplacer l'URL par celle de la page actuelle",
    "ja": "URLを現在のページに置き換え",
@@ -16844,7 +16844,7 @@
   },
   "sidebar.bookmarkContextMenu.replaceSavedURLAndTitle": {
    "de": "URL und Titel durch aktuelle Seite ersetzen",
-   "en": "Replace URL and Title with Current Page",
+   "en": "Replace URL and title with current page",
    "es": "Reemplazar la URL y el título por los de la página actual",
    "fr": "Remplacer l'URL et le titre par ceux de la page actuelle",
    "ja": "URLとタイトルを現在のページに置き換え",
@@ -17362,7 +17362,7 @@
   },
   "sidebar.pinnedTabContextMenu.changeIcon": {
    "de": "Symbol ändern…",
-   "en": "Change Icon…",
+   "en": "Change icon…",
    "es": "Cambiar icono…",
    "fr": "Modifier l'icône…",
    "ja": "アイコンを変更…",
@@ -17373,7 +17373,7 @@
   },
   "sidebar.pinnedTabContextMenu.editSubmenu": {
    "de": "Angehefteten Tab bearbeiten",
-   "en": "Edit Pinned Tab",
+   "en": "Edit pinned tab",
    "es": "Editar pestaña fijada",
    "fr": "Modifier l'onglet épinglé",
    "ja": "固定タブを編集",
@@ -17384,7 +17384,7 @@
   },
   "sidebar.pinnedTabContextMenu.replaceSavedURL": {
    "de": "URL durch aktuelle Seite ersetzen",
-   "en": "Replace URL with Current Page",
+   "en": "Replace URL with current page",
    "es": "Reemplazar la URL por la de la página actual",
    "fr": "Remplacer l'URL par celle de la page actuelle",
    "ja": "URLを現在のページに置き換え",
@@ -17395,7 +17395,7 @@
   },
   "sidebar.pinnedTabContextMenu.replaceSavedURLAndTitle": {
    "de": "URL und Titel durch aktuelle Seite ersetzen",
-   "en": "Replace URL and Title with Current Page",
+   "en": "Replace URL and title with current page",
    "es": "Reemplazar la URL y el título por los de la página actual",
    "fr": "Remplacer l'URL et le titre par ceux de la page actuelle",
    "ja": "URLとタイトルを現在のページに置き換え",
@@ -17571,7 +17571,7 @@
   },
   "sidebar.tabContextMenu.closeSplit": {
    "de": "Split schließen",
-   "en": "Close Split",
+   "en": "Close split",
    "es": "Cerrar vista dividida",
    "fr": "Fermer la Split View",
    "ja": "分割表示を閉じる",
@@ -17671,7 +17671,7 @@
   },
   "sidebar.tabContextMenu.copyPaneURLAtPosition": {
    "de": "URL von Bereich {0} kopieren",
-   "en": "Copy Pane {0} URL",
+   "en": "Copy pane {0} URL",
    "es": "Copiar URL del panel {0}",
    "fr": "Copier l'URL du volet {0}",
    "ja": "ペイン{0}のURLをコピー",
@@ -17704,7 +17704,7 @@
   },
   "sidebar.tabContextMenu.movePaneDown": {
    "de": "Fokussierten Bereich nach unten verschieben",
-   "en": "Move Focused Pane Down",
+   "en": "Move focused pane down",
    "es": "Mover panel enfocado hacia abajo",
    "fr": "Déplacer le volet sélectionné vers le bas",
    "ja": "フォーカス中のペインを下に移動",
@@ -17715,7 +17715,7 @@
   },
   "sidebar.tabContextMenu.movePaneLeft": {
    "de": "Fokussierten Bereich nach links verschieben",
-   "en": "Move Focused Pane Left",
+   "en": "Move focused pane left",
    "es": "Mover panel enfocado a la izquierda",
    "fr": "Déplacer le volet sélectionné vers la gauche",
    "ja": "フォーカス中のペインを左に移動",
@@ -17726,7 +17726,7 @@
   },
   "sidebar.tabContextMenu.movePaneRight": {
    "de": "Fokussierten Bereich nach rechts verschieben",
-   "en": "Move Focused Pane Right",
+   "en": "Move focused pane right",
    "es": "Mover panel enfocado a la derecha",
    "fr": "Déplacer le volet sélectionné vers la droite",
    "ja": "フォーカス中のペインを右に移動",
@@ -17737,7 +17737,7 @@
   },
   "sidebar.tabContextMenu.movePaneUp": {
    "de": "Fokussierten Bereich nach oben verschieben",
-   "en": "Move Focused Pane Up",
+   "en": "Move focused pane up",
    "es": "Mover panel enfocado hacia arriba",
    "fr": "Déplacer le volet sélectionné vers le haut",
    "ja": "フォーカス中のペインを上に移動",
@@ -18474,7 +18474,7 @@
   },
   "spaceUndo.action.addBookmark": {
    "de": "Lesezeichen hinzufügen",
-   "en": "Add Bookmark",
+   "en": "Add bookmark",
    "es": "Agregar marcador",
    "fr": "Ajouter un favori",
    "ja": "ブックマークを追加",

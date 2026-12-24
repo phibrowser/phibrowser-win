@@ -869,12 +869,12 @@ inline constexpr int kSidebarWidthMin = 193;
 inline constexpr int kSidebarWidthMax = 500;
 
 // The Sidecar chat pane's default width and the drag range, in dip: the
-// Mac's EmbeddedChatViewController (360 default, 300-600). Windows keeps
-// its 400 default. A narrow window can still squeeze the pane below the
-// minimum (ComputeLayout), so it never leaves the window.
-inline constexpr int kSidecarPaneWidthDefault = 400;
+// Mac's EmbeddedChatViewController (360 default, 300-800). A narrow window
+// can still squeeze the pane below the minimum (ComputeLayout), so it never
+// leaves the window.
+inline constexpr int kSidecarPaneWidthDefault = 360;
 inline constexpr int kSidecarPaneWidthMin = 300;
-inline constexpr int kSidecarPaneWidthMax = 600;
+inline constexpr int kSidecarPaneWidthMax = 800;
 // On the card (balanced, comfortable), the grab strip on the pane's
 // leading edge that resizes it. Performance grabs the gap to the page.
 inline constexpr int kSidecarPaneGripDip = 4;

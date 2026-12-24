@@ -1076,7 +1076,7 @@ void PhiOnboardingWindow::StartCardTimer() {
 PhiPopupColors PhiOnboardingWindow::QueryColors() const {
   // The pages are the Mac's dark onboarding (forced dark colour scheme);
   // the caption band follows.
-  return PhiPopupColorsFor(/*dark=*/true, prefs_->Palette().accent);
+  return PhiPopupColorsFor(/*dark=*/true, PhiSystemAccentColor());
 }
 
 void PhiOnboardingWindow::Paint(HDC dc, const RECT&) {

@@ -235,6 +235,12 @@ double PhiContrastRatio(PhiColor a, PhiColor b);
 // True when Windows is currently set to a dark app appearance.
 bool PhiSystemPrefersDark();
 
+// Windows' system accent colour (Settings > Personalisation > Colours),
+// used by Settings and the dialog/secondary-window family rather than the
+// Phi theme accent. Falls back to the theme's default accent when the OS
+// does not report one.
+COLORREF PhiSystemAccentColor();
+
 // Windows contrast themes (Settings > Accessibility > Contrast themes). While
 // one is on, every palette this file resolves is the SYSTEM's — the user
 // chose those colours for legibility, and a tinted theme over them defeats

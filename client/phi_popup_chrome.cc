@@ -200,12 +200,11 @@ PhiPopupColors PhiPopupColorsFor(bool dark, COLORREF accent) {
 }
 
 PhiPopupColors PhiPopupColorsNow() {
-  if (g_live_palette) {
-    return PhiPopupColorsFor(g_live_palette->dark, g_live_palette->accent);
-  }
-  const bool dark = PhiSystemPrefersDark();
-  return PhiPopupColorsFor(dark, dark ? RGB(0x1E, 0x70, 0x99)
-                                      : RGB(0x3A, 0xA4, 0xD5));
+  const bool dark =
+      g_live_palette ? g_live_palette->dark : PhiSystemPrefersDark();
+  // Secondary windows and dialogs follow the Windows accent, not the Phi
+  // theme accent (ST13).
+  return PhiPopupColorsFor(dark, PhiSystemAccentColor());
 }
 
 void PhiSetPopupPalette(const PhiPalette* live) {

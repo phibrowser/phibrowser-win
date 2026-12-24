@@ -119,6 +119,9 @@ namespace sidebar_metrics {
 // 36pt row -> 32pt pill (the vertical inset).
 inline constexpr int kRowPad = 2;
 inline constexpr int kCornerRadius = 6;  // The row radius (windows-native-ui.md §2.1).
+// Horizontal strip tabs use the Mac's 8 dip radius, separate from the
+// vertical list rows' 6 dip radius.
+inline constexpr int kHTabCornerRadius = 8;
 inline constexpr int kFaviconSize = 14;  // The 16pt slot holds a 14pt icon.
 inline constexpr int kBookmarkIndent = 10;  // SideBarOutlineView.indentation.
 // The outline stops indenting past this depth: a deep tree must never push a
@@ -157,8 +160,8 @@ inline constexpr int kGroupMemberTrailInset = 4;
 // phi_shell_layout.h): a tab runs from the strip's top inset all the way to
 // the band's bottom edge — where the active one merges into the toolbar.
 inline constexpr int kHTabHeight = 34;   // kTitleBarHeightTabs - kHTabStripTop
-inline constexpr int kHTabWidth = 200;   // Tab.idealWidth (a resting tab)
-inline constexpr int kHTabActiveWidth = 240;  // The active tab takes more room.
+inline constexpr int kHTabWidth = 180;   // Tab.idealWidth (a resting tab)
+inline constexpr int kHTabActiveWidth = 180;  // The active tab has no extra width (Mac).
 // Under pressure the active tab shrinks with the others down to this, then
 // holds it while they go on to the floor (TabStripMetrics.Tab.activeMinWidth).
 inline constexpr int kHTabActiveMinWidth = 100;

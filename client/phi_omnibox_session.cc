@@ -37,7 +37,7 @@ namespace phi_client {
 namespace {
 
 // Omnibox suggestion dropdown metrics (DIP).
-constexpr int kRowHeight = 32;
+constexpr int kRowHeight = 36;
 constexpr int kMaxRows = 8;
 constexpr int kPopupPad = 12;   // The list's total vertical padding.
 constexpr int kPopupInset = 6;  // Half of it, above the first row.
@@ -1645,11 +1645,19 @@ void PhiOmniboxSession::PaintPopup(HWND popup, HDC dc) {
               rc.top + Scaled(kPopupInset) + index * Scaled(kRowHeight),
               rc.right - Scaled(6), 0};
     r.bottom = r.top + Scaled(kRowHeight);
+    // Neutral selection: the emphasized ink wash, never the accent fill.
+    // The selected row carries a 3 dip accent bar on its leading edge so
+    // Enter's target stays clear beside the hover wash.
     const COLORREF row_bg = index == selected_  ? palette.hover_strong
                             : index == hovered_ ? palette.hover
                                                 : palette.card;
     if (row_bg != palette.card) {
       PhiFillRoundRectAA(dc, r, Scaled(6), row_bg);
+    }
+    if (index == selected_) {
+      RECT bar = {r.left, r.top + Scaled(6), r.left + Scaled(3),
+                  r.bottom - Scaled(6)};
+      PhiFillRoundRectAA(dc, bar, Scaled(1), palette.accent);
     }
     RECT glyph_rc = {r.left + Scaled(4), r.top, r.left + Scaled(28), r.bottom};
     // A history row shows its page's favicon (the Mac's faviconPageURL);

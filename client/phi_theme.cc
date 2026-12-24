@@ -13,7 +13,11 @@
 #include "client/phi_util.h"
 
 #if defined(_WIN32)
+#include <dwmapi.h>
+
 #include "base/win/registry.h"
+
+#pragma comment(lib, "dwmapi.lib")
 #endif
 
 namespace phi_client {
@@ -129,6 +133,24 @@ bool PhiSystemPrefersDark() {
     return light == 0;
   }
   return false;
+#endif
+}
+
+COLORREF PhiSystemAccentColor() {
+#if !defined(_WIN32)
+  return RGB(0x3A, 0xA4, 0xD5);
+#else
+  DWORD argb = 0;
+  BOOL opaque = FALSE;
+  if (SUCCEEDED(::DwmGetColorizationColor(&argb, &opaque))) {
+    const BYTE r = static_cast<BYTE>((argb >> 16) & 0xFF);
+    const BYTE g = static_cast<BYTE>((argb >> 8) & 0xFF);
+    const BYTE b = static_cast<BYTE>(argb & 0xFF);
+    if (r != 0 || g != 0 || b != 0) {
+      return RGB(r, g, b);
+    }
+  }
+  return RGB(0x3A, 0xA4, 0xD5);
 #endif
 }
 
