@@ -45,7 +45,7 @@ constexpr wchar_t kPeekShadowClassName[] = L"PhiPeekShadow";
 constexpr int kPaneInsetWide = 40;
 constexpr int kPaneInsetNarrow = 24;
 constexpr int kNarrowContentDip = 900;
-constexpr int kPaneVerticalInset = 24;
+constexpr int kPaneVerticalInset = 0;
 // The Mac's PeekPanelSize (2fec54f4): the share of the page's width a
 // medium or small panel takes, and the narrowest such a panel shrinks to
 // before its margins give way.
@@ -62,19 +62,19 @@ constexpr int kButtonRadius = 4;
 // The card itself (PeekPanelController): a 12pt rounded sheet under a soft
 // drop shadow, so a peek reads as something floating OVER the page rather
 // than as part of it.
-constexpr int kCardRadius = 8;
-// The Mac's card shadow — blur 20, 6pt down, black at 44% (60% on dark, where
+constexpr int kCardRadius = 12;
+// The Mac's card shadow — blur 8, 3pt down, black at 44% (60% on dark, where
 // a soft black all but disappears against the page) — and the margin the
 // blur needs around the card to fade out inside.
 constexpr int kShadowMargin = 24;
-constexpr int kShadowBlur = 20;
-constexpr int kShadowOffsetY = 6;
+constexpr int kShadowBlur = 8;
+constexpr int kShadowOffsetY = 3;
 constexpr double kShadowAlphaLight = 0.44;
 constexpr double kShadowAlphaDark = 0.60;
 // The dim over the opener's page while a peek is up (the Mac shows that
 // page at half strength).
-constexpr double kScrimAlphaLight = 0.22;
-constexpr double kScrimAlphaDark = 0.36;
+constexpr double kScrimAlphaLight = 0.50;
+constexpr double kScrimAlphaDark = 0.50;
 // The Mac's flightStartWidth: the link-sized card the panel grows out of.
 constexpr int kFlightStartWidth = 44;
 
@@ -82,12 +82,13 @@ enum HotControl {
   kHotClose = 0,
   kHotExpand,
   kHotSplit,
+  kHotReader,
 };
 
 // Escapes, not literal glyphs: the private-use characters do not survive
 // every editor round-trip (these two were silently written out empty once).
 constexpr wchar_t kGlyphClose[] = L"\uE711";   // Cancel
-constexpr wchar_t kGlyphExpand[] = L"\uE8A7";  // OpenInNewWindow
+constexpr wchar_t kGlyphExpand[] = L"\uE740";  // Expand
 
 std::wstring Widen(const std::string& utf8) {
   if (utf8.empty()) {
@@ -154,13 +155,14 @@ class PhiPeekShadow : public PhiPanel {
               int offset_y,
               double shadow_alpha,
               double scrim_alpha,
+              COLORREF scrim_color,
               double page_radius) {
     if (!alive() || width <= 0 || height <= 0) {
       return;
     }
     const Inputs inputs = {width, height, card.left, card.top, card.right,
                            card.bottom, radius, blur, offset_y, shadow_alpha,
-                           scrim_alpha, page_radius};
+                           scrim_alpha, scrim_color, page_radius};
     if (layer_ && inputs == last_) {
       return;
     }
@@ -172,12 +174,15 @@ class PhiPeekShadow : public PhiPanel {
     const base::span<uint32_t> pixels = UNSAFE_BUFFERS(base::span<uint32_t>(
         static_cast<uint32_t*>(layer->bits()),
         static_cast<size_t>(width) * height));
-    // Premultiplied black: the colour channels stay 0 at every alpha.
-    const auto black = [](double alpha) {
-      return static_cast<uint32_t>(std::clamp(alpha, 0.0, 1.0) * 255.0 + 0.5)
-             << 24;
+    const auto composite = [scrim_color](double alpha, double shadow = 0.0) {
+      const double a = alpha + (1.0 - alpha) * shadow;
+      const double c = alpha * (1.0 - shadow);
+      return (static_cast<uint32_t>(a * 255.0 + 0.5) << 24) |
+             (static_cast<uint32_t>(GetRValue(scrim_color) * c + 0.5) << 16) |
+             (static_cast<uint32_t>(GetGValue(scrim_color) * c + 0.5) << 8) |
+             static_cast<uint32_t>(GetBValue(scrim_color) * c + 0.5);
     };
-    std::fill(pixels.begin(), pixels.end(), black(scrim_alpha));
+    std::fill(pixels.begin(), pixels.end(), composite(scrim_alpha));
     // The page card's own rounded corners stay clear of the dim.
     const int corner = static_cast<int>(std::ceil(page_radius));
     for (int y = 0; y < std::min(corner, height); ++y) {
@@ -186,7 +191,7 @@ class PhiPeekShadow : public PhiPanel {
         const double oy = page_radius - (y + 0.5);
         const double cover = std::clamp(
             0.5 - (std::sqrt(ox * ox + oy * oy) - page_radius), 0.0, 1.0);
-        const uint32_t value = black(scrim_alpha * cover);
+        const uint32_t value = composite(scrim_alpha * cover);
         pixels[static_cast<size_t>(y) * width + x] = value;
         pixels[static_cast<size_t>(y) * width + (width - 1 - x)] = value;
         pixels[static_cast<size_t>(height - 1 - y) * width + x] = value;
@@ -231,7 +236,7 @@ class PhiPeekShadow : public PhiPanel {
           const double t = std::clamp(0.5 - distance / blur, 0.0, 1.0);
           const double shadow = shadow_alpha * t * t * (3.0 - 2.0 * t);
           pixels[static_cast<size_t>(y) * width + x] =
-              black(scrim_alpha + (1.0 - scrim_alpha) * shadow);
+              composite(scrim_alpha, shadow);
         }
       }
     }
@@ -270,6 +275,7 @@ class PhiPeekShadow : public PhiPanel {
     int offset_y = 0;
     double shadow_alpha = 0;
     double scrim_alpha = 0;
+    COLORREF scrim_color = 0;
     double page_radius = 0;
     bool operator==(const Inputs& other) const {
       return width == other.width && height == other.height &&
@@ -278,6 +284,7 @@ class PhiPeekShadow : public PhiPanel {
              blur == other.blur && offset_y == other.offset_y &&
              shadow_alpha == other.shadow_alpha &&
              scrim_alpha == other.scrim_alpha &&
+             scrim_color == other.scrim_color &&
              page_radius == other.page_radius;
     }
   };
@@ -296,7 +303,108 @@ class PhiPeekShadow : public PhiPanel {
 // off the chips — which is what the region said by simply not being there,
 // so a click in the air between two chips still reaches the page and
 // dismisses the peek.
-
+class PhiPeekControls : public PhiPanel {
+ public:
+  PhiPeekControls(std::function<PhiPalette()> palette,
+                  std::function<void(int)> click,
+                  std::function<void()> focus_page)
+      : palette_(std::move(palette)), click_(std::move(click)),
+        focus_page_(std::move(focus_page)) {}
+  ~PhiPeekControls() override { Destroy(); }
+  bool Open(HWND parent) {
+    ClassSpec spec;
+    spec.name = L"PhiPeekControls";
+    Options options;
+    options.shaped_layer = true;
+    options.style = WS_TABSTOP;
+    const RECT empty = {};
+    return CreatePanel(spec, parent, empty, options);
+  }
+ protected:
+  PhiPalette QueryPalette() const override { return palette_(); }
+  void OnSize(int, int) override {
+    ClearHits();
+    const char* names[] = {"peek.panel.closeButtonTooltip", "peek.panel.expandButtonTooltip",
+                           "peek.panel.splitButtonTooltip", "appMenu.readerView"};
+    for (int i = 0; i < 4; ++i) {
+      const int top = Scaled(6 + i * 38);
+      RECT r = {0, top, Scaled(32), top + Scaled(32)};
+      AddHit(r, i, PhiStr(names[i]), PhiHitRole::kButton);
+    }
+  }
+  void LayerShapes(int, int, std::vector<PhiLayerShape>* out) const override {
+    for (int i = 0; i < 4; ++i) {
+      const int top = Scaled(6 + i * 38);
+      out->push_back({{0, top, Scaled(32), top + Scaled(32)}, Scaled(8)});
+    }
+  }
+  bool HitTestShape() const override { return true; }
+  void Paint(HDC dc, const RECT&) override {
+    const PhiPalette p = palette_();
+    const wchar_t* glyphs[] = {kGlyphClose, kGlyphExpand, fluent::kDockLeft,
+                               fluent::kReadingMode};
+    for (int i = 0; i < 4; ++i) {
+      const int top = Scaled(6 + i * 38);
+      RECT r = {0, top, Scaled(32), top + Scaled(32)};
+      PhiFillRoundRectAA(dc, r, Scaled(8), p.accent);
+      const auto state = i == pressed_ && i == hot_ ? PhiButtonState::kPressed
+                         : i == hot_ ? PhiButtonState::kHover : PhiButtonState::kRest;
+      PhiPaintIconButton(dc, r, glyphs[i], state,
+                         p, p.on_accent, Scaled(16), Scaled(8));
+      if (::GetFocus() == hwnd() && i == focus_) {
+        RECT focus = r;
+        ::InflateRect(&focus, -Scaled(2), -Scaled(2));
+        PhiStrokeRoundRectAA(dc, focus, Scaled(6), p.on_accent,
+                             std::max(1, Scaled(2)));
+      }
+    }
+  }
+  void OnHover(int hit, int) override { hot_ = hit; Invalidate(); }
+  void OnMouseDown(int hit, POINT) override {
+    if (hit < 0 || hit >= 4) return;
+    focus_ = pressed_ = hit;
+    ::SetFocus(hwnd());
+    ::SetCapture(hwnd());
+    Invalidate();
+  }
+  void OnClick(int hit, POINT) override {
+    const int pressed = pressed_;
+    pressed_ = -1;
+    if (::GetCapture() == hwnd()) ::ReleaseCapture();
+    Invalidate();
+    if (pressed >= 0 && hit == pressed) click_(hit);
+  }
+  bool OnKey(WPARAM key) override {
+    if (key == VK_DOWN || key == VK_RIGHT || key == VK_UP || key == VK_LEFT || key == VK_TAB) {
+      const bool back = key == VK_UP || key == VK_LEFT ||
+                        (key == VK_TAB && (::GetKeyState(VK_SHIFT) & 0x8000));
+      if (key == VK_TAB && ((back && focus_ == 0) || (!back && focus_ == 3))) {
+        focus_page_();
+        return true;
+      }
+      focus_ = (focus_ + (back ? 3 : 1)) % 4;
+      Invalidate();
+      return true;
+    }
+    if (key == VK_RETURN || key == VK_SPACE) {
+      click_(focus_);
+      return true;
+    }
+    return PhiPanel::OnKey(key);
+  }
+  void OnCaptureLost() override { pressed_ = -1; Invalidate(); }
+  LRESULT OnMessage(UINT msg, WPARAM wp, LPARAM lp, bool* handled) override {
+    if (msg == WM_SETFOCUS || msg == WM_KILLFOCUS) Invalidate();
+    return PhiPanel::OnMessage(msg, wp, lp, handled);
+  }
+ private:
+  std::function<PhiPalette()> palette_;
+  std::function<void(int)> click_;
+  std::function<void()> focus_page_;
+  int hot_ = -1;
+  int focus_ = 0;
+  int pressed_ = -1;
+};
 
 PhiPeekPanel::PhiPeekPanel(int64_t window_id,
                            HWND browser_hwnd,
@@ -340,6 +448,13 @@ PhiPeekPanel::PhiPeekPanel(int64_t window_id,
                << ::GetLastError();
     return;
   }
+  controls_ = std::make_unique<PhiPeekControls>(
+      [this] { return QueryPalette(); }, [this](int id) { ClickControl(id); },
+      [this] {
+        if (browser_hwnd_ && ::IsWindow(browser_hwnd_)) ::SetFocus(browser_hwnd_);
+        if (framework_) framework_->FocusBrowserWindow(window_id_.value);
+      });
+  controls_->Open(shell);
 
   if (browser_hwnd_ && ::IsWindow(browser_hwnd_)) {
     LONG_PTR style = ::GetWindowLongPtrW(browser_hwnd_, GWL_STYLE);
@@ -448,6 +563,10 @@ void PhiPeekPanel::Show() {
   if (alive()) {
     ShowPanel();
   }
+  if (controls_) {
+    controls_->CommitLayer();
+    controls_->ShowPanel();
+  }
 }
 
 void PhiPeekPanel::Raise() {
@@ -478,6 +597,10 @@ HWND PhiPeekPanel::hwnd() const {
   return PhiWindow::hwnd();
 }
 
+HWND PhiPeekPanel::controls_hwnd() const {
+  return controls_ && controls_->IsPanelVisible() ? controls_->hwnd() : nullptr;
+}
+
 bool PhiPeekPanel::ClickDismisses(POINT screen_point) const {
   const HWND shell = opener_ ? opener_->shell_hwnd() : nullptr;
   if (!shell) {
@@ -498,6 +621,7 @@ bool PhiPeekPanel::ContainsWindow(HWND window) const {
   if (PhiSurfacePanel::ContainsWindow(window)) {
     return true;
   }
+  if (controls_ && (window == controls_->hwnd() || ::IsChild(controls_->hwnd(), window))) return true;
   // The chips are the shell's child, not the card's (see the constructor),
   // so a click on one is the card's own business too.
   return false;
@@ -520,6 +644,7 @@ PhiPeekPanel::~PhiPeekPanel() {
   // GWLP_USERDATA at WM_NCDESTROY, so no teardown message can reach a
   // half-destroyed object.
   shadow_.reset();
+  controls_.reset();
   Destroy();
 }
 
@@ -566,10 +691,16 @@ void PhiPeekPanel::Reposition() {
   const int inset_x = PaneInsetX(width, Scaled(1000) / 1000.0, g_panel_size);
   const int inset_y = Scaled(kPaneVerticalInset);
   const RECT bounds = {content.left + inset_x, content.top + inset_y,
-                       content.left + inset_x + std::max(0, width - inset_x * 2),
+                       content.left + inset_x + std::max(0, width - inset_x * 2 - Scaled(48)),
                        content.top + inset_y +
                            std::max(0, height - inset_y * 2)};
   SetPanelBounds(bounds);
+  if (controls_) {
+    controls_->SyncDpiFromParent();
+    const RECT rail = {bounds.right + Scaled(8), bounds.top,
+                       bounds.right + Scaled(40), bounds.top + Scaled(158)};
+    controls_->SetPanelBounds(rail);
+  }
   ApplyCardShape();
   PositionContent();
   LayoutHits();
@@ -634,6 +765,7 @@ void PhiPeekPanel::UpdateShadow() {
                              : (colors.dark ? kShadowAlphaDark
                                             : kShadowAlphaLight),
                   colors.dark ? kScrimAlphaDark : kScrimAlphaLight,
+                  colors.window_bg,
                   opener_->ContentCornerRadius());
 }
 
@@ -662,6 +794,7 @@ void PhiPeekPanel::SetSurfaceShown(bool shown) {
       framework_->HideStatusBubble(window_id_.value);
     }
     HidePanel();
+    if (controls_) controls_->HidePanel();
     if (shadow_) {
       shadow_->HidePanel();
     }
@@ -715,7 +848,7 @@ PhiPeekPanel::Layout PhiPeekPanel::ComputeLayout() const {
   if (alive()) {
     ::GetClientRect(hwnd(), &client);
   }
-  const int header = Scaled(kHeaderHeight);
+  const int header = 0;
   const int btn = Scaled(kButtonSize);
   const int gap = Scaled(kButtonGap);
   const int pad = Scaled(kHeaderPad);
@@ -764,7 +897,6 @@ void PhiPeekPanel::Paint(HDC dc, const RECT&) {
   ::FillRect(dc, &client, ground);
   ::DeleteObject(ground);
   const Layout layout = ComputeLayout();
-  PaintHeader(dc, layout);
   PhiStrokeRoundRectAA(dc, client, Scaled(kCardRadius), palette.stroke_strong,
                        1);
 }
@@ -872,17 +1004,6 @@ void PhiPeekPanel::PaintHeader(HDC dc, const Layout& layout) {
 
 void PhiPeekPanel::LayoutHits() {
   ClearHits();
-  if (!alive()) {
-    return;
-  }
-  const Layout layout = ComputeLayout();
-  // The tooltips and accessible names: the Mac PeekPanel's.
-  AddHit(layout.close, kHotClose, PhiStr("peek.panel.closeButtonTooltip"),
-         PhiHitRole::kButton);
-  AddHit(layout.expand, kHotExpand, PhiStr("peek.panel.expandButtonTooltip"),
-         PhiHitRole::kButton);
-  AddHit(layout.split, kHotSplit, PhiStr("peek.panel.splitButtonTooltip"),
-         PhiHitRole::kButton);
 }
 
 void PhiPeekPanel::OnHover(int hit, int) {
@@ -924,11 +1045,13 @@ void PhiPeekPanel::NoteEndReason(const char* reason) {
                         reinterpret_cast<POINT*>(&look.scrim), 2);
       look.scrim_alpha =
           QueryPalette().dark ? kScrimAlphaDark : kScrimAlphaLight;
+      look.scrim_color = QueryPalette().window_bg;
       look.scrim_radius_px = opener_->ContentCornerRadius();
     }
     PhiCardFlight::FlyOut(opener_ ? opener_->shell_hwnd() : nullptr, card,
                           flight_anchor_, look);
     HidePanel();
+    if (controls_) controls_->HidePanel();
     if (shadow_) {
       shadow_->HidePanel();
     }
@@ -944,6 +1067,12 @@ void PhiPeekPanel::Dismiss() {
 void PhiPeekPanel::ClickControl(int index) {
   // The chip names the end for the metric (the Mac's PeekViewAnalytics
   // reasons); the close that follows is what reports it.
+  if (index == kHotReader) {
+    if (coordinator_ && tab_id_ > 0) {
+      coordinator_->RequestToggleReaderView(static_cast<int>(tab_id_), Narrow(url_), "peek");
+    }
+    return;
+  }
   if (index == kHotClose) {
     NoteEndReason("closed");
     Dismiss();

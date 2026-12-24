@@ -36,6 +36,7 @@ class PhiCardFlight {
     // dim's own corners. 0 alpha = none.
     RECT scrim = {};
     double scrim_alpha = 0.0;
+    COLORREF scrim_color = RGB(0, 0, 0);
     int scrim_radius_px = 0;
     // How long the flight takes, and whether its window is topmost (for a
     // card that is itself topmost, such as a menu).

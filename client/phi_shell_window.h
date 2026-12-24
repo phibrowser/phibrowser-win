@@ -254,6 +254,7 @@ class SidebarHost {
   // That Peek's page window (its browser's Chromium child, hosted in the
   // panel), for the keyboard; null when none is presented.
   virtual HWND PresentedPeekHwnd(int64_t browser) const = 0;
+  virtual HWND PresentedPeekControlsHwnd(int64_t browser) const = 0;
   // The shown Reader panel over the specified tab, as its own browser.
   virtual BrowserId PresentedReaderBrowser(TabId origin) const = 0;
   // The Sidecar pane on screen beside `browser`'s active tab: its browser
@@ -553,6 +554,11 @@ enum class PhiBottomButton {
   kChat,
   kTopBarChat,
   kArchive,
+  kHeaderSidebar,
+  kHeaderSearch,
+  kHeaderBack,
+  kHeaderForward,
+  kHeaderReload,
 };
 
 // The client-wide chrome preferences: layout, palette, previews, the

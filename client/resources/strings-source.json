@@ -11909,6 +11909,90 @@
    "comment": "Mac key (translations by key); appMenu — Layout ▸ Appearance submenu (System / Light / Dark)",
    "en": "Appearance"
   },
+  "common.tabAreaContextMenu.topButtons.back": {
+   "comment": "Tab area context menu - Top Buttons submenu item that shows or hides the sidebar header's Back button",
+   "en": "Back",
+   "translations": {
+    "de": "Zurück",
+    "es": "Atrás",
+    "fr": "Retour",
+    "ja": "戻る",
+    "ko": "뒤로",
+    "nl": "Terug",
+    "zh-Hans": "返回",
+    "zh-Hant": "上一頁"
+   }
+  },
+  "common.tabAreaContextMenu.topButtons.forward": {
+   "comment": "Tab area context menu - Top Buttons submenu item that shows or hides the sidebar header's Forward button",
+   "en": "Forward",
+   "translations": {
+    "de": "Vorwärts",
+    "es": "Adelante",
+    "fr": "Suivant",
+    "ja": "進む",
+    "ko": "앞으로",
+    "nl": "Vooruit",
+    "zh-Hans": "前进",
+    "zh-Hant": "前進"
+   }
+  },
+  "common.tabAreaContextMenu.topButtons.reload": {
+   "comment": "Tab area context menu - Top Buttons submenu item that shows or hides the sidebar header's Reload button",
+   "en": "Reload",
+   "translations": {
+    "de": "Neu laden",
+    "es": "Recargar",
+    "fr": "Actualiser",
+    "ja": "再読み込み",
+    "ko": "새로고침",
+    "nl": "Laad opnieuw",
+    "zh-Hans": "重新加载",
+    "zh-Hant": "重新載入"
+   }
+  },
+  "common.tabAreaContextMenu.topButtons.searchTabs": {
+   "comment": "Tab area context menu - Top Buttons submenu item that shows or hides the sidebar header's Search Tabs button",
+   "en": "Search tabs",
+   "translations": {
+    "de": "Tabs suchen",
+    "es": "Buscar pestañas",
+    "fr": "Rechercher des onglets",
+    "ja": "タブを検索",
+    "ko": "탭 검색",
+    "nl": "Doorzoek tabbladen",
+    "zh-Hans": "搜索标签页",
+    "zh-Hant": "搜尋分頁"
+   }
+  },
+  "common.tabAreaContextMenu.topButtons.sidebarToggle": {
+   "comment": "Tab area context menu - Top Buttons submenu item that shows or hides the sidebar header's button that shows or hides the sidebar",
+   "en": "Toggle sidebar",
+   "translations": {
+    "de": "Seitenleiste ein-/ausblenden",
+    "es": "Mostrar u ocultar la barra lateral",
+    "fr": "Afficher/Masquer la barre latérale",
+    "ja": "サイドバーの表示/非表示",
+    "ko": "사이드바 표시/숨기기",
+    "nl": "Toon/verberg zijbalk",
+    "zh-Hans": "切换侧边栏",
+    "zh-Hant": "切換側邊欄"
+   }
+  },
+  "common.tabAreaContextMenu.topButtonsSubmenu": {
+   "comment": "Tab area context menu - Submenu to choose which buttons the sidebar header shows",
+   "en": "Top buttons",
+   "translations": {
+    "de": "Obere Tasten",
+    "es": "Botones superiores",
+    "fr": "Boutons du haut",
+    "ja": "上部のボタン",
+    "ko": "상단 버튼",
+    "nl": "Knoppen bovenin",
+    "zh-Hans": "顶部按钮",
+    "zh-Hant": "頂部按鈕"
+   }
+  },
   "common.tabAreaContextMenu.bottomButtonsSubmenu": {
    "comment": "Mac key (translations by key); contextMenu — sidebar area menu, submenu choosing the bottom bar buttons",
    "en": "Bottom buttons"

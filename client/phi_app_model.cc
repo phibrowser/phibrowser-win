@@ -150,6 +150,11 @@ void DecodePreferences(const base::DictValue& dict, PhiSettings* out) {
   }
   out->bottom_bar_profile = dict.FindBool("sidebarBottomBarShowsProfile")
                                 .value_or(out->bottom_bar_profile);
+  out->header_sidebar = dict.FindBool("sidebarHeaderShowsSidebarToggle").value_or(out->header_sidebar);
+  out->header_search = dict.FindBool("sidebarHeaderShowsSearchTabs").value_or(out->header_search);
+  out->header_back = dict.FindBool("sidebarHeaderShowsBack").value_or(out->header_back);
+  out->header_forward = dict.FindBool("sidebarHeaderShowsForward").value_or(out->header_forward);
+  out->header_reload = dict.FindBool("sidebarHeaderShowsReload").value_or(out->header_reload);
   out->bottom_bar_downloads = dict.FindBool("sidebarBottomBarShowsDownloads")
                                   .value_or(out->bottom_bar_downloads);
   out->bottom_bar_feedback = dict.FindBool("sidebarBottomBarShowsFeedback")
@@ -472,6 +477,11 @@ base::DictValue PhiStoreTraits<PhiSettings>::Encode(const PhiSettings& value) {
     root.Set("sitePreview", std::move(site));
   }
   root.Set("sidebarBottomBarShowsProfile", value.bottom_bar_profile);
+  root.Set("sidebarHeaderShowsSidebarToggle", value.header_sidebar);
+  root.Set("sidebarHeaderShowsSearchTabs", value.header_search);
+  root.Set("sidebarHeaderShowsBack", value.header_back);
+  root.Set("sidebarHeaderShowsForward", value.header_forward);
+  root.Set("sidebarHeaderShowsReload", value.header_reload);
   root.Set("sidebarBottomBarShowsDownloads", value.bottom_bar_downloads);
   root.Set("sidebarBottomBarShowsFeedback", value.bottom_bar_feedback);
   root.Set("sidebarBottomBarShowsChat", value.bottom_bar_chat);

@@ -261,7 +261,10 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   // sidebar: with a single Space it has no pips to show either, and the row
   // it kept for its old pin button stood empty between the nav buttons and
   // the address field (PHI-2403, GitHub #41).
-  const bool header_row = !in.spaces_bottom && in.spaces_switch;
+  const bool spaces_in_control = !horizontal && !in.spaces_bottom && in.spaces_switch &&
+      !in.header_sidebar && (performance ? (!in.header_back && !in.header_forward && !in.header_reload)
+                                          : !in.header_search);
+  const bool header_row = !in.spaces_bottom && in.spaces_switch && !spaces_in_control;
   // The Space pips in a header band: 28 dip, 4 apart, from the band's
   // edge inset, the "+" trailing them.
   const auto place_spaces = [&](int left, int right, int top, int height) {
@@ -370,10 +373,11 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     carve_bookmark_bar(&out);
     const int mid = sidebar_top + tb / 2;
     if (!hide_sidebar) {
-      out.sidebar_toggle = control_l(inset, mid);
-      out.back = control_l(out.sidebar_toggle.right + btn_gap, mid);
-      out.forward = control_l(out.back.right + btn_gap, mid);
-      out.reload = control_l(out.forward.right + btn_gap, mid);
+      int left = inset;
+      if (in.header_sidebar) { out.sidebar_toggle = control_l(left, mid); left = out.sidebar_toggle.right + btn_gap; }
+      if (in.header_back) { out.back = control_l(left, mid); left = out.back.right + btn_gap; }
+      if (in.header_forward) { out.forward = control_l(left, mid); left = out.forward.right + btn_gap; }
+      if (in.header_reload) { out.reload = control_l(left, mid); }
       out.app_menu = control_r(sidebar - inset, mid);
       const int address_top = sidebar_top + tb + (header_row ? tb : 0);
       place_omnibox(inset, sidebar - inset, address_top + tb / 2);
@@ -402,13 +406,14 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     out.back = control_l(nav_left, mid);
   } else {
     out.app_icon = control_l(inset, mid);
-    out.sidebar_toggle = control_r(sidebar - inset, mid);
-    out.search_tabs = control_r(out.sidebar_toggle.left - btn_gap, mid);
+    int right = sidebar - inset;
+    if (in.header_sidebar) { out.sidebar_toggle = control_r(right, mid); right = out.sidebar_toggle.left - btn_gap; }
+    if (in.header_search) { out.search_tabs = control_r(right, mid); right = out.search_tabs.left - btn_gap; }
     // The header's Update reminder, before search — unless the sidebar is
     // too narrow for it beside the app mark.
     if (in.update_dip > 0 && in.sidebar_dip > kUpdatePillMinSidebar) {
       const SidebarRect pill = update_l(
-          out.search_tabs.left - btn_gap - scaled(in.update_dip), mid);
+          right - scaled(in.update_dip), mid);
       if (pill.left >= out.app_icon.right + btn_gap) {
         out.update = pill;
       }
@@ -456,6 +461,11 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   // pins, bookmarks, new tab, tabs and the bottom bar.
   if (!hide_sidebar && header_row) {
     place_spaces(0, sidebar, sidebar_top + tb, tb);
+  } else if (!hide_sidebar && spaces_in_control) {
+    const int left = performance ? 0 : out.app_icon.right + btn_gap;
+    int right = performance ? out.app_menu.left - btn_gap : sidebar;
+    if (!performance && out.update.right > out.update.left) right = out.update.left - btn_gap;
+    if (right > left) place_spaces(left, right, sidebar_top, tb);
   }
   // No section labels (§4.2): the bands follow each other 8 dip apart;
   // only the agent Space's "<Agent>'s tabs" cue keeps a label row.

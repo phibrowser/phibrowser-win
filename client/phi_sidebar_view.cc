@@ -47,6 +47,26 @@ namespace phi_client {
 
 namespace {
 
+constexpr UINT_PTR kTabLoadingTimer = 0x5f7;
+void CALLBACK RepaintLoadingTabs(HWND hwnd, UINT, UINT_PTR, DWORD) {
+  ::InvalidateRect(hwnd, nullptr, FALSE);
+}
+void DrawLoadingSpinner(HDC dc, const RECT& icon, COLORREF ink, int width) {
+  const double angle = (::GetTickCount64() % 1000) * 6.283185307179586 / 1000.0;
+  const int cx = (icon.left + icon.right) / 2;
+  const int cy = (icon.top + icon.bottom) / 2;
+  const int radius = std::max<LONG>(1, (icon.right - icon.left) / 2);
+  const int x1 = cx + static_cast<int>(radius * std::cos(angle));
+  const int y1 = cy + static_cast<int>(radius * std::sin(angle));
+  const int x2 = cx + static_cast<int>(radius * std::cos(angle + 4.7));
+  const int y2 = cy + static_cast<int>(radius * std::sin(angle + 4.7));
+  HPEN pen = ::CreatePen(PS_SOLID, std::max(1, width), ink);
+  HGDIOBJ old_pen = ::SelectObject(dc, pen);
+  ::Arc(dc, icon.left, icon.top, icon.right, icon.bottom, x1, y1, x2, y2);
+  ::SelectObject(dc, old_pen);
+  ::DeleteObject(pen);
+}
+
 // How many tabs' room a content row takes in the horizontal strip: a split
 // of three or four panes takes two.
 int StripUnits(const SidebarContentNode& node) {
@@ -449,6 +469,9 @@ PhiSidebarView::PhiSidebarView(PhiSidebarShell* shell,
 // than by two ad-hoc calls in the shell's own destructor
 // (docs/architecture-review.md §3.5).
 PhiSidebarView::~PhiSidebarView() {
+  if (loading_timer_running_ && shell_->SidebarShellWindow()) {
+    ::KillTimer(shell_->SidebarShellWindow(), kTabLoadingTimer);
+  }
   CancelStripLanding();
   StopDragAutoScroll();
   if (scrollbar_animation_) {
@@ -1783,6 +1806,16 @@ void PhiSidebarView::Rebuild() {
   const WindowSnapshot empty;
   const WindowSnapshot* known = model_ ? model_->Get(browser) : nullptr;
   const WindowSnapshot& snapshot = known ? *known : empty;
+  const bool any_loading = std::any_of(snapshot.tabs.begin(), snapshot.tabs.end(),
+                                       [](const TabSnapshot& tab) { return tab.loading; });
+  if (HWND hwnd = shell_->SidebarShellWindow(); hwnd && any_loading != loading_timer_running_) {
+    if (any_loading) {
+      loading_timer_running_ = ::SetTimer(hwnd, kTabLoadingTimer, 80, RepaintLoadingTabs) != 0;
+    } else {
+      ::KillTimer(hwnd, kTabLoadingTimer);
+      loading_timer_running_ = false;
+    }
+  }
 
   // Group visuals for the header rows (title/color/collapsed by id).
   std::map<std::string, GroupHeader> group_info;
@@ -2001,6 +2034,7 @@ void PhiSidebarView::Rebuild() {
     row.index = a->index;
     row.id = a->id;
     row.active = node.active;
+    row.loading[0] = a->loading;
     row.split_id = a->split_id;
     row.group_id = node.group_id;
     row.tag = a->tag;
@@ -2014,6 +2048,7 @@ void PhiSidebarView::Rebuild() {
         row.b_index = b->index;
         row.b_id = b->id;
         row.b_active = b->active;
+        row.loading[1] = b->loading;
         row.pane_audio[1] = PhiTabAudioOf(b);
         fill_pane(*b, &row.b_title, &row.b_url, &row.b_favicon,
                   &row.b_favicon_width, &row.b_favicon_height);
@@ -2030,6 +2065,7 @@ void PhiSidebarView::Rebuild() {
           fill_pane(*tab, &pane.title, &pane.url, &pane.favicon,
                     &pane.favicon_width, &pane.favicon_height);
           if (row.more.size() < 2) {
+            row.loading[row.more.size() + 2] = tab->loading;
             row.pane_audio[row.more.size() + 2] = PhiTabAudioOf(tab);
           }
           row.more.push_back(std::move(pane));
@@ -2819,6 +2855,10 @@ void PhiSidebarView::RebuildShortcuts(const PhiSidebarRects& layout,
     const TabSnapshot* tab = PhiFindTabIn(snapshot, TabId(tab_id));
     return tab && tab->unloaded;
   };
+  const auto loading = [&](int tab_id) {
+    const TabSnapshot* tab = PhiFindTabIn(snapshot, TabId(tab_id));
+    return tab && tab->loading;
+  };
   const auto bind = [&](const SidebarCell& cell, ShortcutRow* row) {
     row->open = cell.binding.open();
     row->active = cell.binding.active;
@@ -2826,6 +2866,8 @@ void PhiSidebarView::RebuildShortcuts(const PhiSidebarRects& layout,
     row->tab_id_b = TabId(cell.binding.tab_b);
     row->unloaded = dormant(cell.binding.tab_a);
     row->unloaded_b = dormant(cell.binding.tab_b);
+    row->loading[0] = loading(cell.binding.tab_a);
+    row->loading[1] = loading(cell.binding.tab_b);
     row->audio = {
         PhiTabAudioOf(PhiFindTabIn(snapshot, TabId(cell.binding.tab_a))),
         PhiTabAudioOf(PhiFindTabIn(snapshot, TabId(cell.binding.tab_b)))};
@@ -2833,6 +2875,7 @@ void PhiSidebarView::RebuildShortcuts(const PhiSidebarRects& layout,
       const int tab = cell.binding.TabOfPane(static_cast<int>(i) + 2);
       row->more[i].tab_id = TabId(tab);
       row->more[i].unloaded = dormant(tab);
+      if (i < 2) row->loading[i + 2] = loading(tab);
     }
     row->attached_surface = cell.attached_surface;
   };
@@ -4644,6 +4687,22 @@ void PhiSidebarView::DrawFavicon(HDC dc,
                                      int height,
                                      COLORREF background,
                                      float opacity) {
+  if (shell_->SidebarPalette().dark && bgra && width > 0 && height > 0 &&
+      GetRValue(background) + GetGValue(background) + GetBValue(background) < 300) {
+    const size_t bytes = static_cast<size_t>(width) * height * 4;
+    const auto pixels = UNSAFE_BUFFERS(base::span<const unsigned char>(bgra, bytes));
+    uint64_t luminance = 0, alpha = 0;
+    for (size_t i = 0; i + 3 < bytes; i += 4) {
+      luminance += 2 * pixels[i + 2] + 3 * pixels[i + 1] + pixels[i];
+      alpha += pixels[i + 3];
+    }
+    if (alpha && luminance < alpha * 6 * 100 / 255) {
+      background = PhiBlend(RGB(255, 255, 255), background, 80);
+      RECT plate = dest;
+      ::InflateRect(&plate, Scaled(1), Scaled(1));
+      PhiFillRoundRectAA(dc, plate, Scaled(3), background);
+    }
+  }
   // A faded icon (a reclaimed tab): the pixels are PREMULTIPLIED, so
   // scaling all four channels is the whole blend — both paths below then
   // composite it over the DC exactly as they would a translucent icon.
@@ -5065,10 +5124,12 @@ void PhiSidebarView::PaintBand(HDC dc,
       };
       const RECT icon_a = icon_slot(0);
       const RECT icon_b = icon_slot(1);
-      const auto pane_icon = [&](const RECT& slot,
+      const auto pane_icon = [&](int pane_index, const RECT& slot,
                                  const std::vector<unsigned char>& bgra,
                                  int width, int height, bool dormant) {
-        if (!bgra.empty()) {
+        if (pane_index < 4 && pin.loading[pane_index]) {
+          DrawLoadingSpinner(dc, slot, kLabel, Scaled(2));
+        } else if (!bgra.empty()) {
           DrawFavicon(dc, slot, bgra, width, height, pin_bg,
                       dormant ? kReclaimedOpacity : 1.0f);
         } else {
@@ -5080,16 +5141,20 @@ void PhiSidebarView::PaintBand(HDC dc,
           }
         }
       };
-      pane_icon(icon_a, pin.favicon, pin.favicon_width, pin.favicon_height,
+      pane_icon(0, icon_a, pin.favicon, pin.favicon_width, pin.favicon_height,
                 dormant_a);
-      pane_icon(icon_b, pin.favicon_b, pin.favicon_b_width,
+      pane_icon(1, icon_b, pin.favicon_b, pin.favicon_b_width,
                 pin.favicon_b_height, dormant_b);
       for (size_t i = 0; i < pin.more.size(); ++i) {
         const ShortcutRow::ExtraPane& pane = pin.more[i];
-        pane_icon(icon_slot(static_cast<int>(i) + 2), pane.favicon,
+        pane_icon(static_cast<int>(i) + 2, icon_slot(static_cast<int>(i) + 2), pane.favicon,
                   pane.favicon_width, pane.favicon_height,
                   pane.unloaded && !pin.active && dim_reclaimed);
       }
+    } else if (pin.loading[0]) {
+      const RECT icon = {cx - icon_size / 2, cy - icon_size / 2,
+                         cx + icon_size / 2, cy + icon_size / 2};
+      DrawLoadingSpinner(dc, icon, kLabel, Scaled(2));
     } else if (!pin.icon.empty() &&
                [&] {
                  // The pin's chosen icon in place of its favicon (Mac
@@ -5973,7 +6038,9 @@ void PhiSidebarView::PaintBand(HDC dc,
       // active row is never dormant, so this never fights the selected pill.
       const bool dormant = r.unloaded && !r.active;
       const bool dim = dormant && dim_reclaimed;
-      if (!favicon.empty()) {
+      if (pane < 4 && r.loading[pane]) {
+        DrawLoadingSpinner(dc, icon, row_palette.label, Scaled(2));
+      } else if (!favicon.empty()) {
         DrawFavicon(dc, icon, favicon,
                     extra ? extra->favicon_width
                           : pane_b ? r.b_favicon_width : r.favicon_width,

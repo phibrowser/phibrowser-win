@@ -425,7 +425,7 @@ LRESULT PhiKeyboardAccelerators::OnKey(WPARAM wparam, LPARAM lparam) {
     }
   }
   if (wparam == VK_F6 && !ctrl && !alt) {
-    // F6 / Shift+F6 cycle the focus: address field -> sidebar -> page.
+    // F6 / Shift+F6 cycle the focus, including the visible Peek rail.
     if (HWND shell = host_.FocusedShellHwnd()) {
       ::PostMessageW(shell, kMsgPhiCycleFocus,
                      shift ? kPhiFocusPrevious : kPhiFocusNext, 0);

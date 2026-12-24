@@ -32,6 +32,7 @@ class PhiWindowModel;
 // phi_peek_panel.cc): the drop shadow under the card, and the chip layer
 // over the hosted page.
 class PhiPeekShadow;
+class PhiPeekControls;
 
 // The Mac's floating Peek panel (UserInterface/Peek/PeekPanelController): a
 // link opened from a bound tab previews in a card floating over the page
@@ -86,6 +87,7 @@ class PhiPeekPanel : public PhiSurfacePanel, public PhiPanel {
   // The peek's browser window, reparented into the card: where its page
   // takes the keyboard.
   HWND browser_hwnd() const { return browser_hwnd_; }
+  HWND controls_hwnd() const;
   // The card's own window (the peek's browser is reparented inside it) —
   // what the click-outside test compares against.
   HWND hwnd() const override;
@@ -175,6 +177,7 @@ class PhiPeekPanel : public PhiSurfacePanel, public PhiPanel {
   // child window is opaque and could only shade its own background, so the
   // blur would never reach the opener's page.
   std::unique_ptr<PhiPeekShadow> shadow_;
+  std::unique_ptr<PhiPeekControls> controls_;
   // The close / new-tab / split chips, a shaped-layer child of this window
   // stacked above the hosted browser.
   // The page card's right margin beside the card, in pixels, as Reposition

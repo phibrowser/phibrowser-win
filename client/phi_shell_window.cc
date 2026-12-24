@@ -950,6 +950,11 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
   in.ai_enabled = kPhiAiEnabled;
   in.chat_button = SidecarChatAvailable();
   if (services_.prefs) {
+    in.header_sidebar = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderSidebar);
+    in.header_search = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderSearch);
+    in.header_back = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderBack);
+    in.header_forward = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderForward);
+    in.header_reload = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderReload);
     in.bottom_profile = services_.prefs->BottomBarShows(PhiBottomButton::kProfile);
     in.bottom_downloads =
         services_.prefs->BottomBarShows(PhiBottomButton::kDownloads);
@@ -12046,6 +12051,11 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
   if (services_.prefs) {
     // The bottom bar exists in the vertical layout only.
     in.bottom_buttons = layout_mode_ != PhiLayoutMode::kComfortable;
+    in.header_sidebar = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderSidebar);
+    in.header_search = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderSearch);
+    in.header_back = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderBack);
+    in.header_forward = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderForward);
+    in.header_reload = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderReload);
     in.bottom_profile = services_.prefs->BottomBarShows(PhiBottomButton::kProfile);
     in.bottom_downloads =
         services_.prefs->BottomBarShows(PhiBottomButton::kDownloads);
@@ -12152,6 +12162,13 @@ void PhiShellWindow::ShowTabAreaMenu(POINT pt,
                                              base::WideToUTF8(name));
       }
     });
+  } else if (action.is("area.headerButton")) {
+    const PhiBottomButton button = action.target.id == "sidebar" ? PhiBottomButton::kHeaderSidebar
+        : action.target.id == "search" ? PhiBottomButton::kHeaderSearch
+        : action.target.id == "back" ? PhiBottomButton::kHeaderBack
+        : action.target.id == "forward" ? PhiBottomButton::kHeaderForward
+                                        : PhiBottomButton::kHeaderReload;
+    services_.prefs->SetBottomBarShows(button, !services_.prefs->BottomBarShows(button));
   } else if (action.is("area.bottomButton")) {
     const PhiBottomButton button =
         action.target.id == "profile"     ? PhiBottomButton::kProfile
@@ -14730,15 +14747,21 @@ void PhiShellWindow::PaintChrome(HDC dc,
     if (!card_margin) {
       pane.right += radius * 2;
     }
-    // The shadow: three 1 px rings outside the edge at falling alpha
-    // (0 2 8 @12 %, approximated on the tint), then the stroke.
+    // Keep the shadow on the sidebar side of the card, in both themes.
     const std::array<int, 3> alphas = {14, 8, 4};
-    for (int i = 3; i >= 1; --i) {
-      RECT ring = pane;
-      ::InflateRect(&ring, i, i);
-      ring.top += 1;  // The shadow falls downward: none above the top edge.
-      PhiStrokeRoundRectAA(dc, ring, radius + i,
-                           PhiBlend(palette.ink, kTintTop, alphas[static_cast<size_t>(i - 1)]), 1);
+    const int shadow_dc = ::SaveDC(dc);
+    if (shadow_dc) {
+      ::IntersectClipRect(dc, 0, 0, pane.left, layout.client.bottom);
+      for (int i = 3; i >= 1; --i) {
+        const int outset = Scaled(i);
+        RECT ring = pane;
+        ::InflateRect(&ring, outset, outset);
+        ring.top += Scaled(1);
+        PhiStrokeRoundRectAA(dc, ring, radius + outset,
+                             PhiBlend(RGB(0, 0, 0), kTintTop, alphas[static_cast<size_t>(i - 1)]),
+                             std::max(1, Scaled(1)));
+      }
+      ::RestoreDC(dc, shadow_dc);
     }
     RECT frame_rc = pane;
     ::InflateRect(&frame_rc, 1, 1);
@@ -16213,16 +16236,21 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         PhiLibrary::Close();  // F6 leaves the Library for the chrome.
       }
       if (self && self->sidebar_) {
-        // F6 / Shift+F6: address field -> sidebar -> page, round; the
+        // F6 / Shift+F6: address field -> sidebar -> page -> Peek rail, round; the
         // sidebar's Esc goes straight to the page. A step the window cannot
         // take (no field, nothing in the sidebar) moves on to the next.
-        int at = self->omnibox_->FieldHasFocus()      ? 0
+        const HWND rail = self->services_.sidebar
+                              ? self->services_.sidebar->PresentedPeekControlsHwnd(
+                                    self->active_browser_id().value)
+                              : nullptr;
+        int at = rail && ::GetFocus() == rail           ? 3
+                 : self->omnibox_->FieldHasFocus()      ? 0
                  : self->sidebar_->keyboard_focused() ? 1
                                                       : 2;
-        for (int tries = 0; tries < 3; ++tries) {
+        for (int tries = 0; tries < 4; ++tries) {
           at = wparam == kPhiFocusPage     ? 2
-               : wparam == kPhiFocusPrevious ? (at + 2) % 3
-                                             : (at + 1) % 3;
+               : wparam == kPhiFocusPrevious ? (at + 3) % 4
+                                             : (at + 1) % 4;
           if (at == 1 && !self->sidebar_collapsed_ &&
               self->sidebar_->BeginKeyboardFocus()) {
             break;
@@ -16234,8 +16262,11 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
               break;
             }
           } else if (at == 2) {
-            self->FocusActiveBrowser();
+            self->FocusPageBrowser();
             break;
+          } else if (at == 3 && rail && ::IsWindowVisible(rail)) {
+            ::SetFocus(rail);
+            if (::GetFocus() == rail) break;
           }
         }
         return 0;

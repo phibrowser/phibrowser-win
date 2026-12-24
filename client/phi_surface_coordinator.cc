@@ -762,6 +762,13 @@ HWND PhiSurfaceCoordinator::PresentedPeekHwnd(BrowserId window_id) const {
   return static_cast<PhiPeekPanel*>(panel)->browser_hwnd();
 }
 
+HWND PhiSurfaceCoordinator::PresentedPeekControlsHwnd(BrowserId window_id) const {
+  const BrowserId peek = PresentedPeek(window_id);
+  PhiSurfacePanel* panel = peek.valid() ? surfaces_.Find(peek) : nullptr;
+  return panel && panel->kind() == SidebarSurface::kPeek
+             ? static_cast<PhiPeekPanel*>(panel)->controls_hwnd() : nullptr;
+}
+
 BrowserId PhiSurfaceCoordinator::ShownSidecarBrowser(
     BrowserId window_id) const {
   const phi_framework::TabSnapshot* active = window_model_.ActiveTab(window_id);
