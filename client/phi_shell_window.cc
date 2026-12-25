@@ -70,6 +70,7 @@
 #include "client/phi_icon_picker.h"
 #include "client/phi_folder_icons.h"
 #include "client/phi_tab_preview.h"
+#include "client/phi_preview_domain.h"
 #include "client/phi_tab_switcher.h"
 #include "client/phi_toast.h"
 #include "client/phi_dwrite.h"
@@ -6701,22 +6702,24 @@ void PhiShellWindow::UpdateTabPreview() {
 
   // TabPreviewURLPolicy: the new-tab page shows no address, and the
   // bookmark manager opts out of snapshots entirely.
-  const auto apply_url_policy = [&](std::wstring* url, bool* allow) {
-    const std::string utf8 = base::WideToUTF8(*url);
+  const auto apply_url_policy = [&](const std::wstring& url,
+                                    std::wstring* domain, bool* allow) {
+    const std::string utf8 = base::WideToUTF8(url);
     if (utf8 == "chrome://newtab/" || utf8 == "chrome://new-tab-page/" ||
         utf8 == "about:blank") {
-      url->clear();
+      domain->clear();
+      return;
     }
     if (utf8.rfind("chrome://bookmarks", 0) == 0 ||
         utf8.rfind("phi://bookmarks", 0) == 0) {
       *allow = false;
     }
-    // Chromium's own pages show as phi://, as in the address field.
-    *url = PhiOmniboxBrandUrl(*url);
+    // The preview shows only the host; omit hostless URLs and credentials.
+    *domain = PhiPreviewDomain(url);
   };
-  apply_url_policy(&target.url, &target.allow_snapshot);
+  apply_url_policy(target.url, &target.display_domain, &target.allow_snapshot);
   if (target.tab_id_b.valid()) {
-    apply_url_policy(&target.url_b, &target.allow_snapshot);
+    apply_url_policy(target.url_b, &target.display_domain_b, &target.allow_snapshot);
     target.stacked = SplitIsStacked(target.tab_id);
   }
 

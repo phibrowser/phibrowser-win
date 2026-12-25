@@ -54,6 +54,7 @@ class PhiTabPreview : public PhiPopover {
     TabId tab_id;
     std::wstring title;
     std::wstring url;
+    std::wstring display_domain;
     // The active tab: the Mac shows title and URL only — its snapshot is
     // whatever the user is already looking at.
     bool foreground = false;
@@ -65,6 +66,7 @@ class PhiTabPreview : public PhiPopover {
     TabId tab_id_b;
     std::wstring title_b;
     std::wstring url_b;
+    std::wstring display_domain_b;
     bool foreground_b = false;
     // The split's own layout: side-by-side panes (the wire's "vertical") or
     // one above the other ("horizontal").

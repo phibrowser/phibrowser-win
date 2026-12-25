@@ -371,7 +371,7 @@ SIZE PhiTabPreview::CardSize() {
     // A single tab shows its band only when there IS a cached snapshot —
     // the Mac's `if let image`, no placeholder.
     const int band = SingleBandHeight();
-    size.cy = band + TextBlockHeight(shown_.title, shown_.url,
+    size.cy = band + TextBlockHeight(shown_.title, shown_.display_domain,
                                      width - 2 * pad_x) +
               2 * pad_y;
     return size;
@@ -383,8 +383,8 @@ SIZE PhiTabPreview::CardSize() {
     const int pane_w = (width - 1) / 2;
     const int band = compact_ ? 0 : Scaled(kImageHeight);
     const int text = std::max(
-        TextBlockHeight(shown_.title, shown_.url, pane_w - 2 * pad_x),
-        TextBlockHeight(shown_.title_b, shown_.url_b, pane_w - 2 * pad_x));
+        TextBlockHeight(shown_.title, shown_.display_domain, pane_w - 2 * pad_x),
+        TextBlockHeight(shown_.title_b, shown_.display_domain_b, pane_w - 2 * pad_x));
     size.cy = band + text + 2 * pad_y;
     return size;
   }
@@ -393,9 +393,9 @@ SIZE PhiTabPreview::CardSize() {
   // half-height band, with a hairline between them.
   const int band = compact_ ? 0 : Scaled(kImageHeight) / 2;
   const int avail = width - 2 * pad_x;
-  size.cy = band + TextBlockHeight(shown_.title, shown_.url, avail) +
+  size.cy = band + TextBlockHeight(shown_.title, shown_.display_domain, avail) +
             2 * pad_y + 1 + band +
-            TextBlockHeight(shown_.title_b, shown_.url_b, avail) + 2 * pad_y;
+            TextBlockHeight(shown_.title_b, shown_.display_domain_b, avail) + 2 * pad_y;
   return size;
 }
 
@@ -457,7 +457,7 @@ void PhiTabPreview::Present() {
   shown_ = pending_;
   // The card's name is what it shows (title, then address), for assistive
   // technology and for the test suites, which cannot read its pixels.
-  ::SetWindowTextW(hwnd(), (shown_.title + L" \u2014 " + shown_.url).c_str());
+  ::SetWindowTextW(hwnd(), (shown_.title + L" \u2014 " + shown_.display_domain).c_str());
   const SIZE size = CardSize();
   const RECT target = PlacementRect(CardPlacement(), size);
 
@@ -631,16 +631,16 @@ void PhiTabPreview::PaintCard(HDC dc) {
   if (!IsSplit()) {
     const int band = SingleBandHeight();
     DrawPane(dc, rc, band, snapshot_, snapshot_width_, snapshot_height_,
-             shown_.title, shown_.url, palette);
+             shown_.title, shown_.display_domain, palette);
   } else if (!shown_.stacked) {
     const int band = compact_ ? 0 : Scaled(kImageHeight);
     const LONG split_x = rc.left + (rc.right - rc.left - 1) / 2;
     RECT left = {rc.left, rc.top, split_x, rc.bottom};
     RECT right = {split_x + 1, rc.top, rc.right, rc.bottom};
     DrawPane(dc, left, band, snapshot_, snapshot_width_, snapshot_height_,
-             shown_.title, shown_.url, palette);
+             shown_.title, shown_.display_domain, palette);
     DrawPane(dc, right, band, snapshot_b_, snapshot_b_width_,
-             snapshot_b_height_, shown_.title_b, shown_.url_b, palette);
+             snapshot_b_height_, shown_.title_b, shown_.display_domain_b, palette);
     RECT divider = {split_x, rc.top, split_x + 1, rc.bottom};
     HBRUSH line = ::CreateSolidBrush(palette.separator);
     ::FillRect(dc, &divider, line);
@@ -648,15 +648,15 @@ void PhiTabPreview::PaintCard(HDC dc) {
   } else {
     const int band = compact_ ? 0 : Scaled(kImageHeight) / 2;
     const int top_h =
-        band + TextBlockHeight(shown_.title, shown_.url,
+        band + TextBlockHeight(shown_.title, shown_.display_domain,
                                rc.right - rc.left - 2 * Scaled(kPadX)) +
         2 * Scaled(kPadY);
     RECT top = {rc.left, rc.top, rc.right, rc.top + top_h};
     RECT bottom = {rc.left, top.bottom + 1, rc.right, rc.bottom};
     DrawPane(dc, top, band, snapshot_, snapshot_width_, snapshot_height_,
-             shown_.title, shown_.url, palette);
+             shown_.title, shown_.display_domain, palette);
     DrawPane(dc, bottom, band, snapshot_b_, snapshot_b_width_,
-             snapshot_b_height_, shown_.title_b, shown_.url_b, palette);
+             snapshot_b_height_, shown_.title_b, shown_.display_domain_b, palette);
     RECT divider = {rc.left, top.bottom, rc.right, top.bottom + 1};
     HBRUSH line = ::CreateSolidBrush(palette.separator);
     ::FillRect(dc, &divider, line);
