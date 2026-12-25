@@ -371,7 +371,9 @@ LRESULT PhiKeyboardAccelerators::OnKey(WPARAM wparam, LPARAM lparam) {
   const bool ctrl = (::GetKeyState(VK_CONTROL) & 0x8000) != 0;
   const bool shift = (::GetKeyState(VK_SHIFT) & 0x8000) != 0;
   const bool alt = (lparam & 0x20000000) != 0;  // The context code bit.
-  if (ctrl) {
+  if (ctrl || shift) {
+    // Alt under a held Shift is a Windows input-language shortcut, even
+    // when Shift was pressed before Alt and its key-down preceded the hold.
     // Alt under a held Ctrl — Ctrl+Alt, or AltGr, which arrives as
     // LCtrl+RAlt — is never the bare tap that opens the menu.
     alt_solo_ = false;
