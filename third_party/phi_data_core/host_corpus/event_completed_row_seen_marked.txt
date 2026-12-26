@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 180
+  row_seen {
+    outcome: ROW_SEEN_OUTCOME_MARKED
+    revision: 7
+  }
+}

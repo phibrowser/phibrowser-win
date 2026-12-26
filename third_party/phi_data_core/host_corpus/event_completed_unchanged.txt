@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 8
+  outcome {
+    unchanged {
+    }
+  }
+}

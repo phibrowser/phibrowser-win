@@ -1,0 +1,12 @@
+# message: phi.host.v1.EffectCompletion
+token {
+  mount: 5
+  serial: 21
+}
+stream_opened {
+  head {
+    status: 503
+    content_type: "application/json"
+    retry_after: "120"
+  }
+}

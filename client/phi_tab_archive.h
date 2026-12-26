@@ -8,13 +8,16 @@
 
 #include <cstdint>
 #include <functional>
+#include <list>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "client/phi_tab_archive_store.h"
+#include "client/phi_tab_archive_restore_settlement.h"
 
 namespace phi_client {
 
@@ -58,6 +61,9 @@ class PhiTabArchive {
   // Starts the scheduler (after the session settled).
   void Start();
   void Stop();
+  // A read-only, fail-closed check; the caller must also prevent new work
+  // between this check and detaching the account.
+  bool CanHandoffAccount() const;
 
   // --- Preferences ---
   int IdleMinutes(const std::string& profile_id) const;
@@ -123,6 +129,7 @@ class PhiTabArchive {
 
   RAW_PTR_EXCLUSION PhiCoordinator& coordinator_;
   PhiTabArchiveStore store_;
+  bool account_store_expected_ = false;
   HWND window_ = nullptr;
   bool started_ = false;
   bool checking_ = false;
@@ -141,11 +148,18 @@ class PhiTabArchive {
   struct PendingRestore {
     std::vector<std::string> ids;
     std::string space_id;
+    std::string operation;
     std::function<void(const std::set<std::string>&, const std::string&)>
         done;
+    uint64_t store_generation = 0;
     int attempts = 0;
+    bool uncertain_partial = false;
+    PhiTabArchiveRestoreSettlement settlement;
   };
-  std::vector<PendingRestore> pending_restores_;
+  std::list<PendingRestore> pending_restores_;
+  std::shared_ptr<int> lifetime_ = std::make_shared<int>(0);
+  std::shared_ptr<bool> finishing_restore_ = std::make_shared<bool>(false);
+  std::shared_ptr<bool> polling_closes_ = std::make_shared<bool>(false);
   std::map<int, std::function<void()>> observers_;
   int next_observer_ = 1;
   ScanReport last_scan_;

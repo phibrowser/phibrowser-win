@@ -1,0 +1,43 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 14
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 9
+    spaces {
+      spaces {
+        id: "space-1"
+        profile: "Default"
+        name: "Work"
+        color_hex: "#0A84FF"
+        icon_name: "phi:work"
+        profile_available: true
+        appearance {
+          theme: "ocean"
+          opacity_light: 0.25
+          opacity_dark: 0
+          pure_theme_slider: 40
+          overlay_light_saturation: 0.3
+          overlay_dark_saturation: 0.6
+          window_background_dark_saturation: 0.6
+          palette {
+            hue: 0.75
+            saturation: 0.5
+            brightness: 1
+            harmony: PALETTE_HARMONY_ANALOGOUS
+          }
+        }
+      }
+      spaces {
+        id: "space-2"
+        profile: "Default"
+        name: "Odd"
+        profile_available: true
+        appearance {
+          opacity_light: nan
+        }
+      }
+      default_space: "space-1"
+    }
+  }
+}

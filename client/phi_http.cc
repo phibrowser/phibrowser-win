@@ -8,6 +8,7 @@
 #include <winhttp.h>
 
 #include <cstdlib>
+#include <charconv>
 #include <cwctype>
 #include <string_view>
 
@@ -40,9 +41,9 @@ bool HasAuthorization(const std::wstring& headers) {
   return false;
 }
 
-void DisableRedirects(HINTERNET request) {
+bool DisableRedirects(HINTERNET request) {
   DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-  ::WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &policy,
+  return ::WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &policy,
                      sizeof(policy));
 }
 
@@ -174,7 +175,15 @@ PhiHttpResult PhiHttpRequestBounded(const wchar_t* method,
                                     const std::wstring& headers,
                                     int timeout_ms,
                                     size_t max_bytes) {
+  return PhiHttpRequestBoundedBody(method,url,headers,{},timeout_ms,max_bytes);
+}
+
+PhiHttpResult PhiHttpRequestBoundedBody(const wchar_t* method,
+    const std::string& url,const std::wstring& headers,const std::string& body,
+    int timeout_ms,size_t max_bytes) {
   PhiHttpResult result;
+  if(timeout_ms<=0 || body.size()>MAXDWORD || max_bytes>64u*1024*1024)return result;
+  const ULONGLONG started=GetTickCount64();
   std::wstring host;
   std::wstring path;
   int port = 0;
@@ -189,7 +198,7 @@ PhiHttpResult PhiHttpRequestBounded(const wchar_t* method,
   if (!session) {
     return result;
   }
-  ::WinHttpSetTimeouts(session, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
+  if(!::WinHttpSetTimeouts(session,timeout_ms,timeout_ms,timeout_ms,timeout_ms)){WinHttpCloseHandle(session);return result;}
   HINTERNET connect = ::WinHttpConnect(session, host.c_str(),
                                        static_cast<INTERNET_PORT>(port), 0);
   HINTERNET request =
@@ -199,17 +208,19 @@ PhiHttpResult PhiHttpRequestBounded(const wchar_t* method,
                                      secure ? WINHTTP_FLAG_SECURE : 0)
               : nullptr;
   if (request) {
-    // No cookies and no credentials ride a background fetch.
+    // No implicit credentials or cookies; Authorization is caller-supplied.
     DWORD no_cookies = WINHTTP_DISABLE_COOKIES;
-    ::WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &no_cookies,
+    const bool no_state=::WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &no_cookies,
                        sizeof(no_cookies));
     // Nor does it follow a redirect blind: the caller vets every hop.
-    DisableRedirects(request);
-    if (::WinHttpSendRequest(request,
+    const bool no_redirects=DisableRedirects(request);
+    DWORD autologon=WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
+    const bool no_autologon=WinHttpSetOption(request,WINHTTP_OPTION_AUTOLOGON_POLICY,&autologon,sizeof(autologon));
+    if (no_state && no_redirects && no_autologon && ::WinHttpSendRequest(request,
                              headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS
                                              : headers.c_str(),
-                             static_cast<DWORD>(-1), WINHTTP_NO_REQUEST_DATA, 0,
-                             0, 0) &&
+                             static_cast<DWORD>(-1), body.empty()?WINHTTP_NO_REQUEST_DATA:const_cast<char*>(body.data()),
+                             static_cast<DWORD>(body.size()),static_cast<DWORD>(body.size()),0) &&
         ::WinHttpReceiveResponse(request, nullptr)) {
       DWORD status = 0;
       DWORD size = sizeof(status);
@@ -217,7 +228,30 @@ PhiHttpResult PhiHttpRequestBounded(const wchar_t* method,
           request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
           WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX);
       result.status = static_cast<int>(status);
-      result.transport_ok = true;
+      result.transport_ok = status>=100 && status<=599;
+      auto collect=[&](DWORD query,std::vector<std::string>* values) {
+        DWORD index=0;
+        for(int i=0;i<16;++i) {
+          wchar_t value[4096];DWORD bytes=sizeof(value);
+          if(!WinHttpQueryHeaders(request,query,WINHTTP_HEADER_NAME_BY_INDEX,value,&bytes,&index))return GetLastError()==ERROR_WINHTTP_HEADER_NOT_FOUND;
+          values->push_back(base::WideToUTF8(std::wstring(value,bytes/sizeof(wchar_t))));
+        }
+        return false;
+      };
+      result.transport_ok = result.transport_ok && collect(WINHTTP_QUERY_DATE,&result.date_headers) &&
+          collect(WINHTTP_QUERY_RETRY_AFTER,&result.retry_after_headers);
+      std::vector<std::string> lengths,encodings;
+      result.transport_ok=result.transport_ok && collect(WINHTTP_QUERY_CONTENT_LENGTH,&lengths) &&
+          collect(WINHTTP_QUERY_TRANSFER_ENCODING,&encodings);
+      std::optional<uint64_t> expected;
+      if(lengths.size()>1 || (!lengths.empty() && !encodings.empty()))result.transport_ok=false;
+      if(lengths.size()==1) {
+        uint64_t n=0;const auto& value=lengths.front();
+        auto parsed=std::from_chars(value.data(),value.data()+value.size(),n);
+        if(parsed.ec!=std::errc{} || parsed.ptr!=value.data()+value.size())result.transport_ok=false;
+        else expected=n;
+      }
+      const bool no_body=_wcsicmp(method,L"HEAD")==0 || status==204 || status==304;
       if (status >= 300 && status < 400) {
         DWORD location_size = 0;
         ::WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION,
@@ -235,23 +269,19 @@ PhiHttpResult PhiHttpRequestBounded(const wchar_t* method,
           }
         }
       }
-      DWORD available = 0;
-      // A redirect's body is never wanted.
-      while (result.location.empty() &&
-             ::WinHttpQueryDataAvailable(request, &available) && available > 0) {
-        if (result.body.size() + available > max_bytes) {
-          result.transport_ok = false;  // too large
-          result.body.clear();
-          break;
-        }
-        std::string chunk(available, '\0');
-        DWORD read = 0;
-        if (!::WinHttpReadData(request, chunk.data(), available, &read) ||
-            read == 0) {
-          break;
-        }
-        result.body.append(chunk.data(), read);
+      if(!no_body && result.location.empty() && expected && *expected>max_bytes)result.transport_ok=false;
+      while(result.transport_ok && !no_body && result.location.empty()) {
+        DWORD available=0;
+        if(GetTickCount64()-started>static_cast<ULONGLONG>(timeout_ms)*4 ||
+            !WinHttpQueryDataAvailable(request,&available)) {result.transport_ok=false;break;}
+        if(!available)break;
+        if(available>max_bytes-result.body.size()){result.transport_ok=false;break;}
+        std::string chunk(available,'\0');DWORD read=0;
+        if(!WinHttpReadData(request,chunk.data(),available,&read) || !read){result.transport_ok=false;break;}
+        result.body.append(chunk.data(),read);
       }
+      if(!no_body && result.location.empty() && expected && result.body.size()!=*expected)result.transport_ok=false;
+      if(!result.transport_ok)result.body.clear();
     }
     ::WinHttpCloseHandle(request);
   }

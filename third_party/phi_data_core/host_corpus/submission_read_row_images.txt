@@ -1,0 +1,6 @@
+# message: phi.host.v1.Submission
+read_row_images {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  rows: "tab-1"
+  rows: "pin-1"
+}

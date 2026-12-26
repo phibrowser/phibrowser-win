@@ -1,0 +1,12 @@
+# message: phi.host.v1.Event
+effect {
+  token {
+    mount: 5
+    serial: 13
+  }
+  create_profile {
+    creation: "\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003"
+    name: "B\303\274ro (2)"
+    lookup: true
+  }
+}

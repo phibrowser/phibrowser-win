@@ -1,0 +1,4 @@
+# message: phi.host.v1.Event
+migration_session {
+  authority: MIGRATION_AUTHORITY_NONE
+}

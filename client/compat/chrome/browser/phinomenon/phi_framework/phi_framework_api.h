@@ -929,6 +929,11 @@ class PHI_ABI_INTERFACE PhiFrameworkDelegate {
   // remove the toast `toast_id` if it is still up.
   virtual void OnBrowserFullscreenExitHintDismissed(int64_t window_id,
                                                     const char* toast_id) {}
+
+  // ABI 24. Asynchronous durable native operation result, on the UI thread.
+  // request_id is echoed; JSON bytes are valid only for this call. A result
+  // of unresolved must not be retried as a different operation.
+  virtual void OnCoreProfileOperation(uint64_t request_id, const char* json) {}
 };
 
 // Client → framework. Implemented by the framework and handed to the client
@@ -2448,6 +2453,18 @@ class PHI_ABI_INTERFACE PhiFramework {
   // when hiding such a window; the bubble comes back on the next hover.
   // Windows only; does nothing elsewhere or for an unknown window.
   virtual void HideStatusBubble(int64_t window_id) = 0;
+
+  // ABI 24. Windows data-core native profile operations. UI thread only.
+  // JSON: kind(create/rename/observe), account, store(32 hex chars), operation(32 hex chars), name,
+  // lookup(bool); rename also profile and incarnation(empty or 64 hex chars).
+  // The account owner must retain its writer lease until the callback, and
+  // bind request_id to its mount generation. Lookup never initiates mutation.
+  // Observe also takes profile; operation/name are ignored. It establishes a
+  // durable physical incarnation, but never infers absence on a read failure.
+  // Results: unresolved, or completed with profile/incarnation/name. Mutation
+  // success follows a flushed receipt and independent native file readback.
+  virtual void CoreProfileOperation(uint64_t request_id,
+                                    const char* request_json) = 0;
 };
 
 // --- In-process DevTools transport (docs/architecture-review.md §3.7) ----
@@ -2518,7 +2535,7 @@ using PhiClientCreateDelegateFn = PhiFrameworkDelegate* (*)();
 // built against the old header could not run with: a virtual added, removed or
 // moved, or a struct's layout changed. The host (Phi.exe) refuses a client
 // whose PhiClientAbiVersion export returns anything else.
-inline constexpr uint32_t kPhiFrameworkAbiVersion = 23;
+inline constexpr uint32_t kPhiFrameworkAbiVersion = 24;
 using PhiClientAbiVersionFn = uint32_t (*)();
 
 }  // namespace phi_framework

@@ -1,0 +1,28 @@
+# message: phi.host.v1.Submission
+confirm_pairing {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  choices {
+    profiles {
+      profile: "Default"
+      account_profile: "8d6f3c1e-52b7-4f0a-9a3e-0c1d2e3f4a5b"
+    }
+    profiles {
+      profile: "Profile 1"
+      register_new {
+      }
+    }
+    account_profiles {
+      account_profile: "legacy-profile"
+      adopted_by: "Profile 2"
+    }
+    spaces {
+      space: "33AFBE0E-0176-8D78-A9A0-DBA0DD24ADE2"
+      account_space: "0b9c7a52-1d3e-4f60-8a71-92b3c4d5e6f7"
+    }
+    spaces {
+      space: "5C1D2E3F-4A5B-6C7D-8E9F-0A1B2C3D4E5F"
+      add_as_new {
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 46
+  account_keys {
+    state: ACCOUNT_KEYS_STATE_UNAVAILABLE
+  }
+}

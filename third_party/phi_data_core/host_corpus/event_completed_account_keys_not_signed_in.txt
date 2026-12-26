@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 45
+  account_keys {
+    state: ACCOUNT_KEYS_STATE_NOT_SIGNED_IN
+  }
+}

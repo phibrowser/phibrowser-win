@@ -12,6 +12,14 @@
   "zh-Hant"
  ],
  "strings": {
+  "account.guestTransferBlocked": {
+   "en": "Phi cannot switch to this account yet. Your guest data remains on this device."
+  },
+  "library.saveFailed": {
+   "en": "This item could not be saved. Please try again.",
+   "zh-Hans": "无法保存此项目。请重试。",
+   "zh-Hant": "無法儲存此項目。請重試。"
+  },
   "about.acknowledgements.chromiumProjectLink": {
    "de": "Chromium",
    "en": "Chromium",

@@ -1,0 +1,14 @@
+# message: phi.host.v1.Submission
+evaluate_pairing {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  choices {
+    profiles {
+      profile: "Profile 1"
+      account_profile: "legacy-profile"
+    }
+    spaces {
+      space: "33AFBE0E-0176-8D78-A9A0-DBA0DD24ADE2"
+      account_space: "0b9c7a52-1d3e-4f60-8a71-92b3c4d5e6f7"
+    }
+  }
+}

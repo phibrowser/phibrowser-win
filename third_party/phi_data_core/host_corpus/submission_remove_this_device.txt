@@ -1,0 +1,4 @@
+# message: phi.host.v1.Submission
+remove_this_device {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+}

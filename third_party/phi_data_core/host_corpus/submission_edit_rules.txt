@@ -1,0 +1,45 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\060\060\060\060\060\060\060\060\060\060\060\060\060\060\060\060"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    edit_rules {
+      edits {
+        id: "rule-1"
+        content {
+          host: "example.com"
+          path_prefix: "/docs"
+          ask: true
+        }
+        index: 0
+      }
+      edits {
+        id: "rule-2"
+        target {
+          kiosk {
+          }
+        }
+      }
+      creates {
+        content {
+          host: "app:mail"
+        }
+        target {
+          space: "space-1"
+        }
+      }
+      creates {
+        content {
+          host: "b.test"
+          path_prefix: ""
+        }
+        target {
+          incognito {
+          }
+        }
+        index: 2
+      }
+      deletes: "rule-3"
+    }
+  }
+}

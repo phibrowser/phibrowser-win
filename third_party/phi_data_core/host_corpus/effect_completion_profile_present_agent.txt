@@ -1,0 +1,12 @@
+# message: phi.host.v1.EffectCompletion
+token {
+  mount: 3
+  serial: 9
+}
+profile_observed {
+  present {
+    profile: "Profile 3"
+    incarnation: "\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007"
+    agent: true
+  }
+}

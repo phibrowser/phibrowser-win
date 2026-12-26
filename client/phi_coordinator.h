@@ -22,6 +22,13 @@
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_window_snapshot.h"
 #include "client/phi_account_storage.h"
+#include "client/phi_data_core_native_profiles.h"
+#include "client/phi_data_core_ui_session.h"
+#include "client/phi_data_core_tab_reader.h"
+#include "client/phi_data_core_session_binding.h"
+#include "client/phi_data_core_ui_mailbox.h"
+#include "client/phi_data_core_browser_host.h"
+#include <thread>
 #include "client/phi_agent_space_manager.h"
 #include "client/phi_chromium_sync.h"
 #include "client/phi_sync_key_service.h"
@@ -348,6 +355,7 @@ class PhiCoordinator : public SidebarHost,
   void OnboardingCancelSignIn() override;
   void OnboardingContinueAsGuest(bool share_metrics) override;
   void OnboardingSetPhase(int phase) override;
+  bool CanFinishOnboarding() override;
   void OnboardingFinished(bool share_metrics) override;
   void OnboardingClosed() override;
   void OnboardingOpenLink(const std::string& url) override;
@@ -393,10 +401,10 @@ class PhiCoordinator : public SidebarHost,
 
   void RequestCreateProfileForSpaceForm(int64_t slot,
                                         const std::string& name) override;
-  std::string RequestCreateSpaceWithOptions(int64_t slot,
+  bool RequestCreateSpaceWithOptions(int64_t slot,
                                             const PhiNewSpaceSpec& spec,
                                             const char* surface) override;
-  std::string RequestCreateSpaceInBackground(int64_t slot,
+  bool RequestCreateSpaceInBackground(int64_t slot,
                                              const PhiNewSpaceSpec& spec,
                                              const char* surface) override;
   int64_t SlotAtScreenPoint(POINT screen, int64_t exclude_slot) const override;
@@ -453,6 +461,9 @@ class PhiCoordinator : public SidebarHost,
                                  bool folder) override;
   bool TransferPinToSpace(const std::string& guid,
                           const std::string& space_id) override;
+  bool RequestLibraryRow(const std::string& space_id,const std::string& parent,
+      const std::string& title,const std::string& url,bool pin,bool folder,
+      std::function<void(std::string)> done) override;
   void RequestOpen(int64_t slot, const std::string& url) override;
   void RequestBookmarkActiveTab(int64_t slot, int64_t browser) override;
   std::string AddBookmarkFolder(int64_t slot,
@@ -477,9 +488,21 @@ class PhiCoordinator : public SidebarHost,
   // The divider axis ("vertical" / "horizontal") of the live split holding
   // `tab`, for stored rows; empty when the tab is in no split.
   std::string LiveSplitLayout(BrowserId browser, TabId tab) const;
+  bool EditCoreStoredRow(const std::string& guid,data_core::UiSession::TabEdit edit);
+  bool StoreCoreTabs(SlotId slot,TabId first,TabId second,bool bookmark,
+      const std::string& parent,int index,bool bind,int reply_id=-1);
+  void CoreStoredRowWithReply(const std::string& guid,data_core::UiSession::TabEdit edit,bool remove,int reply_id);
+  void CorePinCreateWithReply(const std::string& profile,const std::string& space,
+      const std::string& title,const std::string& url,std::optional<int64_t> index,int reply_id);
+  void CoreBookmarkCreateWithReply(const std::string& profile,const std::string& space,
+      const std::string& parent,const std::string& title,const std::string& url,
+      bool folder,std::optional<int64_t> index,int reply_id);
+  bool MoveCoreBookmark(const std::string& guid,const std::string& profile,
+      const std::string& space,const std::string& parent,int index,int reply_id=-1);
   bool RenameStoredRow(const std::string& guid,
                        const std::string& name) override;
   std::string DuplicateBookmarkRow(const std::string& guid) override;
+  bool RequestDuplicateBookmark(int64_t slot,const std::string& guid) override;
   void ReorderSpace(const std::string& space_id, int new_index) override;
   int SidebarWidth() const override;
   void RequestSidebarWidth(int dip) override;
@@ -666,6 +689,15 @@ class PhiCoordinator : public SidebarHost,
                            const PhiThemePalette& palette) override;
   bool RenameSpace(const std::string& space_id,
                    const std::string& name) override;
+  void RenameSpaceWithReply(const std::string& space_id,const std::string& name,int reply_id);
+  const data_core::UiSession& CoreUi() const { return core_ui_; }
+  const std::optional<data_core::host::SyncReport>& CoreSyncReport()const{return core_sync_report_;}
+  data_core::host::SyncStatus CoreSyncStatus()const{return core_sync_status_;}
+  bool RequestCoreSync();
+  data_core::UiSession* CoreSpaces() override { return &core_ui_; }
+  data_core::UiSession* CoreRules() override { return &core_ui_; }
+  bool ApplyCoreSpacePlan(data_core::UiSession::SpacePlan plan,int reply_id,int64_t slot,bool activate);
+  void EditCoreSpaceWithReply(data_core::host::Command command,int reply_id);
   bool DeleteSpace(const std::string& space_id) override;
   // The Space holding the DEFAULT role (the Mac's currentDefaultSpaceId):
   // the landing target for retreats and windows opened without a Space, the
@@ -685,6 +717,8 @@ class PhiCoordinator : public SidebarHost,
   bool DeleteProfileById(const std::string& profile_id) override;
   bool RenameProfileById(const std::string& profile_id,
                          const std::string& name) override;
+  void RenameProfileWithReply(const std::string& profile_id,
+                             const std::string& name, int reply_id);
   void RebindShortcut(const std::string& name,
                       UINT vk,
                       bool ctrl,
@@ -738,6 +772,7 @@ class PhiCoordinator : public SidebarHost,
   // directly and addresses rules by id; when the ladder does the same these
   // five go with them.
   std::vector<std::string> URLRuleRows() const;
+  void EditCoreRulesWithReply(data_core::host::EditRules edits,int reply_id);
   void AddURLRule(const std::string& space_id,
                   const std::string& host,
                   const std::string& path_prefix,
@@ -781,7 +816,12 @@ class PhiCoordinator : public SidebarHost,
   void NoteSpaceListChanged() {
     OnSpacesChanged(PhiSpaceManager::SpacesChange::kList);
   }
-  model::PhiSpacesModel& spaces_model() {
+  const model::PhiSpacesModel& spaces_model() const {
+    return space_manager_->model();
+  }
+  // Only legacy mutation entry points may use this. Core reads use the
+  // immutable projection above; never populate this as a second store.
+  model::PhiSpacesModel& mutable_spaces_model() {
     return space_manager_->mutable_model();
   }
   model::PhiConsentModel& consent() { return consent_; }
@@ -793,6 +833,17 @@ class PhiCoordinator : public SidebarHost,
   // Auto Archive and Archived Tabs (PHI-2287, the Mac's
   // TabArchiveCoordinator).
   PhiTabArchive& tab_archive() { return *tab_archive_; }
+  // Read-only native effects for the core host's UI queue. Never call from
+  // the core worker. Account switches and malformed inventories refuse the
+  // observation; replies return through BrowserHost::CompleteEffect.
+  data_core::host::EffectCompletion ReadCoreNativeEffect(
+      const std::string& account, const data_core::host::Effect& effect) const;
+  // UI-thread native mutations. Keeps the account writer fence alive until
+  // the framework's durable callback, including while the host retires.
+  bool RunCoreNativeEffect(const std::string& account, const std::string& store,
+      const data_core::host::Effect& effect, std::shared_ptr<void> writer_fence,
+      std::function<void(data_core::host::EffectCompletion)> done);
+  void OnCoreProfileOperation(uint64_t request_id, const char* json);
   // The framework, once ready (null before OnFrameworkReady).
   phi_framework::PhiFramework* framework() const { return framework_; }
   // The agent Spaces, the shadow windows and the operating mask
@@ -1532,6 +1583,33 @@ class PhiCoordinator : public SidebarHost,
   void RunNextImport();
   void NoteImportSourceDone(PhiImportSource source, bool success);
   void FinishImportRun();
+  const data_core::BrowserStore* CoreProfileStore() const override { return &core_ui_.store(); }
+  data_core::ProfileWork* CoreProfileWork() override { return core_ui_.profiles(); }
+  // The account owner will bind/publish/retire this on the UI thread once
+  // every persistent UI lane has been converted. Shipping gate stays closed.
+  data_core::UiSession core_ui_;
+  data_core::TabReader core_tabs_{core_ui_};
+  bool StartPreparedCoreAccount(data_core::BrowserHost::Upgrade upgrade);
+  void RetireCoreAccount();
+  std::shared_ptr<data_core::UiMailbox> core_mailbox_;
+  std::vector<std::pair<uint64_t,std::function<void()>>> core_retry_tasks_;
+  std::unique_ptr<data_core::SessionBinding> core_binding_;
+  std::shared_ptr<data_core::RetirementBarrier> core_retirement_barrier_ =
+      std::make_shared<data_core::RetirementBarrier>();
+  std::vector<std::thread> core_retirements_;
+  bool core_unlock_started_=false;
+  bool core_local_loaded_=false;
+  data_core::host::SyncStatus core_sync_status_=data_core::host::SyncStatus::kUnspecified;
+  std::optional<data_core::host::SyncReport> core_sync_report_;
+  std::shared_ptr<int> core_owner_alive_=std::make_shared<int>(0);
+  struct CoreNativePending {
+    std::string account;
+    data_core::host::Effect effect;
+    std::shared_ptr<void> writer_fence;
+    std::function<void(data_core::host::EffectCompletion)> done;
+  };
+  uint64_t next_core_native_request_ = 0;
+  std::map<uint64_t, CoreNativePending> core_native_pending_;
   std::unique_ptr<PhiSpaceManager> space_manager_;
   std::unique_ptr<PhiUrlRouter> url_router_;
   // The menu-bar accelerators (lane 1 §1.2 cluster 17): the WH_KEYBOARD
@@ -1636,6 +1714,7 @@ class PhiCoordinator : public SidebarHost,
                             bool clone) override;  // Also the Library's.
   // The one creation flow behind RequestCreateSpaceWithOptions (activates
   // the new Space in `slot`) and RequestCreateSpaceInBackground (does not).
+  bool QueueCoreSpaceWithOptions(int64_t slot,const PhiNewSpaceSpec& spec,bool activate);
   std::string CreateSpaceWithOptions(int64_t slot,
                                      const PhiNewSpaceSpec& spec,
                                      const char* surface,
@@ -1726,6 +1805,8 @@ class PhiCoordinator : public SidebarHost,
   // The one coalesced-save timer (ScheduleSave / FlushDirtyStores). Armed
   // when the first domain goes dirty, never re-armed by later marks, so a
   // steady stream of edits still lands on disk every kSaveDelayMs.
+  static constexpr UINT_PTR kSyncWriterRetryTimer = 20;
+  static constexpr UINT_PTR kCoreCommandRetryTimer = 21;
   static constexpr UINT_PTR kSaveTimer = 5;
   static constexpr UINT kSaveDelayMs = 250;
   // Cold start armed an eager set: if no user window is up once the replay
@@ -1883,6 +1964,7 @@ class PhiCoordinator : public SidebarHost,
   // while a migration is between Begin and Finish; empty otherwise.
   std::map<std::string, std::string> guest_rebind_;
   bool guest_cleanup_pending_ = false;
+  std::string guest_transfer_notice_subject_;
   // Sync's automatic profile creations waiting for their basename, by the
   // display name requested.
   std::map<std::string, std::vector<std::function<void(const std::string&)>>>

@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 128
+  local_replacement {
+    outcome: LOCAL_REPLACEMENT_OUTCOME_DEFAULT_UNAVAILABLE
+  }
+}

@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 139
+  setup_state {
+    stage: SETUP_STAGE_CONFIRM_RECOVERY
+  }
+}

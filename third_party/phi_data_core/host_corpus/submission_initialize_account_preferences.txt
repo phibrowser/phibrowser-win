@@ -1,0 +1,62 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\073\073\073\073\073\073\073\073\073\073\073\073\073\073\073\073"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    initialize_account {
+      profiles {
+        id: "Default"
+        name: "Person 1"
+      }
+      profiles {
+        id: "Profile 1"
+      }
+      owner: "Default"
+      root_title: "\344\271\246\347\255\276"
+      preferences {
+        key: SETTING_KEY_THEME
+        text: "ocean"
+      }
+      preferences {
+        key: SETTING_KEY_OPEN_NEW_TAB_PAGE_ON_CMD_T
+        boolean: true
+      }
+      preferences {
+        key: SETTING_KEY_ALWAYS_SHOW_URL_PATH
+        boolean: false
+      }
+      preferences {
+        key: SETTING_KEY_ALWAYS_SHOW_BOOKMARK_BAR
+        boolean: false
+      }
+      preferences {
+        key: SETTING_KEY_SHOW_BOOKMARK_BAR_ON_NEW_TAB_PAGE
+        boolean: true
+      }
+      preferences {
+        key: SETTING_KEY_SUPPRESS_CLOSE_INCOGNITO_SPACE_WARNING
+        boolean: false
+      }
+      preferences {
+        key: SETTING_KEY_LAYOUT_MODE
+        text: "comfortable"
+      }
+      preferences {
+        key: SETTING_KEY_AUTO_PICTURE_IN_PICTURE_MODE
+        text: "parked"
+      }
+      preferences {
+        key: SETTING_KEY_APPEARANCE
+        integer: 2
+      }
+      preferences {
+        key: SETTING_KEY_SELECTION_TINT
+        boolean: true
+      }
+      preferences {
+        key: SETTING_KEY_NEW_TABS_AT_TOP
+        boolean: true
+      }
+    }
+  }
+}

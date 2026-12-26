@@ -1,0 +1,25 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 20
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 7
+    settings {
+      settings {
+        key: SETTING_KEY_ALWAYS_SHOW_URL_PATH
+        boolean: false
+      }
+      settings {
+        key: SETTING_KEY_LAYOUT_MODE
+      }
+      settings {
+        key: SETTING_KEY_APPEARANCE
+        integer: 2
+      }
+      settings {
+        key: SETTING_KEY_THEME
+        text: "ocean"
+      }
+    }
+  }
+}

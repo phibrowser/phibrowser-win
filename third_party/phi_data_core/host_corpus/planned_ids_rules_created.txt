@@ -1,0 +1,4 @@
+# message: phi.host.v1.PlannedIds
+rules_created {
+  ids: "rule-1"
+}

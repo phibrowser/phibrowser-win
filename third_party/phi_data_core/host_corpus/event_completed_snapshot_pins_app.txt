@@ -1,0 +1,20 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 17
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    pins {
+      scope: PIN_SCOPE_APP
+      scope_generation: 1
+      pins {
+        id: "pin-5"
+        owner {
+          app {
+          }
+        }
+        title: "E"
+        url: "https://e.test"
+      }
+    }
+  }
+}

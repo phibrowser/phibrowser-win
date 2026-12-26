@@ -1,0 +1,11 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\035\035\035\035\035\035\035\035\035\035\035\035\035\035\035\035"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    edit_setting {
+      key: SETTING_KEY_THEME
+      text: "ocean"
+    }
+  }
+}

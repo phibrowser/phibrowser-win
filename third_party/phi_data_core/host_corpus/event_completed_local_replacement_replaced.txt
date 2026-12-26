@@ -1,0 +1,9 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 124
+  local_replacement {
+    outcome: LOCAL_REPLACEMENT_OUTCOME_REPLACED
+    profiles: "Profile 1"
+    profiles: "Profile 3"
+  }
+}

@@ -1,0 +1,6 @@
+# message: phi.host.v1.Event
+mount_retrying {
+  attempt: 2
+  delay_ms: 5000
+  cause: INCOMPLETE_DEADLINE
+}

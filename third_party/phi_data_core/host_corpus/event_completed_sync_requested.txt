@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 33
+  sync_requested {
+    outcome: SYNC_REQUEST_OUTCOME_REQUESTED
+  }
+}

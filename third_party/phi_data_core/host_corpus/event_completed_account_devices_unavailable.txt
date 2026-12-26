@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 52
+  account_devices {
+    outcome: ACCOUNT_DEVICES_OUTCOME_UNAVAILABLE
+  }
+}

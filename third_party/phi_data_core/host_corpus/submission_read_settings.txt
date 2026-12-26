@@ -1,0 +1,4 @@
+# message: phi.host.v1.Submission
+read {
+  family: FAMILY_SETTINGS
+}

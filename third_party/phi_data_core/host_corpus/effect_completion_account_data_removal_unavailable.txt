@@ -1,0 +1,7 @@
+# message: phi.host.v1.EffectCompletion
+token {
+  mount: 5
+  serial: 13
+}
+account_data_removal {
+}

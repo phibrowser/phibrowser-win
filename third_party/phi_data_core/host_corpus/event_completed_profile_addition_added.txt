@@ -1,0 +1,9 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 153
+  profile_addition {
+    outcome: PROFILE_ADDITION_OUTCOME_ADDED
+    profile: "Profile 2"
+    name: "Work"
+  }
+}

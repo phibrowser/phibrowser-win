@@ -1,0 +1,4 @@
+# message: phi.host.v1.Submission
+receipt {
+  operation: "\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011"
+}

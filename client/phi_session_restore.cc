@@ -44,9 +44,9 @@ void PhiSessionRestore::Load(const std::wstring& user_data_dir) {
   arrived_.clear();
 }
 
-void PhiSessionRestore::Save() {
+bool PhiSessionRestore::Save() {
   Refresh();
-  store_->Save(model_);
+  return store_->Save(model_);
 }
 
 void PhiSessionRestore::PrepareForShutdown() {

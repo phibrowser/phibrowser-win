@@ -1,0 +1,9 @@
+# message: phi.host.v1.Submission
+stream_bytes {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  stream {
+    mount: 5
+    serial: 21
+  }
+  data: "event: ready\ndata: {}\n\n"
+}

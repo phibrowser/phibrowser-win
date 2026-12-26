@@ -1,0 +1,44 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 19
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 7
+    rules {
+      rules {
+        id: "rule-1"
+        host: "a.test"
+        target {
+          default_space {
+          }
+        }
+      }
+      rules {
+        id: "rule-2"
+        host: "b.test"
+        path_prefix: "/docs"
+        target {
+          space: "space-1"
+        }
+        ask: true
+      }
+      rules {
+        id: "rule-3"
+        host: "app:mail"
+        path_prefix: ""
+        target {
+          kiosk {
+          }
+        }
+      }
+      rules {
+        id: "rule-4"
+        host: "c.test"
+        target {
+          incognito {
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+# message: phi.host.v1.Submission
+read_bookmark_deletion_warnings {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  after {
+    revision: 12
+    batch: "\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007"
+  }
+}

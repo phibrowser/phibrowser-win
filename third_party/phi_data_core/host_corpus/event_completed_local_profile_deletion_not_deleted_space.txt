@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 455
+  local_profile_deletion {
+    outcome: LOCAL_PROFILE_DELETION_OUTCOME_NOT_DELETED
+    space: "space-desk"
+  }
+}

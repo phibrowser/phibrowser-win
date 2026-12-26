@@ -1,0 +1,5 @@
+# message: phi.host.v1.Event
+mount_ready {
+  store: "\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007"
+  revision: -1
+}

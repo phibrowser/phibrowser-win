@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 74
+  pairing_review {
+    state: PAIRING_REVIEW_STATE_REGISTER_DEVICE
+  }
+}

@@ -1,0 +1,14 @@
+# message: phi.host.v1.Submission
+preview_bookmark_deletion {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  deletion {
+    ids: "tab-1"
+    ids: "tab-2"
+    owner {
+      profile: "Default"
+      space {
+        space: "space-a"
+      }
+    }
+  }
+}

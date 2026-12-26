@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 40
+  native_profiles_followed {
+    outcome: NATIVE_PROFILES_OUTCOME_UNAVAILABLE
+  }
+}

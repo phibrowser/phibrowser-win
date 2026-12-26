@@ -1,0 +1,7 @@
+# message: phi.host.v1.Submission
+rename_local_profile {
+  operation: "\004\004\004\004\004\004\004\004\004\004\004\004\004\004\004\004"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  profile: "Profile 3"
+  name: "B\303\274ro"
+}

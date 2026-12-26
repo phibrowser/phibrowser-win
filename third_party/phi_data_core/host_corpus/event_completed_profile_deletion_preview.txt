@@ -1,0 +1,27 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 450
+  profile_deletion_preview {
+    spaces {
+      space: "space-attic"
+      name: "Attic"
+      bookmarks: 3
+      folders: 1
+      pins: 2
+      other_rows: 4
+      rules: 1
+    }
+    spaces {
+      space: "space-desk"
+      name: "Desk \303\274"
+      bookmarks: 1
+    }
+    profile_pins: 5
+    open {
+      profile: "Profile 3"
+      stage: OPEN_PROFILE_DELETION_STAGE_SPACES
+      spaces_left: 2
+      spaces_deleted: 1
+    }
+  }
+}

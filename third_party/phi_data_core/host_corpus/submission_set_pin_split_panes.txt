@@ -1,0 +1,23 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\102\102\102\102\102\102\102\102\102\102\102\102\102\102\102\102"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    set_pin_split {
+      id: "pin-2"
+      owner {
+        profile: "Default"
+      }
+      scope_generation: 1
+      layout {
+        set: "grid"
+      }
+      panes {
+        ids: "pin-3"
+        ids: "pin-2"
+        ids: "pin-1"
+        ids: "pin-4"
+      }
+    }
+  }
+}

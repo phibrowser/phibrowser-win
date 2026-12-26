@@ -72,6 +72,8 @@ class PhiAccountDefaults {
 
   void Load(const std::wstring& account_dir);
   void Clear();
+  // Retry a failed write before detaching this account's defaults.
+  bool Flush();
 
   std::string GetString(std::string_view key) const;
   void SetString(std::string_view key, const std::string& value);
@@ -100,6 +102,7 @@ class PhiAccountDefaults {
   base::DictValue values_;
   // The file was there but unreadable at Load: never overwritten.
   bool save_blocked_ = false;
+  bool dirty_ = false;
 };
 
 // The Mac's key names.

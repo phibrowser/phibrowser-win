@@ -1,0 +1,57 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 31
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 12
+    pins {
+      scope: PIN_SCOPE_PROFILE
+      scope_generation: 1
+      pins {
+        id: "pin-1"
+        owner {
+          profile: "Default"
+        }
+        title: "A"
+        url: "https://a.test/"
+        layout: "grid"
+        revision: 12
+        panes: "pin-3"
+        panes: "pin-1"
+        panes: "pin-2"
+        created_ms: 1763337600000
+        updated_ms: 1763337600500
+      }
+      pins {
+        id: "pin-2"
+        owner {
+          profile: "Default"
+        }
+        title: "B"
+        url: "https://b.test/"
+        layout: "grid"
+        revision: 12
+        panes: "pin-3"
+        panes: "pin-1"
+        panes: "pin-2"
+        created_ms: 1763337600000
+        updated_ms: 1763337600500
+      }
+      pins {
+        id: "pin-3"
+        owner {
+          profile: "Default"
+        }
+        title: "C"
+        url: "https://c.test/"
+        layout: "grid"
+        revision: 12
+        panes: "pin-3"
+        panes: "pin-1"
+        panes: "pin-2"
+        created_ms: 1763337600000
+        updated_ms: 1763337600500
+      }
+    }
+  }
+}

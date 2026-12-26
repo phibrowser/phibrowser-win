@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 118
+  pairing_evaluation {
+    state: PAIRING_EVALUATION_STATE_BUSY
+  }
+}

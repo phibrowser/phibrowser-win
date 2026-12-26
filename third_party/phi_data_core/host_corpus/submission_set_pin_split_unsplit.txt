@@ -1,0 +1,16 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\067\067\067\067\067\067\067\067\067\067\067\067\067\067\067\067"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    set_pin_split {
+      id: "pin-1"
+      owner {
+        profile: "Default"
+      }
+      scope_generation: 1
+      unsplit {
+      }
+    }
+  }
+}

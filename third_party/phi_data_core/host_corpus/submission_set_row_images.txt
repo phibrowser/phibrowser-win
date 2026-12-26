@@ -1,0 +1,18 @@
+# message: phi.host.v1.Submission
+set_row_images {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  writes {
+    row: "tab-1"
+    pane: 1
+    image {
+      encoded: "\001\002\003"
+    }
+    only_if_missing: true
+    expected_url: "https://a.test/"
+  }
+  writes {
+    row: "pin-1"
+    clear {
+    }
+  }
+}

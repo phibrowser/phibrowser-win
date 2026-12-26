@@ -1,0 +1,9 @@
+# message: phi.host.v1.Event
+effect {
+  token {
+    mount: 5
+    serial: 9
+  }
+  create_device_key {
+  }
+}

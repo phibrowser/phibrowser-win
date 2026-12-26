@@ -73,6 +73,8 @@ class PhiOnboardingWindow : public PhiSecondaryWindow {
     // The account's onboarding phase moved (persisted per subject).
     virtual void OnboardingSetPhase(int phase) = 0;
     // The last page's "Let's Begin": phase done, access granted.
+    // Called before completing onboarding analytics or changing its phase.
+    virtual bool CanFinishOnboarding() = 0;
     virtual void OnboardingFinished(bool share_metrics) = 0;
     // The window was closed by the user (the caption's close).
     virtual void OnboardingClosed() = 0;

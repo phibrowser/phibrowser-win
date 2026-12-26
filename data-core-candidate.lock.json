@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/phibrowser/phi-data-core",
+  "revision": "aa256d5fc0035c90c9a58905b87323b8d4d1c708",
+  "target": "x86_64-pc-windows-msvc",
+  "candidate_rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "upstream_rust_toolchain": "1.96.0",
+  "windows_legacy_import_supported": false,
+  "cutover_enabled": false,
+  "crt": "static",
+  "abi": "1.70",
+  "linux_reference_revision": "328a7226694b35c6cac0daa546ce946bc487dbdc",
+  "linux_reference_abi": "1.69"
+}

@@ -16,6 +16,10 @@
 #include "base/no_destructor.h"
 #include "content/public/common/content_switches.h"
 #include "client/phi_auth.h"
+#include "client/phi_data_core_migration.h"
+#include "client/phi_data_core_linked_package.h"
+#include "client/phi_data_core_startup_fence.h"
+#include "client/phi_data_core_startup.h"
 #include "client/phi_client_logging.h"
 #include "client/phi_coordinator.h"
 #include "client/phi_startup_profile.h"
@@ -55,6 +59,41 @@ extern "C" __declspec(dllexport) void PhiClientInitialize(
     const wchar_t* user_data_dir) {
   UserDataDir() = user_data_dir ? user_data_dir : L"";
   base::CommandLine::Init(0, nullptr);
+#if defined(PHI_DATA_CORE_LINKED)
+  // Read-only package preflight; this neither opens an account nor grants
+  // migration authority. The static package is pinned by build-client.py.
+  if(!phi_client::data_core::LinkedCorePackageCompatible()){
+    ::MessageBoxW(nullptr,L"Phi's data package is incompatible. Reinstall this version before opening your data.",L"Phi Browser",MB_OK|MB_ICONWARNING);
+    ::ExitProcess(ERROR_REVISION_MISMATCH);
+  }
+#endif
+  if(base::CommandLine::ForCurrentProcess()->HasSwitch("phi-prepare-rollback")){
+    const auto prefix=base::CommandLine::ForCurrentProcess()->GetSwitchValueNative("phi-prepare-rollback");
+    const bool held=phi_client::data_core::PrepareProductionRollback(UserDataDir(),prefix)==
+        phi_client::data_core::RollbackPreparation::kPreparedHeld;
+    ::MessageBoxW(nullptr,held ?
+        L"Verified recovery copies are ready at the requested path with -current and -previous suffixes. "
+        L"The current copy retains all work since upgrading. The previous copy contains pre-upgrade data. "
+        L"Online rollback is still held: do not open either copy in an older browser until current edits and sync state have been converted and verified." :
+        L"Phi could not safely prepare rollback. Close all browsers using this data folder and retry with a separate recovery path. "
+        L"Existing data, backups and any partial recovery copies have been kept.",
+        L"Phi Browser recovery",MB_OK|(held?MB_ICONINFORMATION:MB_ICONWARNING));
+    ::ExitProcess(held?ERROR_SUCCESS:ERROR_REVISION_MISMATCH);
+  }
+  // Dispatch before ChromeMain, profile loading, account recovery or sync.
+  // A validated build discovers and prepares the signed-in account offline;
+  // the coordinator consumes its one-use mount after the native handoff.
+  if (!UserDataDir().empty() &&
+      phi_client::data_core::PrepareProductionStartup(UserDataDir()) ==
+          phi_client::data_core::StartupStore::kBlocked) {
+    ::MessageBoxW(nullptr,
+        L"Phi could not safely open this data folder after an upgrade. "
+        L"Your data has been kept. Close Phi and use a verified rollback copy "
+        L"with the earlier version, or resume with a compatible version.",
+        L"Phi Browser", MB_OK | MB_ICONWARNING);
+    ::ExitProcess(ERROR_REVISION_MISMATCH);
+  }
+
   phi_client::InitEarlyClientLogging();
 
   // The file log the feedback zip picks up, warnings and up unless the launch

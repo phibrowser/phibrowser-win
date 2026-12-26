@@ -1,0 +1,6 @@
+# message: phi.host.v1.Event
+sync_report {
+  last_success_ms: 0
+  problem: SYNC_PROBLEM_RESET_REQUIRED
+  setup_required: true
+}

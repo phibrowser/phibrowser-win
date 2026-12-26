@@ -1,0 +1,6 @@
+[package]
+name = "phi-windows-enrolled-test-fixture"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+phi-core = { path = "../../../out/data-core-migration/core-source/crates/phi-core" }

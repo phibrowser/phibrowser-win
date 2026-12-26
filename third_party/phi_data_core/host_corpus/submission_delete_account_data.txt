@@ -1,0 +1,4 @@
+# message: phi.host.v1.Submission
+delete_account_data {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+}

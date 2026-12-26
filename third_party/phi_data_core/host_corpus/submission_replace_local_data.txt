@@ -1,0 +1,7 @@
+# message: phi.host.v1.Submission
+replace_local_data {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  operation: "\004\004\004\004\004\004\004\004\004\004\004\004\004\004\004\004"
+  profiles: "Profile 1"
+  profiles: "Profile 3"
+}

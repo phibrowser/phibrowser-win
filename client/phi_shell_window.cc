@@ -3357,6 +3357,15 @@ bool PhiShellWindow::BrowserHostDeferSpaceClose(
 
 // --- The content area, forwarded to the component -------------------------
 
+bool PhiShellWindow::BindDeferredCoreSpace(const std::string& space_id,BrowserId browser){
+  if(space_id.empty() || agent_ || incognito_ || destroying_ ||
+      !active_space().empty() || active_browser_id()!=browser || !browsers_->spaces().Has(""))return false;
+  const HWND child=browsers_->DetachSpaceBrowser("");if(!child)return false;
+  AttachSpaceBrowser(space_id,browser,child);
+  if(framework_)framework_->ShowBrowserWindow(browser.value,true);
+  return true;
+}
+
 void PhiShellWindow::AttachSpaceBrowser(const std::string& space_id,
                                              BrowserId browser,
                                              HWND browser_hwnd) {
@@ -11938,10 +11947,7 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
              services_.sidebar) {
     // The copy lands right below; focus stays and no tab opens. Undo
     // removes it (the Mac records the addition).
-    PhiUndoScope undo(services_.sidebar, slot_.value,
-                      row.folder ? "spaceUndo.action.addFolder"
-                                 : "spaceUndo.action.addBookmark");
-    services_.sidebar->DuplicateBookmarkRow(row.guid);
+    services_.sidebar->RequestDuplicateBookmark(slot_.value,row.guid);
   } else if (action.is("bm.newFolder") && row.folder && services_.sidebar) {
     std::wstring name = PhiStr("common.bookmarkFolder.defaultName");
     if (PhiPromptText(shell_hwnd_,
@@ -12916,7 +12922,8 @@ void PhiShellWindow::EditStoredSplit(const std::string& guid, bool pinned) {
   for (const PhiPromptPane& pane : panes) {
     edited.push_back({base::WideToUTF8(pane.name), base::WideToUTF8(pane.url)});
   }
-  services_.sidebar->SetStoredSplitPanes(guid, edited);
+  if(!services_.sidebar->SetStoredSplitPanes(guid, edited))
+    PhiShowToast(shell_hwnd_,CurrentPalette(),PhiStr("library.saveFailed"));
 }
 
 bool PhiShellWindow::SplitRowIsStored(TabId tab_id) const {

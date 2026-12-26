@@ -1,0 +1,32 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 14
+  migration {
+    outcome: MIGRATION_OUTCOME_DONE
+    status {
+      authority: MIGRATION_AUTHORITY_LEGACY
+      legacy_source: true
+      attempt {
+        migration: "\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003"
+        ordinal: 1
+        source {
+          digest: "\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001"
+          kind: MIGRATION_SOURCE_KIND_MAC
+          schema_version: 14
+        }
+        stage: MIGRATION_STAGE_BLOCKED
+        prior_stage: MIGRATION_STAGE_SEALED
+        blocked: MIGRATION_BLOCKED_REASON_REFUSED
+        export_digest: "\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005"
+        refusals {
+          class: MIGRATION_REFUSAL_CLASS_DANGLING_REFERENCE
+          count: 2
+        }
+        refusals {
+          class: MIGRATION_REFUSAL_CLASS_UNPLACED
+          count: 1
+        }
+      }
+    }
+  }
+}

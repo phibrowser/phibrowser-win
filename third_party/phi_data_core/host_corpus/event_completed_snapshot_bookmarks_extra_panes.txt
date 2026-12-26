@@ -1,0 +1,71 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 32
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 13
+    bookmarks {
+      bookmarks {
+        id: "root-1"
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        folder: true
+        title: "Bookmarks"
+        url: "https://bookmark.phi/folder"
+        icon: "default"
+        created_ms: 1763337000000
+        updated_ms: 1763337000000
+      }
+      bookmarks {
+        id: "folder-1"
+        parent: "root-1"
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        folder: true
+        title: "Imported From Arc"
+        url: "https://bookmark.phi/folder"
+        icon: "default"
+        source: 3
+        created_ms: 1763337100000
+        updated_ms: 1763337200000
+      }
+      bookmarks {
+        id: "tab-1"
+        parent: "folder-1"
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        title: "Four panes"
+        url: "https://one.test/"
+        icon: "default"
+        secondary_url: "https://two.test/"
+        secondary_title: "Two"
+        layout: "grid"
+        revision: 13
+        extra_panes {
+          url: "https://three.test/"
+          title: "Three"
+        }
+        extra_panes {
+          url: "https://four.test/"
+        }
+        created_ms: 1763337600000
+        updated_ms: 1763337600500
+      }
+    }
+  }
+}

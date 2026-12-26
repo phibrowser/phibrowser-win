@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 160
+  profile_addition {
+    outcome: PROFILE_ADDITION_OUTCOME_OPERATION_REUSED
+  }
+}

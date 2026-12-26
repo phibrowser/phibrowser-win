@@ -1,0 +1,17 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 18
+  migration {
+    outcome: MIGRATION_OUTCOME_VERIFICATION_FAILED
+    mismatches {
+      entity: "TabDataModel"
+      property: "title"
+      count: 1
+    }
+    mismatches {
+      entity: "tab_rows"
+      property: "content_stamp"
+      count: 2
+    }
+  }
+}

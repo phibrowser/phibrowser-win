@@ -1,0 +1,18 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 460
+  profile_deletions {
+    deletions {
+      profile: "Profile 3"
+      operation: "\004\004\004\004\004\004\004\004\004\004\004\004\004\004\004\004"
+      stage: OPEN_PROFILE_DELETION_STAGE_DISPATCHED
+      spaces_deleted: 2
+    }
+    deletions {
+      profile: "Profile 4"
+      stage: OPEN_PROFILE_DELETION_STAGE_SPACES
+      spaces_left: 1
+      spaces_deleted: 1
+    }
+  }
+}

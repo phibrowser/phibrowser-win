@@ -349,6 +349,9 @@ class SidebarHost {
   // af7e1d2c): an open bookmark takes each pane's current page, a folder
   // its whole subtree as saved. No tab opens. The copy's guid, or empty.
   virtual std::string DuplicateBookmarkRow(const std::string& guid) = 0;
+  virtual bool RequestDuplicateBookmark(int64_t slot,const std::string& guid) {
+    return !DuplicateBookmarkRow(guid).empty();
+  }
   // --- Space-scoped rows, for the Library's cards (phi_library.cc) --------
   // The sidebar's PinnedRows / BookmarkRows read the SLOT's current Space;
   // the Library shows every Space at once, so these name the Space (the
@@ -369,6 +372,14 @@ class SidebarHost {
                                          const std::string& title,
                                          const std::string& url,
                                          bool folder) = 0;
+  // Completion names a durably saved row; an empty ID means failure. Core
+  // hosts complete after the receipt and view, even if the Library closes.
+  virtual bool RequestLibraryRow(const std::string& space_id,
+      const std::string& parent,const std::string& title,const std::string& url,
+      bool pin,bool folder,std::function<void(std::string)> done) {
+    if(!done || (pin && folder))return false;
+    done(pin?AddPinnedToSpace(space_id,title,url):AddBookmarkToSpace(space_id,parent,title,url,folder));return true;
+  }
   // Re-homes a bookmark under another Space's root (the Mac's
   // moveBookmarks(toSpace:)); `clone` copies instead. A folder goes (or is
   // copied) with everything under it; pins are refused.
@@ -520,11 +531,12 @@ class SpacesHost {
   virtual void RequestCreateProfileForSpaceForm(int64_t slot,
                                                 const std::string& name) = 0;
   // Creates the Space the form described, pins its theme, and switches
-  // `slot` to it. Returns the new Space's id, or empty on failure.
+  // `slot` to it. Returns whether the request was admitted; core-backed
+  // creation completes asynchronously after durable receipts and fresh views.
   // `surface` is where the form was hosted, for the analytics (the Mac's
   // CreateSpacePanel.Style.analyticsSurface): "sidebar" for the strip's
   // and the pip flyout's form, "standalone_window" for the create window.
-  virtual std::string RequestCreateSpaceWithOptions(
+  virtual bool RequestCreateSpaceWithOptions(
       int64_t slot,
       const PhiNewSpaceSpec& spec,
       const char* surface) = 0;
@@ -532,7 +544,7 @@ class SpacesHost {
   // `spec.after_space_id` and stays in the background — the Library's
   // inline create card (the Mac's CreateSpacePanel(style: .library)).
   // `surface` is "library".
-  virtual std::string RequestCreateSpaceInBackground(
+  virtual bool RequestCreateSpaceInBackground(
       int64_t slot,
       const PhiNewSpaceSpec& spec,
       const char* surface) = 0;
@@ -1205,6 +1217,7 @@ class PhiShellWindow : public PhiHitSource,
   // The form's icon, mirrored on the strip's dashed placeholder pip.
   void SetCreateSpaceIcon(const std::string& storage_value);
   void OnSpaceFormProfileCreated(const std::string& profile_id);
+  void EndCreateSpacePreview() { spaces_->EndPreview(); }
   bool creating_space() const { return spaces_->creating(); }
   // Whether the native address field must stay hidden.
   bool OmniboxFieldHidden() const;
@@ -1392,6 +1405,9 @@ class PhiShellWindow : public PhiHitSource,
   void AttachSpaceBrowser(const std::string& space_id,
                           BrowserId browser,
                           HWND browser_hwnd);
+  // First Chromium window may arrive before the core's initial Space view.
+  // Rebind only that still-unassigned browser; preserve its tabs and HWND.
+  bool BindDeferredCoreSpace(const std::string& space_id,BrowserId browser);
   // Adopts `browser` as `space_id`'s content behind the Space on screen,
   // which stays (PhiBrowserHost::AttachConcealedSpaceBrowser): a member of a
   // closed Window that Undo Close brings back, other than its front one

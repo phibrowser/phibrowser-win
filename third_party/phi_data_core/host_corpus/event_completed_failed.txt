@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 11
+  failed {
+    code: STORE_ERROR_CODE_COMMIT_OUTCOME_UNKNOWN
+  }
+}

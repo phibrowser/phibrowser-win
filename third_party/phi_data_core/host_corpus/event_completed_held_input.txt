@@ -1,0 +1,37 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 470
+  held_input {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 41
+    inbound {
+      reason: INBOUND_HOLD_UNREADABLE
+      count: 2
+    }
+    inbound {
+      family: FAMILY_PINS
+      reason: INBOUND_HOLD_AWAITING_LANDING
+      count: 3
+    }
+    inbound {
+      family: FAMILY_SPACES
+      reason: INBOUND_HOLD_AWAITING_PROFILE
+      count: 1
+    }
+    inbound {
+      family: FAMILY_SETTINGS
+      reason: INBOUND_HOLD_UNSUPPORTED_VALUE
+      count: 1
+    }
+    outbound {
+      family: FAMILY_BOOKMARKS
+      reason: OUTBOUND_HOLD_STOPPED
+      count: 1
+    }
+    outbound {
+      family: FAMILY_SETTINGS
+      reason: OUTBOUND_HOLD_EDIT_WAITING
+      count: 4
+    }
+  }
+}

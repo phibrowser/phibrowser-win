@@ -1,0 +1,13 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 6
+  outcome {
+    revision: 5
+    pin_scope_requested {
+      source: PIN_SCOPE_SPACE
+      target: PIN_SCOPE_PROFILE
+      generation: 3
+      preferred_profile: ""
+    }
+  }
+}

@@ -1,0 +1,45 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 13
+  migration {
+    outcome: MIGRATION_OUTCOME_DONE
+    status {
+      authority: MIGRATION_AUTHORITY_LEGACY
+      legacy_source: true
+      attempt {
+        migration: "\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003"
+        ordinal: 1
+        source {
+          digest: "\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001"
+          kind: MIGRATION_SOURCE_KIND_MAC
+          schema_version: 14
+        }
+        stage: MIGRATION_STAGE_BUILDING
+        export_digest: "\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005"
+        target_uuid: "\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011"
+        dispositions {
+          reason: MIGRATION_REFUSAL_REASON_TAB_PARENT_DANGLING
+          record: MIGRATION_RECORD_KIND_BOOKMARK
+          action: MIGRATION_DISPOSITION_ACTION_REPAIRED
+          count: 2
+        }
+        dispositions {
+          reason: MIGRATION_REFUSAL_REASON_RULE_SPACE_MISSING
+          record: MIGRATION_RECORD_KIND_URL_RULE
+          action: MIGRATION_DISPOSITION_ACTION_DROPPED_ALTHOUGH_SHOWN
+          count: 1
+        }
+        dispositions {
+          reason: MIGRATION_REFUSAL_REASON_SPLIT_MEMBERS_INCONSISTENT
+          record: MIGRATION_RECORD_KIND_PINNED_TAB
+          action: MIGRATION_DISPOSITION_ACTION_REPAIRED
+          count: 3
+        }
+      }
+      build {
+        target: "\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011"
+        complete: true
+      }
+    }
+  }
+}

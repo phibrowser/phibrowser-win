@@ -1,0 +1,18 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 120
+  replace_preview {
+    state: REPLACE_PREVIEW_STATE_PREVIEWED
+    plan {
+      admission: REPLACE_ADMISSION_DEFAULT_UNAVAILABLE
+      device {
+        profiles: 1
+        spaces: 1
+      }
+      account {
+        profiles: 1
+        spaces: 1
+      }
+    }
+  }
+}

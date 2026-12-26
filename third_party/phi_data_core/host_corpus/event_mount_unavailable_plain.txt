@@ -1,0 +1,4 @@
+# message: phi.host.v1.Event
+mount_unavailable {
+  failure: MOUNT_FAILURE_NOT_ACTIVATED
+}

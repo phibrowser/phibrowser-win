@@ -1,0 +1,20 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 11
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 3
+    profiles {
+      profiles {
+        id: "Default"
+        display_name: "Person 1"
+        available: true
+      }
+      profiles {
+        id: "Profile 7"
+        available: true
+        device_only: true
+      }
+    }
+  }
+}

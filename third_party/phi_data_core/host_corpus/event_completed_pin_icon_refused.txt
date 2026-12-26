@@ -1,0 +1,11 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 43
+  pin_icon_set {
+    outcome: PIN_ICON_OUTCOME_REFUSED
+    revision: 9
+    rejection {
+      code: REJECTION_CODE_STALE_SCOPE
+    }
+  }
+}

@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "client/phi_data_core_migration.h"
 #include "client/phi_sync_engine.h"
 #include "client/phi_sync_launch_metrics.h"
 #include "client/phi_sync_status.h"
@@ -149,7 +150,8 @@ class PhiSyncKeyService {
   // (every request's bearer must carry it). `auth` outlives the service.
   // `local_profiles` lists the user's Chromium profiles (UI thread);
   // `on_changed` runs after every snapshot change.
-  PhiSyncKeyService(std::wstring account_dir,
+  static std::unique_ptr<PhiSyncKeyService> Create(
+                    std::wstring user_data_dir, std::wstring account_dir,
                     std::string subject,
                     PhiAuth* auth,
                     std::function<std::vector<keys::LocalProfile>()> local_profiles,
@@ -238,6 +240,10 @@ class PhiSyncKeyService {
   void PeekPhiData(std::function<void(std::string json)> done);
 
  private:
+  PhiSyncKeyService(std::wstring account_dir, std::string subject, PhiAuth* auth,
+                    std::function<std::vector<keys::LocalProfile>()> local_profiles,
+                    std::function<void()> on_changed, NativeSyncConfig native_sync,
+                    std::unique_ptr<data_core::SyncWriterFence> fence);
   struct Worker;
   struct UiState;
 

@@ -1,0 +1,10 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 13
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    spaces {
+      default_space: "default-space"
+    }
+  }
+}

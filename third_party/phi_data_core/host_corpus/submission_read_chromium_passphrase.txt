@@ -1,0 +1,5 @@
+# message: phi.host.v1.Submission
+read_chromium_passphrase {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  profile: "Default"
+}

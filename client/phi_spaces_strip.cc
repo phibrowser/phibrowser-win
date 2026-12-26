@@ -947,11 +947,11 @@ void PhiSpacesStrip::CommitCreateForm(const PhiNewSpaceSpec& spec) {
   // The previewed theme stays up until the created Space presents, so the
   // chrome never flashes back to the source theme in between.
   preview_until_switch_ = true;
-  const std::string id =
+  const bool admitted =
       spaces_host_ ? spaces_host_->RequestCreateSpaceWithOptions(
                          shell_->SpacesSlot().value, spec, "sidebar")
-                   : std::string();
-  if (id.empty()) {
+                   : false;
+  if (!admitted) {
     EndPreview();  // Creation failed: back to the source theme.
   }
   shell_->SpacesFocusContent();

@@ -1,0 +1,22 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 183
+  row_images_written {
+    revision: 8
+    results {
+      outcome: ROW_IMAGE_OUTCOME_CHANGED
+    }
+    results {
+      outcome: ROW_IMAGE_OUTCOME_UNCHANGED
+    }
+    results {
+      outcome: ROW_IMAGE_OUTCOME_URL_MISMATCH
+    }
+    results {
+      outcome: ROW_IMAGE_OUTCOME_REFUSED
+      rejection {
+        code: REJECTION_CODE_INVALID_ASSET
+      }
+    }
+  }
+}

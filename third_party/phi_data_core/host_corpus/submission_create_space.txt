@@ -1,0 +1,15 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\021\021\021\021\021\021\021\021\021\021\021\021\021\021\021\021"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    create_space {
+      profile: "Profile 1"
+      name: "Work \345\267\245\344\275\234"
+      color_hex: "#123456"
+      icon_name: "phi:work"
+      root_title: "Bookmarks"
+      after: "default-space"
+    }
+  }
+}

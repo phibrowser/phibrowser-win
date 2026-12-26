@@ -1,0 +1,13 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\020\020\020\020\020\020\020\020\020\020\020\020\020\020\020\020"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  expected_revision: 4
+  command {
+    edit_space {
+      space: "space-1"
+      name: ""
+      icon_name: "phi:work"
+    }
+  }
+}

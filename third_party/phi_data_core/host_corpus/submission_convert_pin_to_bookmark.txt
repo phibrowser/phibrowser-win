@@ -1,0 +1,29 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\056\056\056\056\056\056\056\056\056\056\056\056\056\056\056\056"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    convert_pin_to_bookmark {
+      pin: "pin-1"
+      owner {
+        space {
+          profile: "Profile 1"
+          space {
+            space: "space-1"
+          }
+        }
+      }
+      scope_generation: 3
+      destination {
+        owner {
+          profile: "Profile 1"
+          space {
+            space: "space-1"
+          }
+        }
+        folder: "folder-2"
+      }
+      index: 2
+    }
+  }
+}

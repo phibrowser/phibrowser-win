@@ -174,6 +174,17 @@ PhiVerbResult PhiControlDispatcher::VerbSyncStatus(const PhiVerbContext& ctx) {
     keys.Append(std::move(row));
   }
   out.Set("profileKeys", std::move(keys));
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    base::DictValue core;auto view=coordinator_->CoreUi().store().snapshot();
+    core.Set("active",view && view->available);core.Set("status",static_cast<int>(coordinator_->CoreSyncStatus()));
+    if(view)core.Set("revision",static_cast<double>(view->revision));
+    if(const auto& report=coordinator_->CoreSyncReport()){
+      core.Set("running",report->round_running);core.Set("problem",static_cast<int>(report->problem));
+      core.Set("failedRounds",static_cast<int>(report->failed_rounds));core.Set("setupRequired",report->setup_required);
+      if(report->last_success_ms)core.Set("lastSuccessMs",static_cast<double>(*report->last_success_ms));
+    }
+    out.Set("dataCore",std::move(core));
+  }
   if (PhiSyncKeyService* layer = coordinator_->sync_keys()) {
     const PhiSyncKeyService::Snapshot& snap = layer->snapshot();
     static constexpr std::array<const char*, 6> kUnlock = {
@@ -266,6 +277,11 @@ void PhiControlDispatcher::FinishKeyOp(int seq,
 // Secrets never come back: not the ARK, not a passphrase, and a recovery
 // code only from the bootstrap that minted it.
 PhiVerbResult PhiControlDispatcher::VerbSyncKeyOp(const PhiVerbContext& ctx) {
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    if(ctx.params.String("op")!="syncNow")return PhiVerbResult::Fail(PhiErrorCode::kInvalidPayload,"core_setup_operation_unavailable");
+    if(!coordinator_->RequestCoreSync())return PhiVerbResult::Fail(PhiErrorCode::kInvalidPayload,"core_sync_not_ready");
+    base::DictValue result;result.Set("queued",true);return PhiVerbResult::Ok(std::move(result));
+  }
   PhiSyncKeyService* layer = coordinator_->sync_keys();
   if (!layer) {
     return PhiVerbResult::Fail(PhiErrorCode::kInvalidPayload, "no_key_layer");

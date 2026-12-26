@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 123
+  replace_preview {
+    state: REPLACE_PREVIEW_STATE_BUSY
+  }
+}

@@ -1,0 +1,24 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 16
+  migration {
+    outcome: MIGRATION_OUTCOME_DONE
+    status {
+      authority: MIGRATION_AUTHORITY_LEGACY
+      legacy_source: true
+      attempt {
+        migration: "\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003"
+        ordinal: 1
+        source {
+          digest: "\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001"
+          kind: MIGRATION_SOURCE_KIND_MAC
+          schema_version: 14
+        }
+        stage: MIGRATION_STAGE_VERIFIED
+        export_digest: "\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005"
+        target_uuid: "\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011"
+        verification_digest: "\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006"
+      }
+    }
+  }
+}

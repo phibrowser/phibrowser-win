@@ -1,0 +1,43 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\104\104\104\104\104\104\104\104\104\104\104\104\104\104\104\104"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    create_bookmark {
+      url {
+        serialized: "https://one.test/"
+      }
+      title: "Four panes"
+      empty_title: EMPTY_TITLE_USE_URL
+      secondary {
+        url {
+          serialized: "https://two.test/"
+        }
+        title: "Two"
+        layout: "grid"
+      }
+      destination {
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        use_root {
+        }
+      }
+      extra_panes {
+        url {
+          user_text: "three.test"
+        }
+        title: "Three"
+      }
+      extra_panes {
+        url {
+          serialized: "https://four.test/"
+        }
+      }
+    }
+  }
+}

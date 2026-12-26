@@ -1,0 +1,52 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\061\061\061\061\061\061\061\061\061\061\061\061\061\061\061\061"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    import_pins {
+      entries {
+        title: "A"
+        url {
+          user_text: "a.test"
+        }
+      }
+      entries {
+        title: "B"
+        url {
+          serialized: "https://b.test/"
+        }
+        second {
+          title: "B second"
+          url {
+            serialized: "https://b-two.test/"
+          }
+        }
+        layout: "vertical"
+      }
+      owners {
+        owner {
+          space {
+            profile: "Default"
+            space {
+              default_space {
+              }
+            }
+          }
+        }
+        scope_generation: 4
+      }
+      owners {
+        owner {
+          space {
+            profile: "Default"
+            space {
+              space: "space-1"
+            }
+          }
+        }
+        scope_generation: 4
+        index: 0
+      }
+    }
+  }
+}

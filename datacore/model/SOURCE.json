@@ -1,0 +1,71 @@
+{
+  "repository": "https://github.com/phibrowser/phibrowser-linux",
+  "inspected": "2026-12-25",
+  "tree": "82d5f2c8c9f3a53cfd15fe4d22c6b38f3c7d5696",
+  "files": [
+    {
+      "path": "datacore/model/owner.h",
+      "git_blob_sha1": "48ed70f8ea0b7c95c6bbd6b01e9970f94a9631c4"
+    },
+    {
+      "path": "datacore/model/owner.cc",
+      "git_blob_sha1": "63a5211eea67dfb3f975716ae3cabc5cb0cbfe22"
+    },
+    {
+      "path": "datacore/model/bookmarks_view.h",
+      "git_blob_sha1": "8ca187e169cd88d66d3e380757fb0d367c94058d"
+    },
+    {
+      "path": "datacore/model/bookmarks_view.cc",
+      "git_blob_sha1": "1d910ce447403d8db60e94b24dc0f855904a4c06"
+    },
+    {
+      "path": "datacore/model/pins_view.h",
+      "git_blob_sha1": "af45921da623185390a24e4ed6f8654ec016492d"
+    },
+    {
+      "path": "datacore/model/pins_view.cc",
+      "git_blob_sha1": "60fa18593c17501ba9a505697feac11c424bbdce"
+    },
+    {
+      "path": "datacore/model/profiles_view.h",
+      "git_blob_sha1": "cabe31a3ecf7493c2cd5f20bd255df61f4343b4f"
+    },
+    {
+      "path": "datacore/model/profiles_view.cc",
+      "git_blob_sha1": "ff842bc6a76336aa49c25a42a685a8fd86ae55dd"
+    },
+    {
+      "path": "datacore/model/rules_view.h",
+      "git_blob_sha1": "ac5e0302f584ce71990a0d5dd2de745d64563607"
+    },
+    {
+      "path": "datacore/model/rules_view.cc",
+      "git_blob_sha1": "769bb715b17ec93b601b4f670977124abed17fbe"
+    },
+    {
+      "path": "datacore/model/settings_view.h",
+      "git_blob_sha1": "b8c642b0c5b408a836ab2e5d79b9eb66986fb0bf"
+    },
+    {
+      "path": "datacore/model/settings_view.cc",
+      "git_blob_sha1": "372965e3e5a140a9f1475896cd8d329cfaa90e5c"
+    },
+    {
+      "path": "datacore/model/spaces_view.h",
+      "git_blob_sha1": "eb2a6487e8125b4cc7c73567aebaeb4b1581a20d"
+    },
+    {
+      "path": "datacore/model/spaces_view.cc",
+      "git_blob_sha1": "b69899188d51c0f715596c9b709fd4b81601c94b"
+    },
+    {
+      "path": "datacore/model/read_model.h",
+      "git_blob_sha1": "915e6ebfa72b4a5ae865580bb531072802253bea"
+    },
+    {
+      "path": "datacore/model/read_model.cc",
+      "git_blob_sha1": "fe1245b62cdcc11b2b20f29aa4005f13a0b9e688"
+    }
+  ]
+}

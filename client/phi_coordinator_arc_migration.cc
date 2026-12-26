@@ -765,6 +765,7 @@ bool PhiCoordinator::ArcMigrationCreateSpace(const std::string& space_id,
                                              const std::string& profile_id,
                                              const std::string& icon,
                                              const std::string& theme_id) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return false;
   // spaces.create's write (phi_verbs_spaces.cc) without its analytics: a
   // migrated Space is not one the user made in the create form.
   if (profile_id.empty() || space_id.empty() ||
@@ -786,13 +787,13 @@ bool PhiCoordinator::ArcMigrationCreateSpace(const std::string& space_id,
   if (!theme_id.empty()) {
     space.color_hex = PhiThemeOverlayHex(theme_id);
   }
-  spaces_model().spaces.push_back(std::move(space));
+  mutable_spaces_model().spaces.push_back(std::move(space));
   // Now: the bookmarks and pins that follow need the Space's store row.
   SaveNow(StoreDomain::kSpaces);
   if (!local_store_.FindSpace(id)) {
     // Not stored: take it back out of the model, so nothing lands in it and
     // a later run creates it again.
-    auto& spaces = spaces_model().spaces;
+    auto& spaces = mutable_spaces_model().spaces;
     spaces.erase(std::remove_if(spaces.begin(), spaces.end(),
                                 [&id](const model::Space& s) {
                                   return s.id == id;

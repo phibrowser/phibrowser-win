@@ -1,0 +1,13 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 471
+  held_input {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    pin_input_unclassified: true
+    inbound {
+      family: FAMILY_RULES
+      reason: INBOUND_HOLD_CONTRADICTORY
+      count: 1
+    }
+  }
+}

@@ -1,0 +1,2 @@
+# message: phi.host.v1.JoinResult
+report: CLOSE_REPORT_NOT_MOUNTED

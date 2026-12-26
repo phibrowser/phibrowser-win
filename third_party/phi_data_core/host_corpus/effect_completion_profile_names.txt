@@ -1,0 +1,14 @@
+# message: phi.host.v1.EffectCompletion
+token {
+  mount: 5
+  serial: 11
+}
+profile_names {
+  checked {
+    profiles {
+      id: "Default"
+      name: "Person 1"
+    }
+    refused: "B\303\274ro"
+  }
+}

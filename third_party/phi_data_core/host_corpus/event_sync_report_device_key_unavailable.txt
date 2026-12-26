@@ -1,0 +1,5 @@
+# message: phi.host.v1.Event
+sync_report {
+  last_success_ms: 1700000000000
+  problem: SYNC_PROBLEM_DEVICE_KEY_UNAVAILABLE
+}

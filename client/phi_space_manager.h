@@ -40,12 +40,17 @@ namespace phi_framework {
 class PhiFramework;
 }  // namespace phi_framework
 
+namespace phi_datacore::model { struct SpacesView; }
+namespace phi_datacore::host_v1 { struct SetSpacePresentation; }
+
 namespace phi_client {
 
 class PhiAccountDefaults;
 class PhiPreferences;
 struct PhiPalette;
 struct PhiSpaceView;
+namespace data_core { class UiSession; }
+
 
 // --- Pure helpers (host-tested) ---------------------------------------------
 
@@ -133,6 +138,7 @@ class PhiSpaceManager {
   // a Space owns outside this list — its rows, its rules, its ghost record.
   class Host {
    public:
+    virtual data_core::UiSession* CoreSpaces() { return nullptr; }
     // SwitchSlotToSpace: surfaces `space_id` in `slot`, requesting its
     // browser when the slot has none; `reopen_urls` (may be null) open in
     // that browser once it attaches.
@@ -192,7 +198,7 @@ class PhiSpaceManager {
   // a Space this account does not have retreats to the default Space and
   // closes that browser (the delete path's order), then everyone repaints.
   void RetreatFromMissingSpaces();
-  const model::PhiSpacesModel& model() const { return model_; }
+  const model::PhiSpacesModel& model() const;
   // THE exception to "this service is the only writer of the list": the
   // verb ladder's agentSpace.spaces.create (and the urlRules.* verbs, on
   // the router's half) still write the model directly until the typed verb
@@ -200,14 +206,14 @@ class PhiSpaceManager {
   model::PhiSpacesModel& mutable_model() { return model_; }
 
   // --- Reads --------------------------------------------------------------
-  const std::vector<model::Space>& spaces() const { return model_.spaces; }
+  const std::vector<model::Space>& spaces() const { return model().spaces; }
   // A stored Space or a live Incognito Space.
   const model::Space* Find(const std::string& id) const;
   bool Has(const std::string& id) const { return Find(id) != nullptr; }
   // The number a new Space's default name carries ("Space 3"). Only a
   // name: Space ids are UUIDs, as on the Mac.
   int next_space_id() const {
-    return static_cast<int>(model_.spaces.size()) + 1;
+    return static_cast<int>(spaces().size()) + 1;
   }
   // Every Space, in display order, as the chips row and menus consume it.
   std::vector<PhiSpaceView> Spaces() const;
@@ -268,6 +274,7 @@ class PhiSpaceManager {
   // out like any other; Preview repaints the Space's windows with the
   // record WITHOUT writing it, publishing a sync note or waking Settings —
   // pointer tracking previews per move and sets once on release.
+  static bool BuildCorePalette(const PhiThemePalette& palette,phi_datacore::host_v1::SetSpacePresentation* result);
   void SetSpacePalette(const std::string& space_id,
                        const PhiThemePalette& palette);
   void PreviewSpacePalette(const std::string& space_id,
@@ -367,6 +374,11 @@ class PhiSpaceManager {
   const std::vector<model::Space>& hidden_spaces() const { return hidden_; }
 
  private:
+  bool CoreRouted() const;
+  mutable bool core_view_initialized_ = false;
+  mutable const phi_datacore::model::SpacesView* core_view_identity_ = nullptr;
+  mutable std::shared_ptr<const phi_datacore::model::SpacesView> core_view_owner_;
+  mutable model::PhiSpacesModel core_projection_;  // Read-only UI projection, never saved.
   void MarkDirty();
   void Notify(SpacesChange what);
   // DeleteSpace's window half, shared with SyncHide: the default role moves

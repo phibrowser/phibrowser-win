@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 174
+  start_over {
+    outcome: START_OVER_OUTCOME_BLOCKED
+    last_active_ms: 1795162150123
+  }
+}

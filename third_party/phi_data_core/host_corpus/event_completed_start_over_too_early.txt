@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 176
+  start_over {
+    outcome: START_OVER_OUTCOME_TOO_EARLY
+    execute_after_ms: 1796551872345
+  }
+}

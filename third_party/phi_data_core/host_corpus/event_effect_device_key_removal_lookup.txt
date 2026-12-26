@@ -1,0 +1,13 @@
+# message: phi.host.v1.Event
+effect {
+  token {
+    mount: 5
+    serial: 11
+  }
+  device_key_removal {
+    step: DEVICE_KEY_REMOVAL_STEP_LOOKUP
+    reference: "phi.account.deletion.v1/efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+    rotation_references: "phi.device.rotation.v1/abababababababababababababababababababababababababababababababab"
+    rotation_references: "phi.device.rotation.v1/acacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac"
+  }
+}

@@ -1,0 +1,46 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\105\105\105\105\105\105\105\105\105\105\105\105\105\105\105\105"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    create_folder_with_bookmarks {
+      title: "Folder"
+      destination {
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        use_root {
+        }
+      }
+      bookmarks {
+        url {
+          serialized: "https://plain.test/"
+        }
+        title: "Plain"
+        empty_title: EMPTY_TITLE_USE_URL
+      }
+      bookmarks {
+        url {
+          serialized: "https://one.test/"
+        }
+        title: "Three panes"
+        empty_title: EMPTY_TITLE_USE_URL
+        secondary {
+          url {
+            serialized: "https://two.test/"
+          }
+        }
+        extra_panes {
+          url {
+            serialized: "https://three.test/"
+          }
+          title: "Three"
+        }
+      }
+    }
+  }
+}

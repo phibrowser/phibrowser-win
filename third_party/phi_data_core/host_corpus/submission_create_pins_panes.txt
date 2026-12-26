@@ -1,0 +1,49 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\101\101\101\101\101\101\101\101\101\101\101\101\101\101\101\101"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    create_pins {
+      owner {
+        profile: "Profile 1"
+      }
+      entries {
+        title: "Solo"
+        url {
+          serialized: "https://solo.test/"
+        }
+      }
+      entries {
+        title: "C"
+        url {
+          serialized: "https://c.test/"
+        }
+        layout: "grid"
+        panes: 3
+        panes: 1
+        panes: 2
+      }
+      entries {
+        title: "A"
+        url {
+          user_text: "a.test"
+        }
+        layout: "grid"
+        panes: 3
+        panes: 1
+        panes: 2
+      }
+      entries {
+        title: "B"
+        url {
+          user_text: "b.test"
+        }
+        layout: "grid"
+        panes: 3
+        panes: 1
+        panes: 2
+      }
+      index: 0
+    }
+  }
+}

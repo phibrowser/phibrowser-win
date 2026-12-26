@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 32
+  sync_unlock {
+    start: SYNC_UNLOCK_START_NOT_ENROLLED
+  }
+}

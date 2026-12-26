@@ -113,6 +113,7 @@ class PhiFrameworkDispatcher : public phi_framework::PhiFrameworkDelegate {
                                        int* bottom,
                                        bool* found) override;
   void OnProfileCreated(const char* profile_id) override;
+  void OnCoreProfileOperation(uint64_t request_id, const char* json) override;
   void OnReaderArticleExtracted(int request_id, const char* json) override;
   void OnShowFeedbackRequested() override;
   void OnFeedbackSystemLogs(int request_id, const char* text) override;

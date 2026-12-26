@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 163
+  join_approval {
+    outcome: JOIN_APPROVAL_OUTCOME_NOT_SIGNED_IN
+  }
+}

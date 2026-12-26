@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 53
+  recovery {
+    outcome: RECOVERY_OUTCOME_NOTHING_TO_CONFIRM
+  }
+}

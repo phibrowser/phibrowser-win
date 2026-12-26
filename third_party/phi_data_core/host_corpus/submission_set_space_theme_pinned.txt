@@ -1,0 +1,14 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\025\025\025\025\025\025\025\025\025\025\025\025\025\025\025\025"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    set_space_theme {
+      space: "space-1"
+      pinned {
+        theme: "ocean"
+        resolved_color_hex: "#0A84FF"
+      }
+    }
+  }
+}

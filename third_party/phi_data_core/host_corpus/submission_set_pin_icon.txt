@@ -1,0 +1,6 @@
+# message: phi.host.v1.Submission
+set_pin_icon {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  pin: "pin-a"
+  icon: "emoji:1F680"
+}

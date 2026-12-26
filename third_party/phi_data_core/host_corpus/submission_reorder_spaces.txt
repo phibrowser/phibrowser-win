@@ -1,0 +1,12 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    reorder_spaces {
+      spaces: "space-2"
+      spaces: "default-space"
+      spaces: "space-1"
+    }
+  }
+}

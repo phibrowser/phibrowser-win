@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 62
+  sync_cleanup {
+    mode: SYNC_CLEANUP_MODE_RECONFIGURE
+    outcome: SYNC_CLEANUP_OUTCOME_OTHER_PENDING
+  }
+}

@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+closed {
+  report: CLOSE_REPORT_UNCLEAN
+  error {
+    code: STORE_ERROR_CODE_STORAGE
+  }
+}

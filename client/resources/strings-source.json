@@ -1,5 +1,13 @@
 {
  "strings": {
+  "account.guestTransferBlocked": {
+   "comment": "Guest data transfer is unavailable; keep the guest session intact",
+   "en": "Phi cannot switch to this account yet. Your guest data remains on this device."
+  },
+  "library.saveFailed": {
+   "comment": "Library row creation failed; retry does not remove existing data",
+   "en": "This item could not be saved. Please try again."
+  },
   "about.acknowledgements.chromiumProjectLink": {
    "comment": "Mac key (translations by key); the About window (phi_about_window.cc): link text to the Chromium project home, {0} of about.acknowledgements.text",
    "en": "Chromium"

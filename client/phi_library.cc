@@ -2427,6 +2427,12 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
     // members below do not.
     const std::weak_ptr<int> alive_token = token_;
     HWND owner = shell_->shell_hwnd();
+    auto saved=[this,alive_token,owner,space_id,parent](std::string id){
+      if(alive_token.expired())return;
+      if(id.empty()){
+        if(::IsWindow(owner))PhiNotice(owner,PhiStr("library.saveFailed"),L"");
+      }else if(!parent.empty())expanded_[space_id].insert(parent);
+    };
     if (action.is("lib.newPin") || action.is("lib.newBookmark")) {
       std::wstring url;
       if (PhiPromptText(owner,
@@ -2436,23 +2442,16 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
                         PhiStr("sidebar.address"), &url) &&
           !PhiTrimWhitespace(url).empty()) {
         const std::string spelled = base::WideToUTF8(PhiTrimWhitespace(url));
-        if (action.is("lib.newPin")) {
-          sidebar->AddPinnedToSpace(space_id, spelled, spelled);
-        } else {
-          sidebar->AddBookmarkToSpace(space_id, parent, spelled, spelled,
-                                      /*folder=*/false);
-        }
+        if(!sidebar->RequestLibraryRow(space_id,parent,spelled,spelled,
+            action.is("lib.newPin"),false,saved))saved({});
       }
     } else if (action.is("lib.newFolder")) {
       std::wstring name = PhiStr("common.bookmarkFolder.defaultName");
       if (PhiPromptText(owner, PhiStr("app.bookmarkFolderDialog.createTitle"),
                         PhiStr("bookmarkManager.folderName"), &name,
                         /*confirm_label=*/nullptr, kPhiNameRules)) {
-        sidebar->AddBookmarkToSpace(space_id, parent, base::WideToUTF8(name),
-                                    std::string(), /*folder=*/true);
-        if (!parent.empty() && !alive_token.expired()) {
-          expanded_[space_id].insert(parent);
-        }
+        if(!sidebar->RequestLibraryRow(space_id,parent,base::WideToUTF8(name),
+            {},false,true,saved))saved({});
       }
     }
   }
@@ -2488,6 +2487,10 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
         PhiMenuItem::Command("lib.edit", PhiStr("library.spaces.editItem"));
     edit.glyph = fluent::kRename;
     spec.items.push_back(std::move(edit));
+    if(!pin){
+      PhiMenuItem duplicate=PhiMenuItem::Command("lib.duplicate",PhiStr("sidebar.bookmarkContextMenu.duplicateAction"));
+      duplicate.glyph=fluent::kCopy;spec.items.push_back(std::move(duplicate));
+    }
     std::vector<PhiMenuItem> targets;
     if (SpacesHost* spaces = shell_->spaces_host()) {
       for (const PhiSpaceView& space : spaces->Spaces()) {
@@ -2529,6 +2532,9 @@ class LibraryView : public PhiPanel, private PhiCreateSpaceFormHost {
     }
     if (action.is("lib.edit") && sidebar) {
       EditItem(item);
+    } else if (action.is("lib.duplicate") && sidebar) {
+      if(!sidebar->RequestDuplicateBookmark(shell_->slot().value,item.guid))
+        PhiNotice(shell_->shell_hwnd(),PhiStr("library.saveFailed"),L"");
     } else if (action.is("lib.move") && sidebar) {
       if (pin) {
         sidebar->TransferPinToSpace(item.guid, action.target.id);

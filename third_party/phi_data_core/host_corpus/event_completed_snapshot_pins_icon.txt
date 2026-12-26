@@ -1,0 +1,35 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 44
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 9
+    pins {
+      scope: PIN_SCOPE_PROFILE
+      scope_generation: 1
+      pins {
+        id: "pin-a"
+        owner {
+          profile: "Default"
+        }
+        title: "Rocket"
+        url: "https://rocket.test/"
+        revision: 9
+        created_ms: 1763337600000
+        updated_ms: 1763337600900
+        icon: "emoji:1F680"
+      }
+      pins {
+        id: "pin-b"
+        owner {
+          profile: "Default"
+        }
+        title: "Plain"
+        url: "https://plain.test/"
+        revision: 8
+        created_ms: 1763337600000
+        updated_ms: 1763337600000
+      }
+    }
+  }
+}

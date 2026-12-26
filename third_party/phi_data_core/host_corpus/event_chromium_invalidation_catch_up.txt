@@ -1,0 +1,5 @@
+# message: phi.host.v1.Event
+chromium_invalidation {
+  catch_up {
+  }
+}

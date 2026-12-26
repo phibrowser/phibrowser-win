@@ -1,0 +1,118 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 115
+  pairing_evaluation {
+    state: PAIRING_EVALUATION_STATE_EVALUATED
+    options {
+      profiles {
+        profile: "Default"
+        account_profile: "8d6f3c1e-52b7-4f0a-9a3e-0c1d2e3f4a5b"
+        fixed: true
+        options: "8d6f3c1e-52b7-4f0a-9a3e-0c1d2e3f4a5b"
+      }
+      profiles {
+        profile: "Profile 1"
+        register_new {
+        }
+        options: "legacy-profile"
+        options: "third-profile"
+      }
+      account_profiles {
+        account_profile: "legacy-profile"
+        adopted_by: "Profile 1"
+        adopters: "Profile 1"
+        creatable: true
+      }
+      account_profiles {
+        account_profile: "third-profile"
+        create {
+        }
+        creatable: true
+      }
+      account_profiles {
+        account_profile: "fourth-profile"
+        adopters: "Profile 1"
+      }
+      spaces {
+        space: "33AFBE0E-0176-8D78-A9A0-DBA0DD24ADE2"
+        account_space: "0b9c7a52-1d3e-4f60-8a71-92b3c4d5e6f7"
+        options: "0b9c7a52-1d3e-4f60-8a71-92b3c4d5e6f7"
+        options: "f2a1b0c9-d8e7-4f65-a4b3-c2d1e0f9a8b7"
+      }
+      spaces {
+        space: "5C1D2E3F-4A5B-6C7D-8E9F-0A1B2C3D4E5F"
+        add_as_new {
+        }
+        options: "f2a1b0c9-d8e7-4f65-a4b3-c2d1e0f9a8b7"
+      }
+      spaces {
+        space: "third-space"
+        options: "f2a1b0c9-d8e7-4f65-a4b3-c2d1e0f9a8b7"
+        suggestion: "f2a1b0c9-d8e7-4f65-a4b3-c2d1e0f9a8b7"
+      }
+      unassigned_account_spaces: "f2a1b0c9-d8e7-4f65-a4b3-c2d1e0f9a8b7"
+      overwrites {
+        space: "33AFBE0E-0176-8D78-A9A0-DBA0DD24ADE2"
+        name: "Office"
+        icon_name: "phi:phi-icon-home"
+        changes {
+          field: PAIRING_SPACE_FIELD_NAME
+          local {
+            text: "Office"
+          }
+          account {
+            text: "Work"
+          }
+        }
+        changes {
+          field: PAIRING_SPACE_FIELD_ICON
+          local {
+            icon: "phi:phi-icon-home"
+          }
+          account {
+            icon: "phi:phi-icon-view-grid-add"
+          }
+        }
+        changes {
+          field: PAIRING_SPACE_FIELD_COLOR
+          local {
+            text: "#FF8800"
+          }
+          account {
+            text: "#3A6FF8"
+          }
+        }
+        changes {
+          field: PAIRING_SPACE_FIELD_THEME
+          local {
+            default_value {
+            }
+          }
+          account {
+            text: "aurora"
+          }
+        }
+        changes {
+          field: PAIRING_SPACE_FIELD_OPACITY_LIGHT
+          local {
+            percent: 35
+          }
+          account {
+            default_value {
+            }
+          }
+        }
+        changes {
+          field: PAIRING_SPACE_FIELD_OPACITY_DARK
+          local {
+            percent: 0
+          }
+          account {
+            percent: 80
+          }
+        }
+      }
+      complete: true
+    }
+  }
+}

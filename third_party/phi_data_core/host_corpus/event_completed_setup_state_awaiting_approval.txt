@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 161
+  setup_state {
+    stage: SETUP_STAGE_AWAITING_APPROVAL
+    verification_code: "K7QP-3M2A"
+  }
+}

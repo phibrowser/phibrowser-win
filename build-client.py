@@ -304,13 +304,36 @@ def main():
     parser.add_argument("--with-kit-host", action="store_true",
                         help="relink Phi.exe from this out dir's framework "
                              "kit (framework maintainers)")
+    parser.add_argument("--data-core-package", help="statically link the exact pinned x64 candidate; does not enable migration")
+    parser.add_argument("--data-core-synthetic-test", action="store_true",
+                        help="disposable synthetic-account integration witness; requires dev hooks and a pinned core package")
     args = parser.parse_args()
+    if args.data_core_synthetic_test and (not args.dev_hooks or not args.data_core_package or
+            "out/data-core-migration/" not in os.path.abspath(args.out).replace("\\", "/") or
+            "synthetic" not in os.path.basename(args.out)):
+        parser.error("synthetic migration test requires dev hooks, pinned package and an out/data-core-migration/*synthetic* output")
+    core_library = None
+    if args.data_core_package:
+        from tools.data_core_package import verify_package
+        try:
+            core_library, core_package_hash = verify_package(REPO_DIR, args.data_core_package, args.arch)
+        except (ValueError, OSError, KeyError) as error:
+            sys.exit(f"data-core package refused: {error}")
     if not os.path.isfile(os.path.join(CORE_CLIENT_DIR, "phi_local_store.cc")):
         sys.exit(f"{CORE_NAME} is not checked out; run: "
                  f"git submodule update --init {CORE_NAME}")
     out_dir = os.path.abspath(args.out)
     obj_root = os.path.join(out_dir, OBJ_DIR)
     os.makedirs(obj_root, exist_ok=True)
+    generated = os.path.join(out_dir, "data_core_generated")
+    subprocess.run([sys.executable, os.path.join(REPO_DIR, "tools",
+                   "generate-data-core-codec.py"), generated], check=True)
+
+    sqlite_namespace = None
+    if core_library:
+        from tools.generate_legacy_sqlite_namespace import generate
+        sqlite_namespace = os.path.join(generated, "phi_legacy_sqlite_namespace.h")
+        generate(os.path.join(CORE_THIRD_PARTY, "sqlite", "sqlite3.h"), sqlite_namespace)
 
     kind, compiler_path = compiler(args)
     if kind == "clang":
@@ -328,11 +351,18 @@ def main():
     cpp_flags = [
         "/std:c++23preview", "/GR-", "-I" + COMPAT_DIR,
         "-I" + CORE_COMPAT_DIR, "-I" + REPO_DIR, "-I" + CORE_ROOT,
-        "-I" + CORE_DIR,
+        "-I" + CORE_DIR, "-I" + generated,
         "-I" + os.path.join(CORE_THIRD_PARTY, "boringssl", "src", "include"),
     ]
+    if core_library:
+        cpp_flags.append("-DPHI_DATA_CORE_LINKED=1")
+        cpp_flags.extend(["-DPHI_LEGACY_SQLITE_NAMESPACED=1", "/FI" + sqlite_namespace])
+        # Include the exact package in the object cache identity.
+        cpp_flags.append("-DPHI_DATA_CORE_PACKAGE_PIN_" + core_package_hash + "=1")
     if args.dev_hooks:
         cpp_flags.append("-DPHI_DEV_HOOKS=1")
+    if args.data_core_synthetic_test:
+        cpp_flags.append("-DPHI_DATA_CORE_SYNTHETIC_TEST=1")
     if args.oss_build:
         cpp_flags.append("-DPHI_OSS_BUILD=1")
     # Objects are reused by mtime; a different set of build switches in the
@@ -353,6 +383,7 @@ def main():
 
     # What each object depends on, so an unrelated edit rebuilds nothing.
     client_headers = max(newest_mtime(CLIENT_DIR, CORE_CLIENT_DIR),
+                         newest_mtime(os.path.join(REPO_DIR, "datacore"), generated),
                          os.path.getmtime(__file__))
     vendored_stamp = os.path.getmtime(__file__)
     jobs = []
@@ -382,8 +413,16 @@ def main():
                 client_headers)
 
     if not wanted:
+        for source in cc_files(os.path.join(REPO_DIR, "datacore", "model")):
+            add("data_core_model_" + stem_of(source), source,
+                [*cpp_flags, "/TP"], client_headers)
+        add("data_core_wire", os.path.join(REPO_DIR, "datacore", "codec", "wire.cc"),
+            [*cpp_flags, "/TP"], client_headers)
+        add("data_core_host_codec", os.path.join(generated, "datacore", "codec", "host_v1.cc"),
+            [*cpp_flags, "/TP"], client_headers)
         add("sqlite3", os.path.join(CORE_THIRD_PARTY, "sqlite", "sqlite3.c"),
-            ["/TC", *SQLITE_DEFINES], vendored_stamp)
+            ["/TC", *SQLITE_DEFINES, *(["/FI" + sqlite_namespace] if sqlite_namespace else [])],
+            max(vendored_stamp, os.path.getmtime(sqlite_namespace) if sqlite_namespace else 0))
         for name in ZLIB_SOURCES:
             add("zlib_" + stem_of(name),
                 os.path.join(THIRD_PARTY, "zlib", name),
@@ -447,6 +486,11 @@ def main():
             "/guard:cf", "/DYNAMICBASE", "/NXCOMPAT",
             "/SUBSYSTEM:WINDOWS,10.0", "/MANIFEST:NO",
             "/MACHINE:" + args.arch.upper(), "@" + rsp_path, *LIBS]
+    if core_library:
+        # Reverify immediately before linkage; never accept a package swapped
+        # during compilation, and never resolve a runtime DLL via PATH.
+        verify_package(REPO_DIR, args.data_core_package, args.arch)
+        link.extend([str(core_library), "ntdll.lib"])
     # Shadow stacks are an x86 feature: MSVC's link refuses the flag for ARM64.
     if args.arch == "x64":
         link.append("/CETCOMPAT")

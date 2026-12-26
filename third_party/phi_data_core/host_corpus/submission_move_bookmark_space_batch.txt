@@ -1,0 +1,22 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\044\044\044\044\044\044\044\044\044\044\044\044\044\044\044\044"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    move_bookmark_selection {
+      gesture: MOVE_GESTURE_SPACE_BATCH
+      ids: "tab-3"
+      source_profile: "Default"
+      destination {
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        folder: "folder-1"
+      }
+    }
+  }
+}

@@ -110,6 +110,7 @@ void PhiAccountDefaults::Load(const std::wstring& account_dir) {
               ? std::wstring()
               : account_dir + L"\\defaults\\account_defaults.json";
   save_blocked_ = false;
+  dirty_ = false;
   if (!path_.empty()) {
     // A corrupt file is quarantined by the reader and reads as empty; a
     // locked one reads as empty too but is never saved over this session.
@@ -123,6 +124,7 @@ void PhiAccountDefaults::Load(const std::wstring& account_dir) {
 
 void PhiAccountDefaults::Clear() {
   save_blocked_ = false;
+  dirty_ = false;
   values_ = base::DictValue();
   dir_.clear();
   path_.clear();
@@ -137,6 +139,7 @@ void PhiAccountDefaults::SetInt(std::string_view key, int value) {
     return;
   }
   values_.Set(key, value);
+  dirty_ = true;
   Save();
 }
 
@@ -151,6 +154,7 @@ void PhiAccountDefaults::SetDouble(std::string_view key, double value) {
     return;
   }
   values_.Set(key, value);
+  dirty_ = true;
   Save();
 }
 
@@ -165,6 +169,7 @@ void PhiAccountDefaults::SetString(std::string_view key,
     return;
   }
   values_.Set(key, value);
+  dirty_ = true;
   Save();
 }
 
@@ -192,6 +197,7 @@ void PhiAccountDefaults::SetStringMap(
     dict.Set(k, v);
   }
   values_.Set(key, std::move(dict));
+  dirty_ = true;
   Save();
 }
 
@@ -218,6 +224,7 @@ void PhiAccountDefaults::SetIntMap(std::string_view key,
     dict.Set(k, v);
   }
   values_.Set(key, std::move(dict));
+  dirty_ = true;
   Save();
 }
 
@@ -231,16 +238,25 @@ void PhiAccountDefaults::SetDict(std::string_view key, base::DictValue value) {
     return;
   }
   values_.Set(key, std::move(value));
+  dirty_ = true;
   Save();
 }
 
 void PhiAccountDefaults::Save() {
+  Flush();
+}
+
+bool PhiAccountDefaults::Flush() {
+  if (!dirty_) return true;
   if (path_.empty() || save_blocked_) {
-    return;
+    return false;
   }
   if (!PhiWriteJsonFile(path_, values_.Clone())) {
     LOG(ERROR) << "[PhiClient] account defaults: write failed";
+    return false;
   }
+  dirty_ = false;
+  return true;
 }
 
 #endif  // defined(_WIN32)

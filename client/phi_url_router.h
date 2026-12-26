@@ -58,6 +58,7 @@ class PhiFramework;
 }  // namespace phi_framework
 
 namespace phi_client {
+namespace data_core { class UiSession; }
 
 // --- Rule targets that are actions, not Spaces ---------------------------------
 // Stable ids a rule (or the "ask first" chooser's pick) may carry instead
@@ -450,6 +451,7 @@ class PhiUrlRouter {
   // pushes, and the posted turn the ask prompt runs on.
   class Host {
    public:
+    virtual data_core::UiSession* CoreRules() { return nullptr; }
     // Asks the framework for a browser in `profile_id` carrying `pending`
     // (a cold Space's routed link opens once it attaches) — the
     // coordinator's RequestCreation for WindowKind::kSpace.
@@ -486,16 +488,20 @@ class PhiUrlRouter {
   PhiUrlRouter& operator=(const PhiUrlRouter&) = delete;
 
   // --- Rules (the Settings host's spellings and the urlRules.* verbs' ops) --
-  const std::vector<model::UrlRule>& rules() const { return model_.url_rules; }
+  const std::vector<model::UrlRule>& rules() const { return ReadModel().url_rules; }
   int generation() const { return model_.url_rules_generation; }
   // ListRules: the wire rows, and the wire id of the rule at `index`.
   std::vector<std::string> RuleRows() const {
-    return UrlRuleRowsOf(model_.url_rules);
+    return UrlRuleRowsOf(rules());
   }
   std::string RuleWireId(size_t index) const {
-    return UrlRuleIdAt(model_, index);
+    return UrlRuleIdAt(ReadModel(), index);
   }
   bool ResolveRuleIndex(std::string_view wire_id, size_t* index) const {
+    if(CoreRouted()){
+      const auto& rows=rules();for(size_t i=0;i<rows.size();++i)if(rows[i].id==wire_id){*index=i;return true;}
+      return false;
+    }
     return ResolveUrlRuleIndex(model_, wire_id, index);
   }
   // Every rule with its CURRENT wire id — what the Settings editor reads
@@ -517,6 +523,11 @@ class PhiUrlRouter {
   // The universal editor's Save: the whole list, authored order. A no-op
   // list (canonically equal to what is stored) writes and pushes nothing.
   void ReplaceRules(const std::vector<model::UrlRule>& rules);
+  // A modal editor keeps its original revision and stable IDs. Core saves
+  // settle only after the typed receipt and fresh view; refusal keeps drafts.
+  std::string RulesVersion() const;
+  bool ReplaceRulesWithReply(const std::vector<model::UrlRule>& rules,
+                            const std::string& version,std::function<void(bool)> done);
   // The same three writes addressed by wire id. False when the id no
   // longer names a rule (a prior generation, or a list that shrank) —
   // the caller re-lists rather than hitting a neighbour.
@@ -586,6 +597,9 @@ class PhiUrlRouter {
     int64_t source_window_id = 0;
     bool source_is_new_tab = false;
   };
+  bool CoreRouted() const;
+  const model::PhiSpacesModel& ReadModel() const;
+  mutable model::PhiSpacesModel core_projection_;
   void MarkDirty();
 
   // Non-owning; all outlive the service (see the constructor). The

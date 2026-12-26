@@ -1,0 +1,12 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    create_space {
+      profile: "Default"
+      name: "Home"
+      root_title: "Bookmarks"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+# message: phi.host.v1.Event
+pin_scope_applied {
+  operation: "\112\112\112\112\112\112\112\112\112\112\112\112\112\112\112\112"
+  revision: 14
+}

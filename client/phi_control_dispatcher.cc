@@ -1519,13 +1519,20 @@ bool PhiControlDispatcher::ListsTask(const PhiPrincipal& principal,
          owner->second == principal.capability_id;
 }
 
-PhiControlDispatcher::Space* PhiControlDispatcher::FindSpace(
+const PhiControlDispatcher::Space* PhiControlDispatcher::FindSpace(
     const std::string& id) {
-  for (Space& space : coordinator_->spaces_model().spaces) {
+  for (const Space& space : coordinator_->spaces_model().spaces) {
     if (space.id == id) {
       return &space;
     }
   }
+  return nullptr;
+}
+
+PhiControlDispatcher::Space* PhiControlDispatcher::FindMutableSpace(const std::string& id) {
+  if (coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy) return nullptr;
+  for (Space& space : coordinator_->mutable_spaces_model().spaces)
+    if (space.id==id) return &space;
   return nullptr;
 }
 

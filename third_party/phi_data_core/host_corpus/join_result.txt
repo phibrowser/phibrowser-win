@@ -1,0 +1,14 @@
+# message: phi.host.v1.JoinResult
+report: CLOSE_REPORT_CLEAN
+undelivered {
+  completed {
+    ticket: 1
+    receipt {
+    }
+  }
+}
+undelivered {
+  closed {
+    report: CLOSE_REPORT_CLEAN
+  }
+}

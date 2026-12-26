@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
 #include "client/phi_tab_archive.h"
+#include "client/phi_tab_archive_close_policy.h"
 
 #include <algorithm>
 #include <optional>
@@ -59,12 +60,14 @@ struct PhiTabArchive::Unit {
 
 // A pending record whose tabs are closing.
 struct PhiTabArchive::PendingClose {
+  explicit PendingClose(uint64_t generation) : settlement(generation) {}
   PhiTabArchiveRecord record;
   BrowserId browser;
   std::vector<int> tab_ids;
   int64_t started_ms = 0;
   bool discard = false;  // Denylisted tabs: no record.
   bool rescan = false;
+  PhiTabArchiveClosePolicy settlement;
 };
 
 PhiTabArchive::PhiTabArchive(PhiCoordinator& coordinator)
@@ -73,6 +76,7 @@ PhiTabArchive::PhiTabArchive(PhiCoordinator& coordinator)
 }
 
 PhiTabArchive::~PhiTabArchive() {
+  lifetime_.reset();
   Stop();
   if (window_) {
     ::DestroyWindow(window_);
@@ -92,6 +96,7 @@ int64_t PhiTabArchive::Now() const {
 }
 
 void PhiTabArchive::OpenAccount(const std::wstring& local_db_dir) {
+  account_store_expected_ = !local_db_dir.empty();
   store_.Open(base::WideToUTF8(local_db_dir));
   activity_.clear();
   dirty_activity_.clear();
@@ -159,6 +164,15 @@ void PhiTabArchive::Stop() {
   check_interval_ms_ = 0;
 }
 
+bool PhiTabArchive::CanHandoffAccount() const {
+  if (checking_ || *finishing_restore_ || *polling_closes_ ||
+      !pending_closes_.empty() || !pending_restores_.empty() ||
+      !pending_tabs_.empty() || !dirty_activity_.empty()) return false;
+  if (!store_.is_open()) return !account_store_expected_;
+  bool held = false;
+  return store_.HasUnresolvedRestore(&held) && !held;
+}
+
 void PhiTabArchive::ResetCheckInterval() {
   if (!started_ || !window_) {
     return;
@@ -195,8 +209,11 @@ void PhiTabArchive::OnTimer(UINT_PTR id) {
   } else if (id == kCheckTimer) {
     CheckNow();
   } else if (id == kPollTimer) {
+    std::weak_ptr<int> alive = lifetime_;
     PollPending();
+    if (alive.expired()) return;
     FinishRestore();
+    if (alive.expired()) return;
     if (pending_closes_.empty() && pending_restores_.empty()) {
       ::KillTimer(window_, kPollTimer);
     }
@@ -304,9 +321,11 @@ void PhiTabArchive::RemoveObserver(int token) {
 
 void PhiTabArchive::Notify() {
   const auto observers = observers_;
+  std::weak_ptr<int> alive = lifetime_;
   for (const auto& [token, observer] : observers) {
     if (observers_.count(token)) {
       observer();
+      if (alive.expired()) return;
     }
   }
 }
@@ -591,7 +610,7 @@ void PhiTabArchive::CheckNow(int64_t skew_ms) {
     if (!store_.Save(record)) {
       return;
     }
-    PendingClose close;
+    PendingClose close(store_.generation());
     close.record = std::move(record);
     close.browser = unit.browser;
     close.started_ms = real_now;
@@ -636,7 +655,7 @@ void PhiTabArchive::CheckNow(int64_t skew_ms) {
     }
     if (!discarded.empty()) {
       // Closed without an entry; a split partner archives on the next scan.
-      PendingClose close;
+      PendingClose close(store_.generation());
       close.discard = true;
       close.rescan = discarded.size() < unit.members.size();
       close.browser = unit.browser;
@@ -698,6 +717,13 @@ void PhiTabArchive::CheckNow(int64_t skew_ms) {
 }
 
 void PhiTabArchive::PollPending() {
+  auto running = polling_closes_;
+  if (*running) return;
+  *running = true;
+  struct ResetRunning {
+    std::shared_ptr<bool> running;
+    ~ResetRunning() { *running = false; }
+  } reset{running};
   PhiWindowModel& model = coordinator_.window_model();
   const int64_t now = PhiNowUnixMs();
   bool changed = false;
@@ -720,12 +746,17 @@ void PhiTabArchive::PollPending() {
       continue;
     }
     if (!it->discard) {
-      if (settled) {
-        it->record.pending = false;
-        store_.Save(it->record);  // Committed once every member is gone.
-      } else {
-        // A refused close (beforeunload) keeps the tabs and drops the draft.
-        store_.Remove({it->record.id});
+      if (!it->settlement.Settle(
+              settled, now - it->started_ms >= kCloseTimeoutMs,
+              store_.generation(),
+              [&] {
+                auto committed = it->record;
+                committed.pending = false;
+                return store_.Save(committed);
+              },
+              [&] { return store_.Remove({it->record.id}); })) {
+        ++it;
+        continue;
       }
       changed = true;
     } else if (settled && it->rescan) {
@@ -737,7 +768,9 @@ void PhiTabArchive::PollPending() {
     it = pending_closes_.erase(it);
   }
   if (changed) {
+    std::weak_ptr<int> alive = lifetime_;
     Notify();
+    if (alive.expired()) return;
   }
   if (rescan) {
     ScheduleCheck(1);
@@ -783,12 +816,23 @@ void PhiTabArchive::Restore(
     const std::string& space_id,
     std::function<void(const std::set<std::string>&, const std::string&)>
         done) {
+  bool held = false;
+  if (!store_.HasUnresolvedRestore(&held) || held) {
+    // An interrupted dispatch cannot be distinguished from a completed one
+    // by the framework. Do not silently queue another attempt over the hold.
+    if (done) done({}, "history.error.unavailable");
+    return;
+  }
   PendingRestore restore;
   restore.ids = ids;
   restore.space_id = space_id;
+  restore.operation = base::Uuid::GenerateRandomV4().AsLowercaseString();
   restore.done = std::move(done);
+  restore.store_generation = store_.generation();
   pending_restores_.push_back(std::move(restore));
+  std::weak_ptr<int> alive = lifetime_;
   FinishRestore();
+  if (alive.expired()) return;
   if (!pending_restores_.empty()) {
     EnsureWindow();
     if (window_) {
@@ -798,13 +842,55 @@ void PhiTabArchive::Restore(
 }
 
 void PhiTabArchive::FinishRestore() {
+  auto running = finishing_restore_;
+  if (*running) return;
+  *running = true;
+  struct ResetRunning {
+    std::shared_ptr<bool> running;
+    ~ResetRunning() { *running = false; }
+  } reset{running};
+  std::weak_ptr<int> alive = lifetime_;
   phi_framework::PhiFramework* framework = coordinator_.framework();
   for (auto it = pending_restores_.begin(); it != pending_restores_.end();) {
     PendingRestore& restore = *it;
+    // A restore queued for an account must never read or remove records from
+    // an account opened later, even if both happen to use the same row IDs.
+    // Keep it held until an account-lifecycle drain can resolve it safely.
+    if (restore.store_generation != store_.generation()) {
+      ++it;
+      continue;
+    }
+    if (restore.settlement.dispatched) {
+      // A malformed response or partial split cannot prove that every
+      // transient browser tab was removed. Keep its durable hold unresolved.
+      if (restore.uncertain_partial) {
+        auto done = std::move(restore.done);
+        if (done) done({}, "history.error.unavailable");
+        if (alive.expired()) return;
+        ++it;
+        continue;
+      }
+      // The browser action has already happened. A failed archive write must
+      // only retry removal, never dispatch the same tabs again.
+      if (!restore.settlement.Persist(
+              [&](const auto& ids) { return store_.CompleteRestore(restore.operation, ids); })) {
+        ++it;
+        continue;
+      }
+      auto done = std::move(restore.done);
+      auto succeeded = std::move(restore.settlement.succeeded);
+      auto error = std::move(restore.settlement.error);
+      it = pending_restores_.erase(it);
+      Notify();
+      if (alive.expired()) return;
+      if (done) done(succeeded, error);
+      if (alive.expired()) return;
+      continue;
+    }
     std::vector<PhiTabArchiveRecord> records;
     for (const std::string& id : restore.ids) {
       if (std::optional<PhiTabArchiveRecord> record = store_.Get(id);
-          record && !record->pending) {
+          record && !record->pending && record->id == id) {
         records.push_back(std::move(*record));
       }
     }
@@ -817,6 +903,7 @@ void PhiTabArchive::FinishRestore() {
     };
     if (records.empty() || !framework) {
       fail("history.error.unavailable");
+      if (alive.expired()) return;
       continue;
     }
     const std::string profile_id = records.front().source_profile_id;
@@ -826,6 +913,7 @@ void PhiTabArchive::FinishRestore() {
     }
     if (!one_profile || !SpaceExists(restore.space_id, profile_id)) {
       fail("history.error.archiveSpaceMissing");
+      if (alive.expired()) return;
       continue;
     }
     const BrowserId browser = coordinator_.BrowserForSpace(restore.space_id);
@@ -835,9 +923,12 @@ void PhiTabArchive::FinishRestore() {
         PhiShellWindow* window = coordinator_.FocusedUserController();
         coordinator_.RequestSwitchSpace(window ? window->slot().value : 0,
                                         restore.space_id);
+        if (alive.expired()) return;
+        if (restore.store_generation != store_.generation()) { ++it; continue; }
       }
       if (++restore.attempts > kRestoreAttempts) {
         fail("history.error.unavailable");
+        if (alive.expired()) return;
       } else {
         ++it;
       }
@@ -879,13 +970,36 @@ void PhiTabArchive::FinishRestore() {
     std::string order_json, splits_json;
     base::JSONWriter::Write(order, &order_json);
     base::JSONWriter::Write(splits, &splits_json);
+    // A committed reservation precedes the external browser action. If the
+    // process dies or the commit result is uncertain, the persisted hold
+    // prevents automatic redispatch after restart.
+    if (!store_.ReserveRestore(restore.operation, restore.space_id, records)) {
+      ++it;
+      continue;
+    }
     const char* result = framework->RestoreTabs(
         browser.value, order_json.c_str(), "[]", splits_json.c_str());
+    if (alive.expired()) return;
     std::optional<base::DictValue> restored =
         result ? base::JSONReader::ReadDict(result, base::JSON_PARSE_RFC)
                : std::nullopt;
+    std::set<std::string> expected_keys;
+    for (const auto& keys : keys_by_record)
+      expected_keys.insert(keys.begin(), keys.end());
+    std::set<int> returned_tabs;
+    bool invalid_response = false;
+    if (restored) {
+      for (const auto [key, value] : *restored) {
+        if (!expected_keys.count(std::string(key)) || !value.is_int() ||
+            value.GetInt() <= 0 || !returned_tabs.insert(value.GetInt()).second) {
+          invalid_response = true;
+          break;
+        }
+      }
+    }
     std::set<std::string> succeeded;
     std::vector<std::string> remove;
+    std::vector<int> partial_tabs;
     int first_tab = 0;
     for (size_t r = 0; r < records.size(); ++r) {
       bool complete = restored.has_value();
@@ -907,26 +1021,31 @@ void PhiTabArchive::FinishRestore() {
       } else {
         // An entry that did not land whole keeps its record and loses only
         // the tabs this call made.
-        for (int tab : landed) {
-          framework->CloseTabById(browser.value, tab);
-        }
+        partial_tabs.insert(partial_tabs.end(), landed.begin(), landed.end());
       }
+    }
+    const std::string error = succeeded.size() == records.size()
+                                  ? "" : "history.error.unavailable";
+    restore.uncertain_partial = !restored || invalid_response || !partial_tabs.empty();
+    restore.settlement.Latch(std::move(remove), std::move(succeeded), error);
+    if (invalid_response || restore.store_generation != store_.generation()) return;
+    for (int tab : partial_tabs) {
+      framework->CloseTabById(browser.value, tab);
+      if (alive.expired()) return;
+      if (restore.store_generation != store_.generation()) return;
     }
     if (first_tab) {
       framework->ActivateTabById(browser.value, first_tab);
+      if (alive.expired()) return;
+      if (restore.store_generation != store_.generation()) return;
       if (std::optional<SlotId> slot =
               coordinator_.registry().SlotFor(browser)) {
         coordinator_.RequestSwitchSpace(slot->value, restore.space_id);
+        if (alive.expired()) return;
       }
     }
-    store_.Remove(remove);
-    auto done = std::move(restore.done);
-    it = pending_restores_.erase(it);
-    Notify();
-    if (done) {
-      done(succeeded,
-           succeeded.size() == records.size() ? "" : "history.error.unavailable");
-    }
+    // Revisit the latched completion immediately; later timer ticks retry it
+    // if persistence fails or the store generation changed.
   }
 }
 

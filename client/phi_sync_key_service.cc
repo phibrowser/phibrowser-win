@@ -108,8 +108,9 @@ struct PhiSyncKeyService::Worker {
   Worker(const std::wstring& account_dir,
          std::string subject,
          PhiAuth* auth,
-         NativeSyncConfig native)
-      : config(std::move(native)),
+         NativeSyncConfig native,
+         std::unique_ptr<data_core::SyncWriterFence> writer_fence)
+      : fence(std::move(writer_fence)), config(std::move(native)),
         marker_store(config.marker_path),
         state_store(config.state_path),
         sidecars(config.sidecar_path),
@@ -880,6 +881,9 @@ struct PhiSyncKeyService::Worker {
     });
   }
 
+  // Declared before all stores/transports: released after their destruction,
+  // when the last worker reference (including its detached thread) is gone.
+  std::unique_ptr<data_core::SyncWriterFence> fence;
   std::atomic<bool> retired{false};
   // The launch snapshot's mirror (RefreshLaunchMetrics), worker thread only.
   uint64_t metrics_epoch = 0;
@@ -966,18 +970,31 @@ struct PhiSyncKeyService::Worker {
 
 // --- PhiSyncKeyService -----------------------------------------------------------
 
+std::unique_ptr<PhiSyncKeyService> PhiSyncKeyService::Create(
+    std::wstring user_data_dir, std::wstring account_dir, std::string subject,
+    PhiAuth* auth, std::function<std::vector<keys::LocalProfile>()> local_profiles,
+    std::function<void()> on_changed, NativeSyncConfig native_sync) {
+  auto fence = std::make_unique<data_core::SyncWriterFence>();
+  if (!fence->AcquireIdentity(PhiAuth::SyncBaseUrl(), subject)) return nullptr;
+  if (!fence->Acquire(user_data_dir, account_dir)) return nullptr;
+  return std::unique_ptr<PhiSyncKeyService>(new PhiSyncKeyService(
+      std::move(account_dir), std::move(subject), auth, std::move(local_profiles),
+      std::move(on_changed), std::move(native_sync), std::move(fence)));
+}
+
 PhiSyncKeyService::PhiSyncKeyService(
     std::wstring account_dir,
     std::string subject,
     PhiAuth* auth,
     std::function<std::vector<keys::LocalProfile>()> local_profiles,
     std::function<void()> on_changed,
-    NativeSyncConfig native_sync)
+    NativeSyncConfig native_sync,
+    std::unique_ptr<data_core::SyncWriterFence> fence)
     : subject_(subject),
       local_profiles_(std::move(local_profiles)),
       ui_(std::make_shared<UiState>()),
       worker_(std::make_shared<Worker>(account_dir, subject, auth,
-                                       std::move(native_sync))) {
+                                       std::move(native_sync), std::move(fence))) {
   ui_->on_changed = std::move(on_changed);
   worker_->ui = ui_;
   worker_->local_profiles_fn = local_profiles_;

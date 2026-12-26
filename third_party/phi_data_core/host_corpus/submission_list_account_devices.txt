@@ -1,0 +1,4 @@
+# message: phi.host.v1.Submission
+list_account_devices {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+}

@@ -1,0 +1,23 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 185
+  bookmarks_imported {
+    outcome {
+      revision: 9
+      created {
+        ids: "tab-1"
+        ids: "tab-3"
+      }
+    }
+    rows {
+      id: "tab-1"
+    }
+    rows {
+      skipped: true
+    }
+    rows {
+      id: "tab-3"
+      second_pane_dropped: true
+    }
+  }
+}

@@ -1,0 +1,21 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 10
+  migration {
+    outcome: MIGRATION_OUTCOME_SOURCE_MISMATCH
+    status {
+      authority: MIGRATION_AUTHORITY_LEGACY
+      legacy_source: true
+      attempt {
+        migration: "\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003"
+        ordinal: 1
+        source {
+          digest: "\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001"
+          kind: MIGRATION_SOURCE_KIND_MAC
+          schema_version: 14
+        }
+        stage: MIGRATION_STAGE_QUIESCING
+      }
+    }
+  }
+}

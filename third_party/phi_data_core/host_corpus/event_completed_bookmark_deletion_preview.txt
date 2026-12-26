@@ -1,0 +1,14 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 480
+  bookmark_deletion_preview {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 33
+    roots: 2
+    folder_roots: 1
+    bookmarks: 5
+    folders: 2
+    splits: 1
+    on_account: 4
+  }
+}

@@ -1,0 +1,11 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 2
+  receipt {
+    outcome {
+      revision: 4
+      changed {
+      }
+    }
+  }
+}

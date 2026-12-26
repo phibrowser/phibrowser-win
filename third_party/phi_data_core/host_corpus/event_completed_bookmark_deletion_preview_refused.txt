@@ -1,0 +1,11 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 481
+  bookmark_deletion_preview {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 33
+    rejected {
+      code: REJECTION_CODE_PROTECTED_ROOT
+    }
+  }
+}

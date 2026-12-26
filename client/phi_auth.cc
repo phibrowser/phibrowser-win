@@ -68,10 +68,15 @@ constexpr char kProductionBundleId[] = "com.phibrowser.Mac";
 // build compiles the lookups out (phi_features.h).
 std::string EnvOr(const char* name, const char* fallback) {
   if constexpr (kPhiDevHooks) {
-    char value[512] = {};
-    const DWORD length = ::GetEnvironmentVariableA(name, value, sizeof(value));
-    if (length > 0 && length < sizeof(value)) {
-      return std::string(value, length);
+    // JWTs routinely exceed 512 bytes. Query the required size instead of
+    // silently dropping a valid test token; still bound the allocation and
+    // refuse a value that grows between the two reads. Release builds never
+    // consult these overrides.
+    const DWORD length = ::GetEnvironmentVariableA(name, nullptr, 0);
+    if (length > 1 && length <= 32768) {
+      std::string value(length, '\0');
+      const DWORD read = ::GetEnvironmentVariableA(name, value.data(), length);
+      if (read > 0 && read < length) { value.resize(read); return value; }
     }
   }
   return fallback;

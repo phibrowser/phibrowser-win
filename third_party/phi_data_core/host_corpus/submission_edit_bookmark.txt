@@ -1,0 +1,42 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\051\051\051\051\051\051\051\051\051\051\051\051\051\051\051\051"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    edit_bookmark {
+      id: "tab-1"
+      owner {
+        profile: "Default"
+        space {
+          default_space {
+          }
+        }
+      }
+      title: "New"
+      url {
+        serialized: "https://example.test/b"
+      }
+      empty_title: EMPTY_TITLE_PRESERVE
+      secondary_url {
+        clear {
+        }
+      }
+      secondary_title {
+        set: ""
+      }
+      layout {
+        set: "vertical"
+      }
+      icon: "phi:star"
+      asset {
+        clear {
+        }
+      }
+      secondary_asset {
+        set {
+          encoded: "\377"
+        }
+      }
+    }
+  }
+}
