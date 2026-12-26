@@ -1,5 +1,12 @@
 ## Account-sidecar retirement continuation (2026-12-26)
 
+The complete uncommitted data-core checkout is also preserved in
+`patches/phi-data-core-windows-export-wip.patch`, a binary-safe Git diff from
+`aa256d5fc0035c90c9a58905b87323b8d4d1c708` to the local work snapshot
+`d69b4d28f2d1fc743b0f14b835f2c96e04cfed96`. Its SHA-256 is
+`ae699a94487f92df258d2ea50c694b40f81c714f8e210b6a5cd4af3a9a0c1063`.
+It is preserved work, not the package's pinned patch or an approved cutover.
+
 The archive store can now read an unresolved hold's operation, target Space,
 and entry IDs in one read transaction. It refuses incomplete or inconsistent
 evidence; this is inspection only and does not prove the framework outcome or
