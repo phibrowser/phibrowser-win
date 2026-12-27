@@ -15564,6 +15564,13 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
     }
     case WM_ACTIVATE:
     case WM_SETFOCUS:
+      if (self && msg == WM_ACTIVATE && self->caption_band_) {
+        const HWND next = reinterpret_cast<HWND>(lparam);
+        const bool own_flyout = next &&
+            ::GetAncestor(next, GA_ROOTOWNER) == hwnd &&
+            (::GetWindowLongPtrW(next, GWL_EXSTYLE) & WS_EX_TOOLWINDOW);
+        self->caption_band_->SetActive(LOWORD(wparam) != WA_INACTIVE || own_flyout);
+      }
       if (self && msg == WM_ACTIVATE && LOWORD(wparam) == WA_INACTIVE) {
         // Chromium saves the card's rect on deactivation too.
         self->RecordShellFrame();
