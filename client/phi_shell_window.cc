@@ -9426,6 +9426,7 @@ bool PhiShellWindow::MoveBottomBarPress(POINT pt) {
   if (!bottom_press_.active) {
     return false;
   }
+  const POINT previous = bottom_press_.at;
   bottom_press_.at = pt;
   if (!bottom_press_.dragging) {
     if (std::hypot(pt.x - bottom_press_.down.x, pt.y - bottom_press_.down.y) <
@@ -9506,6 +9507,19 @@ bool PhiShellWindow::MoveBottomBarPress(POINT pt) {
     RECT repaint = layout.bottom_bar;
     ::InflateRect(&repaint, Scaled(kBottomArrangeSlopDip) * 4,
                   Scaled(kBottomArrangeSlopDip) * 4);
+    // Repaint both ghost positions, including when the pointer leaves the
+    // footer's arrange zone. Otherwise the image vanishes or leaves a trail.
+    const int half_w = std::max({Scaled(32),
+        static_cast<int>(layout.chat.right - layout.chat.left),
+        static_cast<int>(layout.feedback.right - layout.feedback.left)}) / 2
+        + Scaled(4);
+    const int half_h = Scaled(20);
+    const RECT old_ghost = {previous.x - half_w, previous.y - half_h,
+                            previous.x + half_w, previous.y + half_h};
+    const RECT new_ghost = {pt.x - half_w, pt.y - half_h,
+                            pt.x + half_w, pt.y + half_h};
+    ::UnionRect(&repaint, &repaint, &old_ghost);
+    ::UnionRect(&repaint, &repaint, &new_ghost);
     ::InvalidateRect(shell_hwnd_, &repaint, FALSE);
   }
   return true;
