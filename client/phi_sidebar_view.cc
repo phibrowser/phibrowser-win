@@ -3092,12 +3092,10 @@ void PhiSidebarView::RebuildShortcuts(const PhiSidebarRects& layout,
   // row sits at its scrolled frame, and is hit only where the viewport
   // shows it.
   const auto clip_to_band = [&](const RECT& frame) {
-    if (layout.stored_band.bottom <= layout.stored_band.top) {
-      return frame;
-    }
-    RECT shown = {};
-    ::IntersectRect(&shown, &frame, &layout.stored_band);
-    return shown;
+    const SidebarRect item = {frame.left, frame.top, frame.right, frame.bottom};
+    const RECT& band = layout.stored_band;
+    const SidebarRect viewport = {band.left, band.top, band.right, band.bottom};
+    return PhiToRect(ClipStoredBand(item, viewport, layout.horizontal_tabs));
   };
 
   // The pinned grid (the Mac's PinnedTabLayout) — LayoutPinnedGrid, shared
@@ -5034,14 +5032,14 @@ void PhiSidebarView::PaintBand(HDC dc,
   // The stored bands paint inside their capped viewport — scrolled, never
   // over "+ New Tab", the tab list or the bottom bar. Its bottom rides the
   // band shift with everything under the grid.
-  const bool clip_stored = !layout.horizontal_tabs &&
-                           layout.stored_band.bottom > layout.stored_band.top;
+  const bool clip_stored = !layout.horizontal_tabs;
   int stored_clip_save = 0;
   if (clip_stored) {
     stored_clip_save = ::SaveDC(dc);
+    const int bottom = layout.stored_band.bottom > layout.stored_band.top
+        ? layout.stored_band.bottom + band_shift : layout.stored_band.top;
     ::IntersectClipRect(dc, layout.stored_band.left, layout.stored_band.top,
-                        layout.stored_band.right,
-                        layout.stored_band.bottom + band_shift);
+                        layout.stored_band.right, bottom);
   }
   if (drag_active && !layout.horizontal_tabs && pinned_.empty() &&
       layout.favorites.bottom > layout.favorites.top) {
