@@ -715,11 +715,15 @@ bool PhiMenuOnDrawItem(HWND owner,
   const bool selected = (draw.itemState & ODS_SELECTED) != 0;
   const bool checked = (draw.itemState & ODS_CHECKED) != 0;
   const bool hide_prefix = (draw.itemState & ODS_NOACCEL) != 0;
-  if (selected && !disabled && !row->header) {
+  const bool high_contrast = PhiHighContrastActive();
+  const bool highlighted = selected && !disabled && !row->header;
+  if (highlighted) {
     RECT wash = {r.left + Scale(kSideMargin, dpi), r.top + Scale(2, dpi),
                  r.right - Scale(kSideMargin, dpi), r.bottom - Scale(2, dpi)};
     PhiFillRoundRectAA(dc, wash, Scale(kHighlightRadius, dpi),
-                       PhiBlend(ink, palette.flyout, palette.dark ? 15 : 11));
+                       high_contrast ? palette.accent
+                                     : PhiBlend(ink, palette.flyout,
+                                                palette.dark ? 15 : 11));
   }
   // The inks: label 87 % (dark 90 %), disabled 36 %, secondary text 62 %,
   // and danger the destructive red.
@@ -731,7 +735,13 @@ bool PhiMenuOnDrawItem(HWND owner,
   } else if (row->danger) {
     label_ink = palette.destructive;
   }
-  const COLORREF shortcut_ink = PhiBlend(ink, palette.flyout, disabled ? 92 : 158);
+  if (high_contrast) {
+    label_ink = highlighted ? palette.on_accent
+                            : disabled ? palette.label_tertiary : palette.label;
+  }
+  const COLORREF shortcut_ink = high_contrast
+      ? label_ink
+      : PhiBlend(ink, palette.flyout, disabled ? 92 : 158);
   const MenuFonts& fonts = FontsFor(dpi);
   ::SetBkMode(dc, TRANSPARENT);
 
