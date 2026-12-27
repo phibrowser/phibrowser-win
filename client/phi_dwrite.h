@@ -8,10 +8,18 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "base/functional/function_ref.h"
 
 namespace phi_client {
+
+struct PhiTextRange { size_t start; size_t length; };
+// Draw a single truncated line with shaped match backgrounds. Returns false
+// without drawing when DirectWrite is unavailable.
+bool PhiDrawHighlightedText(HDC dc, const RECT& rect, const std::wstring& text,
+                            const std::vector<PhiTextRange>& matches,
+                            COLORREF ink, COLORREF highlight);
 
 // Fits text by retaining both ends around a middle ellipsis.
 std::wstring PhiElideMiddle(HDC dc, const std::wstring& text, int width);
