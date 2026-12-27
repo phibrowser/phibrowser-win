@@ -6280,14 +6280,26 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
           draw_tile(image, tile_ground, tile_ink, true);
         }
         if (!item.enabled) {
-          // The Mac dims disabled pickers to 40%.
-          HBRUSH wash = ::CreateSolidBrush(bg);
-          // Approximate the opacity drop with a light hatch of the ground.
-          for (int line = image.top; line < image.bottom; line += 2) {
-            RECT stripe = {image.left, line, image.right, line + 1};
-            ::FillRect(dc, &stripe, wash);
+          // Blend 60% of the surrounding ground over the card, leaving
+          // the disabled illustration at 40% without a striped hatch.
+          HDC source = ::CreateCompatibleDC(dc);
+          HBITMAP pixel = source ? ::CreateCompatibleBitmap(dc, 1, 1) : nullptr;
+          if (pixel) {
+            HGDIOBJ previous = ::SelectObject(source, pixel);
+            HBRUSH wash = ::CreateSolidBrush(bg);
+            RECT one = {0, 0, 1, 1};
+            if (wash) {
+              ::FillRect(source, &one, wash);
+              ::DeleteObject(wash);
+              BLENDFUNCTION blend = {AC_SRC_OVER, 0, 153, 0};
+              ::GdiAlphaBlend(dc, image.left, image.top,
+                              image.right - image.left, image.bottom - image.top,
+                              source, 0, 0, 1, 1, blend);
+            }
+            ::SelectObject(source, previous);
+            ::DeleteObject(pixel);
           }
-          ::DeleteObject(wash);
+          if (source) ::DeleteDC(source);
         }
         if (item.selected) {
           OutlineRounded(dc, image, accent, Scaled(5), Scaled(2));
