@@ -3466,6 +3466,17 @@
    "zh-Hans": "已添加到书签",
    "zh-Hant": "已加入書籤"
   },
+  "browser.dragBadge.move": {
+   "de": "Bewegen",
+   "en": "Move",
+   "es": "Mover",
+   "fr": "Déplacement",
+   "ja": "移動",
+   "ko": "이동",
+   "nl": "verplaatsen",
+   "zh-Hans": "移动",
+   "zh-Hant": "移動"
+  },
   "browser.folio.addNoteAction": {
    "de": "Notiz hinzufügen",
    "en": "Add Note",
