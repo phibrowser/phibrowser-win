@@ -46,6 +46,9 @@ void PhiDismissToast(HWND owner);
 // Whether a transient toast is up over `owner`.
 bool PhiToastShownOver(HWND owner);
 
+// Follow a browser layout change while a transient toast is visible.
+void PhiRepositionToastForLayout(HWND owner);
+
 // The Mac's whole-toast action (OverlayToastAction usesWholeToast, 1f585bac)
 // at the top-trailing slot: the toast itself is ONE button named `title` —
 // a click anywhere on it runs `action` once and dismisses it. It still
