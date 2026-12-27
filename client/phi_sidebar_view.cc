@@ -5772,6 +5772,36 @@ void PhiSidebarView::PaintBand(HDC dc,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE);
   }
 
+  // Preserve the actual painted ground under the final 24 dip so the
+  // overflowing rows can fade into it without changing their hit geometry.
+  // A DWM backdrop is composited later, so its pixels are not sampleable.
+  const bool fade_rows = !layout.horizontal_tabs && !drag_active &&
+      !drag_capture && !PhiHighContrastActive() &&
+      !(shell_->SidebarOwner() &&
+        shell_->SidebarOwner()->sidebar_backdrop_enabled()) &&
+      scroll_offset_ < tabs_scroll_max_ &&
+      rows_clip_bottom_ > layout.tabs_top &&
+      layout.sidebar.right > layout.sidebar.left;
+  const int fade_height = fade_rows
+      ? std::min(Scaled(24), rows_clip_bottom_ - layout.tabs_top) : 0;
+  const int fade_width = layout.sidebar.right - layout.sidebar.left;
+  const int fade_top = rows_clip_bottom_ - fade_height;
+  HDC fade_dc = nullptr;
+  HBITMAP fade_bitmap = nullptr;
+  HGDIOBJ fade_old = nullptr;
+  if (fade_height > 0) {
+    fade_dc = ::CreateCompatibleDC(dc);
+    if (fade_dc) fade_bitmap = ::CreateCompatibleBitmap(dc, fade_width, fade_height);
+    if (fade_bitmap) {
+      fade_old = ::SelectObject(fade_dc, fade_bitmap);
+      if (!::BitBlt(fade_dc, 0, 0, fade_width, fade_height, dc,
+                    layout.sidebar.left, fade_top, SRCCOPY)) {
+        ::SelectObject(fade_dc, fade_old);
+        fade_old = nullptr;
+      }
+    }
+  }
+
   // The scrolling tab-list band (groups + tab rows) clips to its viewport:
   // a row straddling the bottom edge must not bleed into the bottom bar.
   const bool clip_rows = !layout.horizontal_tabs;
@@ -6208,6 +6238,17 @@ void PhiSidebarView::PaintBand(HDC dc,
   if (rows_clip_active) {
     ::RestoreDC(dc, rows_clip_save);
   }
+  if (fade_old) {
+    for (int y = 0; y < fade_height; ++y) {
+      BLENDFUNCTION blend = {AC_SRC_OVER, 0,
+          static_cast<BYTE>((y + 1) * 255 / fade_height), 0};
+      ::GdiAlphaBlend(dc, layout.sidebar.left, fade_top + y, fade_width, 1,
+                      fade_dc, 0, y, fade_width, 1, blend);
+    }
+    ::SelectObject(fade_dc, fade_old);
+  }
+  if (fade_bitmap) ::DeleteObject(fade_bitmap);
+  if (fade_dc) ::DeleteDC(fade_dc);
   if (layout.horizontal_tabs && !drag_capture &&
       layout.title_bar.right > layout.title_bar.left) {
     // The Mac's content outline (updateContentOuterBorder): a 1pt border
