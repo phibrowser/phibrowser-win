@@ -27,6 +27,12 @@ namespace phi_client {
 
 namespace {
 
+const std::wstring& DefaultSpaceGlyph() {
+  static const std::wstring glyph =
+      base::UTF8ToWide(PhiIconCatalogGlyph("phi-icon-rectangle-stack"));
+  return glyph;
+}
+
 using shell_metrics::kSpaceChip;
 using shell_metrics::kSpaceChipGap;
 using shell_metrics::kSpaceChipVertical;
@@ -35,12 +41,10 @@ using shell_metrics::kBottomSpacesMaxIcon;
 using shell_metrics::kBottomSpacesMinDot;
 using shell_metrics::kBottomSpacesMinIcon;
 
-// The pip's selection card: radius 9 on the 24pt chip, the third-of-a-side
-// the Mac draws.
+// The pip's selection card and its creation placeholder use the same radius.
 constexpr int kSpaceCardRadius = 6;  // windows-native-ui.md §2.1: pips r6.
 constexpr int kSpaceIcon = 13;
 constexpr int kSpaceIconVertical = 14;
-constexpr int kCornerRadius = 8;  // The pill radius, everywhere.
 // The band slide (the Mac's Space switch) and the theme ramp behind it.
 constexpr int kSpaceSwapMs = 150;
 constexpr int kThemeRampMs = 600;
@@ -1405,6 +1409,9 @@ void PhiSpacesStrip::Paint(HDC dc,
           PhiDrawCatalogIcon(dc, icon_rc, chip.icon, icon_px, kLabel)) {
       } else if (!chip.icon.empty() &&
                  PhiDrawColorIcon(dc, icon_rc, chip.icon, icon_px, kLabel)) {
+      } else if (chip.icon.empty() &&
+                 PhiDrawCatalogIcon(dc, icon_rc, DefaultSpaceGlyph(),
+                                    scaled(14), kLabel)) {
       } else {
         ::SetTextColor(dc, kLabel);
         const std::wstring initial =
@@ -1450,7 +1457,7 @@ void PhiSpacesStrip::Paint(HDC dc,
     // rect's corner, so a box reaching the chip's own corners would sample
     // the ground tint outside the rounded corner and clear the card away —
     // and, where it did survive, square off the corners it covered. 3pt
-    // keeps the sample inside the radius-8 arc with room for the icon.
+    // keeps the sample inside the rounded arc with room for the icon.
     RECT glyph_rc = PaintedChip(chip.bounds, scaled(kSpaceChip));
     ::InflateRect(&glyph_rc, -scaled(3), -scaled(3));
     PaintPipGlyph(dc, chip, glyph_rc, big_pip, kLabel);
@@ -1481,7 +1488,7 @@ void PhiSpacesStrip::Paint(HDC dc,
     // The Mac's creatingSpacePlaceholderPip: a dashed outline where the new
     // Space will land, carrying the form's currently selected icon.
     const RECT pip = PaintedChip(creating_pip_, scaled(kSpaceChip));
-    PhiStrokeRoundRectDashedAA(dc, pip, scaled(kCornerRadius),
+    PhiStrokeRoundRectDashedAA(dc, pip, scaled(kSpaceCardRadius),
                                BlendOver(kLabelDim, palette.ground_top, 166), 1,
                                scaled(3), scaled(2));
     if (!creating_icon_.empty()) {
@@ -1615,10 +1622,12 @@ void PhiSpacesStrip::PaintPipGlyph(HDC dc,
     if (previous_icon_font) {
       ::SelectObject(dc, previous_icon_font);
     }
+  } else if (chip.icon.empty() &&
+             PhiDrawCatalogIcon(dc, glyph_rc, DefaultSpaceGlyph(), scaled(14),
+                                ink)) {
+    // The Mac's default Space symbol.
   } else {
-    // No icon: the name's first character stands in (the pip has no room
-    // for the name itself). It rides the UI font, so the big pip needs the
-    // strip's own text font to keep pace with its glyphs.
+    // Fall back to the initial if the catalog artwork is unavailable.
     const std::wstring initial =
         chip.label.empty() ? std::wstring(L"?") : chip.label.substr(0, 1);
     HGDIOBJ previous_initial_font =
