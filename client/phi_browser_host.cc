@@ -744,12 +744,18 @@ void PhiBrowserHost::LayoutStatusBubble(POINT pointer, bool force) {
   }
   ::SetWindowPos(status_bubble_, HWND_TOP, rect.left, rect.top, width, height,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
-  // Only the corner that faces the page rounds: top-right at the bottom-left,
-  // top-left at the bottom-right. The bubble's surface is committed with
-  // that corner as alpha coverage; should the layer fail, the same shape
+  // Round the exposed top corner and, at an outer content corner, follow
+  // the page card's bottom arc. Inner split edges remain square.
+  // The bubble's surface is committed with alpha coverage; if that fails,
+  // the same shape
   // goes on as a window region (oversized so the other three corners fall
   // outside the window) and the bubble paints through WM_PAINT.
   const int r = Scaled(8);
+  const RECT whole = shell_->BrowserHostContentRect();
+  const bool outer_corner = content.bottom == whole.bottom &&
+      (trailing ? content.right == whole.right : content.left == whole.left);
+  const unsigned corners = (trailing ? 0x1u : 0x2u) |
+      (outer_corner ? (trailing ? 0x8u : 0x4u) : 0u);
   const bool layered =
       (::GetWindowLongPtrW(status_bubble_, GWL_EXSTYLE) & WS_EX_LAYERED) != 0;
   if (layered &&
@@ -757,8 +763,7 @@ void PhiBrowserHost::LayoutStatusBubble(POINT pointer, bool force) {
           status_bubble_, width, height,
           [&](HDC dc) { PaintStatusBubble(status_bubble_, dc); },
           [&](double px, double py) {
-            return PhiRoundRectCoverage(px, py, width, height, r,
-                                        /*corners=*/trailing ? 0x1 : 0x2);
+            return PhiRoundRectCoverage(px, py, width, height, r, corners);
           })) {
     return;
   }
@@ -773,6 +778,15 @@ void PhiBrowserHost::LayoutStatusBubble(POINT pointer, bool force) {
                         : ::CreateRoundRectRgn(-2 * r, 0, width + 1,
                                                height + 2 * r + 1, 2 * r,
                                                2 * r);
+  if (shape && outer_corner) {
+    HRGN outer = trailing
+        ? ::CreateRoundRectRgn(-2 * r, -2 * r, width + 1, height + 1, 2 * r, 2 * r)
+        : ::CreateRoundRectRgn(0, -2 * r, width + 2 * r + 1, height + 1, 2 * r, 2 * r);
+    if (outer) {
+      ::CombineRgn(shape, shape, outer, RGN_AND);
+      ::DeleteObject(outer);
+    }
+  }
   ::SetWindowRgn(status_bubble_, shape, TRUE);  // Window owns it now.
   ::InvalidateRect(status_bubble_, nullptr, TRUE);
 }
