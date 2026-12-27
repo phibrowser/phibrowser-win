@@ -23,6 +23,7 @@ constexpr int kSideMargin = 4;
 constexpr int kPad = 12;
 constexpr int kIconColumn = 16;
 constexpr int kIconGap = 12;
+constexpr int kStateLabelGap = 4;
 constexpr int kShortcutGap = 28;
 constexpr int kSeparatorHeight = 9;
 // PhiMenuFitToWorkArea's floors: a row keeps room for its 16 dip icon and
@@ -658,10 +659,10 @@ bool PhiMenuOnMeasureItem(HWND owner, MEASUREITEMSTRUCT* measure) {
   }
   HDC dc = ::GetDC(owner);
   const MenuFonts& fonts = FontsFor(dpi);
-  int width = Scale(kPad + kIconColumn + kIconGap, dpi) +
+  int width = Scale(kPad + kIconColumn + kIconGap + kStateLabelGap, dpi) +
               TextWidth(dc, fonts.label_strong, StripMnemonic(row->label));
   if (!row->hint.empty()) {
-    width = std::max(width, Scale(kPad + kIconColumn + kIconGap, dpi) +
+    width = std::max(width, Scale(kPad + kIconColumn + kIconGap + kStateLabelGap, dpi) +
                                 TextWidth(dc, fonts.hint, row->hint));
   }
   if (!row->shortcut.empty()) {
@@ -703,7 +704,7 @@ bool PhiMenuOnDrawItem(HWND owner,
   if (row->separator) {
     RECT line = {r.left + Scale(kSeparatorInset, dpi),
                  (r.top + r.bottom) / 2, r.right - Scale(kSeparatorInset, dpi),
-                 (r.top + r.bottom) / 2 + 1};
+                 (r.top + r.bottom) / 2 + std::max(1, Scale(1, dpi))};
     HBRUSH sep = ::CreateSolidBrush(PhiBlend(ink, palette.flyout, 18));
     ::FillRect(dc, &line, sep);
     ::DeleteObject(sep);
@@ -720,26 +721,28 @@ bool PhiMenuOnDrawItem(HWND owner,
     PhiFillRoundRectAA(dc, wash, Scale(kHighlightRadius, dpi),
                        PhiBlend(ink, palette.flyout, palette.dark ? 15 : 11));
   }
-  // The inks: label 87 % (dark 90 %), disabled 36 %, header tertiary,
-  // danger the destructive red, chord tertiary.
+  // The inks: label 87 % (dark 90 %), disabled 36 %, secondary text 62 %,
+  // and danger the destructive red.
   COLORREF label_ink = PhiBlend(ink, palette.flyout, palette.dark ? 230 : 222);
   if (row->header) {
-    label_ink = PhiBlend(ink, palette.flyout, 107);
+    label_ink = PhiBlend(ink, palette.flyout, 158);
   } else if (disabled) {
     label_ink = PhiBlend(ink, palette.flyout, 92);
   } else if (row->danger) {
     label_ink = palette.destructive;
   }
-  const COLORREF shortcut_ink = PhiBlend(ink, palette.flyout, disabled ? 92 : 107);
+  const COLORREF shortcut_ink = PhiBlend(ink, palette.flyout, disabled ? 92 : 158);
   const MenuFonts& fonts = FontsFor(dpi);
   ::SetBkMode(dc, TRANSPARENT);
 
-  // The icon column: a check (accent) when checked with no picture, else
+  // The icon column: a check when checked with no picture, else
   // the row's glyph or picture.
   const int icon_px = Scale(kIconColumn, dpi);
   RECT icon = {r.left + Scale(kPad, dpi), (r.top + r.bottom - icon_px) / 2,
                r.left + Scale(kPad, dpi) + icon_px,
                (r.top + r.bottom + icon_px) / 2};
+  const bool has_icon = !row->picture.empty() || !row->favicon.empty() ||
+                        row->mask || !row->icon.empty();
   if (!row->picture.empty()) {
     const int picture_px = Scale(14, dpi);
     if (PhiDrawCatalogIcon(dc, icon, row->picture, picture_px, label_ink)) {
@@ -751,14 +754,14 @@ bool PhiMenuOnDrawItem(HWND owner,
     } else {
       PhiDrawColorIcon(dc, icon, row->picture, picture_px, label_ink);
     }
-  } else if (checked) {
+  } else if (checked && !has_icon) {
     if (row->radio) {
       RECT dot = icon;
       ::InflateRect(&dot, -Scale(4, dpi), -Scale(4, dpi));
-      PhiFillEllipseAA(dc, dot, disabled ? label_ink : palette.accent);
+      PhiFillEllipseAA(dc, dot, label_ink);
     } else {
       PhiDrawIconGlyph(dc, icon, fluent::kCheckMark, Scale(12, dpi),
-                       disabled ? label_ink : palette.accent);
+                       label_ink);
     }
   } else if (!row->favicon.empty() && row->favicon_width > 0 &&
              row->favicon_height > 0 &&
@@ -777,10 +780,23 @@ bool PhiMenuOnDrawItem(HWND owner,
     PhiDrawIconGlyph(dc, icon, row->icon, icon_px, label_ink);
   }
 
-  // The label, then the chord. A checked Space row (a picture, no check
-  // mark to show it) reads semibold instead.
+  // The 12-dip gap between the icon and label also holds the state marker
+  // when a checked row has an icon. Keep the icon visible in that case.
+  if (checked && has_icon) {
+    const int check_px = Scale(kIconGap, dpi);
+    RECT check = {icon.right, (r.top + r.bottom - check_px) / 2,
+                  icon.right + check_px, (r.top + r.bottom + check_px) / 2};
+    if (row->radio) {
+      ::InflateRect(&check, -Scale(3, dpi), -Scale(3, dpi));
+      PhiFillEllipseAA(dc, check, label_ink);
+    } else {
+      PhiDrawIconGlyph(dc, check, fluent::kCheckMark, check_px, label_ink);
+    }
+  }
+
+  // The label, then the chord. A checked Space row also reads semibold.
   RECT text = r;
-  text.left = icon.right + Scale(kIconGap, dpi);
+  text.left = icon.right + Scale(kIconGap + kStateLabelGap, dpi);
   text.right -= Scale(row->submenu ? kArrowRoom : kPad, dpi);
   HGDIOBJ previous = ::SelectObject(
       dc, checked && !row->picture.empty() ? fonts.label_strong : fonts.label);
