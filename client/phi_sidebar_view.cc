@@ -5982,8 +5982,11 @@ void PhiSidebarView::PaintBand(HDC dc,
             hovered_chip_left >= pill.right &&
             hovered_chip_left <= pill.right + Scaled(kChipLeadGap);
         if (!chip_after_hovered && !strip_lifted) {
-          RECT divider = {pill.right - 1, pill.top + Scaled(6), pill.right,
-                          pill.bottom - Scaled(6)};
+          const int divider_height = Scaled(16);
+          const int mid = (pill.top + pill.bottom) / 2;
+          RECT divider = {pill.right - std::max(1, Scaled(1)),
+                          mid - divider_height / 2, pill.right,
+                          mid - divider_height / 2 + divider_height};
           HBRUSH divider_brush = ::CreateSolidBrush(palette.separator);
           ::FillRect(dc, &divider, divider_brush);
           ::DeleteObject(divider_brush);
