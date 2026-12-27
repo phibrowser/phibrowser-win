@@ -1389,7 +1389,7 @@ void PhiSidebarView::StartStripLanding(const PhiSidebarRects& layout) {
   landing_dx_ = from;
   // The band the glide sweeps: the strip's row, either side of the slot.
   const RECT band = {layout.tabs_left, layout.tabs_top, layout.tabs_limit,
-                     layout.tabs_top + Scaled(kHTabHeight)};
+                     layout.tabs_top + Scaled(kHTabHeight + text_size::RowGrowth())};
   landing_animation_ = PhiAnimator::ForThread().Animate(
       shell_hwnd(), kLandingMs, PhiEasing::kEaseInOut,
       [this, band](double t, RECT* dirty) {
@@ -2374,7 +2374,7 @@ void PhiSidebarView::Rebuild() {
         const int width = item.width;
         const int left = x + item.lead;
         // 32pt, centred on the 34pt tab cell (chipY).
-        const int top = y + (Scaled(kHTabHeight) - Scaled(kChipHeight)) / 2;
+        const int top = y + (Scaled(kHTabHeight + text_size::RowGrowth()) - Scaled(kChipHeight)) / 2;
         const SidebarRect placed = {left, top, left + width,
                                     top + Scaled(kChipHeight)};
         chip.bounds = PhiToRect(placed);
@@ -2389,7 +2389,7 @@ void PhiSidebarView::Rebuild() {
         chip.collapse_box = PhiToRect(parts.collapse);
         // The group's run — the chip alone until a member extends it.
         chip.container = {chip.bounds.left, y, chip.bounds.right,
-                          y + Scaled(kHTabHeight)};
+                          y + Scaled(kHTabHeight + text_size::RowGrowth())};
         last_right = static_cast<int>(chip.bounds.right);
         x = last_right + item.trail;
         group_headers_.push_back(std::move(chip));
@@ -2402,7 +2402,7 @@ void PhiSidebarView::Rebuild() {
       if (shown) {
         // The tab runs from the strip's top inset to the band's bottom
         // edge, where the active one merges into the toolbar.
-        row.bounds = {x, y, x + item.width, y + Scaled(kHTabHeight)};
+        row.bounds = {x, y, x + item.width, y + Scaled(kHTabHeight + text_size::RowGrowth())};
         last_right = x + item.width;
         x = last_right + item.trail;
         finish_row(&row);
@@ -2414,7 +2414,7 @@ void PhiSidebarView::Rebuild() {
         GroupHeader& chip = group_headers_.back();
         if (chip.container.right <= chip.container.left) {
           chip.container = {row.bounds.left, y, row.bounds.left,
-                            y + Scaled(kHTabHeight)};
+                            y + Scaled(kHTabHeight + text_size::RowGrowth())};
         }
         chip.container.right = row.bounds.right;
         chip.contains_active = chip.contains_active || row.active;
@@ -3021,7 +3021,7 @@ void PhiSidebarView::RebuildShortcuts(const PhiSidebarRects& layout,
     // 28pt cells, 2pt apart, centred on the strip row (the Mac's
     // TabStripMetrics.PinnedTab). Normal chips start after them.
     const int cell = Scaled(kStripPinSize);
-    const int mid_y = layout.tabs_top + Scaled(kHTabHeight) / 2;
+    const int mid_y = layout.tabs_top + Scaled(kHTabHeight + text_size::RowGrowth()) / 2;
     int x = layout.tabs_left;
     for (ShortcutRow& pin : pinned_) {
       // A merged split cell takes two strip slots.
@@ -6220,7 +6220,7 @@ void PhiSidebarView::PaintBand(HDC dc,
     // frame already runs along that edge, so only the tab's own outline is
     // added there.
     const int line_width = std::max(1, Scaled(1));
-    const int line_y = layout.tabs_top + Scaled(kHTabHeight) - line_width;
+    const int line_y = layout.tabs_top + Scaled(kHTabHeight + text_size::RowGrowth()) - line_width;
     RECT active_bounds = {};
     bool has_active = false;
     for (size_t t = 0; t < tabs_.size(); ++t) {
@@ -6327,7 +6327,7 @@ void PhiSidebarView::PaintStripGroups(HDC dc,
   const int hovered_tab = hover_kind == HoverKind::kTab ? hover_index : -1;
   const std::string overview_group = PhiGroupOverview::OpenGroupId();
   const int radius = Scaled(kHTabCornerRadius);
-  const int strip_bottom = layout.tabs_top + Scaled(kHTabHeight);
+  const int strip_bottom = layout.tabs_top + Scaled(kHTabHeight + text_size::RowGrowth());
   // A tab drag in flight: the chips glide with their slots and each run's
   // underline follows its gliding members (the session's group slide); the
   // dragged tab is out of the strip, so it is nobody's neighbour.

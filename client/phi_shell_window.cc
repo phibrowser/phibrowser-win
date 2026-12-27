@@ -1424,7 +1424,7 @@ int PhiShellWindow::title_bar_height() const {
   // so it is taller there — this is what the control socket reports, and a
   // fixed answer would put every caller's arithmetic 8pt out in that layout.
   return Scaled(layout_mode_ == PhiLayoutMode::kComfortable
-                    ? kTitleBarHeightTabs
+                    ? kTitleBarHeightTabs + text_size::RowGrowth()
                     : kTitleBarHeight);
 }
 
@@ -1820,7 +1820,8 @@ PhiShellWindow::PhiShellWindow(SlotId slot,
     const int trailing = 0;
     if (layout_mode_ == PhiLayoutMode::kComfortable) {
       content_left = 0;
-      content_top = Scaled(kStripRowHeight) + Scaled(kToolbarRowHeight);
+      content_top = Scaled(kStripRowHeight + text_size::RowGrowth()) +
+                    Scaled(kToolbarRowHeight);
     }
     x = wr.left - content_left - border_x;
     y = wr.top - content_top;
