@@ -14833,9 +14833,11 @@ void PhiShellWindow::PaintChrome(HDC dc,
         ::RestoreDC(dc, shadow_dc);
       }
     }
+    const int frame_width = std::max(1, Scaled(1));
     RECT frame_rc = pane;
-    ::InflateRect(&frame_rc, 1, 1);
-    PhiStrokeRoundRectAA(dc, frame_rc, radius + 1, palette.border, 1);
+    ::InflateRect(&frame_rc, frame_width, frame_width);
+    PhiStrokeRoundRectAA(dc, frame_rc, radius + frame_width, palette.border,
+                         frame_width);
   }
 
   PaintBookmarkBar(dc, layout, palette);
