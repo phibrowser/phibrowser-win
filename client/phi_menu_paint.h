@@ -21,9 +21,9 @@
 // here. The menu stays an HMENU — keyboard navigation, mnemonics (through
 // WM_MENUCHAR, since owner-drawn items carry no string the system can
 // read), submenus, TrackPopupMenu's modal loop and the remote menu.list /
-// menu.invoke walk are all the system's; only the pixels are ours: 34 dip
+// menu.invoke walk are all the system's; only the pixels are ours: 32 dip
 // rows, a 16 dip icon column, the label at 14, the chord right-aligned at
-// 12 in the tertiary ink, danger rows in the destructive red, the accent
+// 12 in secondary ink, danger rows in the destructive red, the label-ink
 // check, the flyout ground.
 
 namespace phi_client {
@@ -61,7 +61,7 @@ struct PhiMenuRow {
   bool danger = false;   // Destructive row: red label and icon.
   bool header = false;   // A section label: tertiary, no wash.
   bool radio = false;    // A checked state draws a dot, not a check mark.
-  int height_dip = 34;   // The row's height (separators use their own).
+  int height_dip = 32;   // The row's height (separators use their own).
   // The shorter height PhiMenuFitToWorkArea gives the row (a separator too)
   // while its menu would not fit the screen at the rows' own heights.
   // 0 = the row's own height.
