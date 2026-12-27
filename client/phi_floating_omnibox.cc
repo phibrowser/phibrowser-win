@@ -26,7 +26,7 @@ constexpr int kGlyphLeft = 16;     // The magnifier: 16 in, 16 wide …
 constexpr int kGlyphSize = 16;
 constexpr int kTextGap = 8;        // … and the text 8 after it,
 constexpr int kTrailing = 12;      // 12 clear of the trailing edge.
-constexpr int kFieldFontSize = 15;
+constexpr int kFieldFontSize = 14;
 // Anchored to the sidebar address bar (calculateFrameRelativeToAddressView,
 // the sidebar case — navigation not at the top): never narrower than this,
 // so the card spills out over the page; once it is that wide it gains 2 so

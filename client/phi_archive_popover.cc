@@ -131,7 +131,6 @@ class Popover : public PhiPopover {
     }
     instance = this;  // Before Show(): activation churn can destroy us.
     SetPalette(PhiFlyoutPalette(colors));
-    Reposition(placement_, {Scaled(kPanelWidth), Scaled(kPanelHeight)});
     generation_ = ++g_generation;
     favicon_retry_ = NewTimer();
     error_timer_ = NewTimer();
@@ -157,6 +156,7 @@ class Popover : public PhiPopover {
     } else if (id == error_timer_.id()) {
       error_timer_.Stop();
       error_key_.clear();
+      ResizeToContent();
       UpdateScrollBounds();
       BuildHits();
       Invalidate();
@@ -225,10 +225,20 @@ class Popover : public PhiPopover {
   void OnDpiChanged(UINT) override {
     // Placement again, not a resize in place: the panel hangs ABOVE its
     // button. The scroll bounds depend on the scaled row height.
-    Reposition(placement_, {Scaled(kPanelWidth), Scaled(kPanelHeight)});
+    ResizeToContent();
     UpdateScrollBounds();
     BuildHits();
     Invalidate();
+  }
+
+  void ResizeToContent() {
+    const int list_height = rows_.empty()
+                                ? 120
+                                : std::min(kPanelHeight, 6 +
+                                    static_cast<int>(rows_.size()) * kRowHeight);
+    const int height = std::min(kPanelHeight, list_height + kBottomBar +
+        (error_key_.empty() ? 0 : kErrorBand));
+    Reposition(placement_, {Scaled(kPanelWidth), Scaled(height)});
   }
 
   void OnNcDestroy() override {
@@ -278,6 +288,7 @@ class Popover : public PhiPopover {
         }
       }
     }
+    ResizeToContent();
     UpdateScrollBounds();
     BuildHits();
     Invalidate();
@@ -468,7 +479,7 @@ class Popover : public PhiPopover {
       RECT band = {client.left + Scaled(16), list.bottom,
                    client.right - Scaled(16), list.bottom + Scaled(kErrorBand)};
       HGDIOBJ old = ::SelectObject(dc, SmallFont());
-      ::SetTextColor(dc, p.accent);
+      ::SetTextColor(dc, p.error);
       PhiDrawTextAA(dc, PhiStr(error_key_.c_str()), -1, &band,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
                         DT_NOPREFIX);
@@ -547,6 +558,7 @@ class Popover : public PhiPopover {
       error_key_ = error.empty() ? "history.error.unavailable" : error;
       error_timer_.Start(kErrorShowMs);
     }
+    ResizeToContent();
     UpdateScrollBounds();
     BuildHits();
     Invalidate();
