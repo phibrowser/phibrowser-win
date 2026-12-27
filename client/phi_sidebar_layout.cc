@@ -124,14 +124,15 @@ ListPlacement LayoutList(const std::vector<ListItem>& items,
     y += h + item.pad_below + m.row_gap;
     out.content_height += h + item.pad_below + m.row_gap;
     if (m.clip &&
-        (rect.bottom <= m.viewport_top || rect.top >= m.viewport_bottom)) {
+        (m.viewport_bottom <= m.viewport_top ||
+         rect.bottom <= m.viewport_top || rect.top >= m.viewport_bottom)) {
       rect = {};  // Scrolled out of the viewport.
     }
     out.rects.push_back(rect);
   }
   out.bottom = y;
   if (m.clip) {
-    const int viewport = m.viewport_bottom - m.viewport_top;
+    const int viewport = std::max(0, m.viewport_bottom - m.viewport_top);
     out.scroll_max = std::max(0, out.content_height - viewport);
   }
   return out;
