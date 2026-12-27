@@ -698,7 +698,9 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   out.memory = rects[static_cast<int>(ShellBottomItem::kMemory)];
   out.sidebar_archive = rects[static_cast<int>(ShellBottomItem::kArchive)];
   out.feedback = rects[static_cast<int>(ShellBottomItem::kFeedback)];
-  out.chat = rects[static_cast<int>(ShellBottomItem::kChat)];
+  if (performance) {
+    out.chat = rects[static_cast<int>(ShellBottomItem::kChat)];
+  }
   out.bottom_spacer = {std::min(left_end, right_start), bar_top,
                        std::max(left_end, right_start), bar_top + bar_h};
 
