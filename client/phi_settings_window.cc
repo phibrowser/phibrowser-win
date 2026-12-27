@@ -3385,6 +3385,34 @@ void PhiSettingsWindow::BuildProfiles(int* y) {
       RGB(0x88, 0x17, 0x98), RGB(0xC2, 0x39, 0x62), RGB(0x03, 0x83, 0x87),
   };
   size_t at = 0;
+  // Profile details normally live inside a collapsed expander. Surface the
+  // archive control itself in search results, with its profile named, so a
+  // search for the setting does not show only the unrelated Kiosk setting.
+  if (searching && PhiTabArchive::Instance() &&
+      SearchMatches(PhiStr("tabArchive.settings.title"),
+                    PhiStr("history.empty.message.archives"))) {
+    BeginSection(y, nullptr);
+    for (const PhiProfileSummary& profile : profiles) {
+      const std::wstring name = base::UTF8ToWide(profile.name);
+      const std::wstring value = TabArchiveIntervalLabel(
+          PhiTabArchive::Instance()->IdleMinutes(profile.id));
+      // The archive empty-state text supplies the localized "Auto Archive"
+      // search alias. AddRow normally matches only the visible label/hint.
+      const std::wstring filter = std::move(search_filter_);
+      search_filter_.clear();
+      const RECT area = AddRow(y, PhiStr("tabArchive.settings.title"),
+                               kPillHeight, PillWidthFor(value), name.c_str());
+      search_filter_ = filter;
+      Item pill;
+      pill.kind = ItemKind::kPopup;
+      pill.text = value;
+      pill.action = "tabarchive";
+      pill.payload = profile.id;
+      pill.bounds = area;
+      items_.push_back(std::move(pill));
+    }
+    EndSection(y);
+  }
   // One card stacks a list's expander rows (design "Settings · Profiles");
   // the open one's body sits under its header.
   const auto add_card = [&](const std::vector<PhiProfileSummary>& list) {
