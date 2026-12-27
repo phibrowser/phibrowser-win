@@ -27,6 +27,38 @@
 
 namespace phi_client {
 
+// Keep both ends of a long filename, including its extension. Never split a
+// UTF-16 surrogate pair when choosing either side of the ellipsis.
+std::wstring PhiElideMiddle(HDC dc, const std::wstring& name, int width) {
+  if (width <= 0 || name.empty()) return {};
+  SIZE size = {};
+  auto fits = [&](const std::wstring& s) {
+    return ::GetTextExtentPoint32W(dc, s.c_str(), static_cast<int>(s.size()),
+                                   &size) && size.cx <= width;
+  };
+  if (fits(name)) return name;
+  std::wstring best;
+  int low = 0, high = static_cast<int>(name.size()) - 1;
+  while (low <= high) {
+    const int keep = (low + high) / 2;
+    size_t head = (keep + 1) / 2;
+    size_t tail = name.size() - keep / 2;
+    if (head && head < name.size() && name[head - 1] >= 0xD800 &&
+        name[head - 1] <= 0xDBFF) --head;
+    if (tail && tail < name.size() && name[tail] >= 0xDC00 &&
+        name[tail] <= 0xDFFF) ++tail;
+    std::wstring candidate = name.substr(0, head) + L"…" + name.substr(tail);
+    if (fits(candidate)) {
+      best = std::move(candidate);
+      low = keep + 1;
+    } else {
+      high = keep - 1;
+    }
+  }
+  return best;
+}
+
+
 namespace {
 
 using Microsoft::WRL::ComPtr;

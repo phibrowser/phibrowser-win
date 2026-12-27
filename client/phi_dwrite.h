@@ -13,6 +13,9 @@
 
 namespace phi_client {
 
+// Fits text by retaining both ends around a middle ellipsis.
+std::wstring PhiElideMiddle(HDC dc, const std::wstring& text, int width);
+
 // THE icon face (docs/windows-native-ui.md §2.2a): "Segoe Fluent Icons"
 // when the system collection has it (Windows 11), else "Segoe MDL2 Assets"
 // (Windows 10) — the same code points in both. Resolved once; every glyph

@@ -30,6 +30,7 @@
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "client/phi_downloads_model.h"
 #include "client/phi_dwrite.h"
+#include "client/phi_fluent.h"
 #include "client/phi_i18n.h"
 #include "client/phi_library.h"
 #include "client/phi_popover.h"
@@ -49,6 +50,7 @@ constexpr int kIconSize = 30;
 constexpr int kIconGap = 12;
 constexpr int kActionButton = 24;
 constexpr int kBottomBar = 33;
+constexpr int kListFade = 36;
 
 // hits_ keys: row i is i * kKeyStride, its action `a` is + 1 + a. The
 // footer button has its own key. The base resolves hover and clicks over
@@ -108,6 +110,7 @@ class Popover : public PhiPopover {
     Show();
     poll_ = NewTimer();
     poll_.Start(kPhiDownloadsPollMs);
+    copy_timer_ = NewTimer();
     return true;
   }
 
@@ -121,6 +124,10 @@ class Popover : public PhiPopover {
   void OnTimerFired(UINT_PTR id) override {
     if (id == poll_.id()) {
       Refresh();
+    } else if (id == copy_timer_.id()) {
+      copy_timer_.Stop();
+      copied_id_ = -1;
+      Invalidate();
     }
   }
 
@@ -327,7 +334,7 @@ class Popover : public PhiPopover {
       glyph.bottom = (list.top + list.bottom) / 2 + Scaled(6);
       PhiDrawTextAA(dc, L"", -1, &glyph,
                   DT_CENTER | DT_BOTTOM | DT_SINGLELINE);
-      ::SelectObject(dc, SmallFont());
+      ::SelectObject(dc, NameFont());
       RECT text = list;
       text.top = glyph.bottom + Scaled(8);
       PhiDrawTextAA(dc, PhiStr("downloads.list.emptyMessage"), -1, &text,
@@ -336,6 +343,8 @@ class Popover : public PhiPopover {
     }
 
     const RECT list = ListRect();
+    const int saved = ::SaveDC(dc);
+    ::IntersectClipRect(dc, list.left, list.top, list.right, list.bottom);
     for (size_t i = 0; i < rows_.size(); ++i) {
       const RECT row = RowRect(static_cast<int>(i));
       if (row.bottom <= list.top || row.top >= list.bottom) {
@@ -373,31 +382,56 @@ class Popover : public PhiPopover {
                   DT_CALCRECT | DT_SINGLELINE);
       RECT name_draw = name_rc;
       if (status) {
+        const bool safety = item.danger == "warning" ||
+                            item.danger == "blocked" ||
+                            item.danger == "policyBlocked";
+        const int safety_width = safety ? Scaled(16) : 0;
         RECT tag_measure = {0, 0, 0, 0};
         ::SelectObject(dc, SmallBoldFont());
-        std::wstring tag = std::wstring(L"· ") + status;
+        std::wstring tag = safety ? std::wstring(status)
+                                  : std::wstring(L"· ") + status;
         PhiDrawTextAA(dc, tag.c_str(), -1, &tag_measure,
                     DT_CALCRECT | DT_SINGLELINE);
         name_draw.right =
-            std::min(static_cast<int>(name_rc.right - tag_measure.right) -
-                         Scaled(4),
-                     static_cast<int>(name_rc.left + name_measure.right));
+            std::max(static_cast<int>(name_rc.left),
+                     std::min(static_cast<int>(name_rc.right - tag_measure.right) -
+                                  safety_width - Scaled(4),
+                              static_cast<int>(name_rc.left + name_measure.right)));
         ::SelectObject(dc, failed ? NameStrikeFont() : NameFont());
-        PhiDrawTextAA(dc, item.name.c_str(), -1, &name_draw,
-                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
-                        DT_NOPREFIX);
+        const std::wstring display = PhiElideMiddle(
+            dc, item.name, name_draw.right - name_draw.left);
+        PhiDrawTextAA(dc, display.c_str(), -1, &name_draw,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         RECT tag_rc = {std::min(name_draw.right,
                                 name_draw.left + name_measure.right) +
                            Scaled(4),
                        name_rc.top, name_rc.right, name_rc.bottom};
         ::SelectObject(dc, SmallBoldFont());
-        ::SetTextColor(dc, dim);
+        const COLORREF status_ink = safety
+            ? static_cast<COLORREF>(item.danger == "warning" ? p.warning : p.error)
+            : dim;
+        if (safety && tag_rc.right - tag_rc.left >= safety_width) {
+          RECT warning = {tag_rc.left, tag_rc.top,
+                          tag_rc.left + Scaled(12), tag_rc.bottom};
+          if (!PhiDrawIconGlyph(dc, warning, fluent::kWarning, Scaled(12),
+                                status_ink)) {
+            HGDIOBJ old_glyph = ::SelectObject(dc, GlyphFont());
+            ::SetTextColor(dc, status_ink);
+            ::DrawTextW(dc, fluent::kWarning, -1, &warning,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            ::SelectObject(dc, old_glyph);
+          }
+          tag_rc.left += safety_width;
+        }
+        ::SetTextColor(dc, status_ink);
         PhiDrawTextAA(dc, tag.c_str(), -1, &tag_rc,
-                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-      } else {
-        PhiDrawTextAA(dc, item.name.c_str(), -1, &name_draw,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
                         DT_NOPREFIX);
+      } else {
+        const std::wstring display = PhiElideMiddle(
+            dc, item.name, name_draw.right - name_draw.left);
+        PhiDrawTextAA(dc, display.c_str(), -1, &name_draw,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
       }
 
       // Second line: progress (bar, or figures while hovered) for live
@@ -457,7 +491,9 @@ class Popover : public PhiPopover {
           FillRounded(dc, button, p.hover_strong, Scaled(6));
         }
         ::SetTextColor(dc, actions[a].enabled ? p.label : p.label_tertiary);
-        wchar_t glyph[2] = {actions[a].glyph, 0};
+        const bool copied = item.id == copied_id_ &&
+                            std::string_view(actions[a].verb) == "copy";
+        wchar_t glyph[2] = {copied ? L'\uE73E' : actions[a].glyph, 0};
         PhiDrawTextAA(dc, glyph, 1, const_cast<RECT*>(&button),
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE);
       }
@@ -470,6 +506,28 @@ class Popover : public PhiPopover {
       }
     }
 
+    // Fade rows into the footer only when there are more below the viewport.
+    if (scroll_ < max_scroll_) {
+      HDC ground = ::CreateCompatibleDC(dc);
+      HBITMAP pixel = ground ? ::CreateCompatibleBitmap(dc, 1, 1) : nullptr;
+      if (ground && pixel) {
+        HGDIOBJ old_pixel = ::SelectObject(ground, pixel);
+        const RECT one = {0, 0, 1, 1};
+        FillRect(ground, one, p.window_bg);
+        const int fade = std::min<int>(Scaled(kListFade), list.bottom - list.top);
+        for (int y = 0; y < fade; ++y) {
+          const BLENDFUNCTION blend = {AC_SRC_OVER, 0,
+              static_cast<BYTE>(255 * (y + 1) / fade), 0};
+          ::GdiAlphaBlend(dc, list.left, list.bottom - fade + y,
+                          list.right - list.left, 1, ground, 0, 0, 1, 1, blend);
+        }
+        ::SelectObject(ground, old_pixel);
+      }
+      if (pixel) ::DeleteObject(pixel);
+      if (ground) ::DeleteDC(ground);
+    }
+    ::RestoreDC(dc, saved);
+
     // Bottom bar: divider + trailing "All Downloads ›".
     RECT bar = client;
     bar.top = client.bottom - Scaled(kBottomBar);
@@ -478,11 +536,11 @@ class Popover : public PhiPopover {
     FillRect(dc, divider, PhiBlend(p.label, p.window_bg, 26));
     const RECT button = AllDownloadsRect();
     if (hover_all_) {
-      FillRounded(dc, button, PhiBlend(p.accent, p.window_bg, 15),
+      FillRounded(dc, button, p.hover,
                   Scaled(6));
     }
     HGDIOBJ old = ::SelectObject(dc, SmallFont());
-    ::SetTextColor(dc, p.accent);
+    ::SetTextColor(dc, p.label);
     RECT text = {button.left + Scaled(8), button.top,
                  button.right - Scaled(18), button.bottom};
     PhiDrawTextAA(dc, PhiStr("downloads.list.openAllDownloadsButton"), -1,
@@ -533,7 +591,11 @@ class Popover : public PhiPopover {
     const PhiDownloadAction& action =
         actions[static_cast<size_t>(hover_action_)];
     if (std::string_view(action.verb) == "copy") {
-      PhiCopyTextToClipboard(hwnd(), row.url);
+      if (PhiCopyTextToClipboard(hwnd(), row.url)) {
+        copied_id_ = row.id;
+        copy_timer_.Start(1000);
+        Invalidate();
+      }
       return;
     }
     if (framework_) {
@@ -552,6 +614,8 @@ class Popover : public PhiPopover {
   int64_t browser_id_;
   Placement placement_;
   Timer poll_;
+  Timer copy_timer_;
+  int copied_id_ = -1;
   std::vector<PhiDownloadRow> rows_;
   std::string last_json_;
   PhiDownloadIconCache icons_;
