@@ -586,12 +586,13 @@ class Alert : public PhiSecondaryWindow {
     RECT client = {};
     ::GetClientRect(hwnd(), &client);
     // The body on `card`, the footer band on the dialog-footer ground with
-    // a 1 px separator between them (§6).
+    // a 1 dip separator between them (§6).
     RECT body = {client.left, client.top, client.right, footer_top_};
     ::FillRect(dc, &body, card_brush_);
     RECT footer = {client.left, footer_top_, client.right, client.bottom};
     ::FillRect(dc, &footer, ground_brush_);
-    RECT rule = {client.left, footer_top_, client.right, footer_top_ + 1};
+    RECT rule = {client.left, footer_top_, client.right,
+                 footer_top_ + std::max(1, Scaled(1))};
     HBRUSH separator = ::CreateSolidBrush(colors().separator);
     ::FillRect(dc, &rule, separator);
     ::DeleteObject(separator);
