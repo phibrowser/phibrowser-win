@@ -5291,6 +5291,9 @@ void PhiShellWindow::BeginContentSlide(const std::string& space_id,
                    RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
     ::DwmFlush();
   }
+  if (!PhiAnimationsEnabled()) {
+    return;  // The Space switch below will show its content immediately.
+  }
   RECT client = {};
   ::GetClientRect(shell_hwnd_, &client);
   HBITMAP leaving = CaptureLeavingComposite();
