@@ -582,7 +582,7 @@ bool PhiSettingsWindow::OpenWindow(HWND anchor) {
   // A Windows Settings window: min / max / close, resizable (§7).
   options.caption_buttons =
       kPhiCaptionClose | kPhiCaptionMinimize | kPhiCaptionMaximize;
-  options.dim_when_inactive = false;
+  options.dim_when_inactive = true;
   // The design's title bar: "Settings" at x = 12, no mark leading it.
   options.show_mark = false;
   // Every control here is drawn, so the dialog manager has nothing to move

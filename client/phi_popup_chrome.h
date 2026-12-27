@@ -135,8 +135,7 @@ class PhiPopupChrome {
   // Set before Attach().
   void SetCaptionHeight(int design_units);
   // Whether the title and the window-control glyphs dim to `tertiary`
-  // while the window is inactive. Settings and the Kiosk never dimmed
-  // theirs, and the migration to this frame must not start.
+  // while the window is inactive. Individual surfaces can opt out.
   void SetDimWhenInactive(bool dim);
   // A band pixel the OWNER claims: WM_NCHITTEST answers HTCLIENT for it
   // instead of HTCAPTION, so the owner's own band controls take their

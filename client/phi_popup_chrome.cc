@@ -538,7 +538,7 @@ void PhiPopupChrome::EnsureFonts() {
   if (font_dpi_ == dpi_ && title_font_ && glyph_font_) {
     return;
   }
-  HFONT title = PhiPopupFont(dpi_, 13, FW_SEMIBOLD);
+  HFONT title = PhiPopupFont(dpi_, 12, FW_NORMAL);
   HFONT glyph = PhiPopupGlyphFont(dpi_);
   if (!title || !glyph) {
     for (HFONT font : {title, glyph}) {
@@ -668,6 +668,7 @@ bool PhiPopupChrome::HandleMessage(UINT msg,
       if (wparam == HTMINBUTTON || wparam == HTMAXBUTTON ||
           wparam == HTCLOSE) {
         pressed_ = static_cast<int>(wparam);
+        InvalidateBand();
         *result = 0;
         return true;
       }
@@ -676,6 +677,7 @@ bool PhiPopupChrome::HandleMessage(UINT msg,
       if (pressed_) {
         const int pressed = pressed_;
         pressed_ = 0;
+        InvalidateBand();
         if (static_cast<int>(wparam) == pressed) {
           if (pressed == HTMINBUTTON) {
             ::ShowWindow(hwnd_, SW_MINIMIZE);
@@ -785,7 +787,9 @@ void PhiPopupChrome::PaintCaptionButtons(HDC dc, const PhiPopupColors& colors) {
     COLORREF ink = active ? colors.label : colors.tertiary;
     if (hot_ == code) {
       const bool close = code == HTCLOSE;
-      ::FillRect(dc, &rc, HotBrush(close ? kCloseHot : colors.hover));
+      const bool pressed = pressed_ == code;
+      ::FillRect(dc, &rc, HotBrush(close ? (pressed ? colors.destructive_hover : kCloseHot)
+                                        : (pressed ? colors.button_hover : colors.hover)));
       ink = close ? RGB(0xFF, 0xFF, 0xFF) : colors.label;
     }
     ::SetTextColor(dc, ink);
