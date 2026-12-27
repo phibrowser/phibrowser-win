@@ -476,6 +476,10 @@ struct ShellLayout {
 
 ShellLayout ComputeShellLayout(const ShellLayoutInputs& in);
 
+// Place the inline Create a Space form in the sidebar body, preserving the
+// header, Space strip and (in Performance) the address row above it.
+SidebarRect CreateSpaceSidebarRect(const SidebarRect& sidebar, int body_top);
+
 // Performance's address field (PHI-2357, GitHub phibrowser/phibrowser-win#31):
 // whether its `pinned_count` pinned extension icons leave the field for the
 // sidebar shelf. The Mac's SideAddressBar.shouldDisplayPinnedExtensionsWithin-

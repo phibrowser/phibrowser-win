@@ -4229,15 +4229,14 @@ PhiSpacesStripRects PhiShellWindow::StripRects(
   rects.horizontal_tabs = layout.horizontal_tabs;
   rects.spaces_switch = layout.spaces_switch;
   rects.bottom = layout.spaces_bottom;
-  // Keep the address, active tab and owning Space visible while the form
-  // previews a new Space. The form uses the trailing edge of the page card.
-  const LONG inset = Scaled(kEdgeInset);
-  const LONG form_right = layout.content.right - inset;
-  rects.create_form = {std::max(layout.content.left + inset,
-                                form_right - (layout.sidebar.right -
-                                              layout.sidebar.left)),
-                       layout.content.top + inset, form_right,
-                       layout.content.bottom - inset};
+  // The inline form replaces the sidebar body, not a portion of the page.
+  // favorites.top follows the header, Space strip and Performance address
+  // row, keeping those controls visible above the form.
+  const RECT& sidebar = layout.sidebar;
+  rects.create_form = PhiToRect(CreateSpaceSidebarRect(
+      {static_cast<int>(sidebar.left), static_cast<int>(sidebar.top),
+       static_cast<int>(sidebar.right), static_cast<int>(sidebar.bottom)},
+      static_cast<int>(layout.favorites.top)));
   return rects;
 }
 
