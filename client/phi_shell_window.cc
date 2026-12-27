@@ -1641,6 +1641,7 @@ void PhiShellWindow::ApplyTextSize() {
   emoji_font_dpi_ = 0;
   security_label_dpi_ = 0;
   EnsureFont();
+  native_pages_->ApplyTextSize();
   LayoutContents();
   RefreshTabs();
   if (shell_hwnd_) {

@@ -78,6 +78,7 @@ class PhiNewTabPage : public PhiPanel {
   void Reposition();
   // Repaints — a palette change.
   void Refresh();
+  void ApplyTextSize();
   // The Mac's omniBoxDidClear: a navigation was committed from the omnibox,
   // so the controls blank out until the rebuild unmounts the page. Nothing
   // of the old page flashes over the arriving one.

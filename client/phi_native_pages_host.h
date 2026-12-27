@@ -144,6 +144,7 @@ class PhiNativePagesHost {
   void Reposition();
   // A palette change (the create-Space form's live preview, a theme ramp).
   void Refresh();
+  void ApplyTextSize();
   // A Space URL rule re-homed a navigation that began on the new tab: the
   // page returns to its clean state (the Mac's resetToInitialState).
   void ResetNtp();
