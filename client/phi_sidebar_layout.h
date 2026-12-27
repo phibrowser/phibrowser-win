@@ -22,6 +22,12 @@ struct SidebarRect {
   }
 };
 
+// Clip a stored item to the vertical sidebar viewport. Horizontal tabs use
+// their own strip layout and retain the full frame.
+SidebarRect ClipStoredBand(const SidebarRect& frame,
+                           const SidebarRect& viewport,
+                           bool horizontal_tabs);
+
 // ---- The pinned grid (the Mac's PinnedTabLayout) ---------------------------
 // Cells are 45pt high with 8pt gaps and insets. The width breakpoint
 // (decisionWidth = sidebar − 8: under 236 → 3, under 294 → 4, under 352 → 5,

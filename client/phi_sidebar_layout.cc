@@ -7,6 +7,17 @@
 
 namespace phi_client {
 
+SidebarRect ClipStoredBand(const SidebarRect& frame,
+                           const SidebarRect& viewport,
+                           bool horizontal_tabs) {
+  if (horizontal_tabs) return frame;
+  const SidebarRect clipped = {std::max(frame.left, viewport.left),
+                               std::max(frame.top, viewport.top),
+                               std::min(frame.right, viewport.right),
+                               std::min(frame.bottom, viewport.bottom)};
+  return clipped.empty() ? SidebarRect{} : clipped;
+}
+
 int PinnedGridColumnLimit(int sidebar_dip) {
   const int decision = sidebar_dip - 8;
   return decision < 236 ? 3 : decision < 294 ? 4 : decision < 352 ? 5 : 6;
