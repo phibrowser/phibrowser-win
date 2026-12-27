@@ -3342,6 +3342,10 @@ class PhiShellWindow : public PhiHitSource,
     bool pull_out = false;  // A release takes it out of the split.
   };
   HWND pane_grip_ = nullptr;
+  int pane_grip_alpha_ = 0;
+  int pane_grip_fade_from_ = 0;
+  int pane_grip_fade_to_ = 0;
+  ULONGLONG pane_grip_fade_start_ = 0;
   int pane_grip_tab_ = 0;  // The pane's tab while shown; 0 = hidden.
   HWND pane_drag_card_ = nullptr;
   HWND pane_drag_slot_ = nullptr;
@@ -3362,7 +3366,9 @@ class PhiShellWindow : public PhiHitSource,
   void CopyPaneUrl(const MenuRow& row, const std::string& pane_id);
   void UpdatePaneGrip(const std::vector<NativePane>& panes, POINT cursor);
   void ShowPaneGrip(int tab_id, const RECT& pane);
-  void HidePaneGrip();
+  void HidePaneGrip(bool fade = false);
+  void AnimatePaneGrip(bool show);
+  void TickPaneGripFade();
   void BeginPaneDrag();
   void UpdatePaneDrag(POINT screen);
   void EndPaneDrag(bool commit);

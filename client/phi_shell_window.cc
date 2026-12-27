@@ -13392,7 +13392,8 @@ void RegisterPaneDragClasses(WNDPROC grip_proc, WNDPROC aux_proc) {
 // The grip's picture: the pill, white at 90 % with a dark hairline so it
 // reads over any page, on a ground of alpha 1: invisible, but still the
 // grip's to hit, where a clear pixel would fall through to the page.
-void PaintPaneGrip(HWND hwnd, int width, int height, int pill_w, int pill_h) {
+void PaintPaneGrip(HWND hwnd, int width, int height, int pill_w, int pill_h,
+                   int opacity) {
   BITMAPINFO info = {};
   info.bmiHeader.biSize = sizeof(info.bmiHeader);
   info.bmiHeader.biWidth = width;
@@ -13441,7 +13442,7 @@ void PaintPaneGrip(HWND hwnd, int width, int height, int pill_w, int pill_h) {
   HGDIOBJ previous = ::SelectObject(dc, bitmap);
   SIZE size = {width, height};
   POINT origin = {0, 0};
-  BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+  BLENDFUNCTION blend = {AC_SRC_OVER, 0, static_cast<BYTE>(opacity), AC_SRC_ALPHA};
   ::UpdateLayeredWindow(hwnd, screen, nullptr, &size, dc, &origin, 0, &blend,
                         ULW_ALPHA);
   ::SelectObject(dc, previous);
@@ -13485,10 +13486,10 @@ void PhiShellWindow::UpdatePaneGrip(const std::vector<NativePane>& panes,
     }
   }
   if (!allowed) {
-    HidePaneGrip();
+    HidePaneGrip(true);
     return;
   }
-  if (pane_grip_ && ::IsWindowVisible(pane_grip_)) {
+  if (pane_grip_tab_ && pane_grip_ && ::IsWindowVisible(pane_grip_)) {
     RECT grip = {};
     ::GetWindowRect(pane_grip_, &grip);
     if (::PtInRect(&grip, cursor)) {
@@ -13514,13 +13515,13 @@ void PhiShellWindow::UpdatePaneGrip(const std::vector<NativePane>& panes,
   // drag of the page's own.
   const bool pressed = (::GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
   if (!over || (pressed && pane_grip_tab_ != over->tab_id)) {
-    HidePaneGrip();
+    HidePaneGrip(true);
     return;
   }
   // Only over this shell: not through a window that covers the pane.
   const HWND under = ::WindowFromPoint(cursor);
   if (under != pane_grip_ && ::GetAncestor(under, GA_ROOT) != shell_hwnd_) {
-    HidePaneGrip();
+    HidePaneGrip(true);
     return;
   }
   ShowPaneGrip(over->tab_id, over->rect);
@@ -13550,18 +13551,57 @@ void PhiShellWindow::ShowPaneGrip(int tab_id, const RECT& pane) {
   RECT now = {};
   ::GetWindowRect(pane_grip_, &now);
   const bool resized = now.right - now.left != w || now.bottom - now.top != h;
+  const bool appearing = pane_grip_tab_ == 0;
   pane_grip_tab_ = tab_id;
   ::SetWindowPos(pane_grip_, HWND_TOP, origin.x, origin.y, w, h,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
   if (created || resized) {
     PaintPaneGrip(pane_grip_, w, h, std::min(Scaled(kPanePillWidth), w),
-                  Scaled(kPanePillHeight));
+                  Scaled(kPanePillHeight), pane_grip_alpha_);
+  }
+  if (appearing) AnimatePaneGrip(true);
+}
+
+void PhiShellWindow::AnimatePaneGrip(bool show) {
+  if (!pane_grip_) return;
+  const int target = show ? 255 : 0;
+  if (pane_grip_fade_to_ == target && pane_grip_alpha_ != target) return;
+  pane_grip_fade_from_ = pane_grip_alpha_;
+  pane_grip_fade_to_ = target;
+  pane_grip_fade_start_ = ::GetTickCount64();
+  if (!PhiAnimationsEnabled() || !::SetTimer(pane_grip_, 1, 16, nullptr)) {
+    pane_grip_fade_start_ = 0;
+    TickPaneGripFade();
   }
 }
 
-void PhiShellWindow::HidePaneGrip() {
+void PhiShellWindow::TickPaneGripFade() {
+  if (!pane_grip_) return;
+  const ULONGLONG elapsed = pane_grip_fade_start_
+      ? std::min<ULONGLONG>(150, ::GetTickCount64() - pane_grip_fade_start_)
+      : 150;
+  pane_grip_alpha_ = pane_grip_fade_from_ +
+      (pane_grip_fade_to_ - pane_grip_fade_from_) * static_cast<int>(elapsed) / 150;
+  RECT rc = {};
+  ::GetClientRect(pane_grip_, &rc);
+  PaintPaneGrip(pane_grip_, rc.right, rc.bottom,
+                std::min(Scaled(kPanePillWidth), static_cast<int>(rc.right)),
+                Scaled(kPanePillHeight), pane_grip_alpha_);
+  if (elapsed == 150) {
+    ::KillTimer(pane_grip_, 1);
+    if (!pane_grip_alpha_) ::ShowWindow(pane_grip_, SW_HIDE);
+  }
+}
+
+void PhiShellWindow::HidePaneGrip(bool fade) {
+  const bool was_shown = pane_grip_tab_ != 0;
   pane_grip_tab_ = 0;
-  if (pane_grip_ && ::IsWindowVisible(pane_grip_)) {
+  if (!pane_grip_) return;
+  if (fade && was_shown) {
+    AnimatePaneGrip(false);
+  } else if (!fade) {
+    ::KillTimer(pane_grip_, 1);
+    pane_grip_alpha_ = pane_grip_fade_to_ = 0;
     ::ShowWindow(pane_grip_, SW_HIDE);
   }
 }
@@ -13922,6 +13962,12 @@ LRESULT CALLBACK PhiShellWindow::PaneGripProc(HWND hwnd,
     return ::DefWindowProcW(hwnd, msg, wparam, lparam);
   }
   switch (msg) {
+    case WM_NCHITTEST:
+      if (!self->pane_grip_tab_) return HTTRANSPARENT;
+      break;
+    case WM_TIMER:
+      if (wparam == 1) { self->TickPaneGripFade(); return 0; }
+      break;
     case WM_MOUSEACTIVATE:
       return MA_NOACTIVATE;
     case WM_LBUTTONDOWN:
