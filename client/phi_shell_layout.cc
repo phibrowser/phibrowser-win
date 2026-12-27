@@ -9,6 +9,12 @@ namespace phi_client {
 
 using namespace shell_metrics;  // The metric names, unqualified.
 
+SidebarRect CreateSpaceSidebarRect(const SidebarRect& sidebar, int body_top) {
+  if (sidebar.empty()) return {};
+  const int top = std::clamp(body_top, sidebar.top, sidebar.bottom);
+  return {sidebar.left, top, sidebar.right, sidebar.bottom};
+}
+
 const char* PhiLayoutModeName(PhiLayoutMode mode) {
   switch (mode) {
     case PhiLayoutMode::kBalanced:
