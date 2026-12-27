@@ -1015,12 +1015,12 @@ void PhiMiniPlayer::Paint(HDC dc, const RECT& band, const PhiPalette& palette) {
   // The second card peeking above says "more than one source".
   if (g.stack.right > g.stack.left) {
     PhiFillRoundRectAA(dc, g.stack, Scaled(kRadius),
-                       PhiBlend(palette.selected, palette.ground_top, 166));
+                       PhiBlend(palette.flyout, palette.ground_top, 166));
     PhiStrokeRoundRectAA(dc, g.stack, Scaled(kRadius),
                          PhiBlend(palette.border, palette.ground_top, 166), 1);
   }
-  PhiFillRoundRectAA(dc, g.card, Scaled(kRadius), palette.selected);
-  PhiStrokeRoundRectAA(dc, g.card, Scaled(kRadius), palette.border, 1);
+  PhiFillRoundRectAA(dc, g.card, Scaled(kRadius), palette.flyout);
+  PhiStrokeRoundRectAA(dc, g.card, Scaled(kRadius), palette.stroke_strong, 1);
 
   const int saved = ::SaveDC(dc);
   ::IntersectClipRect(dc, g.card.left, g.card.top, g.card.right,
@@ -1031,7 +1031,7 @@ void PhiMiniPlayer::Paint(HDC dc, const RECT& band, const PhiPalette& palette) {
   if (g.reveal > 0) {
     const int alpha = static_cast<int>(std::lround(g.reveal * 255));
     const auto ink = [&](PhiColor c) {
-      return PhiBlend(c, palette.selected, alpha);
+      return PhiBlend(c, palette.flyout, alpha);
     };
     std::wstring title = s.title;
     if (title.empty()) {
@@ -1067,13 +1067,13 @@ void PhiMiniPlayer::Paint(HDC dc, const RECT& band, const PhiPalette& palette) {
       RECT track = {g.timeline.left, tmid - Scaled(3) / 2, g.timeline.right,
                     tmid - Scaled(3) / 2 + std::max(2, Scaled(3))};
       PhiFillCapsuleAA(dc, track, ink(PhiBlend(palette.label_dim,
-                                               palette.selected, 87)));
+                                               palette.flyout, 87)));
       RECT done = track;
       done.right = done.left + static_cast<LONG>(std::lround(
                                    (track.right - track.left) * fraction));
       if (done.right - done.left >= track.bottom - track.top) {
         PhiFillCapsuleAA(dc, done,
-                         ink(PhiBlend(palette.label, palette.selected, 204)));
+                         ink(PhiBlend(palette.label, palette.flyout, 204)));
       }
       ::SetTextColor(dc, ink(palette.label_dim));
       const std::wstring elapsed = TimeString(position);
@@ -1125,7 +1125,7 @@ void PhiMiniPlayer::Paint(HDC dc, const RECT& band, const PhiPalette& palette) {
       RECT track = {g.volume_track.left, vmid - th / 2, g.volume_track.right,
                     vmid - th / 2 + th};
       PhiFillCapsuleAA(dc, track,
-                       PhiBlend(palette.label_dim, palette.selected, 87));
+                       PhiBlend(palette.label_dim, palette.flyout, 87));
       const int knob_x =
           track.left + static_cast<int>(std::lround(
                            (track.right - track.left) * *s.volume));
@@ -1133,7 +1133,7 @@ void PhiMiniPlayer::Paint(HDC dc, const RECT& band, const PhiPalette& palette) {
       done.right = knob_x;
       const PhiColor accent =
           live ? palette.accent
-               : PhiBlend(palette.label_dim, palette.selected, 140);
+               : PhiBlend(palette.label_dim, palette.flyout, 140);
       if (done.right - done.left >= th) {
         PhiFillCapsuleAA(dc, done, accent);
       }
