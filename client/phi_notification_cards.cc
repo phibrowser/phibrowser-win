@@ -168,8 +168,7 @@ class PhiNotificationCardView : public PhiPopover {
                   DT_LEFT | DT_TOP | DT_WORDBREAK | DT_END_ELLIPSIS |
                       DT_EDITCONTROL | DT_NOPREFIX);
 
-    const PhiFontDesc glyph_font = {kGlyphSize, FW_NORMAL,
-                                    L"Segoe MDL2 Assets"};
+    const PhiFontDesc glyph_font = {kGlyphSize, FW_NORMAL, PhiIconFaceName()};
     ::SelectObject(dc, fonts().Get(glyph_font));
     ::SetTextColor(dc, colors.label_dim);
     DrawGlyph(dc, kHitClose, kGlyphClose);
