@@ -16755,6 +16755,39 @@
    "zh-Hans": "查看网站信息",
    "zh-Hant": "查看網站資訊"
   },
+  "shell.tooltip.reportIssue": {
+   "de": "Problem melden",
+   "en": "Report an issue",
+   "es": "Informar de un problema",
+   "fr": "Signaler un problème",
+   "ja": "問題を報告",
+   "ko": "문제 신고",
+   "nl": "Een probleem melden",
+   "zh-Hans": "报告问题",
+   "zh-Hant": "回報問題"
+  },
+  "shell.tooltip.searchTabs": {
+   "de": "Tabs suchen",
+   "en": "Search tabs",
+   "es": "Buscar pestañas",
+   "fr": "Rechercher des onglets",
+   "ja": "タブを検索",
+   "ko": "탭 검색",
+   "nl": "Doorzoek tabbladen",
+   "zh-Hans": "搜索标签页",
+   "zh-Hant": "搜尋分頁"
+  },
+  "shell.tooltip.toggleSidebar": {
+   "de": "Seitenleiste ein-/ausblenden",
+   "en": "Toggle sidebar",
+   "es": "Mostrar u ocultar la barra lateral",
+   "fr": "Afficher/masquer la barre latérale",
+   "ja": "サイドバーの表示/非表示",
+   "ko": "사이드바 보기/가리기",
+   "nl": "Toon of verberg zijbalk",
+   "zh-Hans": "显示或隐藏侧边栏",
+   "zh-Hant": "顯示或隱藏側邊欄"
+  },
   "sidebar.address": {
    "de": "Adresse:",
    "en": "Address:",

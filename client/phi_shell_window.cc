@@ -5943,8 +5943,8 @@ std::wstring PhiShellWindow::ChromeTipAt(POINT pt) {
       {layout.back, "appMenu.back"},
       {layout.forward, "appMenu.forward"},
       {layout.reload, "app.reloadThisPage"},
-      {layout.sidebar_toggle, "app.toggleSidebar"},
-      {layout.search_tabs, "searchTabs.searchField.placeholder"},
+      {layout.sidebar_toggle, "shell.tooltip.toggleSidebar"},
+      {layout.search_tabs, "shell.tooltip.searchTabs"},
       {layout.app_menu, "shell.toolbar.appMenu"},
       {layout.extensions, "appMenu.extensions"},
       {layout.copy_link, "contextMenu.copyLink"},
@@ -5953,7 +5953,7 @@ std::wstring PhiShellWindow::ChromeTipAt(POINT pt) {
       {layout.sidebar_profile, "profile.button.accessibilityLabel"},
       {layout.sidebar_downloads, "app.downloads"},
       {layout.sidebar_archive, kArchiveTip},
-      {layout.feedback, "appMenu.reportIssue"},
+      {layout.feedback, "shell.tooltip.reportIssue"},
       {layout.chat, "sidebar.chat"},
   };
   for (const auto& tip : kTips) {
