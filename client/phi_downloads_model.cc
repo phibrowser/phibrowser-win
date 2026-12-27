@@ -90,7 +90,7 @@ std::vector<PhiDownloadAction> PhiDownloadActionsFor(
              "downloads.item.blocked.discardButtonTooltip"}};
   }
   if (row.state == "in_progress") {
-    return {{"copy", L'',
+    return {{"copy", L'\uE71B',
              "downloads.item.inProgress.copyLinkButtonTooltip"},
             {row.paused ? "resume" : "pause",
              row.paused ? L'' : L'',
@@ -99,26 +99,26 @@ std::vector<PhiDownloadAction> PhiDownloadActionsFor(
             {"cancel", L'', "downloads.item.cancelButtonTooltip"}};
   }
   if (row.state == "complete") {
-    return {{"copy", L'',
+    return {{"copy", L'\uE71B',
              "downloads.item.completed.copyLinkButtonTooltip"},
             {"show", L'', "downloads.item.showInFolderButtonTooltip",
              row.exists},
-            {"remove", L'',
+            {"remove", L'\uE711',
              "downloads.item.completed.removeButtonTooltip"}};
   }
   if (row.state == "interrupted") {
     // Retry (DownloadItemRow's, for a failed download): the framework's
     // "resume" restarts an interrupted item, from where it stopped when
     // the server allows it. MDL2 Refresh.
-    return {{"copy", L'',
+    return {{"copy", L'\uE71B',
              "downloads.item.interrupted.copyLinkButtonTooltip"},
             {"resume", L'', "downloads.item.retryButtonTooltip"},
-            {"remove", L'',
+            {"remove", L'\uE711',
              "downloads.item.interrupted.removeButtonTooltip"}};
   }
-  return {{"copy", L'',
+  return {{"copy", L'\uE71B',
            "downloads.item.interrupted.copyLinkButtonTooltip"},
-          {"remove", L'',
+          {"remove", L'\uE711',
            "downloads.item.interrupted.removeButtonTooltip"}};
 }
 
@@ -419,23 +419,27 @@ void PhiDownloadIconCache::Clear() {
   icons_.clear();
 }
 
-void PhiCopyTextToClipboard(HWND owner, const std::wstring& text) {
-  if (!::OpenClipboard(owner)) {
-    return;
-  }
-  ::EmptyClipboard();
+bool PhiCopyTextToClipboard(HWND owner, const std::wstring& text) {
   const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
-  if (HGLOBAL handle = ::GlobalAlloc(GMEM_MOVEABLE, bytes)) {
-    if (void* target = ::GlobalLock(handle)) {
-      // SAFETY: the allocation above is exactly `bytes` long.
-      UNSAFE_BUFFERS(::memcpy(target, text.c_str(), bytes));
-      ::GlobalUnlock(handle);
-      ::SetClipboardData(CF_UNICODETEXT, handle);
-    } else {
-      ::GlobalFree(handle);
-    }
+  HGLOBAL handle = ::GlobalAlloc(GMEM_MOVEABLE, bytes);
+  if (!handle) return false;
+  void* target = ::GlobalLock(handle);
+  if (!target) {
+    ::GlobalFree(handle);
+    return false;
   }
+  // SAFETY: the allocation above is exactly `bytes` long.
+  UNSAFE_BUFFERS(::memcpy(target, text.c_str(), bytes));
+  ::GlobalUnlock(handle);
+  if (!::OpenClipboard(owner)) {
+    ::GlobalFree(handle);
+    return false;
+  }
+  const bool copied = ::EmptyClipboard() &&
+                      ::SetClipboardData(CF_UNICODETEXT, handle) != nullptr;
   ::CloseClipboard();
+  if (!copied) ::GlobalFree(handle);
+  return copied;
 }
 
 }  // namespace phi_client

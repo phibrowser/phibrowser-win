@@ -122,7 +122,7 @@ class PhiDownloadIconCache {
 };
 
 // Puts `text` on the clipboard as CF_UNICODETEXT, owned by `owner`.
-void PhiCopyTextToClipboard(HWND owner, const std::wstring& text);
+bool PhiCopyTextToClipboard(HWND owner, const std::wstring& text);
 
 }  // namespace phi_client
 
