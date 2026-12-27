@@ -5774,11 +5774,10 @@ void PhiSidebarView::PaintBand(HDC dc,
 
   // Preserve the actual painted ground under the final 24 dip so the
   // overflowing rows can fade into it without changing their hit geometry.
-  // A DWM backdrop is composited later, so its pixels are not sampleable.
+  // The backdrop pass later converts this blended GDI ground and its row
+  // coverage to premultiplied DWM pixels.
   const bool fade_rows = !layout.horizontal_tabs && !drag_active &&
       !drag_capture && !PhiHighContrastActive() &&
-      !(shell_->SidebarOwner() &&
-        shell_->SidebarOwner()->sidebar_backdrop_enabled()) &&
       scroll_offset_ < tabs_scroll_max_ &&
       rows_clip_bottom_ > layout.tabs_top &&
       layout.sidebar.right > layout.sidebar.left;
