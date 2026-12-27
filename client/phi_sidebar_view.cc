@@ -2056,6 +2056,7 @@ void PhiSidebarView::Rebuild() {
         row.b_index = b->index;
         row.b_id = b->id;
         row.b_active = b->active;
+        row.b_unloaded = b->unloaded;
         row.loading[1] = b->loading;
         row.pane_audio[1] = PhiTabAudioOf(b);
         fill_pane(*b, &row.b_title, &row.b_url, &row.b_favicon,

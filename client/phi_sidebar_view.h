@@ -408,6 +408,7 @@ struct TabRow {
   int b_index = -1;  // -1: not a merged row.
   TabId b_id;        // Pane B's session id, for its hover snapshot.
   bool b_active = false;
+  bool b_unloaded = false;
   std::wstring b_title;
   std::wstring b_url;
   std::vector<unsigned char> b_favicon;

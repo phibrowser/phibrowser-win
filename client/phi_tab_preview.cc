@@ -179,7 +179,8 @@ void PhiTabPreview::PointerEntered(const Target& target) {
   if (visible_ && shown_.key == target.key) {
     if (shown_.title != target.title || shown_.url != target.url ||
         shown_.tab_id_b != target.tab_id_b || shown_.title_b != target.title_b ||
-        shown_.url_b != target.url_b) {
+        shown_.url_b != target.url_b || shown_.unloaded != target.unloaded ||
+        shown_.unloaded_b != target.unloaded_b) {
       pending_ = target;
       CancelDismiss();
       Present();
@@ -337,13 +338,13 @@ bool PhiTabPreview::Resolve() {
 
 int PhiTabPreview::TextBlockHeight(const std::wstring& title,
                                    const std::wstring& url,
-                                   int width) {
+                                   int width, bool unloaded) {
   HDC screen = ::GetDC(nullptr);
   if (!screen) {
     return 0;
   }
   HGDIOBJ prev = ::SelectObject(screen, TitleFont());
-  RECT measure = {0, 0, std::max(1, width), 0};
+  RECT measure = {0, 0, std::max(1, width - (unloaded ? Scaled(16) : 0)), 0};
   PhiDrawTextAA(screen, title.c_str(), -1, &measure,
                 DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
   TEXTMETRICW metrics = {};
@@ -372,7 +373,7 @@ SIZE PhiTabPreview::CardSize() {
     // the Mac's `if let image`, no placeholder.
     const int band = SingleBandHeight();
     size.cy = band + TextBlockHeight(shown_.title, shown_.display_domain,
-                                     width - 2 * pad_x) +
+                                     width - 2 * pad_x, shown_.unloaded) +
               2 * pad_y;
     return size;
   }
@@ -383,8 +384,8 @@ SIZE PhiTabPreview::CardSize() {
     const int pane_w = (width - 1) / 2;
     const int band = compact_ ? 0 : Scaled(kImageHeight);
     const int text = std::max(
-        TextBlockHeight(shown_.title, shown_.display_domain, pane_w - 2 * pad_x),
-        TextBlockHeight(shown_.title_b, shown_.display_domain_b, pane_w - 2 * pad_x));
+        TextBlockHeight(shown_.title, shown_.display_domain, pane_w - 2 * pad_x, shown_.unloaded),
+        TextBlockHeight(shown_.title_b, shown_.display_domain_b, pane_w - 2 * pad_x, shown_.unloaded_b));
     size.cy = band + text + 2 * pad_y;
     return size;
   }
@@ -393,9 +394,9 @@ SIZE PhiTabPreview::CardSize() {
   // half-height band, with a hairline between them.
   const int band = compact_ ? 0 : Scaled(kImageHeight) / 2;
   const int avail = width - 2 * pad_x;
-  size.cy = band + TextBlockHeight(shown_.title, shown_.display_domain, avail) +
+  size.cy = band + TextBlockHeight(shown_.title, shown_.display_domain, avail, shown_.unloaded) +
             2 * pad_y + 1 + band +
-            TextBlockHeight(shown_.title_b, shown_.display_domain_b, avail) + 2 * pad_y;
+            TextBlockHeight(shown_.title_b, shown_.display_domain_b, avail, shown_.unloaded_b) + 2 * pad_y;
   return size;
 }
 
@@ -533,7 +534,7 @@ void PhiTabPreview::DrawPane(HDC dc,
                              int shot_height,
                              const std::wstring& title,
                              const std::wstring& url,
-                             const PhiPalette& palette) {
+                             bool unloaded, const PhiPalette& palette) {
   int y = bounds.top;
   if (image_height > 0) {
     RECT band = {bounds.left, y, bounds.right, y + image_height};
@@ -574,6 +575,23 @@ void PhiTabPreview::DrawPane(HDC dc,
                bounds.right - Scaled(kPadX), bounds.bottom - Scaled(kPadY)};
   if (text.right <= text.left || text.bottom <= text.top) {
     return;
+  }
+  if (unloaded) {
+    RECT leaf = {text.left, text.top, text.left + Scaled(11), text.top + Scaled(14)};
+    if (!PhiDrawColorIcon(dc, leaf, L"\U0001F343", Scaled(11), palette.label)) {
+      HBRUSH brush = ::CreateSolidBrush(palette.label);
+      HGDIOBJ previous_brush = ::SelectObject(dc, brush);
+      HGDIOBJ previous_pen = ::SelectObject(dc, ::GetStockObject(NULL_PEN));
+      POINT points[] = {{leaf.left, leaf.bottom - Scaled(2)},
+                        {leaf.left + Scaled(2), leaf.top + Scaled(4)},
+                        {leaf.right, leaf.top},
+                        {leaf.right - Scaled(2), leaf.bottom - Scaled(5)}};
+      ::Polygon(dc, points, 4);
+      ::SelectObject(dc, previous_pen);
+      ::SelectObject(dc, previous_brush);
+      ::DeleteObject(brush);
+    }
+    text.left += Scaled(16);
   }
   HGDIOBJ prev = ::SelectObject(dc, TitleFont());
   ::SetTextColor(dc, palette.label);
@@ -631,16 +649,16 @@ void PhiTabPreview::PaintCard(HDC dc) {
   if (!IsSplit()) {
     const int band = SingleBandHeight();
     DrawPane(dc, rc, band, snapshot_, snapshot_width_, snapshot_height_,
-             shown_.title, shown_.display_domain, palette);
+             shown_.title, shown_.display_domain, shown_.unloaded, palette);
   } else if (!shown_.stacked) {
     const int band = compact_ ? 0 : Scaled(kImageHeight);
     const LONG split_x = rc.left + (rc.right - rc.left - 1) / 2;
     RECT left = {rc.left, rc.top, split_x, rc.bottom};
     RECT right = {split_x + 1, rc.top, rc.right, rc.bottom};
     DrawPane(dc, left, band, snapshot_, snapshot_width_, snapshot_height_,
-             shown_.title, shown_.display_domain, palette);
+             shown_.title, shown_.display_domain, shown_.unloaded, palette);
     DrawPane(dc, right, band, snapshot_b_, snapshot_b_width_,
-             snapshot_b_height_, shown_.title_b, shown_.display_domain_b, palette);
+             snapshot_b_height_, shown_.title_b, shown_.display_domain_b, shown_.unloaded_b, palette);
     RECT divider = {split_x, rc.top, split_x + 1, rc.bottom};
     HBRUSH line = ::CreateSolidBrush(palette.separator);
     ::FillRect(dc, &divider, line);
@@ -649,14 +667,14 @@ void PhiTabPreview::PaintCard(HDC dc) {
     const int band = compact_ ? 0 : Scaled(kImageHeight) / 2;
     const int top_h =
         band + TextBlockHeight(shown_.title, shown_.display_domain,
-                               rc.right - rc.left - 2 * Scaled(kPadX)) +
+                               rc.right - rc.left - 2 * Scaled(kPadX), shown_.unloaded) +
         2 * Scaled(kPadY);
     RECT top = {rc.left, rc.top, rc.right, rc.top + top_h};
     RECT bottom = {rc.left, top.bottom + 1, rc.right, rc.bottom};
     DrawPane(dc, top, band, snapshot_, snapshot_width_, snapshot_height_,
-             shown_.title, shown_.display_domain, palette);
+             shown_.title, shown_.display_domain, shown_.unloaded, palette);
     DrawPane(dc, bottom, band, snapshot_b_, snapshot_b_width_,
-             snapshot_b_height_, shown_.title_b, shown_.display_domain_b, palette);
+             snapshot_b_height_, shown_.title_b, shown_.display_domain_b, shown_.unloaded_b, palette);
     RECT divider = {rc.left, top.bottom, rc.right, top.bottom + 1};
     HBRUSH line = ::CreateSolidBrush(palette.separator);
     ::FillRect(dc, &divider, line);

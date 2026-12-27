@@ -6696,6 +6696,7 @@ void PhiShellWindow::UpdateTabPreview() {
           target.title = row.title;
           target.url = row.url;
           target.foreground = row.active && row.b_index < 0;
+          target.unloaded = row.unloaded;
           target.anchor = row.bounds;
           if (row.b_index >= 0 && row.b_id.valid()) {
             // A merged split row: pane B rides along.
@@ -6704,6 +6705,7 @@ void PhiShellWindow::UpdateTabPreview() {
             target.url_b = row.b_url;
             target.foreground = row.active && !row.b_active;
             target.foreground_b = row.b_active;
+            target.unloaded_b = row.b_unloaded;
           }
           eligible = true;
         }
@@ -6726,6 +6728,8 @@ void PhiShellWindow::UpdateTabPreview() {
           target.title = row.title;
           target.url = base::UTF8ToWide(row.url);
           target.foreground = row.active;
+          target.unloaded = row.unloaded;
+          target.unloaded_b = row.unloaded_b;
           target.anchor = row.bounds;
           if (!row.url_b.empty() && row.tab_id_b.valid()) {
             target.tab_id_b = row.tab_id_b;
