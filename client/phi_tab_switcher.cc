@@ -98,7 +98,7 @@ class Hud : public PhiPopover {
     options.activate = false;
     options.foreground = false;
     options.topmost = true;
-    options.dwm_round = false;  // PhiFillRoundRectAA draws the card.
+    options.dwm_round = true;  // Clip the window to its rounded card on Win11.
     options.dismiss_on_inactive = false;  // Releasing Ctrl commits it.
     options.dismiss_on_escape = false;
     options.click_through = true;
@@ -404,8 +404,11 @@ class Hud : public PhiPopover {
     RECT rc = {};
     ::GetClientRect(hwnd(), &rc);
     const PhiPalette& palette = PhiWindow::palette();
-    PhiFillRoundRectAA(dc, rc, Scaled(16), palette.card);
-    PhiStrokeRoundRectAA(dc, rc, Scaled(16), palette.border, 1);
+    // DWM clips the window itself; fill its whole client so its corner
+    // antialiasing never exposes the uninitialized back-buffer pixels.
+    HBRUSH panel = ::CreateSolidBrush(palette.card);
+    ::FillRect(dc, &rc, panel);
+    ::DeleteObject(panel);
     ::SetBkMode(dc, TRANSPARENT);
     int x = rc.left + Scaled(kPanelPad);
     for (size_t i = 0; i < cards_.size() && i < max_cards_; ++i) {
@@ -423,6 +426,10 @@ class Hud : public PhiPopover {
       // Snapshot area (16:10-ish) with the footer strip below it.
       RECT shot = card_rc;
       shot.bottom -= Scaled(kFooterHeight);
+      const int saved = ::SaveDC(dc);
+      HRGN clip = ::CreateRoundRectRgn(shot.left, shot.top, shot.right + 1,
+                                       shot.bottom + 1, Scaled(16), Scaled(16));
+      if (saved && clip) ::ExtSelectClipRgn(dc, clip, RGN_AND);
       if (!card.thumbnail.empty()) {
         // Cropped to the card, not squashed into it (the tab preview's rule).
         PhiDrawBgraFill(dc, shot, card.thumbnail.data(), card.thumb_w,
@@ -432,6 +439,8 @@ class Hud : public PhiPopover {
         ::FillRect(dc, &shot, ground);
         ::DeleteObject(ground);
       }
+      if (saved) ::RestoreDC(dc, saved);
+      if (clip) ::DeleteObject(clip);
       RECT footer = card_rc;
       footer.top = shot.bottom + Scaled(4);
       // A square 16 dip slot centred where the old 16 x 20 box was: the
