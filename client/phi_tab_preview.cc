@@ -32,8 +32,8 @@ constexpr int kMinImageHeight = kCardWidth * 5 / 12;
 constexpr int kPadX = 12;
 constexpr int kPadY = 10;
 constexpr int kTextGap = 4;   // Title-to-URL spacing.
-constexpr int kTitleSize = 12;  // windows-native-ui.md §5.6: 12/600 over 11.
-constexpr int kUrlSize = 11;
+constexpr int kTitleSize = 14;
+constexpr int kUrlSize = 12;
 // CustomTooltipGeometry: the gap an attached placement does NOT take, and
 // the margin the card keeps off the screen edge.
 constexpr int kScreenMargin = 4;
