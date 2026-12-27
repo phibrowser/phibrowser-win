@@ -2504,13 +2504,14 @@ void PhiSettingsWindow::BuildSpaceCard(
     int* y,
     const std::vector<PhiSpaceSummary>& spaces,
     const std::vector<PhiProfileSummary>& profiles) {
+  const int hairline = std::max(1, Scaled(1));
   const RECT card = {content_left_, *y, content_right_,
-                     *y + Scaled(kSpacesCardInner) + 2};
-  const RECT inner = {card.left + 1, card.top + 1, card.right - 1,
-                      card.bottom - 1};
+                     *y + Scaled(kSpacesCardInner) + 2 * hairline};
+  const RECT inner = {card.left + hairline, card.top + hairline,
+                      card.right - hairline, card.bottom - hairline};
   const int divider_x = inner.left + Scaled(kSpacesListWidth);
   // The bar's rule; the 24 bar sits under it, flush with the card.
-  const int bar_line = inner.bottom - Scaled(kSpaceBar) - 1;
+  const int bar_line = inner.bottom - Scaled(kSpaceBar) - hairline;
   {
     Item frame;
     frame.kind = ItemKind::kSpaceCard;
@@ -2659,9 +2660,9 @@ void PhiSettingsWindow::BuildSpaceCard(
     items_.push_back(std::move(pill));
   }
 
-  // The bar: + / − / edit, 24 square, split by 1 px rules.
+  // The bar: + / − / edit, 24 square, split by one-dip rules.
   {
-    const int top = bar_line + 1;
+    const int top = bar_line + hairline;
     int x = inner.left + Scaled(4);
     const bool deletable = spaces_->CanDeleteSpace(selected_space_);
     const struct {
@@ -2680,9 +2681,9 @@ void PhiSettingsWindow::BuildSpaceCard(
       if (!first) {
         Item rule;
         rule.kind = ItemKind::kHairline;
-        rule.bounds = {x, top, x + 1, top + Scaled(kSpaceBar)};
+        rule.bounds = {x, top, x + hairline, top + Scaled(kSpaceBar)};
         items_.push_back(std::move(rule));
-        x += 1;
+        x += hairline;
       }
       first = false;
       Item button;
@@ -2701,7 +2702,7 @@ void PhiSettingsWindow::BuildSpaceCard(
   // --- The editor -----------------------------------------------------------
   for (const PhiSpaceSummary& space : spaces) {
     if (space.id == selected_space_) {
-      const RECT pane = {divider_x + 1 + Scaled(kEditorPad),
+      const RECT pane = {divider_x + hairline + Scaled(kEditorPad),
                          inner.top + Scaled(kEditorPad),
                          inner.right - Scaled(kEditorPad),
                          inner.bottom - Scaled(kEditorPad)};
@@ -6962,14 +6963,14 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
         break;
       }
       case ItemKind::kSpaceCard: {
-        // The two-pane card: white, a 10 % border at radius 4, the 1 px
-        // divider between the panes and the rule over the list's bar.
+        // The two-pane card: a border, pane divider and bar rule.
         StrokeRounded(dc, bounds, card_bg, Blend(ink, bg, 26),
                       Scaled(kCardRadius), hairline);
-        fill_rect({item.value, bounds.top + 1, item.value + 1,
-                   bounds.bottom - 1},
+        fill_rect({item.value, bounds.top + hairline, item.value + hairline,
+                   bounds.bottom - hairline},
                   Blend(ink, card_bg, 26));
-        fill_rect({bounds.left + 1, item.total, item.value, item.total + 1},
+        fill_rect({bounds.left + hairline, item.total, item.value,
+                   item.total + hairline},
                   Blend(ink, card_bg, 26));
         break;
       }
