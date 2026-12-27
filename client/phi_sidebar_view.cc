@@ -703,6 +703,14 @@ bool PhiSidebarView::OnStoredRowClick(POINT pt) {
   return false;
 }
 
+void PhiSidebarView::SetTabMenuTarget(std::optional<SidebarKey> key) {
+  tab_menu_target_ = std::move(key);
+  if (HWND hwnd = shell_->SidebarShellWindow()) {
+    ::InvalidateRect(hwnd, nullptr, FALSE);
+    ::UpdateWindow(hwnd);
+  }
+}
+
 bool PhiSidebarView::OnContentRowClick(POINT pt) {
   if (ActiveArrowAt(pt)) {
     // Show Active Tab: the same least-distance scroll a reveal takes, on
@@ -5926,8 +5934,9 @@ void PhiSidebarView::PaintBand(HDC dc,
       pill.bottom -= Scaled(kRowPad);
     }
     const bool row_hovered =
-        hover_kind == HoverKind::kTab &&
-        hover_index == static_cast<int>(&row - tabs_.data());
+        (hover_kind == HoverKind::kTab &&
+         hover_index == static_cast<int>(&row - tabs_.data())) ||
+        (tab_menu_target_ && *tab_menu_target_ == row.key);
     const bool row_multi_selected = RowMultiSelected(row);
     // The agent operating mask's badge, on rows an agent is holding. On the
     // strip it is the Mac's corner badge (TabItemView.layoutStatusBadge: the

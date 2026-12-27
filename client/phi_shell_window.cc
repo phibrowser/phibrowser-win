@@ -10792,6 +10792,7 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
     return;
   }
   PhiMenuAction action;
+  sidebar_->SetTabMenuTarget(row.key);
   {
     const base::AutoReset<std::optional<TabRowMenuOwner>> tracking(
         &tab_row_menu_owner_, owner);
@@ -10799,6 +10800,7 @@ void PhiShellWindow::ShowTabRowMenu(POINT pt, const MenuRow& row) {
                              PopupAt(pt, TPM_LEFTALIGN | TPM_TOPALIGN |
                                              TPM_RIGHTBUTTON));
   }
+  sidebar_->SetTabMenuTarget(std::nullopt);
   // The native menu loop can process a tab close or a Space switch before
   // returning. Apply an action only while the opening row still belongs to
   // the displayed Space.

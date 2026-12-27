@@ -848,6 +848,7 @@ class PhiSidebarView {
   const std::vector<GroupHeader>& group_headers() const {
     return group_headers_;
   }
+  void SetTabMenuTarget(std::optional<SidebarKey> key);
   // Comfortable's "+" in the caption band, trailing the last tab.
   const RECT& add_tab_button() const { return add_tab_button_; }
   // Where the "+ New Tab" row is now (empty when there is none): above the
@@ -1356,6 +1357,7 @@ class PhiSidebarView {
   // The root row's "…" menu is up: its button stays drawn (the Mac pins the
   // row's hover while it shows).
   bool space_root_menu_open_ = false;
+  std::optional<SidebarKey> tab_menu_target_;
   // The active tab's URL (captured by Rebuild) and its session id.
   std::string active_tab_url_;
   TabId active_tab_id_;
