@@ -5865,6 +5865,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
   const COLORREF tertiary = Blend(ink, bg, 107);
   const COLORREF card_bg = dark ? RGB(0x2B, 0x2B, 0x2B) : RGB(0xFF, 0xFF, 0xFF);
   const COLORREF card_border = Blend(ink, bg, dark ? 20 : 23);
+  const int hairline = std::max(1, Scaled(1));
   const COLORREF separator = Blend(ink, bg, 18);
   // A row divider is drawn ON the card, not on the page: blended against
   // the page ground it came out ~4% over a card already 2% dark, which on
@@ -6074,7 +6075,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
       case ItemKind::kCard:
         // A settings card (§7): `card` fill, 1 px stroke, radius 4.
         StrokeRounded(dc, bounds, card_bg, card_border, Scaled(kCardRadius),
-                      1);
+                      hairline);
         break;
       case ItemKind::kSectionTitle:
         if (small_font_) {
@@ -6156,7 +6157,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
                                 : (item.on ? secondary : ring_color),
                   Scaled(item.on ? 1 : 2));
         } else if (hot) {
-          Ellipse(dc, ring_rc, swatch_ground, Blend(ink, bg, 46), 1);
+          Ellipse(dc, ring_rc, swatch_ground, Blend(ink, bg, 46), hairline);
         }
         RECT dot_rc = {cx - dot / 2, bounds.top + (ring - dot) / 2,
                        cx + dot / 2, bounds.top + (ring + dot) / 2};
@@ -6165,7 +6166,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
           fill = Blend(fill, bg, 100);
         }
         // Pure is white and needs the contrast hairline.
-        Ellipse(dc, dot_rc, fill, Blend(ink, bg, 31), 1);
+        Ellipse(dc, dot_rc, fill, Blend(ink, bg, 31), hairline);
         break;
       }
       case ItemKind::kImageCard: {
@@ -6219,7 +6220,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
           } else if (item.payload == "comfortable") {
             RECT tab = {image.left + Scaled(8), image.top + Scaled(2),
                         image.left + Scaled(36), image.top + Scaled(11)};
-            OutlineRounded(dc, tab, chrome10, Scaled(4), 1);  // Active tab.
+            OutlineRounded(dc, tab, chrome10, Scaled(4), hairline);  // Active tab.
             rr(1, 10, 120, 1, chrome10, 0);     // Strip baseline.
             rr(38, 2, 23, 8, chrome6, 5);       // Inactive tab.
             rr(105, 2, 14, 8, kAgentPill, 8);
@@ -6260,7 +6261,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
             // The appearance tiles: two tab chips + the agent pill.
             RECT tab = {image.left + Scaled(8), image.top + Scaled(2),
                         image.left + Scaled(36), image.top + Scaled(11)};
-            OutlineRounded(dc, tab, chrome10, Scaled(4), 1);
+            OutlineRounded(dc, tab, chrome10, Scaled(4), hairline);
             rr(38, 2, 23, 8, chrome6, 5);
             rr(62, 2, 23, 8, chrome6, 5);
             rr(105, 2, 14, 8, kAgentPill, 8);
@@ -6304,7 +6305,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
         if (item.selected) {
           OutlineRounded(dc, image, accent, Scaled(5), Scaled(2));
         } else if (hot) {
-          OutlineRounded(dc, image, Blend(ink, bg, 60), Scaled(5), 1);
+          OutlineRounded(dc, image, Blend(ink, bg, 60), Scaled(5), hairline);
         }
         if (hint_font_) {
           ::SelectObject(dc, hint_font_);
@@ -6373,7 +6374,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
               RECT field = {inner.left, inner.top, inner.left + side_w,
                             inner.top + Scaled(8)};
               FillRounded(dc, field, page_white, Scaled(2));
-              OutlineRounded(dc, field, chrome, Scaled(2), 1);
+              OutlineRounded(dc, field, chrome, Scaled(2), hairline);
               row_top = field.bottom + gap + Scaled(2);
             }
             for (int r = 0; r < 3; ++r) {
@@ -6404,7 +6405,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
           OutlineRounded(dc, image, accent, Scaled(6), Scaled(2));
         } else {
           OutlineRounded(dc, image, Blend(ink, bg, hot ? 60 : 41), Scaled(6),
-                         1);
+                         hairline);
         }
         // The radio: a 16 ring, a 5 accent ring when chosen.
         const int radio = Scaled(16);
@@ -6414,7 +6415,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
         if (item.selected) {
           Ellipse(dc, ring, RGB(0xFF, 0xFF, 0xFF), accent, Scaled(5));
         } else {
-          Ellipse(dc, ring, card_bg, Blend(ink, bg, hot ? 90 : 41), 1);
+          Ellipse(dc, ring, card_bg, Blend(ink, bg, hot ? 90 : 41), hairline);
         }
         RECT caption = {ring.right + Scaled(8), row_mid - Scaled(10),
                         bounds.right, row_mid + Scaled(10)};
@@ -6445,7 +6446,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
         FillRounded(dc, bounds, fill, radius);
         if (!item.on) {
           OutlineRounded(dc, bounds, Blend(ink, bg, item.enabled ? 41 : 25),
-                         radius, 1);
+                         radius, hairline);
         }
         const int inset = Scaled(4);
         const int knob = height - 2 * inset;
@@ -6473,7 +6474,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
         RECT filled = {track.left, track.top, at + knob / 2, track.bottom};
         FillRounded(dc, filled, fill, Scaled(2));
         RECT dot = {at, mid - knob / 2, at + knob, mid + knob / 2};
-        Ellipse(dc, dot, RGB(0xFF, 0xFF, 0xFF), Blend(ink, bg, 41), 1);
+        Ellipse(dc, dot, RGB(0xFF, 0xFF, 0xFF), Blend(ink, bg, 41), hairline);
         RECT pip = dot;
         ::InflateRect(&pip, -Scaled(5), -Scaled(5));
         PhiFillEllipseAA(dc, pip, fill);
@@ -6487,7 +6488,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
             dark ? Blend(RGB(0xFF, 0xFF, 0xFF), card_bg, hot ? 20 : 12)
                  : Blend(ink, card_bg, hot ? 10 : 4);
         StrokeRounded(dc, bounds, combo_ground, Blend(ink, bg, 41),
-                      Scaled(kRadius), 1);
+                      Scaled(kRadius), hairline);
         ::SetTextColor(dc, row_ink);
         RECT text = bounds;
         text.left += Scaled(10);
@@ -6672,7 +6673,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
         // the row departs from its default.
         StrokeRounded(dc, bounds, cap_bg,
                       item.on ? accent : (hot ? secondary : rule_ink),
-                      Scaled(6), 1);
+                      Scaled(6), hairline);
         ::SetTextColor(dc, item.on ? accent : secondary);
         PhiDrawTextAA(dc, item.text.c_str(), -1, &bounds,
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
@@ -6684,7 +6685,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
           // — the card ground, a 1 px stroke_strong, radius 4, the value
           // 14; clicking it opens the rename prompt.
           StrokeRounded(dc, bounds, hot ? Blend(ink, card_bg, 6) : card_bg,
-                        Blend(ink, bg, 41), Scaled(kRadius), 1);
+                        Blend(ink, bg, 41), Scaled(kRadius), hairline);
           RECT value = {bounds.left + Scaled(12), bounds.top,
                         bounds.right - Scaled(12), bounds.bottom};
           ::SetTextColor(dc, row_ink);
@@ -6707,7 +6708,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
         const bool field_focused = static_cast<int>(item_index) == focus_ &&
                                    window_active_ && item.action.empty();
         if (item.on) {
-          StrokeRounded(dc, bounds, card_bg, card_border, Scaled(8), 1);
+          StrokeRounded(dc, bounds, card_bg, card_border, Scaled(8), hairline);
           if (!item.text.empty() || field_focused) {
             RECT edge = {bounds.left + Scaled(8), bounds.bottom - Scaled(2),
                          bounds.right - Scaled(8), bounds.bottom};
@@ -6907,7 +6908,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
           // The design's Button: the card ground with a 1 px stroke,
           // radius 4; the pointer's wash over it.
           StrokeRounded(dc, bounds, hot ? Blend(ink, card_bg, 11) : card_bg,
-                        Blend(ink, bg, 41), Scaled(kRadius), 1);
+                        Blend(ink, bg, 41), Scaled(kRadius), hairline);
         }
         // A destructive button reads in the danger red (§2.3), dimmed
         // like any other when disabled.
@@ -6964,7 +6965,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
         // The two-pane card: white, a 10 % border at radius 4, the 1 px
         // divider between the panes and the rule over the list's bar.
         StrokeRounded(dc, bounds, card_bg, Blend(ink, bg, 26),
-                      Scaled(kCardRadius), 1);
+                      Scaled(kCardRadius), hairline);
         fill_rect({item.value, bounds.top + 1, item.value + 1,
                    bounds.bottom - 1},
                   Blend(ink, card_bg, 26));
@@ -7220,7 +7221,7 @@ void PhiSettingsWindow::Paint(HDC dc, const RECT& dirty_rect) {
         // The design's row: white, a 9 % border at radius 4; the 20 link
         // glyph, 16, the 13 title over its 12 description, the chevron.
         StrokeRounded(dc, bounds, hot ? Blend(ink, card_bg, 8) : card_bg,
-                      Blend(ink, bg, 23), Scaled(kCardRadius), 1);
+                      Blend(ink, bg, 23), Scaled(kCardRadius), hairline);
         const int pad = Scaled(kUrlRowPad);
         const int mid = (bounds.top + bounds.bottom) / 2;
         const RECT icon = {bounds.left + pad, mid - Scaled(kUrlRowIcon) / 2,
