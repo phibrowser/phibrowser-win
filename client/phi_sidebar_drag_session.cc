@@ -1083,11 +1083,11 @@ std::wstring PhiSidebarDragSession::BadgeText() const {
       return other_window ? L"Move to window" : PhiStr("app.newWindow");
     }
     case PhiDropBand::kTabs:
-      return kind_ == PhiDragKind::kPin        ? L"Unpin"
-             : kind_ == PhiDragKind::kBookmark ? L"Open as tab"
+      return kind_ == PhiDragKind::kPin        ? PhiStr("contextMenu.unpin")
+             : kind_ == PhiDragKind::kBookmark ? PhiStr("peek.panel.expandButtonTooltip")
                                                : L"Move";
     case PhiDropBand::kPins:
-      return kind_ == PhiDragKind::kPin ? L"Move" : L"Pin";
+      return kind_ == PhiDragKind::kPin ? L"Move" : PhiStr("contextMenu.pin");
     case PhiDropBand::kBookmarks:
       return kind_ == PhiDragKind::kBookmark ? L"Move" : L"Bookmark";
   }
