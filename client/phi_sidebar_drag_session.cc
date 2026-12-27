@@ -1034,7 +1034,7 @@ std::wstring PhiSidebarDragSession::BadgeText() const {
     case PhiDropBand::kContent:
       switch (split_drop_zone_) {
         case PhiSplitDropZone::kNewWindow:
-          return L"New window";
+          return PhiStr("app.newWindow");
         case PhiSplitDropZone::kLeft:
           return PhiStr("browser.splitDropHint.addLeft");
         case PhiSplitDropZone::kRight:
@@ -1080,7 +1080,7 @@ std::wstring PhiSidebarDragSession::BadgeText() const {
       ::ClientToScreen(shell_hwnd(), &screen);
       const bool other_window =
           window_host_ && window_host_->SlotAtScreenPoint(screen, slot_.value);
-      return other_window ? L"Move to window" : L"New window";
+      return other_window ? L"Move to window" : PhiStr("app.newWindow");
     }
     case PhiDropBand::kTabs:
       return kind_ == PhiDragKind::kPin        ? L"Unpin"
