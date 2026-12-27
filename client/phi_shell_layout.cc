@@ -103,7 +103,8 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   // horizontal layout's strip row (40). Its trailing end holds minimize /
   // maximize / close, square, at the window's top-right corner (the card's,
   // with a page margin in the vertical layout).
-  const int tb = scaled(horizontal ? kStripRowHeight : kAddressRowHeight);
+  const int tb = scaled(horizontal ? kStripRowHeight + in.row_growth_dip
+                                   : kAddressRowHeight);
   out.title_bar = {0, 0, w, row_top + tb};
   // Performance's window buttons live in a drawer at the window's top-right
   // corner (PHI-2238): only its lip shows over the page until the pointer
