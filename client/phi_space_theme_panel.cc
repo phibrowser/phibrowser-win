@@ -39,6 +39,9 @@ constexpr int kCompactWidth = 298;
 constexpr int kCompactHeight = 240;
 constexpr int kAdvancedWidth = 300;
 constexpr int kAdvancedHeight = 393;
+// Keep a separate close row below both layouts so it never obscures a swatch
+// or slider. Closing retains edits, just like Escape and clicking outside.
+constexpr int kCloseRowHeight = 36;
 // Compact: .padding(.top, 13), the grid's .padding(.horizontal, 13).
 constexpr int kCompactPad = 13;
 constexpr int kCompactDisclosure = 22;
@@ -94,6 +97,7 @@ constexpr int kIntensityKey = 24;
 constexpr int kNoiseKey = 25;
 constexpr int kDisclosureKey = 26;
 constexpr int kGridKey = 27;      // The compact grid's viewport, for wheels.
+constexpr int kCloseKey = 28;
 constexpr int kPresetKey = 1000;  // + the preset's index.
 constexpr int kDeleteKey = 5000;  // + the preset's index.
 
@@ -438,10 +442,15 @@ class Panel : public PhiPopover {
   }
 
   void OnMouseDown(int hit, POINT client_pt) override {
+    close_key_focused_ = false;
     if (hit < 0) {
       return;
     }
     const int key = hits()[static_cast<size_t>(hit)].key;
+    if (key == kCloseKey) {
+      OnDismiss();
+      return;
+    }
     if (key == kFieldKey) {
       BeginDrag(client_pt, DragKind::kField);
       return;
@@ -511,6 +520,18 @@ class Panel : public PhiPopover {
   }
 
   bool OnKey(WPARAM virtual_key) override {
+    // This popover's palette uses arrow keys. Tab gives keyboard users a
+    // visible target for the close button without changing those controls.
+    if (virtual_key == VK_TAB) {
+      close_key_focused_ = !close_key_focused_;
+      Invalidate();
+      return true;
+    }
+    if (close_key_focused_ &&
+        (virtual_key == VK_RETURN || virtual_key == VK_SPACE)) {
+      OnDismiss();
+      return true;
+    }
     // The focused handle's arrow keys: one degree of hue either way.
     if (advanced_ && (virtual_key == VK_LEFT || virtual_key == VK_RIGHT)) {
       const PhiThemePalette before = Current();
@@ -605,14 +626,31 @@ class Panel : public PhiPopover {
       PaintGrid(dc, chrome);
       PaintDisclosure(dc, chrome);
     }
+    const RECT close = CloseRect();
+    if (Hovered(kCloseKey)) {
+      PhiFillRoundRectAA(dc, close, Scaled(5), Wash(chrome, 26));
+    }
+    PhiDrawIconGlyph(dc, close, fluent::kClose, Scaled(10), chrome.ink);
+    if (close_key_focused_ && ::GetFocus() == hwnd()) {
+      PhiStrokeRoundRectAA(dc, close, Scaled(5), chrome.ink,
+                           std::max(1, Scaled(1)));
+    }
   }
 
  private:
+  bool close_key_focused_ = false;
   enum class DragKind { kField, kIntensity, kNoise };
 
   SIZE PanelSize() const {
-    return advanced_ ? SIZE{Scaled(kAdvancedWidth), Scaled(kAdvancedHeight)}
-                     : SIZE{Scaled(kCompactWidth), Scaled(kCompactHeight)};
+    return advanced_ ? SIZE{Scaled(kAdvancedWidth), Scaled(kAdvancedHeight + kCloseRowHeight)}
+                     : SIZE{Scaled(kCompactWidth), Scaled(kCompactHeight + kCloseRowHeight)};
+  }
+
+  RECT CloseRect() const {
+    const int width = Scaled(advanced_ ? kAdvancedWidth : kCompactWidth);
+    const int top = Scaled(advanced_ ? kAdvancedHeight : kCompactHeight);
+    return {width - Scaled(36), top, width - Scaled(4),
+            top + Scaled(32)};
   }
 
   // The Mac resizes the panel about its top centre (onResize).
@@ -1095,6 +1133,9 @@ class Panel : public PhiPopover {
   void RebuildHits() {
     ClearHits();
     const PhiThemePalette palette = Current();
+    AddHit(CloseRect(), kCloseKey,
+           std::wstring(PhiStr("accountDataExport.closeButton")),
+           PhiHitRole::kButton);
     AddHit(DisclosureRect(), kDisclosureKey,
            std::wstring(PhiStr(advanced_ ? "theme.editor.collapse"
                                          : "theme.editor.customize")),
