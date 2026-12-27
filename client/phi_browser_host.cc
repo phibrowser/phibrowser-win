@@ -18,6 +18,8 @@
 namespace phi_client {
 
 namespace {
+constexpr UINT_PTR kStatusHideTimer = 1;
+constexpr UINT kStatusHideDelayMs = 100;
 // Original window procs of adopted browser children, by hwnd (a slot hosts
 // one per Space). UI-thread only.
 std::map<HWND, WNDPROC>& BrowserBaseProcs() {
@@ -138,6 +140,12 @@ LRESULT CALLBACK StatusBubbleProc(HWND hwnd, UINT msg, WPARAM wparam,
       self->PaintStatusBubble(hwnd, dc);
     }
     ::EndPaint(hwnd, &ps);
+    return 0;
+  }
+  if (msg == WM_TIMER && wparam == kStatusHideTimer) {
+    auto* self = reinterpret_cast<PhiBrowserHost*>(
+        ::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (self) self->OnStatusHideTimer();
     return 0;
   }
   if (msg == WM_NCHITTEST) {
@@ -609,10 +617,19 @@ void PhiBrowserHost::OnTargetURLChanged(BrowserId browser,
   if (browser != spaces_.active()) {
     return;  // A hidden Space's page; its bubble would lie about this one.
   }
+  if (url.empty() && status_bubble_ && !status_url_.empty()) {
+    status_hide_pending_ = true;
+    status_hide_deadline_ = ::GetTickCount64() + kStatusHideDelayMs;
+    if (::SetTimer(status_bubble_, kStatusHideTimer, kStatusHideDelayMs, nullptr))
+      return;
+    status_hide_pending_ = false;
+  }
   SetStatusUrl(url);
 }
 
 void PhiBrowserHost::SetStatusUrl(const std::wstring& url) {
+  if (status_bubble_) ::KillTimer(status_bubble_, kStatusHideTimer);
+  status_hide_pending_ = false;
   if (url == status_url_) {
     return;
   }
@@ -658,6 +675,16 @@ void PhiBrowserHost::SetStatusUrl(const std::wstring& url) {
   ::GetCursorPos(&pointer);
   LayoutStatusBubble(pointer, /*force=*/true);
   WatchStatusPointer(true);
+}
+
+void PhiBrowserHost::OnStatusHideTimer() {
+  if (!status_hide_pending_) return;
+  const ULONGLONG now = ::GetTickCount64();
+  if (now < status_hide_deadline_) {
+    const UINT remaining = static_cast<UINT>(status_hide_deadline_ - now);
+    if (::SetTimer(status_bubble_, kStatusHideTimer, remaining, nullptr)) return;
+  }
+  SetStatusUrl(std::wstring());
 }
 
 void PhiBrowserHost::LayoutStatusBubble(POINT pointer, bool force) {
