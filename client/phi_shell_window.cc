@@ -14799,21 +14799,24 @@ void PhiShellWindow::PaintChrome(HDC dc,
     if (!card_margin) {
       pane.right += radius * 2;
     }
-    // Keep the shadow on the sidebar side of the card, in both themes.
-    const std::array<int, 3> alphas = {14, 8, 4};
-    const int shadow_dc = ::SaveDC(dc);
-    if (shadow_dc) {
-      ::IntersectClipRect(dc, 0, 0, pane.left, layout.client.bottom);
-      for (int i = 3; i >= 1; --i) {
-        const int outset = Scaled(i);
-        RECT ring = pane;
-        ::InflateRect(&ring, outset, outset);
-        ring.top += Scaled(1);
-        PhiStrokeRoundRectAA(dc, ring, radius + outset,
-                             PhiBlend(RGB(0, 0, 0), kTintTop, alphas[static_cast<size_t>(i - 1)]),
-                             std::max(1, Scaled(1)));
+    // A free-standing card needs no sidebar-edge shadow, and painting an
+    // opaque approximation over a translucent sidebar creates a seam.
+    if (!card_margin && !sidebar_backdrop_) {
+      const std::array<int, 3> alphas = {14, 8, 4};
+      const int shadow_dc = ::SaveDC(dc);
+      if (shadow_dc) {
+        ::IntersectClipRect(dc, 0, 0, pane.left, layout.client.bottom);
+        for (int i = 3; i >= 1; --i) {
+          const int outset = Scaled(i);
+          RECT ring = pane;
+          ::InflateRect(&ring, outset, outset);
+          ring.top += Scaled(1);
+          PhiStrokeRoundRectAA(dc, ring, radius + outset,
+                               PhiBlend(RGB(0, 0, 0), kTintTop, alphas[static_cast<size_t>(i - 1)]),
+                               std::max(1, Scaled(1)));
+        }
+        ::RestoreDC(dc, shadow_dc);
       }
-      ::RestoreDC(dc, shadow_dc);
     }
     RECT frame_rc = pane;
     ::InflateRect(&frame_rc, 1, 1);
