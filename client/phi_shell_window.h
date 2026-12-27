@@ -3288,6 +3288,7 @@ class PhiShellWindow : public PhiHitSource,
   // The horizontal layout's Space chip width (dip), measured from the
   // active Space's name (§5.2); refreshed with the layout inputs.
   int space_chip_dip_ = 0;
+  int chat_width_dip_ = shell_metrics::kChatWidth;
   // §5.10 cue 3: the address-row agent chip, recomputed with the layout
   // inputs. `agent_chip_task_` names the task it stands for; compact =
   // the mark and dot only (a user Space while an agent works elsewhere).
