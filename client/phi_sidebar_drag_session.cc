@@ -1036,9 +1036,9 @@ std::wstring PhiSidebarDragSession::BadgeText() const {
         case PhiSplitDropZone::kNewWindow:
           return L"New window";
         case PhiSplitDropZone::kLeft:
-          return L"Split left";
+          return PhiStr("browser.splitDropHint.addLeft");
         case PhiSplitDropZone::kRight:
-          return L"Split right";
+          return PhiStr("browser.splitDropHint.addRight");
         case PhiSplitDropZone::kPane: {
           // The Mac's pane cards: the end panes are named, a middle pane
           // of three or four is plain "Replace".
@@ -1068,9 +1068,9 @@ std::wstring PhiSidebarDragSession::BadgeText() const {
           return PhiStr("browser.splitDropHint.addBetween");
         }
         case PhiSplitDropZone::kTop:
-          return L"Split top";
+          return PhiStr("browser.splitDropHint.addTop");
         case PhiSplitDropZone::kBottom:
-          return L"Split bottom";
+          return PhiStr("browser.splitDropHint.addBottom");
         case PhiSplitDropZone::kNone:
           return std::wstring();
       }
