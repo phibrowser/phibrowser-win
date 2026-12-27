@@ -402,7 +402,7 @@ class PhiUrlRulesWindow::RuleList : public PhiPanel {
     const PhiPopupColors& c = window_->popup_colors();
     ::SetBkMode(dc, TRANSPARENT);
     HFONT body = fonts().Get(13, FW_NORMAL);
-    HFONT small = fonts().Get(11, FW_NORMAL);
+    HFONT small = fonts().Get(12, FW_NORMAL);
     HGDIOBJ previous = ::SelectObject(dc, body);
 
     const std::vector<Row>& rows = window_->rows();
@@ -846,9 +846,9 @@ void PhiUrlRulesWindow::Layout() {
     }
   };
   place(add_, Scaled(kFooterPadX), Scaled(kAddWidth));
-  place(save_, client.right - Scaled(kFooterPadX) - Scaled(kActionWidth),
+  place(cancel_, client.right - Scaled(kFooterPadX) - Scaled(kActionWidth),
         Scaled(kActionWidth));
-  place(cancel_,
+  place(save_,
         client.right - Scaled(kFooterPadX) - 2 * Scaled(kActionWidth) -
             Scaled(kButtonGap),
         Scaled(kActionWidth));

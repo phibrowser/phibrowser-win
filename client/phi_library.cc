@@ -3743,13 +3743,13 @@ class LibraryWindow : public PhiSecondaryWindow, public LibraryViewHost {
     Options options;
     options.caption_buttons =
         kPhiCaptionClose | kPhiCaptionMinimize | kPhiCaptionMaximize;
-    options.show_mark = false;  // No title, as the Mac's transparent bar.
+    options.show_mark = false;  // Keep the custom title band empty.
     options.dialog_keys = kPhiDialogNone;
     RECT bounds = {CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT + 100,
                    CW_USEDEFAULT + 100};
     if (!CreateSecondary(spec, 0,
                          WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, bounds,
-                         nullptr, L"", options)) {
+                         nullptr, PhiStr("library.navigation.title"), options)) {
       return false;
     }
     bg_brush_ = ::CreateSolidBrush(colors().bg);

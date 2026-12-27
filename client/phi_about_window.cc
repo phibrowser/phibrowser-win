@@ -39,9 +39,9 @@ constexpr int kNoticeSpacing = 8;    // VStack(spacing: 8).
 constexpr int kCopyrightTopPadding = 5;
 constexpr int kAcknowledgementsWidth = 250;
 constexpr int kTitleSize = 17;       // .title2, bold.
-constexpr int kVersionSize = 10;     // .system(size: 10).
-constexpr int kCaptionSize = 10;     // .caption.
-constexpr int kSmallSize = 11;       // NSFont.smallSystemFontSize.
+constexpr int kVersionSize = 12;     // Minimum readable caption size.
+constexpr int kCaptionSize = 12;
+constexpr int kSmallSize = 12;
 constexpr int kLinkKeyBase = 1000;   // Hit keys of the link fragments.
 
 // AboutView's three link targets. The Mac's third, the browser's own

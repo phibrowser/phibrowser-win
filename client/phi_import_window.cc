@@ -699,7 +699,7 @@ int PhiImportWindow::MeasureHeight(HFONT font,
 }
 
 void PhiImportWindow::AddButtons(std::vector<Button> buttons, int bottom) {
-  // Trailing-aligned, primary last (the Windows ContentDialog order).
+  // Trailing-aligned, primary first to match the other Phi dialogs.
   const RECT content = ContentRect();
   int right = content.right - Scaled(kPadDip);
   HDC dc = ::GetDC(hwnd());
@@ -830,10 +830,10 @@ void PhiImportWindow::Layout() {
   } else {
     const bool selecting = phase_ == Phase::kSelecting;
     AddButtons(
-        {button(Control::kCancel, PhiStr("prompt.cancel"),
-                PhiPopupButtonRole::kSecondary, true),
-         button(Control::kImport, PhiStr("app.import"),
-                PhiPopupButtonRole::kPrimary, selecting && AnyConfigured())},
+        {button(Control::kImport, PhiStr("app.import"),
+                PhiPopupButtonRole::kPrimary, selecting && AnyConfigured()),
+         button(Control::kCancel, PhiStr("prompt.cancel"),
+                PhiPopupButtonRole::kSecondary, true)},
         bottom);
   }
   const int status_bottom =

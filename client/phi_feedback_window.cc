@@ -597,7 +597,7 @@ HWND PhiFeedbackWindow::Child(const wchar_t* cls,
 }
 
 void PhiFeedbackWindow::EnsureFonts() {
-  // The §2.2 ramp: 20 semibold title, 14 body, 12 captions, 11 tile sizes.
+  // The §2.2 ramp: 20 semibold title, 14 body, 12 captions and tile sizes.
   // Rebuilt on every DPI move.
   for (HFONT* slot :
        {&font_, &title_font_, &strong_font_, &small_font_, &tiny_font_}) {
@@ -610,7 +610,7 @@ void PhiFeedbackWindow::EnsureFonts() {
   title_font_ = PhiPopupFont(dpi(), 20, FW_SEMIBOLD);
   strong_font_ = PhiPopupFont(dpi(), 14, FW_SEMIBOLD);
   small_font_ = PhiPopupFont(dpi(), 12);
-  tiny_font_ = PhiPopupFont(dpi(), 11);
+  tiny_font_ = PhiPopupFont(dpi(), 12);
 }
 
 // Gives every child the font its role calls for; re-run after a DPI move.
