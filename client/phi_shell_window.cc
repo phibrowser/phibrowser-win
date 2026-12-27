@@ -14950,12 +14950,23 @@ void PhiShellWindow::PaintChrome(HDC dc,
     const int radius = Scaled(kOmniboxRadius);
     if (field_focused) {
       PhiFillRoundRectAA(dc, layout.url_field, radius, bar.card);
-      PhiStrokeRoundRectAA(dc, layout.url_field, radius, bar.stroke_strong, 1);
+      PhiStrokeRoundRectAA(dc, layout.url_field, radius, bar.stroke_strong,
+                           std::max(1, Scaled(1)));
       RECT edge = layout.url_field;
       edge.top = edge.bottom - Scaled(2);
       edge.left += radius;
       edge.right -= radius;
-      HBRUSH accent = ::CreateSolidBrush(palette.accent);
+      // A Space accent can match a page-coloured toolbar. Move it toward
+      // the readable label colour until the focus indicator has contrast.
+      PhiColor focus_accent = bar.accent;
+      if (!PhiHighContrastActive() &&
+          PhiContrastRatio(focus_accent, bar.card) < 3.0) {
+        for (int alpha = 16; alpha <= 256; alpha += 16) {
+          focus_accent = PhiBlend(bar.label, bar.accent, std::min(alpha, 255));
+          if (PhiContrastRatio(focus_accent, bar.card) >= 3.0) break;
+        }
+      }
+      HBRUSH accent = ::CreateSolidBrush(focus_accent);
       ::FillRect(dc, &edge, accent);
       ::DeleteObject(accent);
     } else {
