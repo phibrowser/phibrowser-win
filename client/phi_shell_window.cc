@@ -14817,11 +14817,11 @@ void PhiShellWindow::PaintChrome(HDC dc,
     // A free-standing card needs no sidebar-edge shadow, and painting an
     // opaque approximation over a translucent sidebar creates a seam.
     if (!card_margin && !sidebar_backdrop_) {
-      const std::array<int, 3> alphas = {14, 8, 4};
+      const std::array<int, 4> alphas = {14, 8, 4, 2};
       const int shadow_dc = ::SaveDC(dc);
       if (shadow_dc) {
         ::IntersectClipRect(dc, 0, 0, pane.left, layout.client.bottom);
-        for (int i = 3; i >= 1; --i) {
+        for (int i = 4; i >= 1; --i) {
           const int outset = Scaled(i);
           RECT ring = pane;
           ::InflateRect(&ring, outset, outset);
