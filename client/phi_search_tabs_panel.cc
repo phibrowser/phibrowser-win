@@ -63,6 +63,9 @@ struct Row {
   int64_t window_id = 0;
   int64_t session_id = 0;
   bool stored_split = false;
+  std::vector<unsigned char> favicon;
+  int favicon_width = 0;
+  int favicon_height = 0;
   std::string guid;
   std::string group_id;
   std::string url_utf8;
@@ -338,6 +341,9 @@ class Panel : public PhiPopover {
         row.guid = pin.guid;
         row.url_utf8 = pin.url;
         row.stored_split = !pin.url_b.empty();
+        row.favicon = pin.favicon_bgra;
+        row.favicon_width = pin.favicon_width;
+        row.favicon_height = pin.favicon_height;
         pinned_.push_back(std::move(row));
       }
       // Bookmarks flatten depth-first, folders skipped (the palette opens
@@ -360,6 +366,9 @@ class Panel : public PhiPopover {
           row.url = base::UTF8ToWide(view.url);
           row.guid = view.guid;
           row.url_utf8 = view.url;
+          row.favicon = view.favicon_bgra;
+          row.favicon_width = view.favicon_width;
+          row.favicon_height = view.favicon_height;
           bookmarks_.push_back(std::move(row));
         }
       };
@@ -733,6 +742,13 @@ class Panel : public PhiPopover {
                          r.left + Scaled(10) + icon_size,
                          icon_top + icon_size};
       bool drew_favicon = false;
+      if (row.favicon_width > 0 && row.favicon_height > 0 &&
+          row.favicon.size() == static_cast<size_t>(row.favicon_width) *
+                                    static_cast<size_t>(row.favicon_height) * 4) {
+        drew_favicon = PhiDrawBgra(
+            dc, PhiFaviconDrawRect(icon, row.favicon_width, row.favicon_height),
+            row.favicon.data(), row.favicon_width, row.favicon_height);
+      }
       if (row.kind == Row::Kind::kOpenTab && row.window_id && row.tab_id) {
         if (auto* framework = controller_->framework()) {
           int width = 0, height = 0;
