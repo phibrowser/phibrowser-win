@@ -1346,6 +1346,58 @@ bool BlendShapeTiles(HDC dc,
 
 }  // namespace
 
+bool PhiDrawHighlightedText(HDC dc, const RECT& rect, const std::wstring& text,
+                            const std::vector<PhiTextRange>& matches,
+                            COLORREF ink, COLORREF highlight) {
+  if (text.empty() || rect.right <= rect.left || rect.bottom <= rect.top ||
+      !EnsureState()) return false;
+  LOGFONTW font = {};
+  if (!::GetObjectW(::GetCurrentObject(dc, OBJ_FONT), sizeof(font), &font))
+    return false;
+  auto& state = State();
+  ComPtr<IDWriteTextFormat> format;
+  if (FAILED(state.dwrite->CreateTextFormat(
+          font.lfFaceName, nullptr, static_cast<DWRITE_FONT_WEIGHT>(font.lfWeight),
+          font.lfItalic ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
+          DWRITE_FONT_STRETCH_NORMAL, static_cast<FLOAT>(std::max(1L, std::abs(font.lfHeight))),
+          L"", &format))) return false;
+  format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+  format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+  DWRITE_TRIMMING trimming = {DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+  ComPtr<IDWriteInlineObject> ellipsis;
+  if (FAILED(state.dwrite->CreateEllipsisTrimmingSign(format.Get(), &ellipsis)) ||
+      FAILED(format->SetTrimming(&trimming, ellipsis.Get()))) return false;
+  ComPtr<IDWriteTextLayout> layout;
+  if (FAILED(state.dwrite->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()),
+          format.Get(), static_cast<FLOAT>(rect.right - rect.left),
+          static_cast<FLOAT>(rect.bottom - rect.top), &layout))) return false;
+  return BlendD2DShape(dc, rect, 0, 0, ink,
+      [&](ID2D1RenderTarget* target, ID2D1Brush* brush) {
+        ComPtr<ID2D1SolidColorBrush> mark;
+        D2D1_COLOR_F color = ToColor(highlight);
+        color.a = 0.32f;
+        if (SUCCEEDED(target->CreateSolidColorBrush(color, &mark))) {
+          for (const auto& match : matches) {
+            UINT32 count = 0;
+            layout->HitTestTextRange(static_cast<UINT32>(match.start),
+                static_cast<UINT32>(match.length), 0, 0, nullptr, 0, &count);
+            if (!count) continue;
+            std::vector<DWRITE_HIT_TEST_METRICS> boxes(count);
+            if (FAILED(layout->HitTestTextRange(static_cast<UINT32>(match.start),
+                static_cast<UINT32>(match.length), 0, 0, boxes.data(), count, &count))) continue;
+            for (const auto& box : boxes) {
+              if (box.isText && box.left + box.width <= rect.right - rect.left)
+                target->FillRectangle(D2D1::RectF(box.left, box.top, box.left + box.width,
+                                                 box.top + box.height), mark.Get());
+            }
+          }
+        }
+        target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+        target->DrawTextLayout(D2D1::Point2F(0, 0), layout.Get(), brush,
+                               D2D1_DRAW_TEXT_OPTIONS_CLIP);
+      });
+}
+
 bool PhiFillRoundRectAA(HDC dc, const RECT& rect, int radius, COLORREF fill) {
   const int w = rect.right - rect.left;
   const int h = rect.bottom - rect.top;

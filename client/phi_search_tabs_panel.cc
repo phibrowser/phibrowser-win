@@ -473,6 +473,7 @@ class Panel : public PhiPopover {
   }
 
   void BuildRows(const std::wstring& query) {
+    query_ = query;
     rows_.clear();
     selected_ = -1;
     if (!query.empty()) {
@@ -811,9 +812,28 @@ class Panel : public PhiPopover {
       title_rc.right = std::min(
           text_rc.right,
           static_cast<LONG>(text_rc.left + (measure.right - measure.left)));
-      ::DrawTextW(dc, display_title.c_str(), -1, &title_rc,
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
-                      DT_NOPREFIX);
+      std::vector<PhiTextRange> matches;
+      const std::wstring lower_title = Lower(row.title);
+      for (size_t start = 0; start < query_.size();) {
+        size_t end = query_.find(L' ', start);
+        if (end == std::wstring::npos) end = query_.size();
+        if (end > start) {
+          const std::wstring token = Lower(query_.substr(start, end - start));
+          size_t pos = 0;
+          while ((pos = lower_title.find(token, pos)) != std::wstring::npos) {
+            matches.push_back({pos, token.size()});
+            pos += token.size();
+          }
+        }
+        start = end + 1;
+      }
+      if (matches.empty() || !PhiDrawHighlightedText(dc, title_rc, display_title,
+                                                       matches, palette.label,
+                                                       palette.accent)) {
+        ::DrawTextW(dc, display_title.c_str(), -1, &title_rc,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
+                        DT_NOPREFIX);
+      }
       if (!row.url.empty() && title_rc.right + Scaled(16) < text_rc.right) {
         RECT url_rc = {title_rc.right + Scaled(8), r.top, text_rc.right,
                        r.bottom};
@@ -1065,6 +1085,7 @@ class Panel : public PhiPopover {
   std::vector<Row> bookmarks_;
   std::vector<Row> recently_closed_;
   std::vector<Row> rows_;
+  std::wstring query_;
   int selected_ = -1;
   int scroll_ = 0;
 };
