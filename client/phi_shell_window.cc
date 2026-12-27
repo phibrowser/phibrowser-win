@@ -9548,32 +9548,23 @@ bool PhiShellWindow::EndBottomBarPress(POINT pt, bool commit) {
 }
 
 void PhiShellWindow::PaintBottomBarGhost(HDC dc, const Layout& layout) {
-  // The lifted button: its slot's size, centred on the pointer on the bar's
-  // row, drawn as a wash with its glyph or label. Over the removal zone it
-  // is dimmer, the way the Mac's drag image fades off the bar.
+  // The lifted button retains the artwork and size of its footer slot.
   const RECT* slot = nullptr;
-  const wchar_t* glyph = nullptr;
-  const char* label_key = nullptr;
   switch (bottom_press_.item) {
     case ShellBottomItem::kProfile:
       slot = &layout.sidebar_profile;
-      glyph = fluent::kContact;
       break;
     case ShellBottomItem::kDownloads:
       slot = &layout.sidebar_downloads;
-      glyph = fluent::kDownload;
       break;
     case ShellBottomItem::kArchive:
       slot = &layout.sidebar_archive;
-      glyph = L"\uE7B8";
       break;
     case ShellBottomItem::kFeedback:
       slot = &layout.feedback;
-      label_key = "appMenu.reportIssue";
       break;
     case ShellBottomItem::kChat:
       slot = &layout.chat;
-      label_key = "sidebar.chat";
       break;
     case ShellBottomItem::kMemory:
     case ShellBottomItem::kSpacer:
@@ -9615,19 +9606,59 @@ void PhiShellWindow::PaintBottomBarGhost(HDC dc, const Layout& layout) {
     PhiBlendBgra(dc, art_rc, bug.data(), art, art);
     return;
   }
-  const COLORREF fill =
-      PhiBlend(palette.accent, palette.ground_top, bottom_press_.remove ? 40 : 90);
-  PhiFillRounded(dc, rc, fill, Scaled(8));
-  ::SetBkMode(dc, TRANSPARENT);
-  ::SetTextColor(dc, palette.label);
-  if (glyph) {
-    PhiPaintIconButton(dc, rc, glyph, PhiButtonState::kRest, palette,
-                       palette.label, Scaled(fluent::kIconToolbar),
+  if (bottom_press_.item == ShellBottomItem::kProfile) {
+    const int art = Scaled(24);
+    const int left = (rc.left + rc.right - art) / 2;
+    const int top = (rc.top + rc.bottom - art) / 2;
+    const RECT disc = {left, top, left + art, top + art};
+    bool drawn = false;
+    if (services_.window && !services_.window->AccountIsGuest() &&
+        services_.window->AccountInfo(nullptr, nullptr)) {
+      const std::vector<uint8_t>& circle =
+          services_.window->AccountAvatarCircle(art);
+      if (!circle.empty()) {
+        const std::vector<uint8_t> ringed = WithAvatarRing(
+            circle, art, std::max(1, Scaled(1)), palette.ink,
+            palette.dark ? 20 : 23);
+        drawn = PhiBlendBgra(dc, disc, ringed.data(), art, art);
+      }
+    }
+    if (!drawn) {
+      const COLORREF ink = bottom_press_.remove
+          ? PhiBlend(palette.label_dim, palette.ground_top, 128)
+          : palette.label_dim;
+      PhiDrawIconGlyph(dc, disc, fluent::kContact,
+                       Scaled(fluent::kIconToolbar), ink);
+    }
+    return;
+  }
+  if (bottom_press_.item == ShellBottomItem::kArchive) {
+    const COLORREF ink = bottom_press_.remove
+        ? PhiBlend(palette.label, palette.ground_top, 128) : palette.label;
+    PhiPaintIconButton(dc, rc, L"\uE7B8",
+                       ShowsIncognito() ? PhiButtonState::kDisabled
+                                        : PhiButtonState::kRest,
+                       palette, ink, Scaled(fluent::kIconToolbar),
                        Scaled(fluent::kButtonRadius));
-  } else if (label_key) {
-    RECT text = rc;
-    PhiDrawTextAA(dc, PhiStr(label_key), -1, &text,
-                  DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    return;
+  }
+  if (bottom_press_.item == ShellBottomItem::kChat) {
+    PhiFillCapsuleAA(dc, rc, palette.accent);
+    const int icon_box = Scaled(22);
+    const int mid = (rc.top + rc.bottom) / 2;
+    const RECT icon = {rc.left + Scaled(1), mid - icon_box / 2,
+                       rc.left + Scaled(1) + icon_box, mid + icon_box / 2};
+    const std::vector<unsigned char> chat =
+        PhiTintedIconBgra(PhiChatIcon(), palette.on_accent, icon_box);
+    PhiBlendBgra(dc, icon, chat.data(), icon_box, icon_box);
+    HGDIOBJ previous = small_font_ ? ::SelectObject(dc, small_font_) : nullptr;
+    ::SetBkMode(dc, TRANSPARENT);
+    ::SetTextColor(dc, palette.on_accent);
+    RECT text = {icon.right + Scaled(2), rc.top,
+                 rc.right - Scaled(8), rc.bottom};
+    PhiDrawTextAA(dc, PhiStr("sidebar.chat"), -1, &text,
+                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    if (previous) ::SelectObject(dc, previous);
   }
 }
 
