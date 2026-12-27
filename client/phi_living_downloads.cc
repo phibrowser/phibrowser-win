@@ -211,6 +211,7 @@ class PhiLivingDownloadCard : public PhiPopover {
     }
     SetPalette(palette);
     EnableTooltips(true);
+    copy_timer_ = NewTimer();
     return true;
   }
 
@@ -336,9 +337,9 @@ class PhiLivingDownloadCard : public PhiPopover {
     ::SetTextColor(dc, p.label);
     RECT name = name_rect_;
     const std::wstring& title = row_.name.empty() ? row_.url : row_.name;
-    ::DrawTextW(dc, title.c_str(), -1, &name,
-                DT_LEFT | DT_BOTTOM | DT_SINGLELINE | DT_PATH_ELLIPSIS |
-                    DT_NOPREFIX);
+    const std::wstring display = PhiElideMiddle(dc, title, name.right - name.left);
+    PhiDrawTextAA(dc, display.c_str(), -1, &name,
+                  DT_LEFT | DT_BOTTOM | DT_SINGLELINE | DT_NOPREFIX);
 
     ::SelectObject(dc, fonts().Get(kSubSize, FW_NORMAL));
     RECT sub = sub_rect_;
@@ -374,9 +375,11 @@ class PhiLivingDownloadCard : public PhiPopover {
       }
       ::SelectObject(dc, fonts().Get(PhiFontDesc{
                              ring ? kRingGlyphSize : kGlyphSize, FW_NORMAL,
-                             L"Segoe MDL2 Assets"}));
+                             PhiIconFaceName()}));
       ::SetTextColor(dc, hot ? p.label : p.label_dim);
-      wchar_t glyph[2] = {actions_[index].glyph, 0};
+      const bool copied = copied_ &&
+                          std::string_view(actions_[index].verb) == "copy";
+      wchar_t glyph[2] = {copied ? L'\uE73E' : actions_[index].glyph, 0};
       RECT g = box;
       PhiDrawTextAA(dc, glyph, 1, &g,
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
@@ -412,6 +415,14 @@ class PhiLivingDownloadCard : public PhiPopover {
     return PhiPopover::OnMessage(message, wparam, lparam, handled);
   }
 
+  void OnTimerFired(UINT_PTR id) override {
+    if (id == copy_timer_.id()) {
+      copy_timer_.Stop();
+      copied_ = false;
+      Invalidate();
+    }
+  }
+
   void OnClick(int hit, POINT pt) override {
     if (hit < 0 || hit >= static_cast<int>(hits().size())) {
       return;
@@ -420,6 +431,14 @@ class PhiLivingDownloadCard : public PhiPopover {
     if (key >= kHitAction) {
       const size_t index = static_cast<size_t>(key - kHitAction);
       if (index < actions_.size()) {
+        if (std::string_view(actions_[index].verb) == "copy") {
+          if (PhiCopyTextToClipboard(owner(), row_.url)) {
+            copied_ = true;
+            copy_timer_.Start(1000);
+            Invalidate();
+          }
+          return;
+        }
         manager_->Act(id_, actions_[index].verb);  // May remove this card.
       }
       return;
@@ -533,6 +552,8 @@ class PhiLivingDownloadCard : public PhiPopover {
   RECT sub_rect_ = {};
   SIZE size_ = {1, 1};
   bool pointer_in_ = false;
+  bool copied_ = false;
+  Timer copy_timer_;
   bool glass_ = false;
   bool glass_dark_ = false;
   std::unique_ptr<PhiLayerSurface> surface_;
