@@ -156,6 +156,8 @@ class Panel : public PhiPopover {
 
     FetchSources();
     BuildRows(std::wstring());
+    ResizeForRows();
+    BuildHits();
     // The search field: a real EDIT so IME/caret/clipboard just work.
     field_ = ::CreateWindowExW(
         0, L"EDIT", L"",
@@ -542,6 +544,8 @@ class Panel : public PhiPopover {
     const bool empty = len > 0 && rows_.empty();
     const bool became_empty = empty && !empty_visible_;
     empty_visible_ = empty;
+    ResizeForRows();
+    BuildHits();
     for (HWND child : {empty_message_, empty_hint_, clear_}) {
       ::ShowWindow(child, empty ? SW_SHOWNA : SW_HIDE);
     }
@@ -560,6 +564,24 @@ class Panel : public PhiPopover {
     rc.right -= Scaled(kPad);
     rc.bottom -= Scaled(kPad);
     return rc;
+  }
+
+  // Keep the empty state usable and cap the result list at the existing
+  // maximum. Restrict growth to the work area below the current anchor.
+  void ResizeForRows() {
+    RECT window = {};
+    if (!::GetWindowRect(hwnd(), &window)) return;
+    const int content = rows_.empty() ? Scaled(230)
+        : Scaled(kPad * 2 + kFieldHeight) + RowTop(rows_.size());
+    int height = std::min(Scaled(kPanelHeight), content);
+    MONITORINFO monitor = {sizeof(monitor)};
+    if (::GetMonitorInfoW(::MonitorFromWindow(hwnd(), MONITOR_DEFAULTTONEAREST),
+                          &monitor)) {
+      height = std::min(height, static_cast<int>(monitor.rcWork.bottom - window.top));
+    }
+    height = std::max(1, height);
+    ::SetWindowPos(hwnd(), nullptr, 0, 0, window.right - window.left, height,
+                   SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
   }
 
   // The furthest the list scrolls: its last row flush with the bottom.
@@ -1015,6 +1037,7 @@ class Panel : public PhiPopover {
       for (HWND child : {empty_message_, empty_hint_, clear_})
         ::SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(FieldFont()), TRUE);
     }
+    ResizeForRows();
     BuildHits();
   }
 
