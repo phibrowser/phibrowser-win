@@ -25,6 +25,8 @@
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "client/phi_popover.h"
 #include "client/phi_popup_chrome.h"
+#include "client/phi_fluent.h"
+#include "client/phi_icons.h"
 #include "client/phi_reader.h"
 #include "client/phi_i18n.h"
 #include "client/phi_theme.h"
@@ -725,6 +727,30 @@ class Panel : public PhiPopover {
       if (static_cast<int>(i) == selected_) {
         PhiFillRoundRectAA(dc, r, Scaled(6), palette.hover_strong);
       }
+      const int icon_size = Scaled(16);
+      const int icon_top = (r.top + r.bottom - icon_size) / 2;
+      const RECT icon = {r.left + Scaled(10), icon_top,
+                         r.left + Scaled(10) + icon_size,
+                         icon_top + icon_size};
+      bool drew_favicon = false;
+      if (row.kind == Row::Kind::kOpenTab && row.window_id && row.tab_id) {
+        if (auto* framework = controller_->framework()) {
+          int width = 0, height = 0;
+          const unsigned char* pixels = framework->TabFaviconBgraById(
+              row.window_id, row.tab_id, &width, &height);
+          if (pixels && width > 0 && height > 0) {
+            drew_favicon = PhiDrawBgra(dc, PhiFaviconDrawRect(icon, width, height),
+                                       pixels, width, height);
+          }
+        }
+      }
+      if (!drew_favicon) {
+        const wchar_t* glyph = row.kind == Row::Kind::kPinned ? fluent::kPin
+            : row.kind == Row::Kind::kBookmark ? fluent::kFavoriteStar
+            : row.kind == Row::Kind::kRecentlyClosed ? fluent::kHistory
+            : row.kind == Row::Kind::kGroup ? fluent::kTabs : fluent::kGlobe;
+        PhiDrawIconGlyph(dc, icon, glyph, icon_size, palette.label_dim);
+      }
       // Action or recency right-aligned; title and context precede the URL.
       RECT detail_rc = {r.right - Scaled(175), r.top, r.right - Scaled(10),
                         r.bottom};
@@ -734,7 +760,7 @@ class Panel : public PhiPopover {
         ::DrawTextW(dc, row.detail.c_str(), -1, &detail_rc,
                     DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
       }
-      RECT text_rc = {r.left + Scaled(10), r.top,
+      RECT text_rc = {icon.right + Scaled(8), r.top,
                       detail_rc.left - Scaled(8), r.bottom};
       ::SelectObject(dc, RowFont());
       ::SetTextColor(dc, palette.label);
