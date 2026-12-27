@@ -779,9 +779,7 @@ class Panel : public PhiPopover {
       const int thumb = std::max(Scaled(20), track * track / (track + max_scroll));
       const int top = list.top + (track - thumb) * scroll_ / max_scroll;
       RECT bar = {list.right - Scaled(5), top, list.right - Scaled(1), top + thumb};
-      HBRUSH ink = ::CreateSolidBrush(palette.label_dim);
-      ::FillRect(dc, &bar, ink);
-      ::DeleteObject(ink);
+      PhiFillRoundRectAA(dc, bar, Scaled(2), palette.label_dim);
     }
     ::SelectClipRgn(dc, nullptr);
   }
