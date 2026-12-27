@@ -3141,18 +3141,21 @@ void PhiShellWindow::ShowAppMenu() {
     return;
   }
   const Layout layout = ComputeLayout();
-  // Under the ⋯ button, right-aligned to its trailing edge (the button
-  // trails its row, so a left-aligned popup would run off the window). A
-  // layout with no button (fullscreen) drops it at the window's top-right.
+  // Performance's button is in the sidebar: open toward the window, not
+  // to its left. The other layouts put it at the toolbar's trailing edge.
+  const bool sidebar_anchor = layout.mode == PhiLayoutMode::kPerformance &&
+                              layout.app_menu.right > layout.app_menu.left;
   POINT anchor = layout.app_menu.right > layout.app_menu.left
-                     ? POINT{layout.app_menu.right, layout.app_menu.bottom}
+                     ? POINT{sidebar_anchor ? layout.app_menu.left
+                                            : layout.app_menu.right,
+                             layout.app_menu.bottom}
                      : POINT{layout.client.right, layout.client.top};
   ::ClientToScreen(shell_hwnd_, &anchor);
   // The button paints pressed while the menu is up.
   hover_kind_ = HoverKind::kNav;
   hover_index_ = 5;
   ::InvalidateRect(shell_hwnd_, &layout.app_menu, FALSE);
-  app_menu_->Show(anchor.x, anchor.y, /*right_align=*/true);
+  app_menu_->Show(anchor.x, anchor.y, /*right_align=*/!sidebar_anchor);
   // However it opened (click, Alt+F), a press on ⋯ that closed it must not
   // open it again.
   NoteButtonMenuClosed(layout.app_menu);
