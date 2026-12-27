@@ -827,8 +827,22 @@ class Panel : public PhiPopover {
         }
         start = end + 1;
       }
+      // A repeated or overlapping token should tint each character only once.
+      std::sort(matches.begin(), matches.end(), [](const auto& a, const auto& b) {
+        return a.start < b.start;
+      });
+      std::vector<PhiTextRange> merged;
+      for (const auto& match : matches) {
+        if (!merged.empty() && match.start <= merged.back().start + merged.back().length) {
+          auto& last = merged.back();
+          last.length = std::max(last.start + last.length,
+                                 match.start + match.length) - last.start;
+        } else {
+          merged.push_back(match);
+        }
+      }
       if (matches.empty() || !PhiDrawHighlightedText(dc, title_rc, display_title,
-                                                       matches, palette.label,
+                                                       merged, palette.label,
                                                        palette.accent)) {
         ::DrawTextW(dc, display_title.c_str(), -1, &title_rc,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS |
