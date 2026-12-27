@@ -1649,12 +1649,20 @@ void PhiShellWindow::ApplyTextSize() {
   }
 }
 
+int PhiShellWindow::ToastContentTopScreen() {
+  const Layout layout = ComputeWindowLayout();
+  POINT top = {layout.content.left, layout.content.top};
+  ::ClientToScreen(shell_hwnd_, &top);
+  return top.y;
+}
+
 void PhiShellWindow::ApplyLayoutMode(PhiLayoutMode mode) {
   if (layout_mode_ == mode) {
     return;
   }
   layout_mode_ = mode;
   LayoutContents();  // Also repositions the address field for the new mode.
+  PhiRepositionToastForLayout(shell_hwnd_);
   RefreshTabs();
 }
 

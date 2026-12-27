@@ -15,6 +15,7 @@
 #include "client/phi_animator.h"
 #include "client/phi_dwrite.h"
 #include "client/phi_popover.h"
+#include "client/phi_shell_window.h"
 
 namespace phi_client {
 
@@ -141,8 +142,13 @@ class Toast : public PhiPopover {
         whole_toast_
             ? frame.right - Scaled(kTrailingInset) - size.cx
             : (owner_rect.left + owner_rect.right) / 2 - size.cx / 2;
-    const LONG y = sticky_ ? frame.bottom - Scaled(kBottomOffset) - size.cy
-                           : owner_rect.top + Scaled(kTopOffset);
+    LONG y = sticky_ ? frame.bottom - Scaled(kBottomOffset) - size.cy
+                     : owner_rect.top + Scaled(kTopOffset);
+    if (!sticky_) {
+      if (auto* shell = PhiShellWindow::FromHwnd(owner)) {
+        y = shell->ToastContentTopScreen() + Scaled(16);
+      }
+    }
     placement.anchor = {x, y, x, y};
     Reposition(placement, size);
     LayoutAction();
@@ -564,7 +570,8 @@ void PhiShowToastWithAction(HWND owner,
     return;
   }
   OpenToast(owner,
-            new Toast(title, message, palette, action_label, std::move(action)),
+            new Toast(title, message, PhiFlyoutPalette(palette), action_label,
+                      std::move(action)),
             duration_ms);
 }
 
@@ -580,7 +587,8 @@ void PhiShowStickyToast(HWND owner,
     return;
   }
   Toast* toast =
-      new Toast(title, message, palette, action_label, std::move(action));
+      new Toast(title, message, PhiFlyoutPalette(palette), action_label,
+                std::move(action));
   toast->SetSecondary(secondary_label, std::move(secondary));
   toast->SetSticky();
   OpenToast(owner, toast, 0);
@@ -594,6 +602,18 @@ void PhiDismissToast(HWND owner) {
 
 bool PhiToastShownOver(HWND owner) {
   return g_toast && g_toast->owner() == owner;
+}
+
+void PhiRepositionToastForLayout(HWND owner) {
+  if (!PhiToastShownOver(owner) || !::IsWindow(g_toast->hwnd())) return;
+  auto* shell = PhiShellWindow::FromHwnd(owner);
+  if (!shell) return;
+  RECT rect = {};
+  if (!::GetWindowRect(g_toast->hwnd(), &rect)) return;
+  const int offset = ::MulDiv(16, ::GetDpiForWindow(owner), 96);
+  ::SetWindowPos(g_toast->hwnd(), nullptr, rect.left,
+                 shell->ToastContentTopScreen() + offset, 0, 0,
+                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 void PhiDismissStickyToast() {
@@ -616,7 +636,7 @@ void PhiShowClickableToast(HWND owner,
     return;
   }
   OpenToast(owner,
-            new Toast(title, std::wstring(), palette, std::wstring(),
+            new Toast(title, std::wstring(), PhiFlyoutPalette(palette), std::wstring(),
                       std::move(action), /*whole_toast=*/true),
             duration_ms);
 }

@@ -1309,6 +1309,8 @@ class PhiShellWindow : public PhiHitSource,
   // ShellWndProc reads it), or null for any other window — the way a
   // surface that was handed only the owner HWND finds its controller.
   static PhiShellWindow* FromHwnd(HWND hwnd);
+  // Screen coordinate of the page content's top edge, for transient toasts.
+  int ToastContentTopScreen();
   // Ends the sidebar's tab multi-selection (Esc, PHI-2163); true when there
   // was one, and the key is then the shell's.
   bool ClearSidebarMultiSelection();
