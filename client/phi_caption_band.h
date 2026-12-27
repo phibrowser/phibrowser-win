@@ -211,6 +211,7 @@ class PhiCaptionBand {
   double slide_from_ = 0.0;
   ULONGLONG slide_start_ = 0;
   void SetCaptionHot(int code);
+  void SetCaptionPressed(int code);
   void InvalidateBand();
 
   RAW_PTR_EXCLUSION PhiCaptionShell* const shell_;  // Owns this.

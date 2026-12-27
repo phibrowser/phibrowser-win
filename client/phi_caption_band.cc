@@ -80,6 +80,12 @@ void PhiCaptionBand::SetCaptionHot(int code) {
   InvalidateBand();
 }
 
+void PhiCaptionBand::SetCaptionPressed(int code) {
+  if (pressed_caption_ == code) return;
+  pressed_caption_ = code;
+  InvalidateBand();
+}
+
 // --- Performance's window-button drawer (PHI-2238) -------------------------
 //
 // The three buttons in a shaped, layered CHILD of the shell at the window's
@@ -281,6 +287,7 @@ void PhiCaptionBand::PaintIsland(bool only_if_changed) {
       rects.title_bar.top - r.top,
       rects.title_bar.bottom - r.top,
       hot_caption_,
+      pressed_caption_,
       shell_hwnd_ && ::IsZoomed(shell_hwnd_),
       drawer_open_,
       reinterpret_cast<int64_t>(shell_->CaptionGlyphFont()),
@@ -390,8 +397,8 @@ LRESULT CALLBACK PhiCaptionBand::IslandProc(HWND hwnd, UINT msg,
       }
       const int hit = self->HitTest(self->IslandToShell(hwnd, lp));
       if (hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE) {
-        self->pressed_caption_ = hit;
         self->SetCaptionHot(hit);
+        self->SetCaptionPressed(hit);
         ::SetCapture(hwnd);
       }
       return 0;
@@ -400,7 +407,7 @@ LRESULT CALLBACK PhiCaptionBand::IslandProc(HWND hwnd, UINT msg,
       const int pressed = self->pressed_caption_;
       if (!pressed) return 0;
       const int hit = self->HitTest(self->IslandToShell(hwnd, lp));
-      self->pressed_caption_ = 0;
+      self->SetCaptionPressed(0);
       if (::GetCapture() == hwnd) ::ReleaseCapture();
       self->SetCaptionHot(hit == pressed ? hit : 0);
       // Released over the button it was pressed on: the shell's action.
@@ -408,7 +415,7 @@ LRESULT CALLBACK PhiCaptionBand::IslandProc(HWND hwnd, UINT msg,
       return 0;
     }
     case WM_CAPTURECHANGED:
-      self->pressed_caption_ = 0;
+      self->SetCaptionPressed(0);
       return 0;
     case WM_ERASEBKGND:
       return 1;
@@ -886,10 +893,11 @@ bool PhiCaptionBand::OnNcLButtonDown(WPARAM hit) {
   // Swallow presses on our drawn caption buttons; the action fires on
   // release over the same button, like the OS ones.
   if (hit != HTMINBUTTON && hit != HTMAXBUTTON && hit != HTCLOSE) {
-    pressed_caption_ = 0;  // Any other press disarms a stale one.
+    SetCaptionPressed(0);  // Any other press disarms a stale one.
     return false;
   }
-  pressed_caption_ = static_cast<int>(hit);
+  SetCaptionHot(static_cast<int>(hit));
+  SetCaptionPressed(static_cast<int>(hit));
   if (shell_hwnd_) {
     ::SetCapture(shell_hwnd_);  // The release comes back as WM_LBUTTONUP.
   }
@@ -901,7 +909,8 @@ bool PhiCaptionBand::OnLButtonDown(POINT client_pt) {
   if (!IsClientButton(hit)) {
     return false;
   }
-  pressed_caption_ = hit;
+  SetCaptionHot(hit);
+  SetCaptionPressed(hit);
   if (shell_hwnd_) {
     ::SetCapture(shell_hwnd_);
   }
@@ -912,7 +921,7 @@ bool PhiCaptionBand::OnNcLButtonUp(HWND hwnd, WPARAM hit) {
   // Without the capture (it could not be taken) the release still arrives
   // non-client when it lands on the band.
   const int pressed = pressed_caption_;
-  pressed_caption_ = 0;
+  SetCaptionPressed(0);
   if (pressed && static_cast<int>(hit) == pressed) {
     FireCaptionButton(hwnd, pressed);
     return true;
@@ -925,7 +934,7 @@ bool PhiCaptionBand::OnLButtonUp(POINT client_pt) {
   if (!pressed) {
     return false;
   }
-  pressed_caption_ = 0;
+  SetCaptionPressed(0);
   if (shell_hwnd_ && ::GetCapture() == shell_hwnd_) {
     ::ReleaseCapture();
   }
@@ -938,7 +947,7 @@ bool PhiCaptionBand::OnLButtonUp(POINT client_pt) {
 }
 
 void PhiCaptionBand::OnCaptureLost() {
-  pressed_caption_ = 0;
+  SetCaptionPressed(0);
 }
 
 void PhiCaptionBand::OnNcMouseMove(WPARAM hit, POINT client_pt) {
@@ -1009,6 +1018,7 @@ void PhiCaptionBand::PaintButtons(HDC dc) {
   }
   const PhiPalette palette = shell_->CaptionPalette();
   const COLORREF kLabel = palette.label;
+  const bool pressed = pressed_caption_ && pressed_caption_ == hot_caption_;
   // Hot fills first (close turns the Windows red), then the glyphs.
   if (hot_caption_ == HTMINBUTTON || hot_caption_ == HTMAXBUTTON) {
     const RECT& hot_rc =
@@ -1018,12 +1028,14 @@ void PhiCaptionBand::PaintButtons(HDC dc) {
     HBRUSH hover_brush = ::CreateSolidBrush(
         rects.mode == PhiLayoutMode::kPerformance
             ? PhiBlend(palette.ink,
-                       DrawerGround(palette, shell_->CaptionBackdrop()), 15)
-            : static_cast<COLORREF>(palette.hover));
+                       DrawerGround(palette, shell_->CaptionBackdrop()),
+                       pressed ? 25 : 15)
+            : static_cast<COLORREF>(pressed ? palette.pressed : palette.hover));
     ::FillRect(dc, &hot_rc, hover_brush);
     ::DeleteObject(hover_brush);
   } else if (hot_caption_ == HTCLOSE) {
-    HBRUSH close_brush = ::CreateSolidBrush(RGB(0xC4, 0x2B, 0x1C));
+    HBRUSH close_brush = ::CreateSolidBrush(
+        pressed ? palette.destructive_hover : palette.destructive);
     ::FillRect(dc, &rects.caption_close, close_brush);
     ::DeleteObject(close_brush);
   }
