@@ -6083,7 +6083,7 @@ void PhiSidebarView::PaintBand(HDC dc,
               r.pane_audio[static_cast<size_t>(pane)] == PhiTabAudio::kMuted
                   ? fluent::kMute
                   : fluent::kVolume,
-              Scaled(kMuteGlyphSize), row_palette.label_dim);
+              Scaled(kMuteGlyphSize), row_palette.label);
           title_rc.left = speaker.right + Scaled(4);
         }
       }
@@ -6145,7 +6145,15 @@ void PhiSidebarView::PaintBand(HDC dc,
       draw_pane(pill.left, trailing, row, 0);
     }
     if (show_close) {
-      PhiDrawGlyph(dc, close_box, L"\u00D7", row_palette.label_dim);
+      if (hover_kind == HoverKind::kTab &&
+          hover_index == static_cast<int>(&row - tabs_.data()) &&
+          shell_->SidebarCloseHovered()) {
+        PhiFillRoundRectAA(dc, close_box, Scaled(4), row_palette.hover_strong);
+      }
+      if (!PhiDrawIconGlyph(dc, close_box, fluent::kCancel, Scaled(12),
+                            row_palette.label)) {
+        PhiDrawGlyph(dc, close_box, L"\u00D7", row_palette.label);
+      }
     }
     if (lifting) {
       for (int pane = 0; pane < row.PaneCount(); ++pane) {

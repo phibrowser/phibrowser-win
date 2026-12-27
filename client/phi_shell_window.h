@@ -2396,6 +2396,7 @@ class PhiShellWindow : public PhiHitSource,
   void RunPendingSpaceMenuAction();
   // §5.8: the pointer is on the hovered row's surface tile.
   bool surface_tile_hot_ = false;
+  bool tab_close_hot_ = false;
   void OnChromeMouseMove(POINT client_pt);
   void ClearHover();
   // The band the pointer was over is gone (the sidebar collapsed or came
@@ -2988,6 +2989,7 @@ class PhiShellWindow : public PhiHitSource,
   HFONT SidebarTextFont() const override;
   PhiChromeHover SidebarHoverKind() const override;
   int SidebarHoverIndex() const override;
+  bool SidebarCloseHovered() const override;
   bool SidebarSurfaceTileHovered() const override;
   PhiSitePreviewActivity SidebarSiteActivity(
       const std::string& saved_url) const override;
