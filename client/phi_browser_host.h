@@ -253,6 +253,8 @@ class PhiBrowserHostShell {
   virtual PhiPalette BrowserHostPalette() const = 0;
   // This turn's content and client rects (the shell's cached layout).
   virtual RECT BrowserHostContentRect() = 0;
+  // The pane under a shell-client point, or the whole content if unsplit.
+  virtual RECT BrowserHostStatusRect(POINT point) = 0;
   virtual RECT BrowserHostClientRect() = 0;
   // The 11pt face the status bubble sets its url in.
   virtual HFONT BrowserHostStatusFont() const = 0;
@@ -483,6 +485,7 @@ class PhiBrowserHost {
   // like the corner caps. Created on first use; text empty = hidden.
   HWND status_bubble_ = nullptr;
   std::wstring status_url_;
+  RECT status_content_{};
   int status_text_width_ = 0;  // status_url_ in the status font, px.
   int status_text_height_ = 0;
   bool status_hide_pending_ = false;
