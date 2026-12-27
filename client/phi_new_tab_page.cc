@@ -15,6 +15,7 @@
 #include "client/phi_mac_icons.h"
 #include "client/phi_theme.h"
 #include "client/phi_shell_window.h"
+#include "client/phi_text_size.h"
 
 namespace phi_client {
 
@@ -43,7 +44,7 @@ constexpr int kGlyphLead = 18;
 constexpr int kGlyphSize = 16;
 constexpr int kGlyphTextGap = 12;
 constexpr int kFieldTrail = 18;
-constexpr int kFieldFontSize = 16;
+constexpr int kFieldFontSize = 14;
 constexpr int kFieldHeight = 22;
 
 // Segoe MDL2 Assets "Search".
@@ -112,7 +113,7 @@ HFONT PhiNewTabPage::LabelFont() const {
 
 HFONT PhiNewTabPage::FieldFont() const {
   PhiFontDesc desc;
-  desc.size = kFieldFontSize;
+  desc.size = text_size::Scale(kFieldFontSize);
   desc.face = kBodyFace;
   return const_cast<PhiNewTabPage*>(this)->fonts().Get(desc);
 }
@@ -297,6 +298,13 @@ void PhiNewTabPage::OnDpiChanged(UINT) {
   LayoutField();
 }
 
+void PhiNewTabPage::ApplyTextSize() {
+  if (!alive()) return;
+  PushFieldFont();
+  LayoutField();
+  Invalidate();
+}
+
 void PhiNewTabPage::OnSize(int, int) {
   LayoutField();
 }
@@ -391,7 +399,7 @@ PhiNewTabPage::Geometry PhiNewTabPage::ComputeGeometry() const {
                std::max(clip_w - Scaled(kBoxHorizontalInset) * 2,
                         Scaled(kBoxMinWidth))),
       std::max(clip_w - Scaled(8), 1));
-  const int box_h = Scaled(kBoxHeight);
+  const int box_h = Scaled(kBoxHeight + text_size::RowGrowth());
   const int column_h = icon +
                        (incognito ? Scaled(kIconLabelGap) + label_h : 0) +
                        Scaled(kLabelBoxGap) + box_h;
@@ -414,7 +422,7 @@ void PhiNewTabPage::LayoutField() {
     return;
   }
   const RECT box = ComputeGeometry().box;
-  const int text_h = Scaled(kFieldHeight);
+  const int text_h = Scaled(kFieldHeight + text_size::RowGrowth());
   const int left =
       box.left + Scaled(kGlyphLead) + Scaled(kGlyphSize) + Scaled(kGlyphTextGap);
   const int right = box.right - Scaled(kFieldTrail);

@@ -458,6 +458,12 @@ void PhiNativePagesHost::Refresh() {
   }
 }
 
+void PhiNativePagesHost::ApplyTextSize() {
+  for (int slot = 0; slot < kSlots; ++slot) {
+    if (PageMounted(slot)) pages_[slot]->ApplyTextSize();
+  }
+}
+
 void PhiNativePagesHost::FocusNtpIfIdle() {
   const HWND shell = shell_->NativePagesShellWindow();
   PhiNewTabPage* page = ActivePage();
