@@ -3683,7 +3683,7 @@
   },
   "downloads.list.emptyMessage": {
    "comment": "downloads — used at phi_downloads_popover.cc:381",
-   "en": "No Downloads"
+   "en": "No downloads"
   },
   "downloads.list.openAllDownloadsButton": {
    "comment": "downloads — used at phi_downloads_popover.cc:353",
@@ -6438,7 +6438,7 @@
   },
   "searchTabs.searchTabsBookmarks": {
    "comment": "searchTabs — used at phi_search_tabs_panel.cc:121",
-   "en": "Search tabs, bookmarks...",
+   "en": "Search tabs, bookmarks…",
    "translations": {
     "de": "Tabs, Lesezeichen suchen…",
     "es": "Buscar pestañas, marcadores…",
@@ -6452,15 +6452,24 @@
   },
   "searchTabs.section.openTabs": {
    "comment": "searchTabs — used at phi_search_tabs_panel.cc:300",
-   "en": "Open Tabs"
+   "en": "Open tabs"
   },
   "searchTabs.section.pinnedTabs": {
    "comment": "searchTabs — used at phi_search_tabs_panel.cc:301",
-   "en": "Pinned Tabs"
+   "en": "Pinned tabs"
   },
   "searchTabs.section.recentlyClosed": {
    "comment": "menuBar — used at phi_menu_bar.cc:374",
-   "en": "Recently Closed"
+   "en": "Recently closed"
+  },
+  "searchTabs.section.bookmarks": {
+   "comment": "Search Tabs results section.",
+   "en": "Bookmarks"
+  },
+  "searchTabs.section.groups": {
+   "comment": "Search Tabs results section for tab groups.",
+   "en": "Groups",
+   "translations": {"de":"Gruppen", "es":"Grupos", "fr":"Groupes", "ja":"グループ", "ko":"그룹", "nl":"Groepen", "pt-BR":"Grupos", "zh-Hans":"分组", "zh-Hant":"群組"}
   },
   "settings.a11y.labelValue": {
    "comment": "settings — Settings window (phi_settings_window.cc): accessible name of a drop-down or value field — {0} = its row label, {1} = the current value",

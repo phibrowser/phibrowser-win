@@ -862,6 +862,7 @@ class PhiOmniboxSession {
   // whole URL trade places.
   void OnFieldFocused();
   void OnFieldBlurred();
+  void UpdateFieldCue(bool focused);
   // Either way the capsule's leading slot may change with it (the shell's
   // Not secure cue shows at rest only): re-seats the EDIT, repaints the box.
   void FocusLookChanged();
@@ -990,6 +991,7 @@ class PhiOmniboxSession {
 
   // Navigation state for the client toolbar, refreshed with the tab list.
   std::wstring nav_url_;
+  bool nav_is_ntp_ = false;
   // The browser and tab nav_url_ describes, which can belong to a Peek.
   BrowserId nav_browser_;
   TabId nav_tab_;

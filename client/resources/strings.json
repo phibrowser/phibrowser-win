@@ -6628,7 +6628,7 @@
   },
   "downloads.list.emptyMessage": {
    "de": "Keine Downloads",
-   "en": "No Downloads",
+   "en": "No downloads",
    "es": "No hay descargas",
    "fr": "Aucun téléchargement",
    "ja": "ダウンロードはありません",
@@ -10993,7 +10993,7 @@
   },
   "searchTabs.searchTabsBookmarks": {
    "de": "Tabs, Lesezeichen suchen…",
-   "en": "Search tabs, bookmarks...",
+   "en": "Search tabs, bookmarks…",
    "es": "Buscar pestañas, marcadores…",
    "fr": "Rechercher des onglets, des favoris…",
    "ja": "タブ、ブックマークを検索…",
@@ -11002,9 +11002,32 @@
    "zh-Hans": "搜索标签页、书签…",
    "zh-Hant": "搜尋分頁、書籤…"
   },
+  "searchTabs.section.bookmarks": {
+   "de": "Lesezeichen",
+   "en": "Bookmarks",
+   "es": "Marcadores",
+   "fr": "Favoris",
+   "ja": "ブックマーク",
+   "ko": "북마크",
+   "nl": "Bladwijzers",
+   "zh-Hans": "书签",
+   "zh-Hant": "書籤"
+  },
+  "searchTabs.section.groups": {
+   "de": "Gruppen",
+   "en": "Groups",
+   "es": "Grupos",
+   "fr": "Groupes",
+   "ja": "グループ",
+   "ko": "그룹",
+   "nl": "Groepen",
+   "pt-BR": "Grupos",
+   "zh-Hans": "分组",
+   "zh-Hant": "群組"
+  },
   "searchTabs.section.openTabs": {
    "de": "Geöffnete Tabs",
-   "en": "Open Tabs",
+   "en": "Open tabs",
    "es": "Pestañas abiertas",
    "fr": "Onglets ouverts",
    "ja": "開いているタブ",
@@ -11015,7 +11038,7 @@
   },
   "searchTabs.section.pinnedTabs": {
    "de": "Angeheftete Tabs",
-   "en": "Pinned Tabs",
+   "en": "Pinned tabs",
    "es": "Pestañas fijadas",
    "fr": "Onglets épinglés",
    "ja": "固定タブ",
@@ -11026,7 +11049,7 @@
   },
   "searchTabs.section.recentlyClosed": {
    "de": "Kürzlich geschlossen",
-   "en": "Recently Closed",
+   "en": "Recently closed",
    "es": "Cerradas recientemente",
    "fr": "Récemment fermés",
    "ja": "最近閉じたタブ",
