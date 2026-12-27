@@ -86,6 +86,12 @@ void PhiCaptionBand::SetCaptionPressed(int code) {
   InvalidateBand();
 }
 
+void PhiCaptionBand::SetActive(bool active) {
+  if (active_ == active) return;
+  active_ = active;
+  InvalidateBand();
+}
+
 // --- Performance's window-button drawer (PHI-2238) -------------------------
 //
 // The three buttons in a shaped, layered CHILD of the shell at the window's
@@ -288,6 +294,7 @@ void PhiCaptionBand::PaintIsland(bool only_if_changed) {
       rects.title_bar.bottom - r.top,
       hot_caption_,
       pressed_caption_,
+      active_,
       shell_hwnd_ && ::IsZoomed(shell_hwnd_),
       drawer_open_,
       reinterpret_cast<int64_t>(shell_->CaptionGlyphFont()),
@@ -1017,7 +1024,8 @@ void PhiCaptionBand::PaintButtons(HDC dc) {
     return;
   }
   const PhiPalette palette = shell_->CaptionPalette();
-  const COLORREF kLabel = palette.label;
+  const COLORREF kLabel = active_ || PhiHighContrastActive()
+                              ? palette.label : palette.label_tertiary;
   const bool pressed = pressed_caption_ && pressed_caption_ == hot_caption_;
   // Hot fills first (close turns the Windows red), then the glyphs.
   if (hot_caption_ == HTMINBUTTON || hot_caption_ == HTMAXBUTTON) {

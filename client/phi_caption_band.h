@@ -132,6 +132,7 @@ class PhiCaptionBand {
   // the comfortable Space slide paints them last, standing still over the
   // chrome sliding under them.
   void PaintButtons(HDC dc);
+  void SetActive(bool active);
 
   // What a CLIENT point in the band hits: HTCLOSE / HTMAXBUTTON /
   // HTMINBUTTON, HTCLIENT over a control, HTCAPTION anywhere else in the
@@ -220,6 +221,7 @@ class PhiCaptionBand {
   // visual except `pressed_caption_`, which arms the button-up action.
   int hot_caption_ = 0;
   int pressed_caption_ = 0;
+  bool active_ = true;
 };
 
 }  // namespace phi_client
