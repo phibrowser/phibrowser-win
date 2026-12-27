@@ -200,6 +200,7 @@ class PhiCreateSpacePanel : public PhiPanel {
   Tab tab_ = Tab::kIcon;
   int grid_scroll_ = 0;   // The picker's own scroll, pixels.
   int form_scroll_ = 0;   // The column's scroll when taller than the sidebar.
+  int wheel_remainder_ = 0;  // Partial high-resolution wheel notch.
   Hit hover_ = Hit::kNone;
   int hover_index_ = -1;
 };

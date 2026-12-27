@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
 #include "client/phi_create_space_panel.h"
+#include "client/phi_create_space_scroll.h"
 #include "client/phi_pop_animation.h"
 
 #include <commctrl.h>  // EM_SETCUEBANNER
@@ -400,6 +401,7 @@ void PhiCreateSpacePanel::Show(const RECT& bounds,
   tab_ = Tab::kIcon;
   grid_scroll_ = 0;
   form_scroll_ = 0;
+  wheel_remainder_ = 0;
   hover_ = Hit::kNone;
   hover_index_ = -1;
   if (field_) {
@@ -1201,15 +1203,19 @@ void PhiCreateSpacePanel::OnMouseDown(int, POINT pt) {
 
 void PhiCreateSpacePanel::OnWheel(int delta, POINT pt) {
   Geometry g = ComputeGeometry();
-  const int notches = delta / WHEEL_DELTA;
-  const int step = Scaled(kItem + kRowSpacing) * kWheelStep * notches;
-  if (::PtInRect(&g.grid, pt) &&
-      g.grid_content_height > g.grid.bottom - g.grid.top) {
-    grid_scroll_ -= step;
-  } else {
-    form_scroll_ -= step;
-  }
-  ClampScroll(g);
+  RECT client = {};
+  if (hwnd()) ::GetClientRect(hwnd(), &client);
+  const int grid_max = std::max(0, g.grid_content_height -
+      static_cast<int>(g.grid.bottom - g.grid.top));
+  const int form_max = std::max(0, g.content_height -
+      static_cast<int>(client.bottom - client.top));
+  const CreateSpaceScroll next = ScrollCreateSpace(
+      {grid_scroll_, form_scroll_, wheel_remainder_}, delta, WHEEL_DELTA,
+      Scaled(kItem + kRowSpacing) * kWheelStep, grid_max, form_max,
+      ::PtInRect(&g.grid, pt) != FALSE);
+  grid_scroll_ = next.grid;
+  form_scroll_ = next.form;
+  wheel_remainder_ = next.wheel_remainder;
   LayoutField();
   Invalidate();
 }
