@@ -9587,6 +9587,34 @@ void PhiShellWindow::PaintBottomBarGhost(HDC dc, const Layout& layout) {
   const RECT rc = {at.x - w / 2, at.y - h / 2, at.x - w / 2 + w,
                    at.y - h / 2 + h};
   const PhiPalette& palette = CurrentPalette();
+  // Paint the same artwork as the real footer item. In particular, the
+  // Downloads indicator carries progress, and Feedback is a bug icon rather
+  // than the menu's text label.
+  if (bottom_press_.item == ShellBottomItem::kDownloads) {
+    const int art = Scaled(24);
+    const int left = (rc.left + rc.right - art) / 2;
+    const int top = (rc.top + rc.bottom - art) / 2;
+    const RECT art_rc = {left, top, left + art, top + art};
+    const COLORREF ink = bottom_press_.remove
+        ? PhiBlend(palette.label, palette.ground_top, 128) : palette.label;
+    download_indicator_.Paint(dc, art_rc, ink, palette.accent,
+                              palette.ground_top, static_cast<int>(dpi()),
+                              USER_DEFAULT_SCREEN_DPI);
+    return;
+  }
+  if (bottom_press_.item == ShellBottomItem::kFeedback) {
+    PhiStrokeCapsuleAA(dc, rc, palette.border, std::max(1, Scaled(1)));
+    const int art = Scaled(16);
+    const int left = (rc.left + rc.right - art) / 2;
+    const int top = (rc.top + rc.bottom - art) / 2;
+    const RECT art_rc = {left, top, left + art, top + art};
+    const COLORREF ink = bottom_press_.remove
+        ? PhiBlend(palette.label, palette.ground_top, 128) : palette.label;
+    const std::vector<unsigned char> bug =
+        PhiTintedIconBgra(PhiFeedbackIcon(), ink, art);
+    PhiBlendBgra(dc, art_rc, bug.data(), art, art);
+    return;
+  }
   const COLORREF fill =
       PhiBlend(palette.accent, palette.ground_top, bottom_press_.remove ? 40 : 90);
   PhiFillRounded(dc, rc, fill, Scaled(8));
