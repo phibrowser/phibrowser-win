@@ -1106,9 +1106,11 @@ PhiMenuSpec PhiBuildSiteMenu(const PhiSiteMenuInputs& in) {
       site.checked = in.adaptive_site_off;
       tint.push_back(std::move(site));
     }
-    items.push_back(PhiMenuItem::Submenu(
+    PhiMenuItem adaptive = PhiMenuItem::Submenu(
         PhiStr("browser.addressBarMenu.adaptiveDarkMode.title"),
-        std::move(tint)));
+        std::move(tint));
+    adaptive.glyph = fluent::kColor;
+    items.push_back(std::move(adaptive));
   }
   items.push_back(PhiMenuItem::Separator());
   PhiMenuItem full_url = PhiMenuItem::Command(
