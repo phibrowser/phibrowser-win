@@ -424,6 +424,7 @@ class PhiBrowserHost {
   // one this shell displays.
   void OnTargetURLChanged(BrowserId browser, const std::wstring& url);
   void SetStatusUrl(const std::wstring& url);
+  void OnStatusHideTimer();
   // Places the bubble for status_url_ with the pointer at `pointer` (screen
   // px): the content's bottom-left, or its bottom-right while the pointer is
   // over (or within 8 dip of) that spot, the Mac StatusURLView's rule
@@ -484,6 +485,8 @@ class PhiBrowserHost {
   std::wstring status_url_;
   int status_text_width_ = 0;  // status_url_ in the status font, px.
   int status_text_height_ = 0;
+  bool status_hide_pending_ = false;
+  ULONGLONG status_hide_deadline_ = 0;
   // Where the bubble was last committed (shell client px), and whether that
   // was the bottom-right, out of the pointer's way.
   RECT status_rect_ = {};
