@@ -24,6 +24,7 @@
 #include "base/values.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "client/phi_popover.h"
+#include "client/phi_popup_chrome.h"
 #include "client/phi_reader.h"
 #include "client/phi_i18n.h"
 #include "client/phi_theme.h"
@@ -187,6 +188,7 @@ class Panel : public PhiPopover {
                         reinterpret_cast<LONG_PTR>(this));
     clear_base_proc_ = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(
         clear_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&ClearProc)));
+    PhiPopupStyleButton(clear_, PhiPopupButtonRole::kSecondary);
     for (HWND child : {empty_message_, empty_hint_, clear_}) {
       ::SendMessageW(child, WM_SETFONT,
                      reinterpret_cast<WPARAM>(FieldFont()), TRUE);
@@ -794,6 +796,8 @@ class Panel : public PhiPopover {
           break;
         }
         if (wparam == VK_TAB && self->empty_visible_) {
+          ::SendMessageW(self->clear_, WM_CHANGEUISTATE,
+                         MAKEWPARAM(UIS_CLEAR, UISF_HIDEFOCUS), 0);
           ::SetFocus(self->clear_);
           return 0;
         }
@@ -855,6 +859,15 @@ class Panel : public PhiPopover {
   LRESULT OnMessage(UINT message, WPARAM w, LPARAM l,
                     bool* handled) override {
     switch (message) {
+      case WM_DRAWITEM: {
+        const auto* item = reinterpret_cast<const DRAWITEMSTRUCT*>(l);
+        if (item && item->hwndItem == clear_ &&
+            PhiPopupDrawButton(*item, PhiPopupColorsNow(), FieldFont())) {
+          *handled = true;
+          return TRUE;
+        }
+        break;
+      }
       case WM_COMMAND:
         if (reinterpret_cast<HWND>(l) == field_ && HIWORD(w) == EN_CHANGE) {
           *handled = true;
