@@ -2159,6 +2159,11 @@
    "comment": "reader — used at phi_reader.cc",
    "en": "Reader View is unavailable on this page"
   },
+  "browser.dragBadge.move": {
+   "comment": "Drop badge while moving a sidebar item.",
+   "en": "Move",
+   "sameAs": "browser.screenshot.move"
+  },
   "browser.splitDropHint.addBetween": {
    "comment": "Mac key (translations by key); splitDrop — a split with room: a pane lands between two panes",
    "en": "Add Here"

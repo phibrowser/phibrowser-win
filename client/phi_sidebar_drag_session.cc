@@ -1085,11 +1085,14 @@ std::wstring PhiSidebarDragSession::BadgeText() const {
     case PhiDropBand::kTabs:
       return kind_ == PhiDragKind::kPin        ? PhiStr("contextMenu.unpin")
              : kind_ == PhiDragKind::kBookmark ? PhiStr("peek.panel.expandButtonTooltip")
-                                               : L"Move";
+                                               : PhiStr("browser.dragBadge.move");
     case PhiDropBand::kPins:
-      return kind_ == PhiDragKind::kPin ? L"Move" : PhiStr("contextMenu.pin");
+      return kind_ == PhiDragKind::kPin ? PhiStr("browser.dragBadge.move")
+                                        : PhiStr("contextMenu.pin");
     case PhiDropBand::kBookmarks:
-      return kind_ == PhiDragKind::kBookmark ? L"Move" : L"Bookmark";
+      return kind_ == PhiDragKind::kBookmark
+                 ? PhiStr("browser.dragBadge.move")
+                 : PhiStr("spaceUndo.action.addBookmark");
   }
   return std::wstring();
 }
