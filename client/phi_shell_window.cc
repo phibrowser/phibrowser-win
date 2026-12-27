@@ -4017,6 +4017,10 @@ bool PhiShellWindow::SidebarSurfaceTileHovered() const {
   return surface_tile_hot_;
 }
 
+bool PhiShellWindow::SidebarCloseHovered() const {
+  return tab_close_hot_;
+}
+
 bool PhiShellWindow::SidebarSurfaceFavicon(TabId origin_tab_id,
                                            std::vector<unsigned char>* bgra,
                                            int* width,
@@ -5794,6 +5798,16 @@ void PhiShellWindow::OnChromeMouseMove(POINT client_pt) {
     }
   }
   SetHover(kind, index);
+  const bool close_hot = kind == HoverKind::kTab && index >= 0 &&
+      index < static_cast<int>(rows.size()) &&
+      ::PtInRect(&rows[static_cast<size_t>(index)].close_box, client_pt);
+  if (close_hot != tab_close_hot_) {
+    tab_close_hot_ = close_hot;
+    const RECT row = HoverRect(kind, index);
+    if (shell_hwnd_ && row.right > row.left) {
+      ::InvalidateRect(shell_hwnd_, &row, FALSE);
+    }
+  }
   // §5.8: the surface tile's own hover, scoped to the tile inside the
   // hovered row (a change within the row repaints just that row).
   RECT tile = {};
@@ -5858,6 +5872,7 @@ void PhiShellWindow::ClearHover() {
     mini_player_->OnMouseLeave();
   }
   surface_tile_hot_ = false;
+  tab_close_hot_ = false;
   spaces_->DismissHoverCard(std::string());
   spaces_->SetRowHovered(false);
   if (tab_preview_) {

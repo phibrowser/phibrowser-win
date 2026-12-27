@@ -172,7 +172,7 @@ inline constexpr int kCloseBoxSize = 24;  // UnifiedTabCloseButton frame.
 inline constexpr int kSpaceRootMoreBox = 24;  // SpaceRootCellView moreButton.
 // The speaker button after a pane's favicon (the Mac's SplitPaneMuteButton
 // frame), its glyph, and the room it needs before it is drawn at all.
-inline constexpr int kMuteBoxSize = 20;
+inline constexpr int kMuteBoxSize = 24;
 inline constexpr int kMuteGlyphSize = 12;
 inline constexpr int kMuteMinTitle = 24;
 // The overlay scrollbars (Windows 11's thin bar): a 4 dip capsule 3 dip in
@@ -703,6 +703,7 @@ class PhiSidebarShell {
   // own vector.
   virtual PhiChromeHover SidebarHoverKind() const = 0;
   virtual int SidebarHoverIndex() const = 0;
+  virtual bool SidebarCloseHovered() const = 0;
   // §5.8: the pointer is over the hovered row's surface TILE (the tile
   // alone swaps to its close ✕; the row's hover no longer flips it).
   virtual bool SidebarSurfaceTileHovered() const = 0;
