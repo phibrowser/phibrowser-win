@@ -53,7 +53,7 @@ constexpr int kCaptionButtonWidth = 46;  // The Win11 caption button metric.
 // gutter the Mac gives its trailing control.
 constexpr int kEdge = 12;
 constexpr int kNavButton = 32;  // The one toolbar button (§2.2a).
-constexpr int kCapsuleHeight = 32;  // addressBarHeight.
+constexpr int kCapsuleHeight = 28;  // The Mac's read-only address capsule.
 constexpr int kCapsuleInset = 5;    // The chip's and the actions' own inset.
 constexpr int kChipHeight = 26;
 constexpr int kChipMaxWidth = 138;
@@ -704,10 +704,13 @@ void PhiKioskWindow::Paint(HDC mem, const RECT&) {
   // their glyphs (lane 3 §2 — this was the fourth copy of that code).
   PaintCaptionButtons(mem);
 
-  // The address capsule: the Mac's bordered field, holding the profile chip,
-  // the domain and the two actions.
-  // The read-only address keeps NO fill and draws dim (§4): a box always
-  // means "you can type", dim text "you cannot".
+  // The read-only address is grouped with its profile and actions in the
+  // Mac's bordered capsule; the dim domain still distinguishes it from an
+  // editable omnibox.
+  if (layout.address.right > layout.address.left) {
+    FillCapsule(mem, layout.address, palette.card);
+    StrokeCapsule(mem, layout.address, palette.border, std::max(1, Scaled(1)));
+  }
 
   if (layout.profile.right > layout.profile.left) {
     FillCapsule(mem, layout.profile, palette.hover_strong);
