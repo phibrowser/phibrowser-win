@@ -58,6 +58,7 @@ class PhiTabPreview : public PhiPopover {
     // The active tab: the Mac shows title and URL only — its snapshot is
     // whatever the user is already looking at.
     bool foreground = false;
+    bool unloaded = false;
     // chrome://bookmarks and phi://bookmarks opt out of snapshots
     // (TabPreviewURLPolicy.allowsSnapshot).
     bool allow_snapshot = true;
@@ -68,6 +69,7 @@ class PhiTabPreview : public PhiPopover {
     std::wstring url_b;
     std::wstring display_domain_b;
     bool foreground_b = false;
+    bool unloaded_b = false;
     // The split's own layout: side-by-side panes (the wire's "vertical") or
     // one above the other ("horizontal").
     bool stacked = false;
@@ -139,7 +141,7 @@ class PhiTabPreview : public PhiPopover {
   // A title (capped at two lines) plus its URL line, at `width`.
   int TextBlockHeight(const std::wstring& title,
                       const std::wstring& url,
-                      int width);
+                      int width, bool unloaded);
   // One pane of the card: its snapshot band (or a placeholder) over the
   // title and URL. `image_height` of 0 draws text only.
   void DrawPane(HDC dc,
@@ -150,7 +152,7 @@ class PhiTabPreview : public PhiPopover {
                 int shot_height,
                 const std::wstring& title,
                 const std::wstring& url,
-                const PhiPalette& palette);
+                bool unloaded, const PhiPalette& palette);
   // The card's size for the resolved content, and where it lands off the
   // anchor — the Mac's CustomTooltipGeometry, flipping to the other side
   // and clamping into the work area with the same 4pt margin. The flip and
