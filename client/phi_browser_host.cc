@@ -617,6 +617,12 @@ void PhiBrowserHost::OnTargetURLChanged(BrowserId browser,
   if (browser != spaces_.active()) {
     return;  // A hidden Space's page; its bubble would lie about this one.
   }
+  if (!url.empty()) {
+    POINT point = {};
+    ::GetCursorPos(&point);
+    ::ScreenToClient(shell_hwnd(), &point);
+    status_content_ = shell_->BrowserHostStatusRect(point);
+  }
   if (url.empty() && status_bubble_ && !status_url_.empty()) {
     status_hide_pending_ = true;
     status_hide_deadline_ = ::GetTickCount64() + kStatusHideDelayMs;
@@ -630,7 +636,7 @@ void PhiBrowserHost::OnTargetURLChanged(BrowserId browser,
 void PhiBrowserHost::SetStatusUrl(const std::wstring& url) {
   if (status_bubble_) ::KillTimer(status_bubble_, kStatusHideTimer);
   status_hide_pending_ = false;
-  if (url == status_url_) {
+  if (url.empty() && url == status_url_) {
     return;
   }
   status_url_ = url;
@@ -692,11 +698,17 @@ void PhiBrowserHost::LayoutStatusBubble(POINT pointer, bool force) {
   if (!status_bubble_ || status_url_.empty() || !shell) {
     return;
   }
-  const RECT content = shell_->BrowserHostContentRect();
-  const int height = std::max(Scaled(24), status_text_height_ + Scaled(8));
+  const RECT content = ::IsRectEmpty(&status_content_)
+                           ? shell_->BrowserHostContentRect() : status_content_;
+  if (::IsRectEmpty(&content)) {
+    ::ShowWindow(status_bubble_, SW_HIDE);
+    return;
+  }
+  const int height = std::min<int>(content.bottom - content.top,
+      std::max(Scaled(24), status_text_height_ + Scaled(8)));
   // At most half the content width (the Mac StatusURLView's cap).
-  const int max_width = std::max<int>(
-      Scaled(60), (content.right - content.left) / 2);
+  const int max_width = std::min<int>(content.right - content.left,
+      std::max<int>(Scaled(60), (content.right - content.left) / 2));
   const int preferred =
       std::min<int>(status_text_width_ + Scaled(24), max_width);
   // Out of the pointer's way, as the Mac's StatusURLView.placement: while the

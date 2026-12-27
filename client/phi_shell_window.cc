@@ -3227,6 +3227,16 @@ RECT PhiShellWindow::BrowserHostContentRect() {
   return ComputeWindowLayout().content;
 }
 
+RECT PhiShellWindow::BrowserHostStatusRect(POINT point) {
+  const RECT content = ComputeWindowLayout().content;
+  for (const NativePane& pane : NativePagesSplitPanes()) {
+    RECT clipped = {};
+    if (::IntersectRect(&clipped, &pane.rect, &content) &&
+        ::PtInRect(&clipped, point)) return clipped;
+  }
+  return content;
+}
+
 RECT PhiShellWindow::BrowserHostClientRect() {
   return ComputeWindowLayout().client;
 }

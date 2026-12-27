@@ -2893,6 +2893,7 @@ class PhiShellWindow : public PhiHitSource,
   int BrowserHostScaled(int design_units) const override;
   PhiPalette BrowserHostPalette() const override;
   RECT BrowserHostContentRect() override;
+  RECT BrowserHostStatusRect(POINT point) override;
   RECT BrowserHostClientRect() override;
   HFONT BrowserHostStatusFont() const override;
   phi_framework::PhiFramework* BrowserHostFramework() const override;
