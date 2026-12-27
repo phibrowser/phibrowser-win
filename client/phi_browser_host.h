@@ -483,6 +483,7 @@ class PhiBrowserHost {
   HWND status_bubble_ = nullptr;
   std::wstring status_url_;
   int status_text_width_ = 0;  // status_url_ in the status font, px.
+  int status_text_height_ = 0;
   // Where the bubble was last committed (shell client px), and whether that
   // was the bottom-right, out of the pointer's way.
   RECT status_rect_ = {};

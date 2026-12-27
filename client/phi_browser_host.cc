@@ -651,6 +651,7 @@ void PhiBrowserHost::SetStatusUrl(const std::wstring& url) {
     ::ReleaseDC(shell, dc);
   }
   status_text_width_ = text.cx;
+  status_text_height_ = text.cy;
   // The page reports the link under the pointer, so the pointer is over
   // this shell now.
   POINT pointer = {};
@@ -665,7 +666,7 @@ void PhiBrowserHost::LayoutStatusBubble(POINT pointer, bool force) {
     return;
   }
   const RECT content = shell_->BrowserHostContentRect();
-  const int height = Scaled(24);
+  const int height = std::max(Scaled(24), status_text_height_ + Scaled(8));
   // At most half the content width (the Mac StatusURLView's cap).
   const int max_width = std::max<int>(
       Scaled(60), (content.right - content.left) / 2);
@@ -789,7 +790,7 @@ void PhiBrowserHost::PaintStatusBubble(HWND bubble, HDC dc) {
   const RECT outline = status_trailing_
                            ? RECT{0, 0, rc.right + 2 * r, rc.bottom + 2 * r}
                            : RECT{-2 * r, 0, rc.right, rc.bottom + 2 * r};
-  PhiStrokeRoundRectAA(dc, outline, r, palette.border, 1);
+  PhiStrokeRoundRectAA(dc, outline, r, palette.border, std::max(1, Scaled(1)));
   RECT text = rc;
   text.left += Scaled(status_trailing_ ? 12 : 10);
   text.right -= Scaled(status_trailing_ ? 10 : 12);
