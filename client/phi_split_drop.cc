@@ -272,12 +272,14 @@ class Tiles : public PhiPanel {
         AddRoundedPath(&path, fly, static_cast<Gdiplus::REAL>(Scaled(kFlyoutRadius)));
         Gdiplus::SolidBrush fill(Blend(palette.flyout, 0.97));
         graphics.FillPath(&fill, &path);
-        Gdiplus::Pen stroke(Blend(palette.stroke_strong, 1.0), 1.0f);
+        Gdiplus::Pen stroke(Blend(palette.stroke_strong, 1.0),
+                            static_cast<Gdiplus::REAL>(std::max(1, Scaled(1))));
         graphics.DrawPath(&stroke, &path);
         // The divider before the New window tile.
         const Gdiplus::REAL dx =
             static_cast<Gdiplus::REAL>(tiles[4].left - Scaled(kTileGap) / 2);
-        Gdiplus::Pen divider(Blend(palette.separator, 1.0), 1.0f);
+        Gdiplus::Pen divider(Blend(palette.separator, 1.0),
+                             static_cast<Gdiplus::REAL>(std::max(1, Scaled(1))));
         graphics.DrawLine(&divider, dx, fly.Y + Scaled(kFlyoutPad),
                           dx, fly.GetBottom() - Scaled(kFlyoutPad));
       }
@@ -321,7 +323,8 @@ class Tiles : public PhiPanel {
     if (active) {
       Gdiplus::SolidBrush fill(Blend(palette.accent, 0.16));
       graphics->FillPath(&fill, &path);
-      Gdiplus::Pen ring(Blend(palette.accent, 1.0), 1.0f);
+      Gdiplus::Pen ring(Blend(palette.accent, 1.0),
+                        static_cast<Gdiplus::REAL>(std::max(1, Scaled(1))));
       graphics->DrawPath(&ring, &path);
     }
     const COLORREF ink = active ? palette.accent : palette.label_dim;
@@ -331,7 +334,8 @@ class Tiles : public PhiPanel {
     const Gdiplus::RectF frame(
         rc.X + (rc.Width - fw) / 2, rc.Y + (rc.Height - fh) / 2,
         static_cast<Gdiplus::REAL>(fw), static_cast<Gdiplus::REAL>(fh));
-    Gdiplus::Pen pen(Blend(ink, 1.0), 1.0f);
+    Gdiplus::Pen pen(Blend(ink, 1.0),
+                     static_cast<Gdiplus::REAL>(std::max(1, Scaled(1))));
     Gdiplus::SolidBrush half(Blend(ink, active ? 0.9 : 0.5));
     if (slot == 4) {
       // New window: the frame with a caption bar.
