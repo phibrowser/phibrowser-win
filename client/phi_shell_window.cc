@@ -10520,8 +10520,7 @@ std::vector<PhiMenuChoice> PhiShellWindow::SpaceSwitcherChoices() const {
                        ? std::wstring(PhiStr(
                              "spaces.builtIn.incognito.singleSpaceName"))
                        : profile_name(space.profile_id)) +
-                  L"  \u00B7  " + std::to_wstring(tabs) +
-                  (tabs == 1 ? L" tab" : L" tabs");
+                  L"  \u00B7  " + PhiStrN("tabs.tabGroup.memberCount", tabs);
     if (ordinal <= 9) {
       choice.shortcut = L"Ctrl+" + std::to_wstring(ordinal);
     }
@@ -12444,7 +12443,7 @@ void PhiShellWindow::ShowSpaceSwitcherMenu(POINT pt, bool overflow) {
       const int tabs = SpacesTabCount(pip.space_id);
       choice.hint = std::wstring(status) + L"  \u00B7  " +
                     base::UTF8ToWide(pip.profile_id) + L"  \u00B7  " +
-                    std::to_wstring(tabs) + (tabs == 1 ? L" tab" : L" tabs");
+                    PhiStrN("tabs.tabGroup.memberCount", tabs);
       const int position = static_cast<int>(spaces.size()) +
                            static_cast<int>(agents.size()) + 1;
       if (position <= 9) {
