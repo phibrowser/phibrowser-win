@@ -5826,7 +5826,7 @@ void PhiSidebarView::PaintBand(HDC dc,
     PhiFillEllipseAA(dc,
                      {cx - Scaled(4), mid - Scaled(4), cx + Scaled(4),
                       mid + Scaled(4)},
-                     gh.color);
+                     PhiGroupDisplayColor(gh.color, palette.dark));
     ::SetTextColor(dc, kLabel);
     RECT title_rc = {cx + Scaled(5) + Scaled(6), gh.bounds.top,
                      gh.bounds.right - Scaled(6), gh.bounds.bottom};
@@ -6189,7 +6189,8 @@ void PhiSidebarView::PaintBand(HDC dc,
     // this path in a group's colour). With a page margin the shell's card
     // frame already runs along that edge, so only the tab's own outline is
     // added there.
-    const int line_y = layout.tabs_top + Scaled(kHTabHeight) - 1;
+    const int line_width = std::max(1, Scaled(1));
+    const int line_y = layout.tabs_top + Scaled(kHTabHeight) - line_width;
     RECT active_bounds = {};
     bool has_active = false;
     for (size_t t = 0; t < tabs_.size(); ++t) {
@@ -6210,7 +6211,7 @@ void PhiSidebarView::PaintBand(HDC dc,
     HBRUSH ink = ::CreateSolidBrush(palette.border);
     const auto line = [&](LONG from, LONG to) {
       if (to > from) {
-        RECT r = {from, line_y, to, line_y + 1};
+        RECT r = {from, line_y, to, line_y + line_width};
         ::FillRect(dc, &r, ink);
       }
     };
@@ -6227,10 +6228,10 @@ void PhiSidebarView::PaintBand(HDC dc,
       const int radius = Scaled(kHTabCornerRadius);
       const int save = ::SaveDC(dc);
       ::IntersectClipRect(dc, active_bounds.left - 1, active_bounds.top - 1,
-                          active_bounds.right + 1, line_y + 1);
+                          active_bounds.right + line_width, line_y + line_width);
       RECT outline = active_bounds;
       outline.bottom += radius;
-      PhiStrokeRoundRectAA(dc, outline, radius, palette.border, 1);
+      PhiStrokeRoundRectAA(dc, outline, radius, palette.border, line_width);
       ::RestoreDC(dc, save);
     }
   }
@@ -6335,11 +6336,13 @@ void PhiSidebarView::PaintStripGroups(HDC dc,
   // its top-rounded shape, cut off at the strip's bottom edge so its sides
   // run straight into the line.
   const auto paint_underline = [&](const GroupHeader& gh) {
-    const int line_y = strip_bottom - 1;
+    const COLORREF group_color = PhiGroupDisplayColor(gh.color, palette.dark);
+    const int line_width = std::max(1, Scaled(1));
+    const int line_y = strip_bottom - line_width;
     const int inset = Scaled(kChipUnderlineInset);
     const int left = static_cast<int>(gh.container.left) + inset;
     const int right = static_cast<int>(gh.container.right) - inset;
-    HBRUSH ink = ::CreateSolidBrush(gh.color);
+    HBRUSH ink = ::CreateSolidBrush(group_color);
     // The active member's outline, where it is painted — not while it is
     // the tab being dragged (the line runs straight under the gap).
     RECT active_bounds = {};
@@ -6359,7 +6362,7 @@ void PhiSidebarView::PaintStripGroups(HDC dc,
     }
     const auto line = [&](int from, int to) {
       if (to > from) {
-        RECT r = {from, line_y, to, line_y + 1};
+        RECT r = {from, line_y, to, line_y + line_width};
         ::FillRect(dc, &r, ink);
       }
     };
@@ -6368,10 +6371,10 @@ void PhiSidebarView::PaintStripGroups(HDC dc,
       line(static_cast<int>(active_bounds.right), right);
       const int save = ::SaveDC(dc);
       ::IntersectClipRect(dc, active_bounds.left - 1, active_bounds.top - 1,
-                          active_bounds.right + 1, line_y + 1);
+                          active_bounds.right + line_width, line_y + line_width);
       RECT outline = active_bounds;
       outline.bottom += radius;
-      PhiStrokeRoundRectAA(dc, outline, radius, gh.color, 1);
+      PhiStrokeRoundRectAA(dc, outline, radius, group_color, line_width);
       ::RestoreDC(dc, save);
     } else {
       line(left, right);
@@ -6393,6 +6396,7 @@ void PhiSidebarView::PaintStripGroups(HDC dc,
       continue;
     }
     GroupHeader gh = header;
+    gh.color = PhiGroupDisplayColor(gh.color, palette.dark);
     if (drag_active) {
       const SlideVec slide =
           RowSlide(SidebarKey::Group(gh.id).ToString());
