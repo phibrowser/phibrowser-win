@@ -1081,6 +1081,7 @@ PhiMenuSpec PhiBuildSiteMenu(const PhiSiteMenuInputs& in) {
     PhiMenuItem blocking = PhiMenuItem::Command(
         "site.contentBlocking",
         PhiStr("browser.addressBarMenu.contentBlocking.toggle"));
+    blocking.glyph = fluent::kShield;
     blocking.checked = in.content_blocking_on;
     items.push_back(std::move(blocking));
   }
