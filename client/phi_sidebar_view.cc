@@ -5746,10 +5746,28 @@ void PhiSidebarView::PaintBand(HDC dc,
     const int mid = (row.top + row.bottom) / 2;
     const RECT icon = {row.left + Scaled(6), mid - Scaled(8),
                        row.left + Scaled(6) + Scaled(16), mid + Scaled(8)};
-    PhiDrawIconGlyph(dc, icon, fluent::kAdd, Scaled(16), palette.label);
+    // A DWM backdrop is composed after this DC is painted, so its final
+    // background cannot be sampled here. Preserve the normal readable ink.
+    const bool backdrop = shell_->SidebarOwner() &&
+                          shell_->SidebarOwner()->sidebar_backdrop_enabled();
+    COLORREF new_tab_ink = PhiHighContrastActive() || backdrop
+                                ? palette.label : palette.label_tertiary;
+    // For opaque sidebars, keep the enabled action readable against the
+    // surface actually painted under the row.
+    const COLORREF ground = ::GetPixel(dc, row.left + Scaled(2), mid);
+    if (ground == CLR_INVALID) new_tab_ink = palette.label;
+    if (!PhiHighContrastActive() && !backdrop && ground != CLR_INVALID &&
+        PhiContrastRatio(new_tab_ink, ground) < 4.5) {
+      for (int alpha = 16; alpha <= 256; alpha += 16) {
+        new_tab_ink = PhiBlend(palette.label, palette.label_tertiary,
+                               std::min(alpha, 255));
+        if (PhiContrastRatio(new_tab_ink, ground) >= 4.5) break;
+      }
+    }
+    PhiDrawIconGlyph(dc, icon, fluent::kAdd, Scaled(16), new_tab_ink);
     RECT text = row;
     text.left = icon.right + Scaled(8);
-    ::SetTextColor(dc, palette.label);
+    ::SetTextColor(dc, new_tab_ink);
     PhiDrawTextAA(dc, PhiStr("sidebar.newTabRow.title"), -1, &text,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE);
   }
