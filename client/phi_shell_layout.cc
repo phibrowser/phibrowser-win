@@ -158,7 +158,7 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     out.field_ext_shown = 0;
     if (cluster_chat) {
       const int pill_h = scaled(kPillHeight);
-      out.chat = {right - scaled(kChatWidth), mid - pill_h / 2, right,
+      out.chat = {right - scaled(in.chat_width_dip), mid - pill_h / 2, right,
                   mid + pill_h / 2};
       right = out.chat.left - scaled(kGroupGap);
     }
@@ -645,7 +645,7 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
   const auto item_width = [&](ShellBottomItem item) {
     switch (item) {
       case ShellBottomItem::kChat:
-        return scaled(kChatWidth);
+        return scaled(in.chat_width_dip);
       case ShellBottomItem::kFeedback:
         return scaled(kFeedbackPillWidth);
       default:

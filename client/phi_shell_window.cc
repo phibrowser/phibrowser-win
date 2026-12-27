@@ -950,6 +950,7 @@ ShellLayoutInputs PhiShellWindow::CurrentLayoutInputs(bool include_floating) con
   in.reader_offerable = layout_reader_;
   in.ai_enabled = kPhiAiEnabled;
   in.chat_button = SidecarChatAvailable();
+  in.chat_width_dip = chat_width_dip_;
   if (services_.prefs) {
     in.header_sidebar = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderSidebar);
     in.header_search = services_.prefs->BottomBarShows(PhiBottomButton::kHeaderSearch);
@@ -1019,6 +1020,23 @@ void PhiShellWindow::RefreshLayoutInputs() {
   }
   layout_bookmark_bar_ = BookmarkBarVisible();
   layout_reader_ = ActiveTabReaderOfferable();
+  chat_width_dip_ = kChatWidth;
+  if (shell_hwnd_ && small_font_) {
+    if (HDC dc = ::GetDC(shell_hwnd_)) {
+      HGDIOBJ previous = ::SelectObject(dc, small_font_);
+      const std::wstring label = PhiStr("sidebar.chat");
+      SIZE extent = {};
+      if (::GetTextExtentPoint32W(dc, label.c_str(),
+                                  static_cast<int>(label.size()), &extent)) {
+        const int label_dip = (static_cast<int>(extent.cx) * 96 +
+                               static_cast<int>(dpi_) - 1) /
+                              static_cast<int>(dpi_);
+        chat_width_dip_ = std::max(kChatWidth, 33 + label_dip);
+      }
+      if (previous) ::SelectObject(dc, previous);
+      ::ReleaseDC(shell_hwnd_, dc);
+    }
+  }
   // The Space chip (§5.2): 8 + icon 16 + 6 + name (≤ 120) + 4 + chevron 12
   // + 8, measured in the chip's 12/600 face.
   space_chip_dip_ = 0;
@@ -15398,7 +15416,7 @@ void PhiShellWindow::PaintChrome(HDC dc,
     RECT chat_rc = {icon_rc.right + Scaled(2), layout.chat.top,
                     layout.chat.right - Scaled(8), layout.chat.bottom};
     PhiDrawTextAA(dc, PhiStr("sidebar.chat"), -1, &chat_rc,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     if (previous_small) {
       ::SelectObject(dc, previous_small);
     }
