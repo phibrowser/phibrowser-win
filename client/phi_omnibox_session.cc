@@ -315,6 +315,7 @@ void PhiOmniboxSession::Sync(bool force) {
   // Never overwrite a half-typed URL: nav state refreshes on every paint and
   // on every framework notification.
   const bool focused = ::GetFocus() == field_;
+  UpdateFieldCue(focused);
   if (!force && focused) {
     return;
   }
@@ -337,6 +338,7 @@ void PhiOmniboxSession::SetFieldText(const std::wstring& text) {
 }
 
 void PhiOmniboxSession::OnFieldFocused() {
+  UpdateFieldCue(true);
   if (field_at_rest_) {
     field_at_rest_ = false;
     if (!RestorePageDraft(field_)) {
@@ -352,7 +354,18 @@ void PhiOmniboxSession::OnFieldBlurred() {
   if (TextOf(field_) == PhiOmniboxBrandUrl(nav_url_)) {
     Sync(/*force=*/false);
   }
+  UpdateFieldCue(false);
   FocusLookChanged();
+}
+
+void PhiOmniboxSession::UpdateFieldCue(bool focused) {
+  if (!field_ || keyword_field_ == field_ || composing_field_ == field_) {
+    return;
+  }
+  const wchar_t* cue = nav_is_ntp_ && !focused
+                           ? L""
+                           : PhiStr("addressBar.configuration.defaultPlaceholder");
+  ::SendMessageW(field_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(cue));
 }
 
 void PhiOmniboxSession::FocusLookChanged() {
@@ -718,7 +731,9 @@ void PhiOmniboxSession::OnFloatingDestroyed(PhiFloatingOmnibox* card) {
 }
 
 PhiPalette PhiOmniboxSession::CardPalette() const {
-  return shell_->OmniboxPalette();
+  PhiPalette palette = PhiFlyoutPalette(shell_->OmniboxPalette());
+  palette.card = palette.flyout;
+  return palette;
 }
 
 void PhiOmniboxSession::FinishCommit() {
@@ -943,6 +958,7 @@ void PhiOmniboxSession::RebuildNavState(
   nav_tab_ = tab;
   nav_peek_ = peek;
   nav_url_.clear();
+  nav_is_ntp_ = nav && PhiOmniboxHidesUrl(nav->url);
   can_go_back_ = can_go_forward_ = nav_loading_ = false;
   if (nav) {
     // The NTP shows the PLACEHOLDER, not its chrome:// url (the Mac's
@@ -1377,7 +1393,7 @@ void PhiOmniboxSession::ShowPopup() {
     return;
   }
   // DWM's hairline follows the palette (a Space or theme switch moves it).
-  const COLORREF border = shell_->OmniboxPalette().border;
+  const COLORREF border = CardPalette().border;
   ::DwmSetWindowAttribute(popup_, DWMWA_BORDER_COLOR, &border, sizeof(border));
   const int height = PhiOmniboxPopupHeight(static_cast<int>(rows_.size()),
                                            Scaled(kRowHeight),
@@ -1385,22 +1401,32 @@ void PhiOmniboxSession::ShowPopup() {
   RECT anchor = {};
   int left = 0;
   int width = 0;
+  int gap = Scaled(6);
   if (floating_ && focused == floating_->field()) {
     // Flush under the floating card and exactly as wide.
     ::GetWindowRect(floating_->hwnd(), &anchor);
     left = anchor.left;
     width = anchor.right - anchor.left;
+    gap = 0;
   } else if (focused != field_ && shell_->OmniboxNativePageBox(&anchor)) {
     // Flush under the new-tab page's box and exactly as wide — the Mac's
     // suggestion list grows out of the box itself.
     left = anchor.left;
     width = anchor.right - anchor.left;
+  } else if (focused == field_) {
+    // Align to the painted capsule, not the inset native EDIT inside it.
+    anchor = ToRect(shell_->OmniboxCapsule().field);
+    ::MapWindowPoints(shell_->OmniboxShellWindow(), nullptr,
+                      reinterpret_cast<POINT*>(&anchor), 2);
+    left = anchor.left;
+    width = anchor.right - anchor.left;
+    gap = Scaled(4);
   } else {
     ::GetWindowRect(focused, &anchor);
     left = anchor.left - Scaled(8);
     width = std::max<int>(anchor.right - anchor.left + Scaled(16), Scaled(320));
   }
-  ::SetWindowPos(popup_, HWND_TOP, left, anchor.bottom + Scaled(6), width,
+  ::SetWindowPos(popup_, HWND_TOP, left, anchor.bottom + gap, width,
                  height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
   ::InvalidateRect(popup_, nullptr, TRUE);
 }
@@ -1626,7 +1652,7 @@ void PhiOmniboxSession::PopupClick(int x, int y) {
 void PhiOmniboxSession::PaintPopup(HWND popup, HDC dc) {
   RECT rc = {};
   ::GetClientRect(popup, &rc);
-  const PhiPalette palette = shell_->OmniboxPalette();
+  const PhiPalette palette = CardPalette();
   HBRUSH bg = ::CreateSolidBrush(palette.card);
   ::FillRect(dc, &rc, bg);
   ::DeleteObject(bg);
@@ -2379,6 +2405,9 @@ LRESULT CALLBACK PhiOmniboxSession::FieldProc(HWND hwnd,
         self->composing_field_ = nullptr;
         ::SendMessageW(hwnd, EM_SETCUEBANNER, TRUE,
                        reinterpret_cast<LPARAM>(self->composing_cue_.c_str()));
+        if (hwnd == self->field_) {
+          self->UpdateFieldCue(::GetFocus() == hwnd);
+        }
       }
       break;
     case WM_KEYDOWN:

@@ -167,7 +167,7 @@ class Panel : public PhiPopover {
     field_base_proc_ = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(
         field_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&FieldProc)));
     ::SendMessageW(field_, EM_SETCUEBANNER, TRUE,
-                   reinterpret_cast<LPARAM>(L"Search tabs, bookmarks..."));
+                   reinterpret_cast<LPARAM>(PhiStr("searchTabs.searchTabsBookmarks")));
     empty_message_ = ::CreateWindowExW(
         0, L"STATIC", PhiStr("searchTabs.noMatches"),
         WS_CHILD | SS_CENTER, Scaled(kPad), Scaled(120),
@@ -461,7 +461,7 @@ class Panel : public PhiPopover {
     rows_.clear();
     selected_ = -1;
     if (!query.empty()) {
-      AppendSection(L"Groups", groups_, query);
+      AppendSection(PhiStr("searchTabs.section.groups"), groups_, query);
     }
     std::vector<Row> ranked = open_tabs_;
     if (query.find(L"://") != std::wstring::npos) {
@@ -473,10 +473,10 @@ class Panel : public PhiPopover {
         return rank(a) < rank(b);
       });
     }
-    AppendSection(L"Open Tabs", ranked, query, all_open_);
-    AppendSection(L"Pinned Tabs", pinned_, query);
-    AppendSection(L"Bookmarks", bookmarks_, query);
-    AppendSection(L"Recently Closed", recently_closed_, query);
+    AppendSection(PhiStr("searchTabs.section.openTabs"), ranked, query, all_open_);
+    AppendSection(PhiStr("searchTabs.section.pinnedTabs"), pinned_, query);
+    AppendSection(PhiStr("searchTabs.section.bookmarks"), bookmarks_, query);
+    AppendSection(PhiStr("searchTabs.section.recentlyClosed"), recently_closed_, query);
     // Arm the first openable row, the Mac's default selection.
     for (size_t i = 0; i < rows_.size(); ++i) {
       if (rows_[i].kind != Row::Kind::kHeader) {
