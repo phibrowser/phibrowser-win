@@ -6061,7 +6061,7 @@ void PhiSidebarView::PaintBand(HDC dc,
           ::SelectObject(dc, previous_glyph_font);
         }
       }
-      ::SetTextColor(dc, dormant ? row_palette.label_dim : row_palette.label);
+      ::SetTextColor(dc, row_palette.label);
       RECT title_rc = {slot.right + Scaled(8), pill.top, right - Scaled(4),
                        pill.bottom};
       // The speaker button: the wave while it plays, the slash once muted.
