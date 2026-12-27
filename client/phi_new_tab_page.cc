@@ -448,14 +448,21 @@ void PhiNewTabPage::Paint(HDC dc, const RECT&) {
     // three-colour Space grades it top to bottom, as the page's fixed
     // background does).
     const int height = std::max<LONG>(1, rc.bottom - rc.top);
-    for (int y = rc.top; y < rc.bottom; y += 4) {
+    HBRUSH band = nullptr;
+    COLORREF band_color = CLR_INVALID;
+    for (int y = rc.top; y < rc.bottom; ++y) {
       const double position =
-          std::clamp((y - rc.top + 2.0) / height, 0.0, 1.0);
-      HBRUSH band = ::CreateSolidBrush(SidecarSurfaceAt(palette, position));
-      RECT row = {rc.left, y, rc.right, std::min<LONG>(rc.bottom, y + 4)};
-      ::FillRect(dc, &row, band);
-      ::DeleteObject(band);
+          std::clamp((y - rc.top + 0.5) / height, 0.0, 1.0);
+      const COLORREF color = SidecarSurfaceAt(palette, position);
+      if (!band || color != band_color) {
+        if (band) ::DeleteObject(band);
+        band = ::CreateSolidBrush(color);
+        band_color = color;
+      }
+      RECT row = {rc.left, y, rc.right, y + 1};
+      if (band) ::FillRect(dc, &row, band);
     }
+    if (band) ::DeleteObject(band);
     return;
   }
   // contentOverlayBackground: the card's own ground, white in light mode.
