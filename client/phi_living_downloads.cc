@@ -55,10 +55,6 @@ constexpr wchar_t kGlyphRetry = 0xE72C;
 constexpr wchar_t kGlyphKeep = 0xE73E;
 constexpr wchar_t kGlyphDiscard = 0xE74D;
 
-// The Mac's orange for a paused ring and a warning, its red for a block.
-constexpr PhiColor kOrange = PhiRgb(0xF0, 0x8A, 0x00);
-constexpr PhiColor kRed = PhiRgb(0xE0, 0x3E, 0x36);
-
 enum HitKey { kHitBody = 1, kHitAction = 100 };
 
 struct CardAction {
@@ -346,8 +342,8 @@ class PhiLivingDownloadCard : public PhiPopover {
     if (row_.danger != "normal") {
       const char* key = PhiDownloadStatusKey(row_);
       ::SetTextColor(dc, row_.danger == "warning" || row_.danger == "scanning"
-                             ? kOrange
-                             : kRed);
+                             ? p.warning
+                             : p.error);
       ::DrawTextW(dc, key ? PhiStr(key) : L"", -1, &sub,
                   DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS |
                       DT_NOPREFIX);
@@ -493,7 +489,7 @@ class PhiLivingDownloadCard : public PhiPopover {
 
   void PaintRing(HDC dc, const RECT& box, bool hot) {
     const PhiPalette& p = palette();
-    const PhiColor ink = row_.paused ? kOrange : p.accent;
+    const PhiColor ink = row_.paused ? p.warning : p.accent;
     const int size = box.right - box.left;
     const double line = kRingLine * dpi() / 96.0;
     if (hot) {
