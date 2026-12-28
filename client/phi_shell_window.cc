@@ -5895,7 +5895,7 @@ void PhiShellWindow::UpdateLiftRow(bool alt_down) {
 bool PhiShellWindow::BandOnShell() const {
   // The floating panel's events and paint run under floating_layout_, and
   // the band is theirs then; the collapsed shell's own turns see no band.
-  return !sidebar_collapsed_ || floating_layout_;
+  return ShellBandOnShell(layout_mode_, sidebar_collapsed_, floating_layout_);
 }
 
 void PhiShellWindow::ClearHover() {
