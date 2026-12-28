@@ -28,6 +28,15 @@ namespace phi_client {
 //   kComfortable  horizontal tabs — the traditional stacked layout, no sidebar
 enum class PhiLayoutMode { kPerformance, kBalanced, kComfortable };
 
+// Comfortable always owns the horizontal strip, even when the vertical
+// sidebar was previously collapsed. A floating panel owns the vertical band
+// during its own paint and input turns.
+constexpr bool ShellBandOnShell(PhiLayoutMode mode, bool sidebar_collapsed,
+                                bool floating_layout) {
+  return mode == PhiLayoutMode::kComfortable || !sidebar_collapsed ||
+         floating_layout;
+}
+
 // Wire names, matching the Mac enum's raw values so the two clients can share
 // a stored setting: "performance", "balanced", "comfortable".
 const char* PhiLayoutModeName(PhiLayoutMode mode);
