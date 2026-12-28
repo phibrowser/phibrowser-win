@@ -1,3 +1,47 @@
+## Upstream Windows host package (2026-12-28)
+
+The Windows verifier now supports an explicit windows-host-v1 pin for
+a clean core distribution. The production package switch remains pending
+review of phi-data-core's feature/windows-migration-export into main.
+The checked-in experimental package pin stays unchanged. No package
+metadata enables the browser writer switch.
+
+After core review, build from the exact accepted revision with
+`python scripts/build_windows_library.py OUTPUT` and run
+`python scripts/test_windows_manifest.py OUTPUT`. Use a fresh directory.
+Verify the artifact provenance before recording the manifest digest.
+Copy phi_core.h, phi_windows_import.h, phi_windows_guest.h and
+phi_host.proto into third_party/phi_data_core together. A proposed
+data-core-windows-package.lock.json needs the following four fields.
+
+* `package_format` set to `windows-host-v1`
+* `core_revision` set to the accepted 40-character commit ID
+* `manifest_sha256` set to the SHA-256 of the reviewed manifest.json
+* `cutover_enabled` set to false
+
+Use `python test/data_core/host_package_test.py OUTPUT REVISION` and
+`python build-client.py --data-core-package OUTPUT`. The verifier
+requires the pinned revision and manifest digest, the x64 MSVC static CRT
+target, the complete artifact inventory, ABI 1.70, schemas 1 and 13, and
+Windows import, guest merge and visit ABI 1. Missing or changed contracts
+block linkage. Browser migration readiness remains independently gated.
+
+The local test used f5ac82e59f95a39e7dc155829fc75bc67dbfabe3 and the
+installed Rust 1.97.1 cross toolchain. Rust 1.96.0 from rust-toolchain.toml
+was unavailable locally. Rebuild after publication because the Git revision
+will change. The isolated client checkout used a temporary pin and the new
+headers. All 25 filtered Rust tests, 11 negative core package checks,
+12 negative client checks, existing candidate checks, x64 release linkage
+and tools/release-gate.py passed. The XML feed check reported canary.
+Evidence is under out/data-core-migration/production-package.
+
+On gmk the linked release DLL and offline seeder used the new library.
+The release command exported two synthetic accounts to separate folders.
+The published older browser opened both, preserved their divergent
+settings clocks and retained the selected sibling's edited rows. The
+machine lock was released. See hostpackage1.log. This run did not enable
+automatic production cutover, real authentication or online rollback.
+
 ## Selected-account recovery in the linked Windows client (2026-12-28)
 
 The pinned release DLL now supports a separate offline copy of the
