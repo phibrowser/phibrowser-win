@@ -1,0 +1,66 @@
+$ErrorActionPreference='Stop'
+$r='ROOT'
+$p=$null
+$stage='preflight'
+$report='FAIL preflight'
+try {
+ if($r -notmatch '^C:\\phi-cu-general-rejoin-legacy[a-z0-9]+$' -or
+   (Get-Content C:\phi-agent-lock.txt -Raw).Trim() -ne 'OWNER' -or
+   !(Test-Path "$r\synthetic_user\user.data-core-rejoin\hold.json") -or
+   !(Test-Path "$r\synthetic_second\user.data-core-rejoin\hold.json")){throw 'scope'}
+ $hash=@{}
+ foreach($id in 'user','second'){
+  $data="$r\synthetic_$id\user"
+  if(Test-Path "$data\PhiAuth.dat"){throw 'prior login'}
+  $hash[$id]=(Get-FileHash "$data\PhiSyncSidecars.json").Hash
+ }
+ $env:TEMP=$r;$env:TMP=$r
+ $env:PHI_ACCESS_TOKEN=$null
+ Add-Type -AssemblyName System.Security
+ function Test-ExclusiveRead($file) {
+  try {$h=[IO.File]::Open($file,'Open','Read','None');$h.Dispose();return $true}
+  catch [IO.IOException] {return $false}
+ }
+ $round=0
+ foreach($alias in 'user','second','user','second'){
+  $round++
+  $stage="preflight $round"
+  $u="$r\synthetic_$alias\user"
+  $base="$u\Phi\users"
+  $active="$base\synthetic_$alias\localDB\LocalStore.sqlite"
+  $other=if($alias -eq 'user'){'second'}else{'user'}
+  $sibling="$base\synthetic_$other\localDB\LocalStore.sqlite"
+  if(!(Test-ExclusiveRead $active) -or (Test-Path "$base\synthetic_$other")){throw 'busy'}
+  foreach($a in @($alias)){
+   $marker=Get-Content "$base\synthetic_$a\sync\marker.json" -Raw|ConvertFrom-Json
+   if(!$marker.requiresReconfiguration -or ($round -le 2 -and (Test-Path "$base\synthetic_$a\sync\device_key.dat"))){throw 'latch'}
+  }
+  $plain=[Text.Encoding]::UTF8.GetBytes((@{refreshToken='';reauthRequired=$true;user=@{sub="synthetic|$alias";name='Offline fixture'}}|ConvertTo-Json))
+  [IO.File]::WriteAllBytes("$u\PhiAuth.dat",[Security.Cryptography.ProtectedData]::Protect($plain,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))
+  $stage="launch $round"
+  $p=Start-Process "$r\app\Phi.exe" -ArgumentList @("--user-data-dir=$u","--no-first-run","--disable-background-networking","--disable-component-update","--enable-logging","--log-file=$r\browser$round.log") -PassThru
+  $end=(Get-Date).AddSeconds(35)
+  do {Start-Sleep -Milliseconds 500;$p.Refresh()}while(!$p.HasExited -and !$p.MainWindowHandle -and (Get-Date) -lt $end)
+  if($p.HasExited -or !$p.MainWindowHandle){throw 'no window'}
+  Start-Sleep -Seconds 4
+  $stage="active store $round"
+  if(!$p.Responding -or (Test-ExclusiveRead $active) -or (Test-Path "$base\synthetic_$other")){throw 'mount'}
+  $stage="shutdown $round"
+  if(!$p.CloseMainWindow() -or !$p.WaitForExit(15000) -or $p.ExitCode -ne 0){throw 'exit'}
+  if(!(Test-ExclusiveRead $active)){throw 'still mounted'}
+  $stage="metadata $round"
+  foreach($id in 'user','second'){
+   $dir="$r\synthetic_$id\user"
+   if((Get-FileHash "$dir\PhiSyncSidecars.json").Hash -ne $hash[$id]){throw 'metadata drift'}
+  }
+  $stage="marker $round"
+  if(!(Get-Content "$base\synthetic_$alias\sync\marker.json" -Raw|ConvertFrom-Json).requiresReconfiguration){throw 'lost latch'}
+  if(Test-Path "$base\synthetic_$alias\sync\device_key.dat"){[IO.File]::AppendAllText("$r\rounds.txt","Fresh local identity present $round`r`n")}
+  [IO.File]::AppendAllText("$r\rounds.txt","PASS $round mounted $alias, sibling absent, both metadata hashes unchanged, clean exit, sync held`r`n")
+ }
+ $report='PASS four visible offline launches and selected database handles'
+} catch {$report="FAIL $stage"}
+finally {
+ if($p -and !$p.HasExited){Stop-Process -Id $p.Id}
+ [IO.File]::WriteAllText("$r\reportTAG.txt",$report)
+}

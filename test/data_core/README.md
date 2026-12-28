@@ -129,8 +129,8 @@ sidecars, and a staged unpublished edit retaining its stamp.
 
 ## Windows import extension and owning browser worker (continuation)
 
-Use the current `data-core-windows-isolated-read.lock.json` and its package
-`out/data-core-migration/windows-preview-isolated-read`. Earlier candidates are
+Use the current `data-core-windows-handoff.lock.json` and its package
+`out/data-core-migration/windows-preview-handoff`. Earlier candidates are
 preserved evidence, not cutover-approved packages. The extension header is
 `third_party/phi_data_core/phi_windows_import.h`; its ABI version 1 is separate
 from the core's 1.70 wire ABI. Shipping validation flags remain false.
@@ -140,7 +140,7 @@ Build the real Windows host tests (from the repository root):
 ```sh
 python3 test/data_core/build_native_hosts.py \
   --clang /path/to/clang-cl --winsysroot /path/to/windows-sdk-root \
-  --package out/data-core-migration/windows-preview-isolated-read \
+  --package out/data-core-migration/windows-preview-handoff \
   --generated out/data-core-migration/data_core_generated \
   --out out/data-core-migration/native-final
 python3 test/data_core/make_signed_in_fixture.py \
@@ -321,3 +321,117 @@ UTF-8 inventory, refusal semantics, duplicate IDs, case comparison, excluded
 profile and reserved names. `legacy_sync_reader_test` uses the real legacy
 Windows wire and crypto implementations on downloaded core ciphertext; it must
 not be described as a full older-browser online rollback test.
+
+### Mixed guest transfer and two-account remount
+
+Use the guest candidate pin above. Build `--test guest_merge_win_test` and
+`--test browser_host_test` with `build_native_hosts.py`. Use separate new
+directories beginning with `C:\phi-cu-general-rejoin-` on a locked test
+machine. Never use installed user data. Keep the machine lock until exit.
+
+* Extract `guest-mixed-v13.zip` in the first directory. Pass that directory
+  to `guest_merge_win_test.exe`. The four synthetic SQLite files are the
+  guest and destination stores from the Rust mixed-tree test immediately
+  before inspection. The archive SHA-256 is
+  `3865eba2231bd724d5ce329660341145bbdf9b37a015b45dccef7bf85c615e2e`.
+  The executable verifies writer exclusion, backup, account mismatch and
+  receipt recovery. It leaves the guest intact.
+* Generate the second archive with `make_signed_in_fixture.py --two-accounts`
+  and the usual `--core` and `--out` arguments. Extract it into the second
+  directory. Run `browser_host_test.exe <directory> remount`. This uses
+  two synthetic identities, a single sealed device backup, four generations
+  and no service. The host verifies the untouched sibling against the backup before
+  activating it on its first mount. The host must see distinct edits
+  after each switch and reject every prior-generation view.
+
+These are native host tests. Neither test drives browser sign-in or authorizes
+opening the production migration gate.
+
+### Interactive handoff on a locked Windows test machine
+
+Use the candidate above, the v20 framework and a private app copy built
+with both `--dev-hooks` and `--data-core-synthetic-test`. The release
+client omits the witness timer. Generate fixtures with
+`make_signed_in_fixture.py --interactive --core <core> --out <new-path>`.
+This creates the two-account ZIP and a separate `-guest.zip` overlay.
+
+1. Under an exclusive machine lock named `shipping-rollback-TAG`, use a
+   fresh `C:\phi-cu-core-integration-TAG` root. Use an alphanumeric tag.
+   Put the app in `shipping-rollback-TAG\app` beneath the root.
+2. Extract the first ZIP at the root. In the interactive user's DPAPI
+   CurrentUser context protect two UTF-8 JSON documents with empty refreshToken,
+   reauthRequired true and user.sub set to `synthetic|user` and
+   `synthetic|second`. Store these as A.dat and B.dat beside the app directory.
+   Copy A.dat to live\PhiAuth.dat. Create empty switch-witness and tag-witness
+   files under live. Run `browser_host_test.exe <root> switch`. Require exit 0.
+3. Move live\PhiPreferences.json to a fresh path outside live and extract
+   the guest overlay at the root. In `interactive_handoff.ps1.in` substitute
+   ROOT, REMOTE and TAG with the root, the absolute shipping-rollback-TAG
+   directory and the tag. Run under the same user's limited interactive
+   token. Require a PASS report without forced stop. Verify the original
+   guest LocalStore hash against live.data-core-guest-v1\before\payload,
+   absence of a live guest dataCore and cleared guestModeEnabled. Keep the
+   source and both backups. Release only the matching lock after exit.
+
+This tests the visible browser with local credential changes, a real
+framework tab and account-specific sidecars. It does not exercise an
+identity provider or authorize production sync or rollback.
+
+### Two-account private sync
+
+Use a new internal-only service project and empty database. Mount only
+the public JWKS directory on the fixture web server. Keep token files
+owner-readable only. Do not reuse real profiles, credentials or endpoints.
+
+* Generate both subjects with `make_isolated_auth_fixture.py <root> --dual`.
+  The signing key is ephemeral. The private fixture issues six-hour bearer
+  tokens and does not implement interactive authorization or refresh.
+* Put the existing synthetic enrolled-envelopes fixture beside the root.
+  Run `seed_enrolled_service.py <root> <private-service-IP> --dual`. Both
+  accounts use the same deterministic test-device material. They must be
+  isolated by the service account namespace.
+* Build `browser_host_test` with `--isolated-service`. Generate the device
+  fixture with `--interactive --matching-device-key`. Extract only its
+  primary ZIP under a new locked `C:\phi-cu-general-rejoin-` directory.
+  Use an exclusive loopback forward from Windows port 18089 to the new
+  private service. Supply the two restricted synthetic token files to
+  `browser_host_test.exe <directory> dual <A-file> <B-file>`. Remove the
+  temporary tokens and tunnel before releasing the lock.
+* Require four completed enrolled sync rounds and the A-B-A-B witness.
+  B is now activated automatically from the original sealed backup. A
+  mismatched requested directory must be refused. No service response,
+  token, key or recovery code belongs in the report.
+
+For a live guest writer, start with the two-account ZIP and the guest
+overlay already installed. Omit the host staging step and the initial
+PhiAuth.dat copy. Add an empty `writer-witness` file beside the other two
+markers. The template launches an unsigned guest, installs the synthetic
+session only after the window opens, checks the live writer defers migration,
+closes normally and restarts for the stopped merge. The first launch must
+not reserve a device upgrade. The synthetic timer drives the handoff
+directly from a protected session. The actual provider UI remains untested.
+
+### Visible browser with private two-account sync
+
+For this check combine the live guest writer and private sync fixtures.
+Use the generated native Chromium profile inventory, including Profile 1.
+A missing profile can allow the UI to open but prevent publication.
+Use a fresh service and an exclusive reverse loopback tunnel as above.
+The signed-in accounts need the matching synthetic DPAPI device key
+in each account's sync directory before the first backup.
+
+Create an empty `sync-witness` alongside the other synthetic markers.
+Supply A.jwt and B.jwt beside the private app directory from the disposable
+issuer only. The limited test launcher consumes both files and removes them
+before starting Phi. The synthetic-only transport chooses the matching
+subject, checks the fixture issuer and audience and accepts loopback only.
+The harness waits for both a successful sync report and matching sidecars
+for each generation. Clean up temporary files on any launch failure.
+Keep the issuer, account service and all test profiles isolated from
+production. The normal Windows two-box harness shares one identity and
+defaults to production, so it does not meet these conditions.
+
+After shutdown compare each stopped database against its own expected
+rows. For rollback use a separate full native archive under a hold.
+The legacy projection and typed settlement verifier here target account
+A only. A pass does not authorize a switch to B in the older client.

@@ -1,0 +1,958 @@
+diff --git a/crates/phi-store/src/control.rs b/crates/phi-store/src/control.rs
+index 9d034ad..5571a24 100644
+--- a/crates/phi-store/src/control.rs
++++ b/crates/phi-store/src/control.rs
+@@ -129,6 +129,19 @@ impl From<rusqlite::Error> for Error {
+     }
+ }
+ 
++/// Inspect a locked peer without opening a writer or creating a control file.
++pub(crate) fn inspect_locked(lock: &AccountLock, identity: &Identity) -> Result<State, Error> {
++    let path = lock.directory().join("control.sqlite");
++    validate_path(&path, false)?;
++    validate_sidecars(lock.directory(), false)?;
++    let mut reader = open(&path, true)?;
++    let tx = reader.transaction()?;
++    verify(&tx, identity)?;
++    let state = read_state(&tx)?;
++    tx.commit()?;
++    Ok(state)
++}
++
+ /// Source digest recorded when host discovery proved that the account has no
+ /// legacy source at all. It is the durable intent of an empty-account
+ /// activation; any other digest names a real legacy source, which only the
+diff --git a/crates/phi-store/src/data.rs b/crates/phi-store/src/data.rs
+index a45ae3d..43b8a70 100644
+--- a/crates/phi-store/src/data.rs
++++ b/crates/phi-store/src/data.rs
+@@ -25,6 +25,9 @@ use std::{
+ #[path = "data_tests.rs"]
+ mod tests;
+ 
++#[path = "data_guest.rs"]
++mod guest;
++
+ #[path = "data_account_deletion.rs"]
+ pub mod account_deletion;
+ #[path = "data_rollback.rs"]
+@@ -919,12 +922,22 @@ impl<'owner, 'lock> Store<'owner, 'lock> {
+         token: MountToken,
+         request: &Request,
+         date: LocalTimestamp,
++    ) -> Result<Outcome, Error> {
++        self.execute_one(token, request, date, None)
++    }
++
++    fn execute_one(
++        &mut self,
++        token: MountToken,
++        request: &Request,
++        date: LocalTimestamp,
++        guest_digest: Option<[u8; 32]>,
+     ) -> Result<Outcome, Error> {
+         self.ready(token)?;
+         if request.store != self.token.store {
+             return Err(Error::StaleSession);
+         }
+-        let digest = request.digest();
++        let digest = guest_digest.unwrap_or_else(|| request.digest());
+         if enrollment::contains(&self.db, request.operation)? {
+             return Err(Error::OperationIdConflict);
+         }
+@@ -1071,9 +1084,18 @@ impl<'owner, 'lock> Store<'owner, 'lock> {
+         self.fail(tests::Failure::Reservation)?;
+         #[cfg(test)]
+         let failure = self.failure;
+-        let tx = self
+-            .db
+-            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
++        let transaction;
++        let tx = if guest_digest.is_some() {
++            // The caller owns the outer immediate transaction.
++            if self.db.is_autocommit() {
++                return Err(Error::UnsupportedState);
++            }
++            transaction = None;
++            &self.db
++        } else {
++            transaction = Some(self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?);
++            transaction.as_deref().ok_or(Error::InvalidData)?
++        };
+         let write = (|| {
+             if header(&tx)? != (revision.get(), sequence - 1) {
+                 return Err(Error::RecoveryRequired);
+@@ -1220,7 +1242,7 @@ impl<'owner, 'lock> Store<'owner, 'lock> {
+                     }
+                     Mutation::RecordPinRepairDecision(plan) => {
+                         repairs::apply_decision(
+-                            &tx,
++                            transaction.as_ref().ok_or(Error::UnsupportedState)?,
+                             plan,
+                             request.expected_revision,
+                             outcome.revision(),
+@@ -1837,6 +1859,9 @@ impl<'owner, 'lock> Store<'owner, 'lock> {
+             }
+             Ok(())
+         })();
++        let Some(tx) = transaction else {
++            return write.map(|()| outcome);
++        };
+         if let Err(error) = write {
+             if tx.rollback().is_err() {
+                 self.fenced = true;
+diff --git a/crates/phi-store/src/data_create_tests.rs b/crates/phi-store/src/data_create_tests.rs
+index b68032e..0a98540 100644
+--- a/crates/phi-store/src/data_create_tests.rs
++++ b/crates/phi-store/src/data_create_tests.rs
+@@ -295,3 +295,57 @@ fn unavailable_profiles_and_hidden_spaces_reject_every_bookmark_mutation_without
+         assert_eq!(store.control.state().unwrap().high_water, 50);
+     }
+ }
++
++#[test]
++fn guest_plan_is_atomic_bound_and_recoverable() {
++    let fixture = Fixture::new();
++    let mut lock = locking::AccountLock::acquire(&fixture.dir).unwrap();
++    let mut control = ControlStore::open(&mut lock, &fixture.identity).unwrap();
++    let mut store = Store::open(&mut control, &fixture.path).unwrap();
++    let token = store.token();
++    let first = command(Parent::UseRoot);
++    let mut second = first.clone();
++    second.operation = OperationId::from_bytes([8; 16]);
++    second.expected_revision = Some(StoreRevision::new(1).unwrap());
++    let plan = [first, second];
++    store.db.execute_batch("CREATE TEMP TRIGGER stop_second BEFORE INSERT ON command_receipts WHEN NEW.committed_revision=2 BEGIN SELECT RAISE(ABORT,'injected'); END").unwrap();
++    assert!(store.apply_guest_plan(token, [5;32], &plan).is_err());
++    assert_eq!(header(&store.db).unwrap(),(0,1));
++    assert!(store.receipt(token,plan[0].operation).unwrap().is_none());
++    store.db.execute_batch("DROP TRIGGER stop_second").unwrap();
++    assert!(store.lookup_guest_plan(token,[5;32],&plan).unwrap().is_none());
++    let done=store.apply_guest_plan(token,[5;32],&plan).unwrap();
++    assert_eq!(done.len(),2);
++    drop(store);
++    drop(control);
++    let mut control = ControlStore::open(&mut lock, &fixture.identity).unwrap();
++    let mut store = Store::open(&mut control, &fixture.path).unwrap();
++    let token=store.token();
++    assert_eq!(store.lookup_guest_plan(token,[5;32],&plan).unwrap().as_ref(), Some(&done));
++    assert_eq!(store.apply_guest_plan(token,[5;32],&plan).unwrap(),done);
++    assert!(store.apply_guest_plan(token,[6;32],&plan).is_err());
++    assert!(store.apply_guest_plan(token,[5;32],&plan[..1]).is_err());
++    assert_eq!(header(&store.db).unwrap(),(2,3));
++}
++
++#[test]
++fn guest_default_tree_commit_preserves_source_and_regenerates_ids() {
++    use crate::windows_guest::GuestMergeSession;
++    let guest = Fixture::new_replica("default-account-id", [9; 16]);
++    guest.connection().execute_batch("DELETE FROM entity_cursors;UPDATE tab_rows SET sync_uuid=NULL").unwrap();
++    let original = guest.scan().digest();
++    let dest = Fixture::new();
++    let session = GuestMergeSession::acquire(&guest.dir,&dest.dir,"backend","account").unwrap();
++    let requests = session.default_bookmark_plan("From Guest").unwrap();
++    assert_eq!(requests.len(), 2);
++    assert!(session.resolve(&requests).unwrap().is_none());
++    let session = GuestMergeSession::acquire(&guest.dir,&dest.dir,"backend","account").unwrap();
++    let outcomes = session.commit(&requests).unwrap();
++    let reopened = GuestMergeSession::acquire(&guest.dir,&dest.dir,"backend","account").unwrap();
++    assert_eq!(reopened.resolve(&requests).unwrap().unwrap(),outcomes);
++    assert_eq!(outcomes.len(), 2);
++    let db = dest.connection();
++    let count:i64=db.query_row("SELECT count(*) FROM tab_rows c JOIN tab_rows p ON c.parent_id=p.local_id WHERE p.title='From Guest' AND c.local_id!='a' AND c.url='https://example.test/'",[],|r|r.get(0)).unwrap();
++    assert_eq!(count,1);
++    assert_eq!(guest.scan().digest(),original);
++}
+diff --git a/crates/phi-store/src/lib.rs b/crates/phi-store/src/lib.rs
+index 4662089..d64e8d4 100644
+--- a/crates/phi-store/src/lib.rs
++++ b/crates/phi-store/src/lib.rs
+@@ -32,3 +32,4 @@ pub mod windows_sync;
+ pub mod windows_verify;
+ 
+ pub mod windows_account;
++pub mod windows_guest;
+diff --git a/crates/phi-ffi/src/windows_import.rs b/crates/phi-ffi/src/windows_import.rs
+index afc01dd..faa036c 100644
+--- a/crates/phi-ffi/src/windows_import.rs
++++ b/crates/phi-ffi/src/windows_import.rs
+@@ -127,3 +127,7 @@ mod tests {
+         assert_eq!(out,PhiWindowsImportResultV1::default());
+     }
+ }
++
++#[path = "windows_guest.rs"]
++mod guest;
++pub use guest::*;
+diff --git a/crates/phi-store/src/windows_guest.rs b/crates/phi-store/src/windows_guest.rs
+new file mode 100644
+index 0000000..4eb2ce7
+--- /dev/null
++++ b/crates/phi-store/src/windows_guest.rs
+@@ -0,0 +1,392 @@
++//! Preflight for a guest merge. Both account runtimes and host sidecars must
++//! already be stopped. These locks fence cooperating mounts until drop.
++//! Matching control authority does not establish a completed transfer.
++use crate::{
++    control::{self, Authority, Identity, State},
++    locking::AccountLock,
++    snapshot::Control,
++    verification::{self, DataState, StoreSnapshot},
++};
++use std::path::Path;
++
++const GUEST: &str = "default-account-id";
++
++#[derive(Debug)]
++pub enum Error {
++    Identity,
++    Lock(crate::locking::Error),
++    Scan(crate::snapshot::Error),
++    Changed,
++    Unsupported,
++    Control(control::Error),
++    Data(crate::data::Error),
++}
++
++pub struct GuestMergeSession {
++    source: AccountLock,
++    destination: AccountLock,
++    before: [StoreSnapshot; 2],
++    controls: [State; 2],
++}
++
++fn scan(lock: &AccountLock) -> Result<StoreSnapshot, Error> {
++    verification::scan(
++        &lock.directory().join("data.sqlite"),
++        &Control::default(),
++        |_| {},
++    )
++    .map_err(Error::Scan)
++}
++
++fn authority(lock: &AccountLock, snapshot: &StoreSnapshot) -> Result<State, Error> {
++    let identity = Identity::new(
++        snapshot.backend_identity().to_owned(),
++        snapshot.account_storage_id().to_owned(),
++    )
++    .map_err(Error::Control)?;
++    let state = control::inspect_locked(lock, &identity).map_err(Error::Control)?;
++    let expected = Authority::Core {
++        store_uuid: snapshot.store_uuid(),
++        schema: crate::schema::DATA_VERSION,
++        activation_sequence: snapshot.activation_sequence(),
++    };
++    if state.authority != expected {
++        return Err(Error::Identity);
++    }
++    Ok(state)
++}
++
++impl GuestMergeSession {
++    /// Acquire in path order, preserving the caller's source/destination roles.
++    /// Paths must be private stable absolute control directories.
++    pub fn acquire(
++        guest: &Path,
++        target: &Path,
++        backend: &str,
++        account: &str,
++    ) -> Result<Self, Error> {
++        if guest.starts_with(target)
++            || target.starts_with(guest)
++            || account == GUEST
++            || account.is_empty()
++            || backend.is_empty()
++            || account.contains('\0')
++            || backend.contains('\0')
++        {
++            return Err(Error::Identity);
++        }
++        let first = AccountLock::acquire(guest.min(target)).map_err(Error::Lock)?;
++        let second = AccountLock::acquire(guest.max(target)).map_err(Error::Lock)?;
++        let (source, destination) = if guest < target {
++            (first, second)
++        } else {
++            (second, first)
++        };
++        let before = [scan(&source)?, scan(&destination)?];
++        if before.iter().any(|s| {
++            s.state() != DataState::Active
++                || s.backend_identity() != backend
++                || s.store_uuid() == [0; 16]
++                || s.activation_sequence() == 0
++        }) || before[0].account_storage_id() != GUEST
++            || before[1].account_storage_id() != account
++            || before[0].store_uuid() == before[1].store_uuid()
++        {
++            return Err(Error::Identity);
++        }
++        let controls = [
++            authority(&source, &before[0])?,
++            authority(&destination, &before[1])?,
++        ];
++        Ok(Self {
++            controls,
++            source,
++            destination,
++            before,
++        })
++    }
++
++    /// Consume the preflight under both locks. The caller must supply the
++    /// complete mapped plan. The source is never deleted by this operation.
++    pub fn commit(
++        self,
++        requests: &[phi_core::commands::Request],
++    ) -> Result<Vec<phi_core::commands::Outcome>, Error> {
++        self.finish(requests, false)?.ok_or(Error::Changed)
++    }
++
++    /// Resolve a lost reply against the original plan without issuing writes
++    /// to the destination data tables. Absence is not permission to replan.
++    pub fn resolve(
++        self,
++        requests: &[phi_core::commands::Request],
++    ) -> Result<Option<Vec<phi_core::commands::Outcome>>, Error> {
++        self.finish(requests, true)
++    }
++
++    fn finish(
++        mut self,
++        requests: &[phi_core::commands::Request],
++        resolve_only: bool,
++    ) -> Result<Option<Vec<phi_core::commands::Outcome>>, Error> {
++        self.revalidate()?;
++        let target = &self.before[1];
++        let identity = Identity::new(
++            target.backend_identity().to_owned(),
++            target.account_storage_id().to_owned(),
++        )
++        .map_err(Error::Control)?;
++        let path = self.destination.directory().join("data.sqlite");
++        let mut control = control::ControlStore::open(&mut self.destination, &identity)
++            .map_err(Error::Control)?;
++        let mut store = crate::data::Store::open(&mut control, &path).map_err(Error::Data)?;
++        let token = store.token();
++        let digest = self.before[0].digest();
++        let outcomes = if resolve_only {
++            store.lookup_guest_plan(token, digest, requests)
++        } else {
++            store.apply_guest_plan(token, digest, requests).map(Some)
++        }
++        .map_err(Error::Data)?;
++        store
++            .close(&Control::default(), |_| {})
++            .map_err(Error::Data)?;
++        Ok(outcomes)
++    }
++
++    /// Ordered guest and target full-schema snapshots, including hidden state.
++    pub fn snapshots(&self) -> &[StoreSnapshot; 2] {
++        &self.before
++    }
++
++    /// Reject stale plans even when only non-presentation records have changed.
++    /// A writer must still compare the target revision inside its transaction.
++    pub fn revalidate(&self) -> Result<(), Error> {
++        for ((lock, original), control) in [&self.source, &self.destination]
++            .into_iter()
++            .zip(&self.before)
++            .zip(&self.controls)
++        {
++            if scan(lock)?.digest() != original.digest() || authority(lock, original)? != *control {
++                return Err(Error::Changed);
++            }
++        }
++        Ok(())
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use rusqlite::Connection;
++    use std::fs;
++
++    #[test]
++    fn locks_both_roles_and_detects_drift() {
++        let root = std::env::temp_dir()
++            .canonicalize()
++            .unwrap()
++            .join(format!("phi-guest-pair-{}", std::process::id()));
++        fs::create_dir(&root).unwrap();
++        let guest = root.join("z");
++        let target = root.join("a");
++        for (dir, id, who) in [(&guest, 1u8, GUEST), (&target, 2, "user")] {
++            fs::create_dir(dir).unwrap();
++            let mut lock = AccountLock::acquire(dir).unwrap();
++            let identity = Identity::new("backend".into(), who.into()).unwrap();
++            drop(
++                control::ControlStore::bootstrap_legacy(&mut lock, &identity, [1; 32], 0).unwrap(),
++            );
++            let control = Connection::open(dir.join("control.sqlite")).unwrap();
++            control.execute("UPDATE control_meta SET authority_kind=1,store_uuid=?,data_schema=13,activation_sequence=7",[&[id;16][..]]).unwrap();
++            let mut db = Connection::open(dir.join("data.sqlite")).unwrap();
++            crate::schema::create_data(&mut db).unwrap();
++            db.execute(
++                "INSERT INTO store_meta VALUES(1,?,'backend',?,13,13,NULL,0,1,NULL,1,7,1)",
++                rusqlite::params![&[id; 16][..], who],
++            )
++            .unwrap();
++            db.execute(
++                "INSERT INTO schema_history VALUES(13,?,0)",
++                [&crate::schema::definition_digest()[..]],
++            )
++            .unwrap();
++        }
++        let start = || GuestMergeSession::acquire(&guest, &target, "backend", "user");
++        let busy = AccountLock::acquire(&guest).unwrap();
++        assert!(matches!(start(), Err(Error::Lock(_))));
++        drop(AccountLock::acquire(&target).unwrap());
++        drop(busy);
++        assert!(matches!(
++            GuestMergeSession::acquire(&guest, &target, "backend", "other"),
++            Err(Error::Identity)
++        ));
++        let pair = start().unwrap();
++        assert_eq!(pair.snapshots()[0].account_storage_id(), GUEST);
++        pair.revalidate().unwrap();
++        assert!(AccountLock::acquire(&guest).is_err());
++        assert!(AccountLock::acquire(&target).is_err());
++        for path in [&guest, &target] {
++            let db = Connection::open(path.join("data.sqlite")).unwrap();
++            db.execute("UPDATE store_meta SET storage_commit_sequence=2", [])
++                .unwrap();
++            assert!(matches!(pair.revalidate(), Err(Error::Changed)));
++            db.execute("UPDATE store_meta SET storage_commit_sequence=1", [])
++                .unwrap();
++            pair.revalidate().unwrap();
++        }
++        let control = Connection::open(target.join("control.sqlite")).unwrap();
++        control
++            .execute("UPDATE control_meta SET activation_sequence=8", [])
++            .unwrap();
++        assert!(pair.revalidate().is_err());
++        drop(pair);
++        assert!(start().is_err());
++        control
++            .execute("UPDATE control_meta SET activation_sequence=7", [])
++            .unwrap();
++        drop(control);
++        drop(start().unwrap());
++        fs::remove_dir_all(root).unwrap();
++    }
++}
++
++impl GuestMergeSession {
++    /// Plan the default profile's plain bookmark tree only. Never treat this
++    /// subset as a completed whole-account transfer or remove the source.
++    /// IDs are derived from the frozen source and target store, so replanning
++    /// against a later revision conflicts rather than duplicating a tree.
++    pub fn default_bookmark_plan(
++        &self,
++        folder_title: &str,
++    ) -> Result<Vec<phi_core::commands::Request>, Error> {
++        use phi_core::{
++            bookmarks::{
++                creation::{CreateBookmark, CreateFolder, UrlInput},
++                movement::{Destination, Owner, Parent},
++            },
++            commands::{Command, EmptyTitle, Request, SpaceRef},
++            ids::{LocalProfileId, OperationId, StoreId, StoreRevision, generate_local_tab_id},
++        };
++        use rusqlite::{Connection, OpenFlags};
++        use sha2::{Digest, Sha256};
++        use std::collections::{BTreeMap, VecDeque};
++        self.revalidate()?;
++        let db = Connection::open_with_flags(
++            self.source.directory().join("data.sqlite"),
++            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
++        )
++        .map_err(|_| Error::Changed)?;
++        db.execute_batch("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; BEGIN")
++            .map_err(|_| Error::Changed)?;
++        let unsupported: bool = db
++            .query_row(
++                "SELECT EXISTS(SELECT 1 FROM tab_assets) OR EXISTS(SELECT 1 FROM url_rules)
++             OR EXISTS(SELECT 1 FROM entity_cursors)
++             OR EXISTS(SELECT 1 FROM profiles WHERE local_id!='Default' OR availability!=0)
++             OR EXISTS(SELECT 1 FROM spaces WHERE local_id!='default-space')
++             OR EXISTS(SELECT 1 FROM tab_rows WHERE profile_id!='Default' OR space_ref_kind!=0
++               OR row_kind NOT IN(1,2) OR source_type NOT IN(0,2,3) OR pin_dormant!=0
++               OR secondary_url IS NOT NULL OR pane3_url IS NOT NULL OR pane4_url IS NOT NULL
++               OR override_title IS NOT NULL OR split_partner IS NOT NULL OR pin_lineage IS NOT NULL
++               OR icon!='' OR source!=0 OR content_intent IS NOT NULL)
++             OR (SELECT count(*) FROM bookmark_roots)!=1
++             OR (SELECT count(*) FROM tab_rows)>99999",
++                [],
++                |r| r.get(0),
++            )
++            .map_err(|_| Error::Changed)?;
++        if unsupported || folder_title.is_empty() {
++            return Err(Error::Unsupported);
++        }
++        let root:String=db.query_row("SELECT root_id FROM bookmark_roots JOIN tab_rows ON local_id=root_id WHERE bookmark_roots.profile_id='Default' AND bookmark_roots.space_ref_kind=0 AND row_kind=2 AND parent_id IS NULL",[],|r|r.get(0)).map_err(|_|Error::Unsupported)?;
++        let mut stmt=db.prepare("SELECT local_id,parent_id,row_kind,title,url FROM tab_rows WHERE local_id!=? ORDER BY parent_id,local_index,local_id").map_err(|_|Error::Changed)?;
++        let rows = stmt
++            .query_map([&root], |r| {
++                Ok((
++                    r.get::<_, String>(0)?,
++                    r.get::<_, String>(1)?,
++                    r.get::<_, i64>(2)?,
++                    r.get::<_, String>(3)?,
++                    r.get::<_, String>(4)?,
++                ))
++            })
++            .map_err(|_| Error::Changed)?;
++        let mut children = BTreeMap::new();
++        for row in rows {
++            let (id, parent, kind, title, url) = row.map_err(|_| Error::Unsupported)?;
++            children
++                .entry(parent)
++                .or_insert_with(Vec::new)
++                .push((id, kind, title, url));
++        }
++        if children.is_empty() {
++            return Err(Error::Unsupported);
++        }
++        let store = StoreId::from_bytes(self.before[1].store_uuid());
++        let mut revision =
++            StoreRevision::new(self.before[1].view_revision()).map_err(|_| Error::Changed)?;
++        let owner = Owner {
++            profile: LocalProfileId::new("Default".into()).map_err(|_| Error::Identity)?,
++            space: SpaceRef::Default,
++        };
++        let mut pending = VecDeque::from([(
++            root,
++            2,
++            folder_title.to_owned(),
++            String::new(),
++            Parent::UseRoot,
++        )]);
++        let mut requests = Vec::new();
++        while let Some((id, kind, title, url, parent)) = pending.pop_front() {
++            let mut h = Sha256::new();
++            h.update(b"phi-guest-bookmark-v1\0");
++            h.update(self.before[0].digest());
++            h.update(store.as_bytes());
++            h.update(id.as_bytes());
++            let mut bytes = [0u8; 16];
++            bytes.copy_from_slice(&h.finalize()[..16]);
++            let operation = OperationId::from_bytes(bytes);
++            let destination = Destination {
++                owner: owner.clone(),
++                parent,
++            };
++            let command = if kind == 2 {
++                if let Some(rows) = children.remove(&id) {
++                    let next = Parent::Explicit(generate_local_tab_id(store, operation, 0));
++                    for (child, k, t, u) in rows {
++                        pending.push_back((child, k, t, u, next.clone()));
++                    }
++                }
++                Command::CreateFolder(CreateFolder {
++                    title,
++                    destination,
++                    index: None,
++                })
++            } else {
++                Command::CreateBookmark(CreateBookmark {
++                    title: Some(title),
++                    url: UrlInput::Serialized(url),
++                    empty_title: EmptyTitle::Preserve,
++                    secondary: None,
++                    extra_panes: vec![],
++                    assets: [None, None],
++                    destination,
++                    index: None,
++                })
++            };
++            requests.push(Request {
++                operation,
++                store,
++                expected_revision: Some(revision),
++                command,
++            });
++            revision = revision.next().map_err(|_| Error::Changed)?;
++        }
++        if !children.is_empty() {
++            return Err(Error::Unsupported);
++        }
++        self.revalidate()?;
++        Ok(requests)
++    }
++}
+diff --git a/crates/phi-store/src/data_guest.rs b/crates/phi-store/src/data_guest.rs
+new file mode 100644
+index 0000000..ec56c0d
+--- /dev/null
++++ b/crates/phi-store/src/data_guest.rs
+@@ -0,0 +1,139 @@
++//! Destination transaction for an already mapped, complete guest plan.
++//! It is not a source enumerator. Only additive commands may enter here.
++use super::*;
++
++impl Store<'_, '_> {
++    /// Bind every child receipt to the source snapshot, ordered operations,
++    /// destination and initial revision. A different plan cannot reuse even
++    /// one operation. No partial plan may be resumed from command receipts.
++    pub fn apply_guest_plan(
++        &mut self,
++        token: MountToken,
++        source_digest: [u8; 32],
++        requests: &[Request],
++    ) -> Result<Vec<Outcome>, Error> {
++        self.ready(token)?;
++        self.a23_dispatch_guard()?;
++        let digest = plan_digest(token, source_digest, requests)?;
++        let now = SystemTime::now()
++            .duration_since(UNIX_EPOCH)
++            .map_err(|_| Error::Clock)?;
++        let date = LocalTimestamp::from_unix_seconds_and_nanoseconds(
++            i64::try_from(now.as_secs()).map_err(|_| Error::Clock)?,
++            now.subsec_nanos(),
++        )
++        .map_err(|_| Error::Clock)?;
++        self.db.execute_batch("BEGIN IMMEDIATE")?;
++        let result = (|| {
++            if let Some(done) = lookup(&self.db, digest, requests)? {
++                return Ok(done);
++            }
++            let mut outcomes = Vec::with_capacity(requests.len());
++            for r in requests {
++                let outcome = self.execute_one(token, r, date, Some(digest))?;
++                if !matches!(
++                    outcome,
++                    Outcome::Created { .. }
++                        | Outcome::SpaceCreated { .. }
++                        | Outcome::RulesCreated { .. }
++                ) {
++                    return Err(Error::UnsupportedState);
++                }
++                outcomes.push(outcome);
++            }
++            Ok(outcomes)
++        })();
++        let finish = if result.is_ok() { "COMMIT" } else { "ROLLBACK" };
++        if self.db.execute_batch(finish).is_err() {
++            self.fenced = true;
++            return Err(Error::CommitOutcomeUnknown);
++        }
++        result
++    }
++
++    /// Recovery after an uncertain commit must never issue another command.
++    pub fn lookup_guest_plan(
++        &self,
++        token: MountToken,
++        source_digest: [u8; 32],
++        requests: &[Request],
++    ) -> Result<Option<Vec<Outcome>>, Error> {
++        self.ready(token)?;
++        self.a23_dispatch_guard()?;
++        lookup(
++            &self.db,
++            plan_digest(token, source_digest, requests)?,
++            requests,
++        )
++    }
++}
++
++fn plan_digest(
++    token: MountToken,
++    source_digest: [u8; 32],
++    requests: &[Request],
++) -> Result<[u8; 32], Error> {
++    if requests.is_empty() || requests.len() > 100_000 || source_digest == [0; 32] {
++        return Err(Error::UnsupportedState);
++    }
++    let mut operations = std::collections::BTreeSet::new();
++    let mut hash = Sha256::new();
++    hash.update(b"phi-guest-plan-v1\0");
++    hash.update(source_digest);
++    let mut revision = requests[0].expected_revision.ok_or(Error::StaleSession)?;
++    for r in requests {
++        let allowed = match &r.command {
++            Command::CreateFolder(_)
++            | Command::CreateBookmark(_)
++            | Command::CreateSpace(_)
++            | Command::CreatePins(_) => true,
++            Command::EditRules(rules) => {
++                rules.edits.is_empty() && rules.deletes.is_empty() && !rules.creates.is_empty()
++            }
++            _ => false,
++        };
++        if !allowed
++            || r.store != token.store
++            || r.expected_revision != Some(revision)
++            || !operations.insert(*r.operation.as_bytes())
++        {
++            return Err(Error::UnsupportedState);
++        }
++        hash.update(r.operation.as_bytes());
++        hash.update(r.digest());
++        revision = revision.next().map_err(|_| Error::Exhausted)?;
++    }
++    Ok(hash.finalize().into())
++}
++
++fn lookup(
++    db: &Connection,
++    digest: [u8; 32],
++    requests: &[Request],
++) -> Result<Option<Vec<Outcome>>, Error> {
++    let mut outcomes = Vec::with_capacity(requests.len());
++    for r in requests {
++        if let Some((saved, outcome)) = read_receipt(db, r.operation)? {
++            if saved != digest {
++                return Err(Error::OperationIdConflict);
++            }
++            if !matches!(
++                outcome,
++                Outcome::Created { .. }
++                    | Outcome::SpaceCreated { .. }
++                    | Outcome::RulesCreated { .. }
++            ) || r.expected_revision.and_then(|v| v.next().ok()) != Some(outcome.revision())
++            {
++                return Err(Error::RecoveryRequired);
++            }
++            outcomes.push(outcome);
++        }
++    }
++    if !outcomes.is_empty() {
++        if outcomes.len() != requests.len() {
++            return Err(Error::RecoveryRequired);
++        }
++        return Ok(Some(outcomes));
++    }
++    Ok(None)
++}
+diff --git a/crates/phi-ffi/src/windows_guest.rs b/crates/phi-ffi/src/windows_guest.rs
+new file mode 100644
+index 0000000..5a86a84
+--- /dev/null
++++ b/crates/phi-ffi/src/windows_guest.rs
+@@ -0,0 +1,181 @@
++//! Offline default bookmark transfer only. No guest cleanup or activation.
++use super::*;
++use phi_core::ids::StoreRevision;
++use phi_store::windows_guest::{Error, GuestMergeSession};
++
++#[repr(C)]
++#[derive(Default, Clone, Copy, PartialEq, Eq)]
++pub struct PhiGuestPlanV1 {
++    pub source: [u8; 32],
++    pub destination: [u8; 32],
++    pub target_store: [u8; 16],
++    pub folder: [u8; 32],
++    pub initial_revision: i64,
++    pub count: u32,
++}
++
++#[repr(C)]
++pub struct PhiGuestRequestV1 {
++    pub action: u32,
++    pub backend: PhiWindowsTextV1,
++    pub account: PhiWindowsTextV1,
++    pub guest_dir: PhiWindowsTextV1,
++    pub target_dir: PhiWindowsTextV1,
++    pub title: PhiWindowsTextV1,
++    pub plan: PhiGuestPlanV1,
++}
++
++#[repr(C)]
++#[derive(Default, PartialEq, Eq)]
++pub struct PhiGuestResultV1 {
++    pub plan: PhiGuestPlanV1,
++    pub committed: u32,
++}
++
++#[unsafe(no_mangle)]
++pub extern "C" fn phi_windows_guest_bookmarks_abi_version_v1() -> u32 {
++    1
++}
++
++fn status(e: Error) -> u32 {
++    match e {
++        Error::Lock(phi_store::locking::Error::Busy) => BUSY,
++        Error::Identity | Error::Changed | Error::Unsupported => INVALID_ARGUMENT,
++        _ => INTERNAL_ERROR,
++    }
++}
++
++/// # Safety
++/// Hold the device writer fence, stop all runtimes and retain verified
++/// backups. Input must remain readable, aligned, immutable and disjoint
++/// from exclusive initialized zero output for the duration of the call.
++/// Persist the inspected plan and all strings before commit. On uncertain
++/// outcome, use action 3 with those original inputs. Never delete the guest.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn phi_windows_guest_bookmarks_v1(
++    request: *const PhiGuestRequestV1,
++    out: *mut PhiGuestResultV1,
++) -> u32 {
++    if request.is_null() || out.is_null() {
++        return INVALID_ARGUMENT;
++    }
++    // SAFETY: initialized output is required by the caller contract.
++    if unsafe { *out != PhiGuestResultV1::default() } {
++        return INVALID_ARGUMENT;
++    }
++    let result = catch_unwind(AssertUnwindSafe(|| -> Result<PhiGuestResultV1, u32> {
++        // SAFETY: caller guarantees readable request and text allocations.
++        let r = unsafe { &*request };
++        if !matches!(r.action, 1..=3) || (r.action == 1) != (r.plan == PhiGuestPlanV1::default()) {
++            return Err(INVALID_ARGUMENT);
++        }
++        // SAFETY: bounded lengths are checked by text before reading.
++        let (backend, account, guest, target, title) = unsafe {
++            (
++                text(r.backend)?,
++                text(r.account)?,
++                text(r.guest_dir)?,
++                text(r.target_dir)?,
++                text(r.title)?,
++            )
++        };
++        let session =
++            GuestMergeSession::acquire(Path::new(&guest), Path::new(&target), &backend, &account)
++                .map_err(status)?;
++        let mut requests = session.default_bookmark_plan(&title).map_err(status)?;
++        let [source, destination] = session.snapshots();
++        let revision = destination.view_revision();
++        let mut plan = PhiGuestPlanV1 {
++            source: source.digest(),
++            destination: destination.digest(),
++            target_store: destination.store_uuid(),
++            initial_revision: revision,
++            count: u32::try_from(requests.len()).map_err(|_| TOO_LARGE)?,
++            folder: requests.first().ok_or(INVALID_ARGUMENT)?.digest(),
++        };
++        if r.action == 1 {
++            return Ok(PhiGuestResultV1 { plan, committed: 0 });
++        }
++        if r.action == 3 {
++            // Recovery may follow other committed target edits. Reconstruct
++            // exactly the original commands and only read their receipts.
++            if r.plan.initial_revision > revision {
++                return Err(INVALID_ARGUMENT);
++            }
++            let mut rev =
++                StoreRevision::new(r.plan.initial_revision).map_err(|_| INVALID_ARGUMENT)?;
++            for command in &mut requests {
++                command.expected_revision = Some(rev);
++                rev = rev.next().map_err(|_| INVALID_ARGUMENT)?;
++            }
++            plan.initial_revision = r.plan.initial_revision;
++            plan.destination = r.plan.destination;
++            plan.folder = requests[0].digest();
++        }
++        if plan != r.plan {
++            return Err(INVALID_ARGUMENT);
++        }
++        let committed = if r.action == 2 {
++            session.commit(&requests).map_err(status)?;
++            true
++        } else {
++            session.resolve(&requests).map_err(status)?.is_some()
++        };
++        Ok(PhiGuestResultV1 {
++            plan,
++            committed: u32::from(committed),
++        })
++    }));
++    match result {
++        Ok(Ok(value)) => {
++            // SAFETY: caller provides exclusive initialized output.
++            unsafe {
++                *out = value;
++            }
++            OK
++        }
++        Ok(Err(code)) => code,
++        Err(_) => INTERNAL_ERROR,
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn windows_guest_requires_valid_plan_and_zero_output() {
++        let empty = PhiWindowsTextV1 {
++            data: std::ptr::null(),
++            len: 0,
++        };
++        let mut r = PhiGuestRequestV1 {
++            action: 2,
++            backend: empty,
++            account: empty,
++            guest_dir: empty,
++            target_dir: empty,
++            title: empty,
++            plan: Default::default(),
++        };
++        let mut out = PhiGuestResultV1::default();
++        // SAFETY: valid structs, empty text must not be dereferenced.
++        unsafe {
++            assert_eq!(
++                phi_windows_guest_bookmarks_v1(&r, &mut out),
++                INVALID_ARGUMENT
++            );
++            r.action = 1;
++            assert_eq!(
++                phi_windows_guest_bookmarks_v1(&r, &mut out),
++                INVALID_ARGUMENT
++            );
++            assert!(out == PhiGuestResultV1::default());
++            out.committed = 7;
++            assert_eq!(
++                phi_windows_guest_bookmarks_v1(&r, &mut out),
++                INVALID_ARGUMENT
++            );
++            assert_eq!(out.committed, 7);
++        }
++    }
++}
+diff --git a/include/phi_windows_guest.h b/include/phi_windows_guest.h
+new file mode 100644
+index 0000000..4ba53d6
+--- /dev/null
++++ b/include/phi_windows_guest.h
+@@ -0,0 +1,36 @@
++// Copyright 2026 Phinomenon Inc. Licensed under Apache-2.0.
++#ifndef PHI_WINDOWS_GUEST_BOOKMARKS_V1_H
++#define PHI_WINDOWS_GUEST_BOOKMARKS_V1_H
++#include "phi_windows_import.h"
++#ifdef __cplusplus
++extern "C" {
++#endif
++// Experimental extension, independent of the pinned shipping import ABI.
++// Requires two stopped, already activated core accounts and verified backups.
++// Covers a plain default-profile bookmark tree only. Never retire the guest
++// or enable production switching based on this partial transfer.
++typedef struct PhiGuestPlanV1 {
++  uint8_t source[32], destination[32], target_store[16], folder[32];
++  int64_t initial_revision;
++  uint32_t count;
++} PhiGuestPlanV1;
++typedef struct PhiGuestRequestV1 {
++  uint32_t action;
++  PhiWindowsTextV1 backend, account, guest_dir, target_dir, title;
++  PhiGuestPlanV1 plan;
++} PhiGuestRequestV1;
++typedef struct PhiGuestResultV1 {
++  PhiGuestPlanV1 plan;
++  uint32_t committed;
++} PhiGuestResultV1;
++uint32_t phi_windows_guest_bookmarks_abi_version_v1(void);
++// Hold the device writer fence. Use absolute UTF-8 control directories.
++// 1 inspects with zero plan. Persist the result and exact inputs before
++// 2 commits. On error use 3 with the original plan to resolve the receipts.
++// Never infer failure from a lost response. Inputs are immutable and valid
++// until return. Output is exclusive, disjoint and zeroed on entry.
++uint32_t phi_windows_guest_bookmarks_v1(const PhiGuestRequestV1*, PhiGuestResultV1*);
++#ifdef __cplusplus
++}
++#endif
++#endif

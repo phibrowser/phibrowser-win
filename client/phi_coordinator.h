@@ -1591,6 +1591,12 @@ class PhiCoordinator : public SidebarHost,
   data_core::TabReader core_tabs_{core_ui_};
   bool StartPreparedCoreAccount(data_core::BrowserHost::Upgrade upgrade);
   void RetireCoreAccount();
+  void TryCoreRemount();
+  uint64_t core_generation_ = 0;
+  uint64_t core_reconcile_generation_ = 0;
+  std::string core_remount_target_;
+  bool core_remount_busy_ = false;
+  data_core::UpgradeValidation core_validation_;
   std::shared_ptr<data_core::UiMailbox> core_mailbox_;
   std::vector<std::pair<uint64_t,std::function<void()>>> core_retry_tasks_;
   std::unique_ptr<data_core::SessionBinding> core_binding_;
@@ -1647,6 +1653,7 @@ class PhiCoordinator : public SidebarHost,
   void RequestOnboardingBrowser();
   // After every auth change: a sign-in from Guest Mode routes through the
   // account's onboarding phase; the onboarding window advances.
+  void DeferGuestWriterHandoff(const std::string& subject);
   void ReconcileAccessAfterAuth();
 
   // PhiAccountAndFeedback::Host:
@@ -1807,6 +1814,7 @@ class PhiCoordinator : public SidebarHost,
   // steady stream of edits still lands on disk every kSaveDelayMs.
   static constexpr UINT_PTR kSyncWriterRetryTimer = 20;
   static constexpr UINT_PTR kCoreCommandRetryTimer = 21;
+  static constexpr UINT_PTR kCoreRemountTimer = 22;
   static constexpr UINT_PTR kSaveTimer = 5;
   static constexpr UINT kSaveDelayMs = 250;
   // Cold start armed an eager set: if no user window is up once the replay
@@ -1963,6 +1971,8 @@ class PhiCoordinator : public SidebarHost,
   // The imported rows' ids by their Guest ids (the receipt's modelGUIDs)
   // while a migration is between Begin and Finish; empty otherwise.
   std::map<std::string, std::string> guest_rebind_;
+  // A Space-only transfer has no tab IDs. Its receipt still completes the handoff.
+  std::string guest_committed_account_;
   bool guest_cleanup_pending_ = false;
   std::string guest_transfer_notice_subject_;
   // Sync's automatic profile creations waiting for their basename, by the

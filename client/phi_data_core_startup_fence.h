@@ -29,6 +29,8 @@ class ChromiumStartupFence {
 // Process-lifetime startup binding; called only on the main startup/UI thread.
 // The acquisition is gated by the immutable release-validation result.
 bool AcquireProductionStartupFence(const std::wstring& user_data);
+// Only on the original thread after pre-Chrome dispatch has failed.
+void AbortProductionStartupFence();
 bool ProductionStartupFenceHeld();
 bool CompleteProductionStartupHandoff();
 }

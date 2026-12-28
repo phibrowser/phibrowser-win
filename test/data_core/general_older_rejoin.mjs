@@ -9,7 +9,7 @@ try{
   let ready=false;
   for(let i=0;i<120;i++){const status=await ctl.send('agentSpace.sync.status'),n=status.nativeSync;
    if(n?.lastSuccessMs&&!n.needsReconfiguration&&n.outcome==='ok'){ready=true;break;}
-   if(i===119)console.log(JSON.stringify(status));await pause(500);
+   await pause(500);
   }check(ready,'no successful authenticated legacy round');
  }
  const spaces=(await ctl.send('agentSpace.spaces.list')).spaces;

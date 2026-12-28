@@ -10,9 +10,16 @@ std::optional<BrowserHost::Upgrade> DiscoverSignedInUpgrade(const std::wstring& 
 // Explicit pre-Chrome recovery dispatch. Produces two verified envelopes at
 // <prefix>-current and <prefix>-previous. The latter stays under the durable
 // rejoin hold. This is preparation, never a launch or an online authorization.
+// Read-only prompt eligibility. Recovery must revalidate under both leases.
+bool CanOfferOfflineRecovery(const std::wstring& root);
 enum class RollbackPreparation { kBlocked, kPreparedHeld };
 RollbackPreparation PrepareProductionRollback(const std::wstring& user_data,
-                                             const std::wstring& prefix);
+                                             const std::wstring& prefix,
+                                             bool offline_snapshot = false,
+                                             bool local_edits = false,
+                                             bool isolated_account = false);
+// A clean pre-core guest writer must exit before a verified import.
+bool GuestWriterActive();
 StartupStore PrepareProductionStartup(const std::wstring& user_data);
 std::optional<BrowserHost::Upgrade> TakeProductionUpgrade(const std::wstring& user_data);
 }

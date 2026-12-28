@@ -23,7 +23,9 @@ def timestamp(value,rounding="nearest"):
 
 def text(value):return None if value is None else bytes(value).decode('utf-8',errors='strict')
 
-def project(source,template,destination,interrupt=None):
+def project(source,template,destination,interrupt=None,*,expected_account='synthetic|user'):
+    if expected_account not in ('synthetic|user','synthetic|second'):
+        raise ValueError('unreviewed account')
     source,template,destination=map(lambda p:Path(p).resolve(),(source,template,destination))
     if destination.exists() or any(p==destination or destination in p.parents for p in (source,template)):
         raise ValueError('output must be new and disjoint from inputs')
@@ -32,12 +34,16 @@ def project(source,template,destination,interrupt=None):
     def fingerprints():return {str(p):digest(p) if p.exists() else None for p in inputs}
     before=fingerprints()
     def read(p):
-        c=sqlite3.connect(p.as_uri()+'?mode=ro',uri=True);c.row_factory=sqlite3.Row
+        # Closed evidence with no WAL must not acquire new sidecar files.
+        # An existing WAL must always be read, including uncheckpointed rows.
+        if Path(str(p)+'-journal').exists():raise ValueError('unsettled journal')
+        query='?mode=ro' if Path(str(p)+'-wal').exists() else '?mode=ro&immutable=1'
+        c=sqlite3.connect(p.as_uri()+query,uri=True);c.row_factory=sqlite3.Row
         if c.execute('pragma integrity_check').fetchone()[0]!='ok':raise ValueError('invalid input database')
         return c
     core=read(source);old=read(template)
     meta=core.execute('select * from store_meta').fetchone()
-    if meta['schema_version']!=13 or meta['account_storage_id']!='synthetic|user':raise ValueError('unvalidated source')
+    if meta['schema_version']!=13 or meta['account_storage_id']!=expected_account:raise ValueError('unvalidated source')
     tables={'profile','space','tab','space_url_rule','browser_data_settings'}
     if {r[0] for r in old.execute("select name from sqlite_master where type='table'")}!=tables:raise ValueError('unreviewed legacy schema')
     # Build every row before publishing even a held output. Unknown structures

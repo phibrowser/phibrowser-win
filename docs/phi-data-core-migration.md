@@ -1,3 +1,1286 @@
+## Selected-account recovery in the linked Windows client (2026-12-28)
+
+The pinned release DLL now supports a separate offline copy of the
+currently selected Phi account. This supersedes the fixture-only limitation
+for supported settings and local rows. **Automatic production migration and
+online rollback remain disabled.** The option requires an already activated,
+verifiable store. It cannot migrate an untouched legacy tree.
+
+### Recovering an account
+
+Close all browsers using the source. Keep the entire original directory,
+upgrade journal and backup together. Use a fresh output prefix on a local
+volume with room for full copies. For example, with the linked recovery
+build and an existing writable recovery parent, run
+
+    Phi.exe --user-data-dir="C:\Example\PhiData" --phi-prepare-rollback="C:\Example\Recovery\A" --phi-offline-account
+
+Wait for the successful recovery dialog. After a refusal, leave all copies
+closed. Keep both sealed backups and all hold directories. Only after a
+success, the compatible older executable can open the selected copy offline
+
+    Phi.exe --user-data-dir="C:\Example\Recovery\A-previous\offline-account" --no-first-run --disable-background-networking --disable-component-update
+
+Keep the machine offline during use. Never sign in, enable sync, switch
+identities or combine these folders. The switches alone do not disconnect
+the machine. This is a local recovery fork, with no automatic reconciliation.
+It still contains shared Chromium profile data and is not a sanitized export
+for another person. Only the selected account is exported. Another account
+requires its own verified selection and fresh prefix. Do not edit the session
+or copy credentials between directories.
+
+The converter works inside the held scratch view. It moves sibling Phi stores
+and engine cursors outside the launch tree and reconstructs the selected
+account's metadata from the authority-checked core copy. It validates the
+eleven ordinary settings, supported scope and default Space references,
+canonical signatures and any matching local intent before publication.
+Unrecognized settings, unsupported held states, conflicting intents and
+unresolvable references refuse publication. A default theme retains the
+legacy Pure display mapping. The prior engine cursor stays at snapshot
+time. Sync remains latched off. No single older-reader global sidecar can
+serve two divergent account clocks simultaneously.
+
+### Evidence and release decision
+
+The x64 linked release and synthetic builds passed. On gmk the release
+command exported A and B separately twice. The second run verified distinct
+layout clocks, reauthentication-only sessions, no sibling account or cursor,
+URL setting signatures and theme mapping, the older 0.13.0.41 database
+mounts, retained sidecar hashes, B's post-upgrade edits and unchanged source
+preference hashes. The synthetic build passed six launches (A, A, B, A, B, A)
+with unchanged backup seal, journal and original databases. Fresh startup
+and unfinished onboarding did not migrate prematurely. All locks were
+released. Evidence is under out/data-core-migration/scoped-next in
+scopedrelease1.log, scopedrelease2.log, scopeauto1.log and signedgate1.log.
+
+The shipping release gate tool passed its source, channel, API and binary
+checks. This does not validate cutover. A clean signed-in synthetic launch
+of the unmodified linked release opened the legacy store and made neither
+backup nor core. The pinned candidate manifest says
+experimental-not-approved-for-cutover. None of the 19 local candidate
+manifests advertises Windows legacy import or enabled cutover. The upstream
+main include directory lacked the Windows import and guest extension headers
+at inspection. The verifier currently admits only non-cutover manifests.
+A supported release package, corresponding pin and validation of its actual
+automatic import, runtime handoff and rollback are still required. No
+production decision was replaced with a test result. Real authentication,
+online sync and online rejoin were skipped by instruction.
+
+The source matching the pinned patch is recorded on
+feature/windows-migration-export at 4cf1d160d081b1ee5bdc24becaad349f4d3d53e7.
+All 2,339 files matched the source tree used to reproduce the pin.
+The build continues to use the pinned base and exact patch. The client-core
+submodule records sparse replay handling at
+eb740a758805ecfb1f4cfbf275f2366d27bb6ccf. Neither dependency has a local
+dev branch. Windows dev remains unchanged pending acceptance.
+
+## Full runtime and exact offline settings baselines (2026-12-28)
+
+Production cutover and online rollback remain disabled. Evidence for these
+gmk checks is under `out/data-core-migration/runtime-next`.
+
+### Full browser under release flags
+
+The disposable DLL reused the pinned release objects except for startup.
+It checks the production decision first, then supplies test validation only
+for one fixed fixture root and a synthetic reauthentication identity with
+an empty refresh token. No dev hooks or synthetic runtime branch were
+compiled. Unlike the earlier preparation probe, this run continued into
+ChromeMain. Six visible launches (A, A, B, A, B, A) each held the selected
+account.lock and data.sqlite, left the sibling core and selected legacy
+store closed, then released both files and exited normally. The journal,
+backup seal and both retained legacy databases matched on every round.
+See fullruntime1.log, setup.py, build_probe.py and probe.ps1.in.
+
+This exercises restart switching and automatic import under test validation.
+The unmodified release still cannot positively activate migration with its
+current validation gates. Authenticated in-process switching, real-service
+sync and online rollback remain unverified by direction.
+
+### Divergent settings metadata
+
+The old reader stores just one set of timestamps in each user-data root.
+The held pair had matching value signatures but different timestamps on
+10 of 13 settings. A single root cannot simultaneously preserve these
+baselines across account switches. Choosing the newest clock, choosing
+the oldest or swapping metadata under an open writer loses information
+or risks replay. The shared lower-bound fixture remains offline only.
+
+For the reviewed synthetic pair, isolated_legacy_test.py and the selected
+mode of legacy_offline_recovery.py produce two separate offline roots.
+Each preserves its exact original PhiSyncSidecars.json and engine cursor
+and contains just its own Phi account directory. Both omit saved login
+and prior device keys and retain the reconfiguration marker and external
+hold. Each copies the shared native Chromium data from the synthetic
+source. This is not a privacy boundary for a real shared Chromium profile.
+
+The hash-checked published 0.13.0.41 executable and DLL opened A, B, A, B
+in separate processes using the corresponding root. Both sidecar hashes
+matched after each shutdown, the sibling directory stayed absent and the
+selected store was open with sync held. See legacyclocks1.log. The shared
+converter regression, package pin checks, settings tests and seven negative
+pair cases also passed. This is a test-only recovery option. It requires
+separate data directories and space for the copies. It does not enable
+online reconnection or live switching within one older browser root.
+
+### Shipping recovery after the runtime test
+
+The unmodified release DLL opened the stopped six-launch fixture under
+a limited user. Its closed gate presented the recovery dialog. Selecting
+Yes created a separate held offline snapshot and retained the current
+tree. The blocked browser exited with the expected 1306. The published
+0.13.0.41 browser mounted that snapshot and closed cleanly. Six source
+hashes matched afterward (the seal, journal and both pairs of core and
+legacy databases). See recoveryfull1.log. All three gmk locks were released.
+
+## Original sibling recovery and shipping gate evidence (2026-12-28)
+
+Production cutover and online rejoin remain disabled. This supersedes the
+original sibling restriction below for accounts with a verified import.
+Evidence is under `out/data-core-migration/sibling-next`.
+
+### Binding and offline recovery
+
+The device snapshot can have A's login and B's original data. A first-mount
+reservation and a distinct, present B folder qualify only as a candidate.
+Under recovery leases, the Windows host makes a disposable current copy
+and asks pinned kernel action 3 to recapture B from the staging snapshot.
+The kernel verifies the raw subject and backend against control state,
+the Windows source and export digests against the sealed export, the
+migration attempt against the device journal and active authority. This
+uses the existing import evidence without changing the original backup.
+Failure stops before publication. Unimported or unverifiable siblings and
+conflicting supplemental baselines remain refused. Budget an additional
+current-tree copy for the private kernel check.
+
+The release recovery command on gmk refused a different subject with the
+same sanitized folder (1306). With the imported B identity, both offline
+outputs contained B's reauthentication-only session, both accounts kept
+their sync holds and A's preferences stayed at the snapshot. B's sidebar
+width 412 and saturation 99 reached the edited copy. The hash-checked
+unmodified 0.13.0.41 browser opened B's edited database and exited cleanly.
+The read-only edit checks passed afterward. See sibproof1.log and
+test/data_core/sibling_recovery.ps1.in. This fixture uses a local seeder
+for A's actual import and B's RemountActive. No online identity was used.
+
+### Automatic entry and remaining evidence
+
+The pinned release and synthetic x64 builds passed. The release gate
+still allows only legacy startup on a clean tree and blocks legacy reuse
+after migration. A separate non-dev test DLL reused the release objects
+except for the startup translation unit. It checked the shipping decision
+first, then passed a test validation vector into the same dispatcher for
+a fixed synthetic directory and two allowed subjects, and exited before
+ChromeMain. A, A, B, A, B, A prepared successfully with unchanged journal,
+seal and original databases, including deferred first import for B.
+See nondevproof1.log and build_probe.py. This verifies the preparation
+path under release flags. The shipped DLL cannot perform a positive
+automatic cutover while its gates are closed. The probe does not verify
+browser runtime handoff, real sign-in, online sync or online rollback.
+
+### Sync metadata boundary
+
+The held pair2 fixture has 13 matching value signatures but 10 different
+timestamps. Rebuilding the account-aware offline view preserved both sets
+separately. Seven injected inconsistencies were refused, including a
+changed stamp, swapped cursor and mismatched store. The old release has
+one global timestamp per setting. Either timestamp choice loses one
+baseline. Never copy the account-aware layout into the unmodified reader
+or enable online rejoin on the offline fork. Synced settings stay at
+the snapshot and current state remains sealed separately. Real-service
+checks remain skipped. Both gmk locks were released.
+
+## Automatic migration and offline rollback acceptance (2026-12-28)
+
+**Production cutover is disabled.** The package gate is set. The Windows
+import, browser runtime and active rollback gates remain unset. Evidence
+for this pass is in `out/data-core-migration/account-next`.
+
+### Linux comparison
+
+The local Linux checkout is older. On GitHub main,
+[MountRequest](https://github.com/phibrowser/phibrowser-linux/blob/main/client/store/data_core/mount_request.cc)
+(blob b8745d36) passes account storage identity and the native inventory
+and sets `no_legacy_source = true`. The [host README](https://github.com/phibrowser/phibrowser-linux/blob/main/datacore/README.md)
+(blob 66ff366f) describes one account per mount and dropping late replies
+after close. Windows also scopes ownership to the mount. Linux's empty
+initialization path provides no evidence for importing a Windows legacy
+store or returning edited data to an older Windows release.
+
+### What the release command can recover
+
+The selected account's explicit sidebar width and per-Space saturation
+map now follow it into the edited offline copy. Check the numeric bounds
+and Space references before publication. Login phase, synced theme data,
+other accounts and global sync baselines remain at the snapshot. Missing
+keys do not authorize erasing snapshot values. On gmk, A and B had widths
+321 and 412 and saturations 42 and 99. The release command exported 321
+and 42 for A. B's snapshot file and both live files kept their original
+hashes. The test checked the projected preferences before launch and the
+older 0.13.0.41 browser subsequently opened and closed the copy. See
+accountprefs1.log.
+
+Offline conversion requires an ordinary Profile N directory and Preferences
+file for data-bearing secondary owners, in addition to a unique GUID match.
+A second run omitted Profile 1 from the synthetic tree while retaining its
+database row. Exit 1306 left the source preferences intact, retained the
+current seal and baseline copy and published no edited tree. See
+accountmissing1.log. This checks existence and file type. It does not
+reconstruct Chromium history or credentials, validate the contents of
+Preferences or establish a new Default profile identity.
+
+### Remaining acceptance
+
+Both pinned x64 builds passed. On gmk, the synthetic automatic startup
+path passed A, A, B, A, B, A in six independent browser launches with the
+expected account sidecars, unchanged journal and seal and byte-identical
+legacy databases. Fresh and incomplete onboarding did not migrate early.
+See accountauto1.log. The portable checks covered 12 restart boundaries,
+16 defaults cases, both inventory fixtures and package integrity. All
+three machine locks were released.
+
+* Release evidence still needed covers automatic legacy import through the
+  shipping startup path, runtime writer handoff during authenticated account
+  changes, and rollback with safe online rejoin. The release recovery test
+  used a synthetic seeder. Real services remain skipped by direction.
+* OfflineSource requires a subject-bound baseline. A sibling present in
+  the original backup while A was signed in has neither A's subject nor
+  the separate signed-in supplement created for later arrivals. A folder
+  match alone is unsafe because PhiAccountDirName replaces multiple
+  characters with underscores. A verified binding to the original source
+  is needed before offering that sibling's recovery. Cold mounting B
+  does not verify B's rollback.
+* The old release has one global sync metadata file. A single online
+  rollback cannot express conflicting account baselines. Offline recovery
+  keeps sync held. Later sync-owned settings and native browser changes
+  can remain only in the retained current tree.
+* Refusing individual edited exports for ambiguous owners, missing
+  secondary files, dangling hidden Space references or contradictory edits
+  is protective. These cases do not justify disabling verified backup
+  creation or silently reverting an active store to the legacy writer.
+  They also cannot count as successful lossless edited downgrades.
+
+## Offline device preferences and profile identity (2026-12-28)
+
+Production activation and online rejoin remain disabled. This section
+updates the preference and owner restrictions in earlier reports.
+Evidence is in `out/data-core-migration/shared-next`.
+
+The edited offline copy now takes explicit device booleans from the retained
+current tree for session restore, tab previews, open-tab indicators, dimmed
+unloaded icons and keeping Pins loaded. Other keys keep their snapshot
+values. A single global file cannot represent divergent per-account sync
+baselines. The converter leaves synced settings and sidecars alone and
+does not transfer account paths or unknown current keys.
+
+Renamed data-bearing profiles can match by UUID despite hex letter case.
+This follows the core guest identity rule. The launch copy preserves the
+native snapshot GUID spelling and folder. Opaque IDs must match exactly.
+A missing native counterpart or conflicting owner still blocks conversion.
+The core cannot reconstruct an absent Chromium profile, cookies or keys.
+
+Local Space deletion clears tabs, rules, preferences and authored state
+before retaining a hidden shell. A live reference cannot safely be treated
+as proof of deletion or permission to make the Space visible. Pending Space
+host operations and dangling default or per-Space account settings now
+also block publication. Conflicting Pin intents have no verified winner.
+The retained current data and original snapshot remain separate.
+
+Both pinned x64 builds, portable policy and package checks, three- and
+four-pane tests, both synthetic inventory fixtures and 16 defaults checks
+passed. The inventory tests exercise UUID spelling with a Space and Pin,
+duplicate and invalid identities, a pending host effect and conflicting
+URL and title edits. On gmk the release command produced a held offline
+copy with all five device values, original synced preferences and unchanged
+sidecars. The test checked the source preference hash and snapshot restore
+setting. The hash-checked older browser opened the result and exited cleanly.
+The preference assertions cover persisted files before launch, not UI
+rendering. See prefcheck1.log.
+
+A separate malformed session-restore value returned 1306, preserved the
+source file hash, retained the current seal and baseline offline copy,
+and published no edited tree. See prefinvalid1.log. Both locks were released.
+Real-service authentication, sync and online rollback remain unverified.
+
+## Offline ownership, deletion history and pending edits (2026-12-28)
+
+Production activation and online rejoin remain disabled. This update narrows
+the offline limitations below. Evidence is in `out/data-core-migration/held-1228`.
+
+* Used profiles still require a unique GUID match with the same Default
+  ownership. An unused snapshot profile can stay in place. An identity-only
+  core cache entry with no counterpart stays in the retained core. Neither
+  case authorizes creating or moving a Chromium directory.
+* Empty visibility-1 deletion shells stay in the retained core. Export
+  omits them so the older browser cannot resurrect them. Live references,
+  local state, an absent visible Space or unknown visibility block publication.
+* A v1 Pin title or URL edit can be projected when the encoded fields and
+  stamps validate against the current row. The converter neither applies
+  conflicting values nor marks edits synced. Other pending content stays
+  blocked, including split edits and unknown encodings.
+* Windows uses fixed WIC decoders for PNG, JPEG, GIF, BMP and ICO. A single
+  decodable frame must fit the 1 MiB input and 256 by 256 pixel limits.
+  Unknown formats and decoder failures abort the scratch conversion.
+
+Both x64 builds, package integrity tests, twelve restart boundaries and
+three- and four-pane grid tests passed. The inventory tests checked eight
+additional refused mutations per account and preservation of the original
+target on failure. On gmk the hash-checked 0.13.0.41 browser opened the
+projected offline pair in four separate launches, A, B, A, B. The selected
+store was mounted alone each time. After exit A retained 2 profiles, 5
+Spaces, 6 tabs and 4 rules. B retained 2 profiles, 3 Spaces, 3 tabs and 4
+rules. Settings metadata and sync holds matched. See old.log.
+
+The limited-user release recovery run on gmk passed with synthetic SQL
+edits in a closed store. After the older browser exited, read-only checks
+confirmed the five decoded icon pixel buffers, four Pin titles, renamed
+Space, pending URL target and absence of the deletion shell and unbound
+cache entry. See heldicon3.log. An earlier 1 by 1 PNG-in-ICO was rejected
+by Windows. The failed conversion kept the sealed current backup and
+published no edited tree. The passing ICO uses a 16 by 16 PNG. The test
+checks stored pixels, not visual rendering. All machine locks were released.
+
+Data-bearing profiles with no native counterpart and ambiguous guest owners
+still need authoritative ownership information. Recovery does not merge
+later shared preferences. Real-service authentication, interactive provider
+switching, sync and online rollback remain unverified by request.
+
+## Blank first account and offline ownership mapping (2026-12-28)
+
+Production migration and online rejoin remain disabled. This update supersedes
+the corresponding limits in the earlier reports. Work and test evidence
+are in `out/data-core-migration/primary-1228`.
+
+### Cold startup
+
+Signed-in discovery provides the exact primary folder before ChromeMain.
+The browser checks it against the requested control directory. Under the
+startup fence and device and account leases, a genuinely blank primary
+receives the same protections as a later account. Its only account file may
+be the completed login phase. A synthetic build also allows its sidecar test
+marker. Existing sync state or a partial store blocks initialization.
+
+The initializer seals the entire original tree separately under
+`.data-core-upgrade/primary-before-init`. It builds a new store in a
+separate directory, creates the Default profile, Space and shared bookmark
+root, then closes and reopens the store to verify them. Only then can it
+move the directory without replacement and take the normal migration backup.
+The pre-initialization tree, normal backup and journal are distinct.
+
+On gmk the first empty-store experiments mounted A but failed to close
+on launch two. Core routing bypasses the legacy Space manager's first-run
+initialization. With explicit initialization, the limited-user synthetic
+browser passed A, A, B, A, B, A, fresh startup and unfinished onboarding.
+The harness checked the absent original store, new baseline, unchanged
+journal, seals and legacy databases and the selected account's sidecars.
+See case3primary.log. The same six launches and onboarding checks passed
+with a later blank B in regress1blanklate.log. Three primary fixtures with
+residual sync state, a WAL without its database or preferences referencing
+a missing Space each exited blocked with 1306. Their original hashes were
+unchanged. See blanknegative1.log. All gmk locks were released.
+
+The x64 synthetic and release builds, package pin
+and portable failure/restart tests passed.
+
+### Offline edits
+
+The selected account's LocalStore now maps renamed profile folders back
+to the snapshot's folders by exact, nonempty, unique profile GUID. The
+mapping must be one-to-one and cannot change Default ownership or collide
+with a different folder. Profile rows, Space ownership and tab and Pin
+ownership use the same mapping. The exporter leaves native Chromium
+directories in the snapshot. A new or removed profile without a full
+identity match is still blocked. No folder or display-name heuristic is
+used. This does not reconstruct a missing Chromium profile or move cookies.
+
+The exporter now projects URL rules including target, path, ordering, edit
+and deletion dates and pending state. It preserves dormant Profile Pins
+only under Space scope when their profile has no Space. Windows decodes
+small single-frame PNG favicons through WIC into premultiplied BGRA on
+scratch copies. Encoded input is limited to 1 MiB and 256 pixels per side.
+Unknown or malformed encodings refuse publication. Original data stays in
+the retained envelope.
+
+The held pair test mapped renamed owners and four routing targets for each
+account. Unmodified 0.13.0.41 opened A, B, A, B on gmk. All eight URL rules,
+ownership, settings metadata and sync holds matched after shutdown. The
+portable projector also rejected missing, conflicting and duplicate owners,
+invalid dormancy and malformed assets, and passed the three- and four-pane
+Pin checks. Dormancy was tested at the projection layer. See old.log and
+the offline_inventory_test.py and offline_grid_test.py fixtures.
+
+The limited-user release test seeded a closed synthetic store with the
+release backend identity and SQL edits after activation. The release
+offline-edits command converted a Space rename, a pending Space URL rule
+and an encoded red PNG. The unmodified older browser opened the result.
+Read-only SQL after exit confirmed the rename, target and pending flag and
+the expected one-pixel BGRA value. See assets1.log. This checks persisted
+data, not visual rendering or interactive rule navigation.
+
+### Remaining limits
+
+Ambiguous guest owners still require an authoritative mapping. Missing
+native profile counterparts, hidden Spaces, unresolved content intent,
+incompatible Pin structures and unsupported image formats remain held.
+The offline conversion does not merge later shared preferences or authorize
+online use. Real sign-in, live provider switching, authenticated sync and
+online rollback remain skipped. No installed browser or security policy
+was changed.
+
+## Offline local conversion and blank later accounts (2026-12-28)
+
+**Production cutover and online rollback stay disabled.** The x64 release and
+synthetic clients linked with the newly pinned `windows-preview-convert`
+package. The exact patch reproduced from the Rust checkout. Package tamper
+and wrong-architecture checks passed.
+
+### Offline conversion
+
+The Windows client now accepts `--phi-prepare-rollback=<new absolute prefix>`
+with `--phi-offline-edits` before normal startup. This is an explicit recovery
+operation on a stopped profile. The normal prompt still offers a baseline
+snapshot. The command retains the verified current and previous envelopes
+and prepares the separate baseline first. It then checks kernel authority
+on a private copy, checks the account, backend, attempt and schema, projects
+selected local rows transactionally and publishes `-previous\offline-edited`
+under the existing rejoin hold. Failed and partial copies must stay closed.
+Keep the original and sealed backups. Never reconnect the exported fork.
+
+Only the selected account's local tabs, bookmarks, Pins, profile display
+names and Spaces are projected. Shared preferences, native Chromium data
+and other accounts stay at their snapshot versions. This requires extra disk
+space for disposable copies. URL rules, dormant Pins, pending scope changes,
+unsupported assets and changed native profile inventories block this path.
+A prior v9 browser fixture with 12 profiles was refused against its original
+two-profile template. Retesting against a matching inventory recovered the
+edited profile name, Space and moved bookmark. No attempt was made to
+reconstruct absent Chromium profile directories.
+
+A contiguous three- or four-member Pin grid becomes two linked legacy rows
+with the additional ordered URLs and titles in splitExtraPanes. Invalid
+ownership, gaps and extra-pane images or overrides block projection. The
+older format cannot preserve independent row identities for the extra
+panes. They remain in the retained core, so online reconciliation is unsafe.
+The C++ projector rejected wrong accounts and malformed grids. A held pair
+with these grids opened in the unmodified 0.13.0.41 browser on gmk in order
+A, B, A, B. After shutdown, the expected pair links, layouts, extra-pane
+JSON, global metadata and both sync latches matched. This checks persisted
+rows, not visual rendering. The earlier Python checkpoint exporter still
+refuses grid conversion for online rejoin.
+
+The release client refused the loopback fixture. Release builds ignore
+development environment overrides. The synthetic client converted that
+same fixture successfully. A standalone offline seeder then used the
+release backend identifier with a synthetic subject and no login credentials
+or network runtime. The release recovery command and older reader both
+passed under a limited Windows user. In a second release run, the seeder changed a Space name by SQL
+after activation. A read-only check after the older browser closed found
+the edited name in the converted LocalStore. See cc10.log. This exercised
+the actual release command with a synthetic edit, without signing in or
+starting a service session. The harness uses a fresh output directory under LocalAppData.
+
+### Initialization and guest mapping
+
+A completed later account absent from the first sealed backup can start
+without a LocalStore when the only account file is a completed login phase
+and there is no sync state. A test-only marker identifies the sidecar owner
+in synthetic builds. Initialization seals the tree before creating a store,
+uses the legacy store builder in a new directory and moves it into place
+without replacement. The usual supplemental backup and import follow.
+Partial stores, prior preferences and sync material remain blocked. This
+does not initialize blank primary accounts or hot first mounts.
+
+Two initial blank fixtures failed. One referenced a nonexistent Space and
+the next lacked the synthetic sidecar marker. The corrected gmk fixture
+passed A, A, B, A, B, A with a blank B, fresh launch and pending onboarding.
+Unreferenced guest profile cache entries no longer prevent transfer.
+Multiple GUID matches for a referenced owner still block the whole plan.
+A safe choice needs an authoritative native mapping or explicit selection.
+Six guest tests passed on Linux and Windows, plus two Windows FFI tests.
+
+Evidence is in `out/data-core-migration/convert-1228`. See guest2.log,
+win.log, conv3blanklate.log, grid.log, cc6.log, cc8.log and cc9.log.
+Real-service authentication, live provider switching, sync and online
+rollback remain unverified by direction. The gmk lock was released. No security policy was changed.
+
+## Later accounts, offline edits and guest ownership (2026-12-28)
+
+Production cutover and online rejoin remain disabled. This section updates
+the limits reported by the earlier runs below.
+
+The new pinned x64 preview is `out/data-core-migration/windows-preview-mappings`.
+The handoff source patch and package lock were regenerated together. The
+previous package remains in place. Both release and synthetic clients linked.
+The package verifier refused changed members, a changed manifest and arm64.
+
+### Later accounts
+
+A completed identity absent from the first device backup can now import a
+closed legacy LocalStore on cold startup. Under the startup, writer and
+identity leases the host verifies the original and seals a separate full
+snapshot in the upgrade directory. This costs another full tree per later
+account. The snapshot is compared to the live tree before import. Remounts
+require the original seal, supplemental seal, first-import reservation and
+kernel authority. A missing store after reservation, partial captures,
+changed authority and hot first capture stay blocked. A blank account without
+legacy storage still needs separate initialization.
+
+The offline recovery prompt can select the matching later account snapshot.
+The retained current copy and both sealed inputs stay separate. The staging
+step moves sibling core directories out of the disposable launch tree,
+removes device keys, replaces the session with a reauthentication stub and
+sets the older reader's reconfiguration marker. A snapshot remains a fork at
+first import. It cannot include subsequent edits by itself. A sibling already
+present in the original backup with a different active session still cannot
+request that original account's recovery through this prompt.
+
+On gmk six visible synthetic launches selected A, A, B, A, B, A. B's legacy
+folder and sync state were introduced between launches two and three. The
+journal, seals and legacy database hashes stayed stable. Fresh and unfinished
+onboarding passed. Windows standalone tests exercised late-account capture,
+repeat refusal, damaged seals, identity checks, recovery quarantine and
+interrupted recovery. The portable policy suite covered 12 failure boundaries.
+
+With B selected again, a limited-user release launch offered recovery.
+The blocked process exited with 1306. The published 0.13.0.41 opened B's
+offline snapshot, held the expected LocalStore, closed cleanly and retained
+the sync latch. The standalone and browser run is in gaps1228ylate.log.
+The initial harness accidentally selected B for A's unfinished onboarding
+and pre-created the standalone test directory. Both setup errors were
+corrected before the final run. The machine lock was released.
+
+### Edited data for the unmodified reader
+
+The held synthetic exporter now accepts a third argument with stopped edited
+stores. It replays a digest-checked baseline WAL on a private copy, checks
+store identity, revisions, profile mappings, settings, sync state and Pin
+owners, then projects the local rows. Only the offline launch image uses
+these projected rows. The pre-edit checkpoint stays separate. The image
+must never be used for online rejoin.
+
+Run `python3 test/data_core/offline_local_edits_test.py PAIR NEW_DIRECTORY`
+with the held pair from `out/data-core-migration/dual-1228h/pair2`. The test
+writes SQL edits into disposable copies. It refuses changed identity,
+regressed revisions, settings drift and conflicting Pin ownership. Seven
+shared-view corruption tests also passed. On gmk the unmodified published
+0.13.0.41 mounted A, B, A, B on separate launches. After shutdown the selected
+database rows matched the offline image, including two renamed Spaces,
+one edited bookmark override and two new Profile Pins. A had two profiles,
+five Spaces and six tab rows. B had two profiles, three Spaces and three
+tab rows. Both reconfiguration markers and global settings metadata matched.
+The fixture had no URL rules. These SQL fixtures do not exercise edits
+through the browser UI or a production converter. The release recovery
+dialog still exports a baseline snapshot only.
+
+### Guest transfer
+
+Canonical GUIDs match across hex case and folder renames. Opaque identifiers
+retain exact matching. Ambiguous and missing native identities remain blocked.
+A Space Pin follows the same fallback Space as its imported default bookmarks.
+Six guest tests passed locally and on Windows, plus two Windows FFI tests.
+Multi-row Pin grids remain unsupported by the legacy row exporter. The new
+mapping case was verified at the store layer.
+
+Evidence is under `out/data-core-migration/gaps-1228w`. All Windows work used
+private synthetic trees on gmk. No security policy was changed. Real sign-in,
+live provider switching, authenticated sync and online rollback remain
+unverified at the owner's direction.
+
+## Automatic startup and recovery integration (2026-12-28)
+
+**Production cutover and online rejoin remain off.** Automatic dispatch was
+tested with the separately gated synthetic build. The x64 release build
+was used for blocked startup and the recovery dialog. Both clients built
+with the pinned package.
+
+### Startup behavior
+
+An unsigned first launch and an explicit unfinished login phase can use
+onboarding only while the legacy tree has no migration artifacts or hold.
+Corrupt sessions and unsupported phases stay blocked. A complete session
+goes through the upgrade path when validation permits it. On a later cold
+launch, a completed sibling already in the original backup may import once.
+The reader checks the original identity, the backup seal, the sibling's
+exact pre-upgrade tree and the exclusive activation reservation. It must
+not recreate a missing primary store or admit an unknown new account.
+
+On gmk, a limited interactive task started the synthetic browser without
+a migration switch. A upgraded, A restarted, B first mounted on cold start
+and A returned. The native account bindings were observed on all four
+launches. The backup seal and upgrade journal hashes stayed constant after
+round one. Both live legacy databases and both backed-up copies matched
+their initial hashes. A fresh profile and a synthetic login at phase 5
+opened visible windows and exited without creating upgrade artifacts.
+These checks did not complete provider onboarding.
+
+### Recovery from a blocked launch
+
+An eligible blocked startup now offers a separate offline pre-upgrade
+snapshot. No is the default. An abandoned startup releases its Chromium
+startup mutex before prompting. Recovery rechecks the backup and leases.
+The verified, importing and active journal phases permit recovery. A
+legacy-only or invalid journal, mismatched identities, missing seals and
+rejoin holds do not qualify for the prompt. Recovery never replaces the
+live profile. It displays the offline folder and the separate retained
+current copy. The blocked browser still exits with error 1306.
+
+Windows standalone tests prepared snapshots at both intermediate phases
+without advancing the journal or replacing its attempt. A limited-user
+release app opened the prompt without recovery switches. The first UI
+automation method lacked an invoke pattern, so the harness used the
+dialog's process-scoped Yes button. The unmodified published 0.13.0.41
+browser opened the snapshot, held the expected LocalStore and exited
+cleanly. The native sync hold survived. The local migration policy suite
+passed twelve failure/restart boundaries. Package, settings and malformed
+shared-view regressions passed.
+
+Evidence is under out/data-core-migration/auto-1228q. See auto-final.log,
+rec-final.log and the release and synthetic final build logs. The templates
+in test/data_core/automatic_upgrade.ps1.in and automatic_recovery.ps1.in
+describe the disposable Windows tasks. The final Windows runs used the
+workspace harness. The recovery template also adds executable identity
+and scope checks for reuse.
+
+### Outstanding limits
+
+The recovery snapshot is a pre-upgrade fork. The current copy retains
+later edits. General conversion of post-upgrade edits for arbitrary
+production accounts, new identities absent from the initial backup,
+incompatible guest profile and Pin mappings and unrestricted multi-account
+online rollback remain unresolved. The restored shared-profile test below
+switches accounts across restarts. Live provider switching, real sign-in,
+enrollment, online sync and rollback remain unverified. No real credentials
+were used or requested in this run.
+
+## Unmodified Windows 0.13.0.41 offline rollback (2026-12-28)
+
+**Production cutover and online rollback remain disabled.** Verified two
+distinct offline paths on gmk using isolated synthetic accounts. Neither
+changes the installed browser or requires a modified older executable.
+
+### Pre-upgrade snapshot for the official reader
+
+The candidate now accepts an explicit additional switch on the existing
+pre-Chrome recovery command. For example, in an isolated test environment
+
+    Phi.exe --user-data-dir=C:\fixture\live --phi-prepare-rollback=C:\fixture\copies --phi-offline-snapshot
+
+The existing journal, singleton, lease, sealed backup and retained-current
+checks still apply. Omitting the additional switch keeps the original
+two-copy behavior. The optional third copy is prepared from the verified
+pre-upgrade tree. Its authenticated owner must match the current owner.
+It contains a DPAPI-protected identity requiring reauthentication, no Phi
+refresh token and no prior device key. Each user directory gets the
+legacy requiresReconfiguration marker. Unknown markers, pending removal,
+reset operations, existing core stores or an occupied destination block
+publication. The folder is published by rename after validation. The
+original seals and external hold remain. Leave partial outputs untouched.
+
+Only the final copies-previous\offline directory is for the older reader.
+Never open the sealed payloads or staging directories. Keep the machine
+offline, do not reauthenticate, and do not set up sync in the recovered
+copy. Native sync is paused. This is not a system network firewall.
+The snapshot is a separate fork at pre-upgrade time. Later edits remain
+in copies-current and the original live tree. The command does not project
+those edits into the snapshot or merge edits made in the fork back.
+
+The x64 release DLL built against the pinned package. The limited-user
+recovery dialog returned success. The published older application opened
+that snapshot, held the signed-in LocalStore and closed cleanly. Standalone
+Windows tests verified identity retention, removal of refresh capability
+and device key, marker, original seals, duplicate refusal and writer fencing.
+
+### Shared profile with post-upgrade data
+
+The test-only converter in test/data_core/legacy_offline_recovery.py
+takes the held synthetic pair. It preserves exact scoped baselines outside
+the launch tree. Shared settings must have identical values and metadata
+except for timestamps. Each shared timestamp is the lower of the two.
+This avoids claiming a newer edit than either baseline. The old engine
+checks requiresReconfiguration before starting data rounds. The latch
+and removal of prior authentication material are essential. A subsequent
+online ApplySettings can replace global stamps with one account's clocks.
+No single global timestamp file can preserve both differing histories
+through arbitrary online account switches.
+
+The actual published x64 installer matched the archived release digest
+8f8883126f477385e3475f96ae7d4f27b70571232787e282560511c4cdd4e43f.
+The harness extracted the application without running setup and checked
+the executable and DLL bytes on gmk. A separate build from bfa1bebe and
+b674a214 passed the same four-launch sequence. Both used a limited desktop
+task and one shared root per sequence. A → B → A → B used synthetic local
+reauthentication identities between clean shutdowns. Each visible launch
+held only the selected database. This was restart switching, not an
+in-process provider account change. The initial harness rejected a new
+device key on the second launch. Legacy DeviceKeyId calls LoadOrCreate
+even for the offline identity. The harness now requires keys absent before
+first launch and checks the sync latch after every close.
+
+After four published-browser launches both SQLite integrity checks passed.
+A retained two profiles, five Spaces and five tab rows including the guest
+bookmark. B retained two profiles, three Spaces and two tab rows. The old
+reader populated an absent display name from Chromium. Verification allows
+only that exact mirror for null names. Existing names, identities, selected
+content and ownership fields, Pin scope, global settings metadata and both
+markers matched. This fixture had no Pins or URL rules.
+
+Evidence is under out/data-core-migration/compat-1228l including build.log,
+snap1228p.log, official.log, official-verify.log and retry.log. The gmk lock
+was released and the browser tests exited. The converter remains limited
+to reviewed synthetic pairs. Arbitrary current-data conversion, installer
+downgrade in place, live online switching, real authentication, online sync
+and rollback were not verified. The earlier scoped layout below is for
+updated readers only. Do not give that layout directly to older binaries.
+
+## Shared-profile rollback with an updated Windows reader (2026-12-28)
+
+**Production cutover and online rejoin remain disabled.** The ten divergent
+timestamps found in the previous run can coexist in one held profile with
+the updated reader. An unmodified older executable still reads the global
+file and cannot safely open this layout. Never install the synthetic archive
+as a downgrade or remove the external hold.
+
+The settings values are device-wide. The converter requires identical
+shared files, including preferences, and keeps each account's timestamps,
+signatures, default-Space mirror and held values together. It checks the
+source archive, store and subject for each view, keeps the original backups,
+then publishes a single held ZIP by rename. It never picks the newest stamp
+or swaps a file underneath a running worker.
+
+PhiSyncKeyService::Create resolves the sidecar after acquiring both writer
+leases. The sidecars-v1 index beside the legacy engine state maps subjects
+to stores. Both the cursor and its sidecar must carry that binding. Unknown
+subjects, mismatched or unreadable files and incomplete layouts stop worker
+creation. If both layout witnesses are absent, a surviving converted cursor
+still prevents fallback. Ordinary unconverted profiles use the original
+device-wide path. A damaged or unreadable cursor also prevents sync startup
+until it can be read safely. The current coordinator retries a refused
+worker. No automatic repair or new profile enrollment is provided here.
+
+### Verification
+
+Both x64 release and synthetic client DLLs built with the pinned package.
+On locked gmk, the standalone native store test reopened A, B, A, B in a
+single synthetic profile, exercised delayed writes and isolated clearing,
+and refused swapped, corrupt and missing metadata. Removing the index,
+the directory or both did not select the global file. The original synthetic
+metadata was restored before checking legacy projections. A matched five
+Spaces, one bookmark and thirteen settings. B matched three Spaces, zero
+bookmarks and thirteen settings. Both had zero Pins and rules. No outbound
+edits or deletions were predicted. The machine lock was released.
+
+Seven malformed pair cases were rejected without publishing an archive.
+The 20 archive/source, five checkpoint and ten settlement rejection cases,
+interrupted export, WAL, settings and package-pin checks also passed.
+Evidence is under out/data-core-migration/shared-1228j. The native checks
+used only the reduced witness ZIP with synthetic checkpoints and metadata.
+
+Using a fresh output per invocation, after preparing the held pair below:
+
+    python3 test/data_core/shared_rejoin.py "$pair" "$view"
+    python3 test/data_core/shared_rejoin_test.py "$pair" "$negative"
+    python3 test/data_core/build_general_rejoin_test.py --shared --out "$bin"
+    python3 test/data_core/build_general_rejoin_test.py --out "$bin"
+
+Extract witness.zip on a locked test machine under a new isolated
+C:\phi-cu-general-rejoin-* directory. Run shared_sidecar_test.exe with the
+extracted root. For each account copy its restored sidecars-v1 JSON into
+the disposable checkpoint as PhiSyncSidecars.json and run
+general_rejoin_projection_test.exe on that checkpoint with --check-sidecars.
+
+This validates storage and offline projection. The full browser switching
+a restored profile, an unmodified shipping downgrade, online replay and
+interruption with both accounts are unverified. Real-service authentication,
+sync and rollback were skipped. Different device-wide preferences remain
+held. The report below records the original global-reader limitation.
+
+## Two-account offline rollback and device-wide settings (2026-12-28)
+
+**Production cutover, shared restore and online rejoin remain disabled.**
+The real-service sign-in retry was skipped at the owner's request. Real
+provider authentication, enrollment, sync, provider session changes and
+online rollback remain unverified. No supplied credentials were used in
+this pass. Prior private-service results apply only to synthetic subjects.
+
+Both synthetic accounts now have separate held legacy projections from the
+same sealed archive. The test-only verifier was built offline in a separate
+source copy. The pinned package was unchanged. Each projection binds the
+expected subject to both SQLite stores and the archive directory, rejects
+the other subject and checks that sibling files and sync state are preserved.
+Each view includes only one converted account. Neither view is suitable for
+installing as a combined downgrade or switching identities in a live browser.
+
+On gmk the rebuilt native projection verifier checked both the settings
+baseline and the actual sidecar through PhiSyncSidecarFile. A had five Spaces,
+one bookmark and thirteen matching settings. B had three Spaces, no bookmark
+and thirteen matching settings. Both had zero Pins and rules. The snapshots
+predicted no outbound edits or deletions. This was an offline Windows test.
+The gmk lock was released after each run.
+
+**Compatibility blocker.** The older reader uses one device-wide
+PhiSyncSidecars.json. The two sets of preferences agreed, but ten phiSyncTs
+entries differed. On a third disposable copy, substituting B's sidecar for A's
+was rejected by the timestamp check. The FAIL line in windows2.log belongs
+to this intentional negative test. Overwriting or taking the maximum of these
+timestamps cannot preserve both server baselines. A shared downgrade needs
+a reader that isolates settings state on account switches, or a verified
+common baseline. The offline pair manifest disallows shared restoration.
+A signed older installer, writer exclusion through live downgrade and
+interruption during real-service replay are still unverified.
+
+### Reproduce with closed synthetic data
+
+From phibrowser-win, use fresh, disjoint output directories. The inputs are
+the reviewed core source, the closed two-account native ZIP and its separately
+recorded SHA-256. Keep the test directories private.
+
+    python3 test/data_core/build_dual_settlement.py "$core" "$build"
+    python3 test/data_core/dual_rejoin_test.py "$archive" "$digest" "$build/target/debug/examples/rollback_settlement" "$pair"
+    python3 test/data_core/build_general_rejoin_test.py
+
+On a locked Windows test machine extract offline-checkpoints.zip into a new
+isolated C:\phi-cu-general-rejoin-* directory and run the native test executable
+with each extracted checkpoint directory as its first argument and
+--check-sidecars as its second. Do not launch a browser against those views.
+
+Evidence is under out/data-core-migration/dual-1228h including pair2,
+windows2.log and the regression logs. Package pin checks, 20 archive and
+source rejections, five unsafe checkpoint rejections, ten settlement
+rejections, interrupted export, closed-WAL inventory, journal refusal and
+complete and sparse settings tests passed. The previous single-account
+reports below describe earlier runs.
+
+## Hosted sign-in retry (2026-12-28)
+
+A fresh Chrome profile on li used the locked gmk connection and the
+production Windows client ID, callback and PKCE flow. The request omitted
+offline access. The browser followed HTTP 302 to the hosted form (200).
+One submission using the page's own controls returned HTTP 400 and stayed
+on the login page with an invalid-credentials indication. No visible
+challenge, verification, consent or lockout prompt was detected. This
+reproduces the failure without constructing the form body manually.
+The response does not distinguish an incorrect password from an identity
+registered in a different tenant or through another sign-in method.
+
+No authorization code or token was issued. Device inventory, sync enrollment
+and authenticated rollback remain unverified for this account. No other
+account or staging login was attempted. The temporary profile and connection
+were closed and the gmk lock was released. This was a hosted browser test,
+not a completed Windows Phi callback.
+
+## Provider scope and closed-copy verification (2026-12-28)
+
+Windows release channels default to production. Staging requires a separate
+dev configuration, application, audience and callback. Both discovery
+endpoints returned HTTP 200 from locked gmk. One production PKCE attempt
+for the newly authorized identity returned HTTP 400 at the login form.
+No authorization code or token was obtained. The response status alone
+does not identify the cause. No password retry, staging submission, sync
+request, device enrollment or provider-side rollback was performed.
+The machine lock was released. Confirm interactive sign-in and the intended
+tenant before inspecting device enrollment. Do not bootstrap or reset keys
+as a connectivity check. One authorized identity cannot validate live
+cross-account isolation.
+
+Complete and sparse checkpoints now both require matching values, stamps
+and signatures before projection. Archives containing SQLite rollback
+journals are refused. The negative suites now use the exporter's private
+snapshot procedure to avoid creating WAL and SHM files on a closed input.
+The lifecycle cases require the v9 history fixture. Using the latest guest
+fixture for those cases did not exercise the required host effect.
+
+The rerun under out/data-core-migration/checks-1228g-9Plj rejected 20
+archive/source cases, five checkpoint cases and ten settlement cases.
+The interruption, journal, file inventory and settings checks passed.
+The held single-account projection rebuilt two profiles, five Spaces and
+five tab rows. No live rejoin or production switch was enabled.
+
+## Authenticated browser handoff and rollback evidence (2026-12-28)
+
+**Production migration and online rejoin remain disabled.** Evidence is
+under `out/data-core-migration/continuation-1228f`. The existing two-box
+harness uses a single identity on two profiles. Its launcher does not
+select staging and the Windows client defaults to production. The authorized
+input did not establish disposable tenant membership or a second identity.
+No shared credentials were submitted, copied into the fixtures or logged.
+
+The isolated service used two temporary subjects and the synthetic device
+envelopes. The visible Windows test build supports both subjects over the
+loopback transport. Fixture tokens must match the issuer, audience, subject
+and expiry checks. The release build excludes this path. The first test
+failed after Chromium marked the absent Profile 1 unavailable. The fixture
+now supplies both profiles to Chromium. On gmk, normal guest shutdown and
+restart imported the bookmark. A → B → A → B produced four successful
+sync reports and four matching defaults, archive and restore bindings.
+Both stopped stores passed integrity checks. A had nine entity cursors
+and one imported bookmark. B had six cursors and no imported bookmark.
+See `sync1228u2.log`. Local protected sessions drive the switches.
+This does not exercise the provider sign-in, refresh or revocation UI.
+
+A closed database can retain WAL mode after its WAL has been removed.
+A read-only open used to change the source inventory. Settlement and
+checkpoint export now read a private copy of the exact database and WAL
+bytes, with source hashes checked before and after. A pending rollback
+journal blocks the export. The fresh A checkpoint preserved every input
+file. Five unsafe checkpoint cases and ten settlement cases were refused.
+The additional closed-WAL regression and journal refusal passed. The
+Windows legacy projection verified five Spaces, one bookmark, no Pins or
+rules and thirteen matching settings without a pending change or deletion.
+See `negative.log`, `safety2.log`, `material.log` and `proj.log`.
+Only A was projected. A multi-account rollback still requires separate
+verified conversion for each account before either can be made live.
+
+### Older engine replay on gmk
+
+The interactive automation handshake timed out twice. A responsive window
+was visible, so the retry used an independent transport observer and a
+limited interactive Windows task. The older browser and core revisions
+bfa1bebe and b674a214 used development hooks with a larger test token
+buffer. The legacy sync engine had no sparse-settings patch. After saving
+the original marker and forcing a full pull on a disposable A copy, both
+launches showed responsive windows and exited normally. The observer saw
+two successful pulls, sixteen other HTTP 200 requests and zero commits.
+The service retained 10 and 7 entities respectively. The stopped copy
+had a populated marker, the original marker backup and the external hold.
+SQLite integrity passed. The five Space IDs, names and profile associations
+and all five tab rows' GUIDs, titles, URLs, Space, profile and parent links
+matched the checkpoint. See passive.log, settled.log and compare.log.
+Both private projects were shut down and the gmk lock released.
+
+This run covers a complete settings baseline. Keep sparse settings held
+for incompatible readers. It does not certify a shipping binary, edits
+during online rejoin, interrupted uploads, or rollback across both accounts.
+For provider testing, provision two dedicated empty disposable identities
+in a confirmed staging tenant with isolated sync, configure a staging-only
+client and supply access through a private secret store or interactive
+sign-in. Verify endpoints and account isolation before any writes. Retain
+the production hold through provider lifecycle, new account onboarding,
+unsupported guest data and multi-account rollback checks.
+
+## Guest writer, sibling activation and private sync (2026-12-28)
+
+**Production cutover and online rollback remain disabled.** The x64 package
+manifest SHA-256 is
+`c2036b9b8b22fccfa338f2a69ac42a48b039a2f07f0bc5e68ae8f1ecf28bbe87`.
+The complete source patch against aa256d5 matches the working core tree.
+Release and synthetic client builds passed. Evidence for this run is under
+`out/data-core-migration/continuation-1228e`.
+
+### Windows results
+
+* A clean unsigned guest can keep its writer in a validation build. A
+  completed login defers the transfer to normal shutdown and next startup.
+  The first run showed a Prepared destination. Activation now completes
+  the offline first open under kernel authority for both sides. On gmk
+  the fresh run admitted the writer, deferred without opening a second
+  writer, closed and restarted, merged, rebound a framework tab and cleared
+  guest mode. The original guest database matched the sealed copy.
+  A → B → A → B passed the defaults, archive and restore directory checks
+  (`writer1228f.log`). A synthetic timer installed the handoff witness
+  using a local DPAPI session. Provider screens and interactive approval
+  of the close prompt remain unverified.
+* A completed sibling already present in the original device backup can
+  activate on first remount. The host checks directory binding, fences,
+  journal, backup and an exact account-tree comparison, then reserves a
+  single attempt. Existing partial control stores and changed trees stay
+  held. Brand-new identities absent from that backup still need a fresh
+  account bootstrap. This is not unrestricted onboarding.
+* The guest plan copies local override titles, source, icons and last-seen
+  values in the same transaction as the generated rows and receipts,
+  including every fan-out Pin. Unsupported rows, ambiguous native profiles,
+  dormant Pins and unresolved content intent still block. Guest preferences
+  and arbitrary sidecar content are not merged. Five store tests and two
+  ABI tests passed on gmk (`windows-tests.log`).
+* The existing private issuer can mint two disposable subjects. Its web
+  service publishes public verification keys only. On a fresh internal
+  service project, missing authentication returned 401. Each authenticated
+  account was initially empty. The new dual seeder also confirmed that B
+  remained empty after enrolling A. The enrolled Windows host completed
+  four encrypted sync rounds through an exclusive loopback tunnel, with
+  62 requests and distinct edits across four generations (`dual2.log`).
+  The service held seven entities per account in two data types. Both
+  accounts used deterministic synthetic device material. This test does
+  not establish isolation against key compromise. The private projects
+  were stopped and the temporary bearer files removed.
+* The limited-token release recovery dialog exited zero. Independent
+  hashes and inventories matched 23 current and 14 previous entries.
+  Both seals and the external hold were present (`recover1228e.log` and
+  `verify.log`). All ten negative settlement cases passed (`safety.log`).
+  A clean release build from bfa1bebe with b674a214 client-core, without
+  development hooks or the sparse replay fix, opened a separate held
+  projection twice on gmk using the pinned older framework and offline
+  endpoints (`older.log`). SQLite integrity, four tab identities and
+  content fields, three Space names and owners, three profile identities
+  and the active-core edit matched after shutdown. The test used a local
+  build, not a signed shipping installer. The prior zero-commit online
+  replay evidence applies to a patched reader only.
+
+### Secure staging prerequisites
+
+No existing local test fixture establishes authorization for interactive
+staging accounts. The private JWT issuer lacks authorization, callback,
+refresh and logout flows. The shared two-box credential source is outside
+the disposable fixture scope and was not read. Do not paste credentials,
+session data or tokens in chat or logs. Provision two disposable identities
+in the approved staging tenant with independent sync enrollment, allow the
+Windows callback, and bind the staging tenant, audience, client ID and
+account/sync endpoints to the isolated test launch. Use the approved secret
+manager or complete interactive login directly on the locked test machine.
+Provide only the non-secret fixture alias and machine, with confirmation
+that both identities may be mutated. Real provider onboarding, refresh,
+logout, two-account browser sync, and supported older-release online
+rollback with enforced writer exclusion and safe sparse replay remain open.
+Never remove the rejoin hold to run those checks.
+
+## Automatic guest handoff and interactive verification (2026-12-28)
+
+Production switching and online rollback remain disabled. The x64 release
+and synthetic clients linked against `data-core-windows-handoff.lock.json`.
+The manifest SHA-256 is
+`03fd6ae8425c51048c6210b15ec6147c95f7cbb3addb69a111b61bae01d00ebd`.
+The complete source patch against aa256d5 is
+`patches/phi-data-core-windows-handoff.patch`. It includes the receipt
+visitor and offline first open for the private guest replica.
+
+In a validation build, startup takes the existing signed-in upgrade path
+before ChromeMain. A completed account and persisted guest mode trigger
+the stopped transfer. An existing guest core must pass authority checks.
+A legacy guest is staged from the sealed backup into a private replica.
+An interrupted stage, ambiguous identity, unsupported row or uncertain
+commit holds the transition. No guest source is retired. The destination
+applies the additive plan in one transaction. The coordinator takes the
+verified ID map only for the committed account, waits for its snapshot,
+and retags open tabs before dropping missing bindings.
+
+A renamed non-default profile must have one matching native GUID. The
+planner converts Pin groups for application, profile and Space scopes.
+When the destination lacks a default bookmark root, a dedicated Space
+owns the imported folder. The first combined gmk run exposed this issue
+and rolled back on InvalidParent. The same stopped Windows data passed
+after the change. The active-core fixture then committed three bindings.
+The legacy fixture committed one and the real framework tab followed its
+new bookmark ID. The original guest database matched the sealed copy.
+
+On gmk the limited interactive Phi.exe process switched A → B → A → B
+with four matching sets of defaults, archive and restore directories.
+The native host checked independent edits and rejected stale views.
+These fixtures preactivated both accounts and changed local DPAPI sessions
+using a synthetic-only timer. They do not cover provider UI, authenticated
+two-account sync or restoring the contents of all sidecars.
+
+The release recovery dialog refused an incomplete login. With loginPhase 6
+and a new user-owned profile under LocalAppData it showed success and the
+online hold warning and exited zero under the limited token. Separate
+checks matched 23 current and 14 previous entries including hashes and
+verified both seal files and the external hold. This does not explain
+the previous refusal on nuc. No policy or installation was changed.
+
+All five standalone guest store tests and both Windows ABI tests passed
+on gmk. The final fixture generator and browser template reproduced the
+tab and sidecar checks. See `windows-tests.log` and `switch1228final.log`.
+The package pin and sparse settings replay tests passed locally.
+
+Keep the gate closed for unprepared-account onboarding, transfer while a
+guest writer is running, unsupported guest metadata and settings, ambiguous
+profiles, full provider sign-in and online rollback through an older release.
+Logs and isolated harnesses are under
+`out/data-core-migration/continuation-1228d`. See `switch1228v.log`,
+`switch1228x.log`, `switch1228z.log`, `verifycopies1228z.log` and
+`merge4.log`. Reproduction instructions are in `test/data_core/README.md`.
+
+## Earlier pinned guest candidate and Windows verification (2026-12-28)
+
+**Production cutover remains off.** The current x64 candidate is
+`data-core-windows-guest.lock.json`. Its full source patch is
+`patches/phi-data-core-windows-guest.patch` against aa256d5. Earlier incremental
+guest patches are historical. The Windows package manifest digest is
+`4a3dc48b21ad84951c1ad0ced72534c62407f2120fd2720fe759fb9d3306418b`.
+The build checks the guest header, source patch and library and the client
+checks the separate guest ABI version. Both the Rust release library and x64
+client linked. The package test rejected a changed library, changed manifest
+and incorrect architecture.
+
+The guest planner uses matching native profile identities, generates new
+Space and tab IDs, maps rule destinations, retains folder ancestry and
+bookmark panes and assets, and groups Pins by owner. It requires compatible
+Pin scopes. The offline caller `MergeStoppedGuest` takes the Chromium,
+device and identity fences, creates a sealed backup outside the profile,
+persists the inspection result, commits one destination transaction, and
+rechecks receipts on resume. A pending intent without confirmed receipts
+stays held. It retains the original guest. This is an offline entry point
+and is not invoked automatically by sign-in.
+
+On gmk, all four Windows guest store tests and both ABI validation tests
+passed. The mixed test covered a Space, its URL rule, a Pin and a three-pane
+bookmark with an asset. The separately linked Windows caller passed competing
+writer exclusion, backup, wrong identity refusal and durable resume using
+the mixed fixture. Two-account verification ran the real Windows BrowserHost
+and BrowserStore with four successive generations in one process. A and B
+had independent edits after A → B → A → B and rejected stale views.
+The test activated B explicitly from the same backup before its first mount.
+There was no network traffic. This does not validate interactive account
+sign-in, authenticated two-account sync, sidecar reload or native window
+rebinding in the full coordinator.
+
+On nuc the existing release recovery dialog showed the success and online
+hold messages. Closing only its PID's matching window returned zero. Both
+sealed copies matched (568 current entries and 22 previous entries). Only
+the highest available interactive task run level succeeded. The standard
+user refusal remains unresolved. Code Integrity event 3077 blocked the
+new DLL on nuc. No security policy was changed.
+
+On gmk a new isolated fixture using the pinned library migrated, saved an
+edit and stopped. The rebuilt DLL with the v20 test framework displayed
+the success dialog and the online hold warning. A window-scoped close
+returned exit code 0. Both seals, the hold and all 23 current and 14
+pre-upgrade entries matched. See `check-m.log` for this run.
+
+Remaining work includes onboarding and activating an unprepared account,
+handling incompatible native profiles and Pin scopes, unsupported local
+metadata, account preferences and guest tab rebinding. Do not retire the
+source based on this additive receipt. Earlier online rollback evidence
+used the patched synthetic reader. Production online rollback remains held.
+
+Build and test logs are under `out/data-core-migration/continuation-1228c`.
+
+## Windows migration continuation (2026-12-28, second run)
+
+**Production cutover and rollback release remain disabled.** Earlier entries
+below describe the state at the time of each run. The second run used only
+synthetic credentials, private sync services and separate browser directories.
+Local build and test logs are in `out/data-core-migration/continuation-1228b`.
+
+### Rollback replay
+
+The older sync engine included nine unchanged, unstamped local defaults
+when the encrypted server baseline contained four keys. This caused the
+unexpected settings write in the first run. The converted client's
+`phi.sync.sparseRollbackV1` opt-in omits only absent zero-stamp values.
+The synthetic materializer requires a matching local signature and matching
+server bytes for every present key. The separate projected state preserves
+the checkpoint's original file hashes. The default path refuses sparse
+projections. Unpatched older clients do not understand the opt-in.
+
+The automatic synthetic nuc migration and edit/restart run used the pinned
+package before the latest coordinator changes. Code Integrity blocked the
+modified older DLL on nuc. On gmk the stopped synthetic profile was restored
+with test keys protected for that Windows user. The patched older browser
+replayed with zero outbound commits. The server accepted one deliberate
+Space rename before a simulated lost reply. Recovery and restart generated
+no duplicate commit. Only the intended Space advanced among five cursors.
+The native projection executable independently checked 3 Spaces, 2 bookmark
+rows, 4 server settings and no Pins or rules. The earlier file comparison
+covered 568 current and 22 pre-upgrade entries. Interactive nuc UI Automation
+confirmed a localized refusal could be acknowledged. It did not establish
+successful recovery dialog text or process exit on the success path.
+
+### Account handoff and guest transfer
+
+The coordinator waits for native effects, worker retirement and archive
+callbacks, flushes sidecars, then checks the signed-in identity and active
+authority under fresh leases. It binds a new generation and reconciles windows
+on its first complete snapshot. Only a previously activated account matching
+the sealed journal is eligible. No fresh import is attempted on this path.
+The standalone Windows host passed the restart, backup, lease and active
+remount checks on gmk. Switching between two accounts in a running browser
+still needs validation with two independently authorized stores.
+
+`patches/phi-data-core-guest-session.patch` applies to core d69b4d2. It
+adds a dual-lock session, an immediate SQLite transaction for additive plans,
+receipt resolution and the separately versioned guest bookmark API.
+On gmk all three guest store tests and both Windows ABI argument tests passed.
+The plain Default bookmark tree planner regenerates IDs and leaves the guest
+intact. Unsupported trees are refused. The pinned Windows package does not
+contain this extension. Full profile, Space, Pin, rule, split and asset
+mapping, durable host plan storage, verified guest backup, browser wiring
+and post-commit rebinding remain open. Never delete a source on the strength
+of a bookmark receipt.
+
+## Isolated nuc continuation (2026-12-28)
+
+A new private sync service and issuer enrolled a synthetic device. On nuc,
+the synthetic x64 build migrated a new isolated profile, authenticated,
+edited a Space, folder, bookmark and native profile, settled sync and reopened
+with the edited values. Both observed rounds reported zero failed rounds.
+This used the pinned package and a test-only automatic startup gate. The
+native-operation barrier change below came after this browser run.
+
+The rebuilt release client prepared recovery copies on the stopped fixture.
+Independent inventories before and after a retry matched 568 current and 22
+pre-upgrade entries. Both seals and the previous-generation hold were present.
+The journal hash stayed constant across retry. SSH could not acknowledge the
+recovery dialog and the test processes were stopped after timeouts. Successful
+CLI exit and dialog text remain unverified. The synthetic reverse projection
+preserved 3 profiles, 3 Spaces and 4 tab rows. Typed settlement passed and
+five damaged checkpoint cases failed closed. The original backup and the
+converted latest-state copy serve different purposes.
+
+The old browser with the synthetic token hook reopened 3 Spaces, 3 profiles
+and one bookmark offline and online. This fixture contained no Pins or rules.
+The nuc runner omitted the standalone projection and composite executables
+after Application Control refused the migration executable. The native
+projection verifier would have rejected the sparse baseline. Replay sent one
+unexpected commit before the planned interruption. Settings advanced from
+version 3 to 24, expanding four keys to thirteen. The three Space and two
+bookmark cursors retained their versions and reconciled bytes. The interrupted
+commit and recovery stages did not run. Do not reuse the pre-check fixture
+for online replay. Materialization now blocks incompatible settings before
+creating a rejoin archive. The older v9 checkpoint passes the new check.
+Native value and stamp checks remain required. No production gate was opened.
+
+Pending native profile operations now join the same retirement barrier as
+the worker. The Linux binding test blocked a second identity after Stop until
+the old writer lease was released, then admitted the second identity. This
+does not remount live coordinator sidecars. Core retirement resets sync status.
+
+The core checkout now contains windows_guest.rs. The incremental patch
+`patches/phi-data-core-guest-session.patch` applies on top of d69b4d2.
+It is not in the pinned Windows library. The session locks both accounts in
+path order, validates the two full-schema digests and matching control
+authorities, and detects stale plans. All 23 Windows store tests passed on
+Linux. A durable source copy, cross-family mapping, atomic destination commit
+with a lookup receipt, and Windows ABI integration are still required.
+
+Local test logs and generated copies are under
+`out/data-core-migration/continuation-1228`. All profile data here is synthetic.
+
+## Windows account handoff and interrupted upgrade (2026-12-28)
+
+Automatic cutover remains disabled. All 36 files changed by the core export
+branch at d69b4d2 matched the working files in core-source, including its
+untracked sources. The checked-out branch there remains feature/windows-migration.
+The linked Windows package is still the pinned windows-preview-isolated-read.
+
+The legacy account switch now holds archive admission closed from before
+flushing through UI reconciliation. Observer callbacks cannot reenter the
+switch. Handoff retries dirty activity writes against the original generation
+and refuses outstanding operations or unresolved restore holds. Core retirement
+blocks new archive work while allowing issued requests to settle. There is
+still no new core mount on an account change. A browser crash after RestoreTabs
+can still leave an unresolved hold.
+
+Before advancing from BackupVerified to Importing the Windows host compares
+the entire live inventory with the sealed payload again. A changed source
+blocks the transition and preserves both generations. Once Importing begins,
+control files may already exist and the kernel owns recovery. Rollback now
+rechecks the current generation against its retained copy and the hold path
+after building the previous generation. Rejoin stays blocked.
+
+Local outputs are under out/data-core-migration/continuation-1228. The linked
+x64 client and migration_test.exe were cross-built on Linux. Run the latter
+on Windows with one absolute, previously nonexistent synthetic directory as
+its argument. Its native tests include a same-length edit after a simulated
+pre-import interruption. The standalone Windows executable was blocked by Application Control.
+The subsequent nuc browser run is described above.
+
+Linux passed the archive admission, migration policy (12 failure boundaries),
+guest inventory, journal and routing tests, 22 Windows store tests and one
+Windows FFI test. The v9 reverse projection preserved checked edits across
+12 profiles, 19 Spaces and 24 tab rows. The v24 checkpoint and v27 deletion
+tests each rejected ten damaged states. These are retained synthetic fixtures.
+No older browser was launched and no online rejoin was authorized. Atomic guest
+merge, full sidecar retirement, remount and older-client fencing remain open.
+
 ## Account-sidecar retirement continuation (2026-12-26)
 
 The complete uncommitted data-core checkout is also preserved in

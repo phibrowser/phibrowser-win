@@ -3,6 +3,12 @@
 #include "client/phi_data_core_migration.h"
 #if defined(_WIN32)
 #include <windows.h>
+#if defined(PHI_DATA_CORE_LINKED)
+#include "client/phi_local_store.h"
+#include "client/phi_file_io.h"
+#include "base/json/json_reader.h"
+#include "base/strings/utf_string_conversions.h"
+#endif
 #include <bcrypt.h>
 #include <algorithm>
 #include <array>
@@ -517,7 +523,9 @@ bool PrepareActiveRollback(const std::wstring& old_backup,
   return VerifyBackup(backup) && VerifyBackup(restored) &&
          Manifest(backup + kPayload, &old_manifest) &&
          Manifest(restored + kPayload, &restored_manifest) && old_manifest == restored_manifest &&
-         VerifyBackup(retained);
+         VerifyBackup(retained) && Manifest(current, &live) &&
+         Manifest(retained + kPayload, &kept) && live == kept &&
+         PlainAncestors(hold);
 }
 
 bool PrepareRollbackCopy(const std::wstring& backup,
@@ -561,6 +569,117 @@ bool WindowsUpgradeHost::QuiesceLegacy() {
   quiesced_ = lease_ && kernel_.QuiesceAllLegacyWriters();
   return quiesced_;
 }
+namespace {
+// This is only called for a completed cold login before its first
+// snapshot. An existing empty/partial localDB is never a blank account.
+bool PrepareColdStore(const std::wstring& root, const std::wstring& folder,
+                       const std::wstring& live, const std::wstring& supplement) {
+  const auto local = live + L"\\localDB";
+  if (GetFileAttributesW(local.c_str()) != INVALID_FILE_ATTRIBUTES)
+    return PlainAncestors(local) &&
+           GetFileAttributesW((local + L"\\LocalStore.sqlite").c_str()) != INVALID_FILE_ATTRIBUTES;
+#if defined(PHI_DATA_CORE_LINKED)
+  if (GetLastError() != ERROR_FILE_NOT_FOUND || !PlainAncestors(live)) return false;
+  std::vector<std::wstring> files, dirs;
+  if (!Inventory(live, &files, &dirs) ||
+      files != std::vector<std::wstring>{L"defaults\\account_defaults.json"} ||
+      dirs != std::vector<std::wstring>{L"defaults"}) return false;
+  // Existing preferences referring to Spaces or other previous work
+  // are evidence of an incomplete legacy tree, not an empty account.
+  std::string raw;
+  if (!PhiReadFileBytes(live + L"\\defaults\\account_defaults.json", &raw)) return false;
+  auto defaults = base::JSONReader::ReadDict(raw,base::JSON_PARSE_RFC);
+  if (!defaults || defaults->FindInt("loginPhase") != 6) return false;
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+  defaults->Remove("witness");
+#endif
+  if (defaults->size() != 1) return false;
+  const auto state = root + L"\\Phi\\syncstate\\" + folder + L".json";
+  if (GetFileAttributesW(state.c_str()) != INVALID_FILE_ATTRIBUTES) return false;
+  const auto error = GetLastError();
+  if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) return false;
+  if (GetFileAttributesW(supplement.c_str()) != INVALID_FILE_ATTRIBUTES ||
+      GetLastError() != ERROR_FILE_NOT_FOUND ||
+      !CreateVerifiedBackup(root, supplement + L"-before-init")) return false;
+  const auto pending = supplement + L"-new-store";
+  if (!CreateDirectoryW(pending.c_str(), nullptr)) return false;
+  store::LocalStore db;
+  if (db.Open(base::WideToUTF8(pending)) != store::LocalStore::OpenResult::kOk)
+    return false;
+  // Core-routed startup bypasses PhiSpaceManager's legacy first-launch
+  // bootstrap. Create the shared Default profile/Space root before sealing.
+  if (!db.EnsureDefaultSpace(store::kDefaultProfileId) ||
+      db.BookmarkRoot(store::kDefaultProfileId, store::kDefaultSpaceId, true).empty())
+    return false;
+  db.Close();
+  if (db.Open(base::WideToUTF8(pending)) != store::LocalStore::OpenResult::kOk ||
+      !db.FindProfile(store::kDefaultProfileId) ||
+      !db.FindSpace(store::kDefaultSpaceId) ||
+      db.ExistingBookmarkRoot(store::kDefaultProfileId, store::kDefaultSpaceId).empty())
+    return false;
+  db.Close();
+  return MoveFileExW(pending.c_str(), local.c_str(), MOVEFILE_WRITE_THROUGH) &&
+         FlushDirectory(live);
+#else
+  return false;
+#endif
+}
+}  // namespace
+
+bool WindowsUpgradeHost::RemountActive(const std::wstring& sibling, bool cold_import) {
+  UpgradeRecord record;
+  if (loaded_ || !AcquireLease() || !QuiesceLegacy() ||
+      !ReadUpgradeJournal(journal_, &record) ||
+      record.phase != UpgradePhase::kCoreActive ||
+      record.backup_directory != backup_ || !RollbackHoldAbsent(user_data_))
+    return false;
+  attempt_ = record.attempt;
+  phase_ = record.phase;
+  loaded_ = true;
+  if (!sibling.empty()) {
+    if (sibling.find_first_of(L"\\/:") != std::wstring::npos ||
+        sibling.find(L'\0') != std::wstring::npos || sibling.back()==L'.' ||
+        sibling.back()==L' ' || sibling==L"default-account-id") return false;
+    const auto relative=L"\\Phi\\users\\"+sibling;
+    const auto live=user_data_+relative;
+    const auto control=live+L"\\dataCore";
+    if (!VerifyBackup()) return false;
+    const bool missing = GetFileAttributesW(control.c_str()) == INVALID_FILE_ATTRIBUTES;
+    if (missing && GetLastError() != ERROR_FILE_NOT_FOUND) return false;
+    const auto reservation = ParentDirectory(journal_) + L"\\first-" + sibling;
+    if (GetFileAttributesW((backup_ + kPayload + relative).c_str()) == INVALID_FILE_ATTRIBUTES) {
+      // An account added after the original seal needs its own immutable
+      // import source. Never capture a running profile, even on first login.
+      if (GetLastError() != ERROR_FILE_NOT_FOUND) return false;
+      const auto supplement = ParentDirectory(journal_) + L"\\account-" + sibling;
+      if (missing) {
+        if (!cold_import || GetFileAttributesW(reservation.c_str()) != INVALID_FILE_ATTRIBUTES ||
+            GetLastError() != ERROR_FILE_NOT_FOUND ||
+            !PrepareColdStore(user_data_, sibling, live, supplement) ||
+            !CreateVerifiedBackup(user_data_, supplement)) return false;
+        std::string before, after;
+        if (!Manifest(user_data_, &before) || !Manifest(supplement + kPayload, &after) ||
+            before != after) return false;
+      } else if (!PlainAncestors(reservation)) {
+        return false;
+      }
+      backup_ = supplement;
+    }
+    if (missing) {
+      // Never repair a partial control directory or silently replay an old
+      // snapshot after account removal. Claim this import exactly once.
+      if (!VerifyBackup()) return false;
+      std::string current,sealed;
+      if (!Manifest(live,&current) || !Manifest(backup_+kPayload+relative,&sealed) ||
+          current!=sealed || !RollbackHoldAbsent(user_data_) ||
+          !CreateDirectoryW(reservation.c_str(),nullptr) ||
+          !FlushDirectory(ParentDirectory(reservation)) ||
+          !kernel_.ImportVerifiedBackup(backup_+kPayload,attempt_)) return false;
+    }
+  }
+  return RollbackHoldAbsent(user_data_) && MountCore();
+}
+
 bool WindowsUpgradeHost::ReadPhase(UpgradePhase* phase) {
   loaded_ = false;
   if (!phase || !lease_ || !quiesced_) return false;
@@ -590,6 +709,15 @@ bool WindowsUpgradeHost::ReadPhase(UpgradePhase* phase) {
 bool WindowsUpgradeHost::SavePhase(UpgradePhase phase) {
   if (!loaded_ || !quiesced_ || !lease_ || !VerifyBackup() ||
       (phase == UpgradePhase::kCoreActive && !CoreHasAuthority())) return false;
+  // A pre-import crash can leave a sealed snapshot while an older build
+  // changes legacy files. Before granting permission to start import, the
+  // live tree must still match. Once importing, the kernel writes control
+  // files into this tree and must reconcile its own attempt on restart.
+  if (phase == UpgradePhase::kImporting) {
+    std::string live, snapshot;
+    if (!Manifest(user_data_, &live) || !Manifest(backup_ + kPayload, &snapshot) ||
+        live != snapshot) return false;
+  }
   UpgradeRecord expected{phase_, attempt_, backup_};
   // A failed durable append has unknown outcome; force a disk read next time.
   loaded_ = false;
@@ -602,7 +730,15 @@ bool WindowsUpgradeHost::BackupAndVerify() {
   if (GetFileAttributesW(backup_.c_str()) == INVALID_FILE_ATTRIBUTES) {
     const DWORD error = GetLastError();
     if ((error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) ||
-        !CreateVerifiedBackup(user_data_, backup_)) return false;
+        !RollbackHoldAbsent(user_data_)) return false;
+    if (!primary_.empty()) {
+      if (primary_.find_first_of(L"\\/:") != std::wstring::npos ||
+          primary_.find(L'\0') != std::wstring::npos || primary_.back()==L'.' ||
+          primary_.back()==L' ' || primary_==L"default-account-id" ||
+          !PrepareColdStore(user_data_, primary_, user_data_ + L"\\Phi\\users\\" + primary_,
+                            ParentDirectory(journal_) + L"\\primary")) return false;
+    }
+    if (!CreateVerifiedBackup(user_data_, backup_)) return false;
   }
   // A crash after sealing but before journalling can reuse only an exact
   // snapshot of the still-quiescent source. Partial backups stay untouched.

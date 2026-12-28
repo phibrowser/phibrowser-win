@@ -1,0 +1,73 @@
+$ErrorActionPreference='Stop'
+$r='ROOT'
+$e='REMOTE'
+if($r -notmatch '^C:\\phi-cu-core-integration-[a-zA-Z0-9_-]+$' -or
+   $e -ne ($r+'\shipping-rollback-TAG') -or
+   (Get-Content 'C:\phi-agent-lock.txt' -Raw).Trim() -ne 'shipping-rollback-TAG' -or
+   !(Test-Path ($r+'\live\tag-witness')) -or
+   (Test-Path ($r+'\live\core-runtime-witness.log'))){throw 'expected fresh locked synthetic fixture'}
+$p=$null
+try{
+$env:TEMP=$e;$env:TMP=$e
+$env:PHI_SYNC_BASE_URL='http://127.0.0.1:18089'
+$env:PHI_ACCOUNT_BASE_URL='http://127.0.0.1:9'
+$env:PHI_APPCAST_URL='http://127.0.0.1:9'
+$env:PHI_SYNC_URL='http://127.0.0.1:9'
+$env:PHI_AUTH0_DOMAIN='migration.invalid'
+$env:PHI_ACCESS_TOKEN=$null
+$env:PHI_FIXTURE_A=$null
+$env:PHI_FIXTURE_B=$null
+$dual=Test-Path ($r+'\live\sync-witness')
+if($dual){
+ $env:PHI_FIXTURE_A=[IO.File]::ReadAllText(($e+'\A.jwt'))
+ $env:PHI_FIXTURE_B=[IO.File]::ReadAllText(($e+'\B.jwt'))
+ Remove-Item -LiteralPath ($e+'\A.jwt'),($e+'\B.jwt')
+}
+if(Test-Path ($r+'\live\writer-witness')){
+ if(Test-Path ($r+'\live\PhiAuth.dat')){throw 'expected unsigned guest'}
+$p=Start-Process ($e+'\app\Phi.exe') -ArgumentList @("--user-data-dir=$r\live","--no-first-run","--disable-background-networking","--disable-component-update") -PassThru
+$log=$r+'\live\core-runtime-witness.log'
+$end=(Get-Date).AddSeconds(30)
+do{Start-Sleep -Milliseconds 400;$p.Refresh()}while(!$p.HasExited -and !$p.MainWindowHandle -and (Get-Date) -lt $end)
+if($p.HasExited -or !$p.MainWindowHandle){throw 'guest browser unavailable'}
+Copy-Item ($e+'\A.dat') ($r+'\live\PhiAuth.dat')
+$end=(Get-Date).AddSeconds(15)
+do{
+ Start-Sleep -Milliseconds 400
+ $ready=(Test-Path $log) -and (Select-String -Path $log -SimpleMatch 'guest writer deferred' -Quiet)
+}while(!$ready -and (Get-Date) -lt $end)
+if(!$ready -or (Test-Path ($r+'\live.data-core-upgrade'))){throw 'guest writer not deferred'}
+if(!$p.CloseMainWindow() -or !$p.WaitForExit(15000)){throw 'guest close failed'}
+if(!(Test-Path ($r+'\live\PhiAuth.dat'))){throw 'missing signed in session'}
+}
+$p=Start-Process ($e+'\app\Phi.exe') -ArgumentList @("--user-data-dir=$r\live","--no-first-run","--disable-background-networking","--disable-component-update") -PassThru
+$log=$r+'\live\core-runtime-witness.log'
+$generation=0
+foreach($letter in @('A','B','A','B')){
+ $generation++
+ if($generation -gt 1){
+  Copy-Item ($e+'\'+$letter+'.dat') ($r+'\next.dat')
+  [IO.File]::Replace(($r+'\next.dat'),($r+'\live\PhiAuth.dat'),($e+'\prev'+$generation+'.dat'))
+ }
+ $end=(Get-Date).AddSeconds(35)
+ do{
+  Start-Sleep -Milliseconds 400
+  $p.Refresh()
+  if($p.HasExited){throw ('early exit '+$p.ExitCode)}
+  $ready=(Test-Path $log) -and (Select-String -Path $log -SimpleMatch "sidecars $letter generation $generation" -Quiet)
+  if($dual -and $ready){
+   $ready=Select-String -Path $log -SimpleMatch "synced $letter generation $generation" -Quiet
+  }
+ }while((!$ready -or $p.MainWindowHandle -eq 0) -and (Get-Date) -lt $end)
+ if(!$ready -or $p.MainWindowHandle -eq 0){throw "generation $generation ready=$ready window=$($p.MainWindowHandle)"}
+}
+if(!(Select-String -Path $log -SimpleMatch 'guest tab rebound' -Quiet)){throw 'missing tag rebind'}
+$report="PASS visible browser, guest tab rebound and four account generations"
+}catch{$report='FAIL '+$_.Exception.Message}
+finally{
+ if($p -and !$p.HasExited){
+  $null=$p.CloseMainWindow()
+  if(!$p.WaitForExit(8000)){$report+=' forced stop';Stop-Process -Id $p.Id}
+ }
+ [IO.File]::WriteAllText(($e+'\reportTAG.txt'),$report)
+}

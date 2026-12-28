@@ -25,7 +25,12 @@ def verify_package(repository, package, arch):
             raise ValueError('invalid package member path')
         if digest(package / name) != expected:
             raise ValueError('data-core package member differs: ' + name)
-    for name in ['phi_core.h', 'phi_windows_import.h', 'phi_host.proto']:
+    candidate = json.loads((repository / pin['candidate_lock']).read_text())
+    if (pin['cutover_enabled'] is not False or manifest.get('windows_guest_merge_abi') != 1
+            or any(manifest.get(k) != v for k, v in candidate.items())
+            or manifest['files'].get('source.patch') != digest(repository / candidate['source_patch'])):
+        raise ValueError('inconsistent guest migration candidate')
+    for name in ['phi_core.h', 'phi_windows_import.h', 'phi_windows_guest.h', 'phi_host.proto']:
         if digest(repository / 'third_party/phi_data_core' / name) != manifest['files'][name]:
             raise ValueError('client contract differs from package: ' + name)
     return package / 'phi_ffi.lib', pin['manifest_sha256']

@@ -91,7 +91,7 @@ class PhiSyncKeyService {
   struct NativeSyncConfig {
     std::wstring marker_path;    // <account dir>\sync\marker.json
     std::wstring state_path;     // <UserData>\Phi\syncstate\<account>.json
-    std::wstring sidecar_path;   // <UserData>\PhiSyncSidecars.json
+    std::wstring sidecar_path;   // Resolved under the writer leases.
     std::string build_identity;
     // The settings registry; its reads and writes marshal to the UI thread
     // through the function it is handed.

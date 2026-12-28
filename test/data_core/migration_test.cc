@@ -272,8 +272,33 @@ struct DiskKernel : UpgradeKernel {
 void ConcreteHostTests(const std::wstring& root) {
   const auto source = root + L"\\auto-user", backup = root + L"\\auto-backup";
   CHECK(CreateDirectoryW(source.c_str(), nullptr)); Put(source + L"\\legacy.txt", "old signed-in fixture bytes");
+  CHECK(CreateDirectoryW((source + L"\\Phi").c_str(), nullptr));
+  CHECK(CreateDirectoryW((source + L"\\Phi\\users").c_str(), nullptr));
+  // Interrupt after the backup phase, then simulate an old client edit.
+  const auto stale = root + L"\\stale", snapshot = root + L"\\snapshot";
+  CHECK(CreateDirectoryW(stale.c_str(), nullptr));
+  Put(stale + L"\\legacy.txt", "before");
+  DiskKernel changed;
+  changed.ready = true;
+  {
+    WindowsUpgradeHost first(stale, snapshot, changed);
+    UpgradePhase phase;
+    CHECK(first.AcquireLease() && first.QuiesceLegacy() && first.ReadPhase(&phase));
+    CHECK(first.BackupAndVerify() && first.SavePhase(UpgradePhase::kBackupVerified));
+  }
+  Put(stale + L"\\legacy.txt", "edited");
+  {
+    WindowsUpgradeHost retry(stale, snapshot, changed);
+    CHECK(RunUpgrade(retry) == UpgradeResult::kBlocked);
+    CHECK(!changed.imports && !changed.mounts && VerifyBackup(snapshot));
+    UpgradeRecord saved;
+    CHECK(ReadUpgradeJournal(stale + L".data-core-upgrade\\upgrade.journal", &saved));
+    CHECK(saved.phase == UpgradePhase::kBackupVerified);
+  }
   DiskKernel kernel;
   {
+    WindowsUpgradeHost live(source, backup, kernel);
+    CHECK(!live.RemountActive() && kernel.imports == 0);
     WindowsUpgradeHost ancestor(source, root, kernel);
     CHECK(!ancestor.AcquireLease());
     CHECK(GetFileAttributesW((source + L".data-core-upgrade").c_str()) == INVALID_FILE_ATTRIBUTES);
@@ -290,6 +315,10 @@ void ConcreteHostTests(const std::wstring& root) {
   CHECK(record.phase == UpgradePhase::kImporting && record.attempt == kernel.attempt);
   kernel.ready = true;
   {
+    WindowsUpgradeHost live(source, backup, kernel);
+    CHECK(!live.RemountActive() && kernel.imports == 1);
+  }
+  {
     WindowsUpgradeHost resumed(source, backup, kernel);
     CHECK(RunUpgrade(resumed) == UpgradeResult::kReady);
   }
@@ -300,7 +329,7 @@ void ConcreteHostTests(const std::wstring& root) {
   kernel.mounted_fence.reset();
   {
     WindowsUpgradeHost active(source, backup, kernel);
-    CHECK(RunUpgrade(active) == UpgradeResult::kReady);
+    CHECK(active.RemountActive());
     CHECK(kernel.imports == 2);
   }
   kernel.mounted_fence.reset();
@@ -315,6 +344,25 @@ void ConcreteHostTests(const std::wstring& root) {
   }
   CHECK(RemoveDirectoryW((source + L".data-core-rejoin").c_str()));
   CHECK(RollbackHoldAbsent(source));
+  const auto late = source + L"\\Phi\\users\\late";
+  const auto supplemental = source + L".data-core-upgrade\\account-late";
+  CHECK(CreateDirectoryW(late.c_str(), nullptr));
+  CHECK(CreateDirectoryW((late + L"\\localDB").c_str(), nullptr));
+  CHECK(!WindowsUpgradeHost(source, backup, kernel).RemountActive(L"late", true));
+  Put(late + L"\\localDB\\LocalStore.sqlite", "synthetic later account");
+  CHECK(!WindowsUpgradeHost(source, backup, kernel).RemountActive(L"late"));
+  CHECK(GetFileAttributesW(supplemental.c_str()) == INVALID_FILE_ATTRIBUTES);
+  CHECK(WindowsUpgradeHost(source, backup, kernel).RemountActive(L"late", true));
+  kernel.mounted_fence.reset();
+  CHECK(VerifyBackup(supplemental) && VerifyBackup(backup));
+  CHECK(!WindowsUpgradeHost(source, backup, kernel).RemountActive(L"late", true));
+  CHECK(CreateDirectoryW((late + L"\\dataCore").c_str(), nullptr));
+  CHECK(WindowsUpgradeHost(source, backup, kernel).RemountActive(L"late"));
+  kernel.mounted_fence.reset();
+  Put(supplemental + L"\\payload\\legacy.txt", "corrupt");
+  CHECK(!WindowsUpgradeHost(source, backup, kernel).RemountActive(L"late"));
+  CHECK(kernel.imports == 3 && VerifyBackup(backup));
+  std::puts("PASS late account cold-only seal, replay refusal and corrupt supplement");
   const auto partial = root + L"\\partial-user", failed = root + L"\\partial-backup";
   CHECK(CreateDirectoryW(partial.c_str(), nullptr)); Put(partial + L"\\legacy.txt", "unchanged");
   CHECK(CreateDirectoryW(failed.c_str(), nullptr)); Put(failed + L"\\interrupted.txt", "retain me");

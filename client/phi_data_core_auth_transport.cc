@@ -10,7 +10,8 @@ SignedInEffects::Http MakeAuthenticatedCoreHttp(PhiAuth& auth,std::string subjec
     host::HttpAnswer answer;answer.kind.emplace<host::HttpAnswer::kNoResponse>();
     bool transport_origin=origin.starts_with("https://");
 #if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
-    transport_origin=origin=="http://127.0.0.1:18089" && subject=="synthetic|user";
+    transport_origin=origin=="http://127.0.0.1:18089" &&
+        (subject=="synthetic|user" || subject=="synthetic|second");
 #endif
     if(subject.empty() || !transport_origin || origin.size()<=8 ||
         origin.find_first_of("/\\?#@",8)!=std::string::npos)return answer;

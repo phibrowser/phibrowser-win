@@ -106,8 +106,26 @@ PhiCoordinator::PhiCoordinator() : tab_store_(local_store_) {
       data_core::host::Submission unlock;unlock.work=data_core::host::UnlockSync{snapshot->store};
       core_unlock_started_=core_binding_->Post(std::move(unlock),[](bool,uint64_t){});
     }
-    if(framework_ && core_ui_.store().route()==data_core::BrowserStore::Route::kCore && snapshot && snapshot->stale.empty())UnbindTabsOfMissingRows();
+    if(framework_ && core_ui_.store().route()==data_core::BrowserStore::Route::kCore && snapshot && snapshot->stale.empty()){
+      if(!guest_committed_account_.empty()){
+        if(snapshot->available && snapshot->account==data_account_ &&
+           guest_committed_account_==data_account_){
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+          // The isolated witness timer first tags a real framework tab.
+          if(data_core::TracePath().empty() ||
+             GetFileAttributesW((user_data_dir_+L"\\tag-witness").c_str())==INVALID_FILE_ATTRIBUTES)
+#endif
+            FinishGuestMigration(data_account_);
+        }
+      }else if(snapshot->available)UnbindTabsOfMissingRows();
+    }
     if(framework_ && snapshot && snapshot->available && snapshot->stale.empty() && snapshot->spaces){
+      if (core_reconcile_generation_ == snapshot->generation && core_binding_ &&
+          snapshot->account == data_account_ && space_manager_) {
+        core_reconcile_generation_ = 0;
+        space_manager_->RetreatFromMissingSpaces();
+        PushSpaceMenu();
+      }
       // Startup creates Chromium's window synchronously; core views arrive on
       // this queue later. An empty initial Space must not leave that window
       // hidden forever, nor bind its cookies to another native Profile.
@@ -382,6 +400,8 @@ void PhiCoordinator::OnFrameworkReady(phi_framework::PhiFramework* framework,
   // before the stores: the session decides WHICH account's data opens.
   account_.Init(framework_, user_data_dir, msg_hwnd_, WM_PHI_AUTH_CHANGED);
   if(auto upgrade=data_core::TakeProductionUpgrade(user_data_dir)){
+    if(upgrade->guest_committed)guest_committed_account_=upgrade->request.account_storage_id;
+    guest_rebind_=std::move(upgrade->guest_bindings);
     if(!StartPreparedCoreAccount(std::move(*upgrade))){
       ::MessageBoxW(nullptr,L"Phi could not mount the upgraded account. Your backup and data have been kept.",L"Phi Browser",MB_OK|MB_ICONWARNING);
       ::ExitProcess(ERROR_REVISION_MISMATCH);
@@ -390,6 +410,11 @@ void PhiCoordinator::OnFrameworkReady(phi_framework::PhiFramework* framework,
   chromium_sync_.Bind(framework_,
                       [this] { return account_.AccessTokenForSync(); });
   LoadStores(user_data_dir);
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+  if(user_data_dir_.starts_with(L"C:\\phi-cu-core-integration-") &&
+     GetFileAttributesW((user_data_dir_+L"\\switch-witness").c_str())!=INVALID_FILE_ATTRIBUTES)
+    ::SetTimer(msg_hwnd_,9081,500,nullptr);
+#endif
   MirrorPinScope();  // The local store's settings row is the scope's truth.
   // Before the control pipe starts and before sign-in or sync can create a
   // profile: nothing new can take an orphaned id while it is cleaned.
@@ -542,7 +567,11 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
                                             LPARAM lparam) {
   if(msg==WM_PHI_CORE_DISPATCH){
     auto* self=reinterpret_cast<PhiCoordinator*>(::GetWindowLongPtrW(hwnd,GWLP_USERDATA));
-    if(self && self->core_mailbox_)self->core_mailbox_->Drain();return 0;
+    if (self) {
+      auto mailbox = self->core_mailbox_;
+      if (mailbox) mailbox->Drain();
+    }
+    return 0;
   }
   if (msg == WM_NCCREATE) {
     auto* cs = reinterpret_cast<CREATESTRUCTW*>(lparam);
@@ -557,6 +586,57 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
       return 0;
     }
     switch (wparam) {
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+      case 9081: {
+        if(data_core::GuestWriterActive()){
+          if(self->data_account_==kGuestAccountId && self->local_store_.is_open()){
+            auto next=data_core::DiscoverSignedInUpgrade(self->user_data_dir_);
+            if(next && next->request.account_storage_id=="synthetic|user")
+              self->DeferGuestWriterHandoff(next->request.account_storage_id);
+          }
+          return 0;
+        }
+        auto snapshot=self->core_ui_.store().snapshot();
+        if(!snapshot || !snapshot->available || !snapshot->stale.empty() || !self->core_binding_)return 0;
+        auto current=data_core::DiscoverSignedInUpgrade(self->user_data_dir_);
+        if(!current)return 0;
+        auto id=current->request.account_storage_id;
+        if(id!="synthetic|user" && id!="synthetic|second")return 0;
+        if(!self->guest_committed_account_.empty() && snapshot->account==id &&
+           id==self->data_account_ && GetFileAttributesW((self->user_data_dir_+L"\\tag-witness").c_str())!=INVALID_FILE_ATTRIBUTES){
+          for(auto browser:self->window_model_.Browsers()){
+            const auto* window=self->window_model_.Get(browser);
+            if(window->tabs.empty())continue;
+            auto tab=window->tabs.front().id;
+            for(const auto& [old_id,new_id]:self->guest_rebind_){
+              auto row=self->tab_store_.Find(new_id);
+              if(!row || row->type!=PhiRowType::kBookmark)continue;
+              auto expected=TagForPane(new_id,0);
+              self->TagTab(browser,tab.value,TagForPane(old_id,0).c_str());
+              self->FinishGuestMigration(id);
+              for(const auto& bound:self->window_model_.Get(browser)->tabs)
+                if(bound.id==tab && bound.tag==expected)data_core::Trace("guest tab rebound");
+              return 0;
+            }
+          }
+          return 0;
+        }
+        if(id!=self->data_account_){
+          self->account_.ReloadSynthetic(self->user_data_dir_,hwnd,WM_PHI_AUTH_CHANGED);
+        }else if(snapshot->account==id && self->account_defaults_.dir()==PhiAccountDirPath(self->user_data_dir_,id)){
+          const auto expected=id=="synthetic|user"?"A":"B";
+          const auto& dir=self->account_defaults_.dir();
+          if(self->account_defaults_.GetString("witness")==expected &&
+             self->tab_archive_->WitnessDirectory(dir+L"\\localDB") &&
+             self->session_restore_->WitnessDirectory(dir))
+            data_core::Trace(std::string("sidecars ")+expected+" generation "+std::to_string(snapshot->generation));
+        }
+        return 0;
+      }
+#endif
+      case kCoreRemountTimer:
+        self->TryCoreRemount();
+        return 0;
       case kCoreCommandRetryTimer: {
         const auto now=::GetTickCount64();
         std::vector<std::function<void()>> ready;
@@ -2591,7 +2671,7 @@ void PhiCoordinator::UnbindTabsOfMissingRows() {
     for (const phi_framework::TabSnapshot& tab : window_model_.Get(browser)->tabs) {
       SidebarTag parsed;
       if (ParseTag(tab.tag, &parsed) && !parsed.guid.empty() &&
-          !local_store_.FindTab(parsed.guid)) {
+          !tab_store_.Find(parsed.guid)) {
         stale.push_back({browser, tab.id, parsed.pane});
       }
     }
@@ -2604,6 +2684,9 @@ void PhiCoordinator::UnbindTabsOfMissingRows() {
 void PhiCoordinator::BeginGuestMigration(const std::string& target) {
   guest_rebind_.clear();
   guest_cleanup_pending_ = false;
+  // Only the legacy route can use the LocalStore importer and its cleanup
+  // journal. A retired core account must never write to the old store.
+  if (core_ui_.store().route() != data_core::BrowserStore::Route::kLegacy) return;
   if (data_account_ != kGuestAccountId || target == kGuestAccountId) {
     return;
   }
@@ -2626,6 +2709,13 @@ void PhiCoordinator::BeginGuestMigration(const std::string& target) {
 }
 
 void PhiCoordinator::FinishGuestMigration(const std::string& target) {
+  const bool legacy = core_ui_.store().route()==data_core::BrowserStore::Route::kLegacy;
+  if (!legacy) {
+    if (!framework_ || target.empty() || target!=data_account_ || target!=guest_committed_account_)return;
+    data_core::Trace("guest bindings "+std::to_string(guest_rebind_.size()));
+    guest_committed_account_.clear();
+    preferences_.SetGuestModeEnabled(false);
+  }
   if (framework_ && !guest_rebind_.empty()) {
     // The Mac's rebindWindowControllers(migrationReceipt:): an open tab
     // bound to a Guest row follows it to the row it became.
@@ -2650,7 +2740,7 @@ void PhiCoordinator::FinishGuestMigration(const std::string& target) {
   }
   guest_rebind_.clear();
   UnbindTabsOfMissingRows();
-  if (!guest_cleanup_pending_) {
+  if (!legacy || !guest_cleanup_pending_) {
     return;
   }
   guest_cleanup_pending_ = false;
@@ -5634,10 +5724,14 @@ bool PhiCoordinator::StartPreparedCoreAccount(data_core::BrowserHost::Upgrade up
   const auto& auth=account_.auth();const auto account=upgrade.request.account_storage_id;
   // Joining the core worker is not sufficient for a new account: archive,
   // defaults and restore sidecars remain attached until a verified handoff.
-  // Refuse a second mount rather than reuse those objects for another owner.
+  // The handoff must flush the old sidecars before admitting a new binding.
   if(!msg_hwnd_ || !framework_ || core_binding_ || core_local_loaded_ || !core_retirement_barrier_->idle() || local_store_.is_open() || sync_keys_ ||
       !auth.signed_in() || auth.user().sub!=account || upgrade.request.backend_identity!=PhiAuth::SyncBaseUrl())return false;
   auto fence=data_core::BrowserHost::RetainPreparedFence(upgrade.prepared);if(!fence)return false;
+  if (upgrade.generation <= core_generation_) return false;
+  core_generation_ = upgrade.generation;
+  core_validation_ = upgrade.validation;
+  core_unlock_started_ = false;
   data_account_=account;const auto generation=upgrade.generation;
   core_mailbox_=std::make_shared<data_core::UiMailbox>([hwnd=msg_hwnd_]{::PostMessageW(hwnd,WM_PHI_CORE_DISPATCH,0,0);});
   auto mailbox=core_mailbox_;std::weak_ptr<int> alive=core_owner_alive_;
@@ -5670,10 +5764,22 @@ bool PhiCoordinator::StartPreparedCoreAccount(data_core::BrowserHost::Upgrade up
   auto factory=data_core::LinkedBrowserRuntimeFactory([effects](auto& runtime,const auto& effect){return effects->Handle(runtime,effect);},std::move(upgrade));
   if(!factory){core_binding_.reset();return false;}
   auto observed=[this,alive,dispatch,binding_lifetime,factory=std::move(*factory)](const std::string& account,uint64_t generation,data_core::UiSession::HostCallbacks callbacks)mutable{
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+    data_core::Trace("mount generation "+std::to_string(generation));
+#endif
     auto events=std::move(callbacks.event);
     callbacks.event=[this,alive,dispatch,account,generation,binding_lifetime,events=std::move(events)](const data_core::host::Event& event){
       events(event);
       const auto* sync=std::get_if<data_core::host::Event::kSync>(&event.kind);
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+      if(const auto* done=std::get_if<data_core::host::Event::kSyncReport>(&event.kind)){
+        if(!done->round_running && done->last_success_ms && !done->failed_rounds &&
+           !done->setup_required && done->problem==data_core::host::SyncProblem::kNone)
+          data_core::Trace(std::string("synced ")+(account=="synthetic|user"?"A":"B")+" generation "+std::to_string(generation));
+        else if(done->failed_rounds)
+          data_core::Trace("sync failure "+std::to_string(static_cast<unsigned>(done->problem)));
+      }
+#endif
       if(const auto* report=std::get_if<data_core::host::Event::kSyncReport>(&event.kind))dispatch([this,alive,account,binding_lifetime,report=*report]{if(!alive.expired() && !binding_lifetime.expired() && core_binding_ && data_account_==account)core_sync_report_=report;});
       if(sync)dispatch([this,alive,account,generation,binding_lifetime,status=sync->status]{
         if(alive.expired() || binding_lifetime.expired() || !core_binding_ || data_account_!=account)return;
@@ -5693,17 +5799,101 @@ void PhiCoordinator::RetireCoreAccount(){
   data_core::Trace("coordinator retires account");
   // Do not start new archival scans against the departing account. Stop does
   // not cancel the poll that settles already-issued closes/restores; those
-  // must retain their old store until a safe account handoff is implemented.
-  if(tab_archive_)tab_archive_->Stop();
+  // retain their old store until the handoff guard can be acquired.
+  if(tab_archive_)tab_archive_->RetireAccount();
   ::KillTimer(msg_hwnd_,kCoreCommandRetryTimer);core_retry_tasks_.clear();
-  if(core_binding_)core_binding_->Retire();else core_ui_.Retire();
-  core_binding_.reset();
+  guest_committed_account_.clear();
+  guest_rebind_.clear();
+  core_sync_report_.reset();
+  core_reconcile_generation_ = 0;
+  core_sync_status_ = data_core::host::SyncStatus::kUnspecified;
+  if (core_mailbox_) core_mailbox_->Close();
+  auto old = std::move(core_binding_);
+  if (old) old->Retire();
+  else core_ui_.Retire();
+}
+
+void PhiCoordinator::TryCoreRemount() {
+  if (core_remount_busy_) return;
+  if (phase_ >= AppPhase::kClosing || core_remount_target_.empty() ||
+      core_binding_ || !core_validation_.complete() || core_generation_ == UINT64_MAX) {
+    ::KillTimer(msg_hwnd_, kCoreRemountTimer);
+    return;
+  }
+  if (!core_retirement_barrier_->idle() || !core_native_pending_.empty() ||
+      local_store_.is_open() || sync_keys_ || BrowserImportRunning() ||
+      ArcMigrationRunning()) return;
+  auto guard = tab_archive_->BeginAccountHandoff(true);
+  if (!guard) return;
+  core_remount_busy_ = true;
+  FlushDirtyStores();
+  if (dirty_stores_ || !account_defaults_.Flush()) {
+    core_remount_busy_ = false;
+    return;
+  }
+  ::KillTimer(msg_hwnd_, kCoreRemountTimer);
+  auto target = core_remount_target_;
+  auto upgrade = data_core::DiscoverSignedInUpgrade(user_data_dir_);
+  if (!upgrade || upgrade->request.account_storage_id != target ||
+      !account_.auth().signed_in() || account_.auth().user().sub != target) {
+    core_remount_busy_ = false;
+    return;
+  }
+  upgrade->active_only = true;
+  upgrade->validation = core_validation_;
+  upgrade->generation = core_generation_ + 1;
+  upgrade->quiesce = [barrier = core_retirement_barrier_] { return barrier->idle(); };
+  // Hash the sealed backup and check kernel authority off the UI thread.
+  // Only an untouched sibling from the original device backup can be
+  // activated here. Fresh accounts and changed legacy trees stay held.
+  if (target!=data_account_ && target!=kGuestAccountId)
+    upgrade->first_mount_directory=base::UTF8ToWide(PhiAccountDirName(target));
+  core_mailbox_ = std::make_shared<data_core::UiMailbox>(
+      [hwnd=msg_hwnd_] { ::PostMessageW(hwnd, WM_PHI_CORE_DISPATCH, 0, 0); });
+  std::weak_ptr<int> alive = core_owner_alive_;
+  core_retirements_.emplace_back([this, alive, target, mailbox=core_mailbox_,
+      guard=std::move(guard), upgrade=std::move(*upgrade)]() mutable {
+    upgrade.prepared = data_core::PrepareLinkedBrowserUpgrade(upgrade);
+    mailbox->Post([this, alive, target, guard=std::move(guard),
+                   upgrade=std::move(upgrade)]() mutable {
+      if (alive.expired()) return;
+      core_remount_busy_ = false;
+      if (phase_ >= AppPhase::kClosing || target != core_remount_target_ ||
+          !upgrade.prepared || !core_retirement_barrier_->idle() ||
+          !account_.auth().signed_in() || account_.auth().user().sub != target ||
+          !data_core::RollbackHoldAbsent(user_data_dir_)) return;
+      FlushDirtyStores();
+      if (dirty_stores_ || !account_defaults_.Flush() ||
+          target != core_remount_target_) return;
+      core_local_loaded_ = false;
+      PhiMigrationWindow::CloseForAccountChange();
+      if (target != core_remount_target_ || phase_ >= AppPhase::kClosing) return;
+      if (!StartPreparedCoreAccount(std::move(upgrade))) {
+        RetireCoreAccount();
+        return;
+      }
+      core_reconcile_generation_ = core_generation_;
+      core_remount_target_.clear();
+      OpenDataAccount(target, false);
+      if (!core_binding_ || !tab_archive_->ResumeAccount(guard)) {
+        RetireCoreAccount();
+        return;
+      }
+      registry_.InvalidateAll();
+    });
+  });
 }
 
 void PhiCoordinator::OpenDataAccount(const std::string& account_id,
                                      bool reconcile_windows) {
   if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
-    if(core_ui_.store().account()!=account_id){RetireCoreAccount();return;}
+    if (core_ui_.store().account() != account_id) {
+      core_remount_target_ = account_id;
+      if (core_binding_) RetireCoreAccount();
+      if (core_owner_alive_ && phase_ < AppPhase::kClosing)
+        ::SetTimer(msg_hwnd_, kCoreRemountTimer, 250, nullptr);
+      return;
+    }
     if(!core_local_loaded_){
       core_local_loaded_=true;
       const auto dir=PhiAccountDirPath(user_data_dir_,account_id);
@@ -5717,6 +5907,12 @@ void PhiCoordinator::OpenDataAccount(const std::string& account_id,
   if (account_id == data_account_ && local_store_.is_open()) {
     return;
   }
+  // Reserve before flushing or closing UI. Either may pump callbacks.
+  auto archive_guard = tab_archive_->BeginAccountHandoff();
+  if (!archive_guard) {
+    LOG(ERROR) << "[PhiClient] account switch held: archive work is unresolved";
+    return;
+  }
   // A pending Spaces/restore write belongs to the account being left.
   FlushDirtyStores();
   if ((dirty_stores_ & StoreBit(StoreDomain::kRestore)) ||
@@ -5726,10 +5922,6 @@ void PhiCoordinator::OpenDataAccount(const std::string& account_id,
   }
   // So does an open Arc migration preview.
   PhiMigrationWindow::CloseForAccountChange();
-  if (tab_archive_ && !tab_archive_->CanHandoffAccount()) {
-    LOG(ERROR) << "[PhiClient] account switch held: archive work is unresolved";
-    return;
-  }
   data_account_ = account_id;
   const std::wstring dir = PhiEnsureAccountDir(user_data_dir_, account_id);
   local_store_.Close();
@@ -7896,7 +8088,7 @@ void PhiCoordinator::ResolveInitialAccess() {
   // guest choice, else the sign-in screen.
   if (session && phase >= 6) {
     access_ = Access::kSignedIn;
-    preferences_.SetGuestModeEnabled(false);
+    if(guest_committed_account_.empty())preferences_.SetGuestModeEnabled(false);
     LOG(INFO) << "[PhiClient] access: signed in";
     return;
   }
@@ -8061,6 +8253,28 @@ void PhiCoordinator::RequestOnboardingBrowser() {
           .valid();
 }
 
+void PhiCoordinator::DeferGuestWriterHandoff(const std::string& subject) {
+  // Keep the existing guest binding until normal shutdown drains the
+  // archive, restore and DB writers. Startup rechecks the persisted session.
+  if (subject.empty() || guest_transfer_notice_subject_==subject) return;
+  preferences_.SetGuestModeEnabled(true);
+  FlushDirtyStores();
+  auto next=data_core::DiscoverSignedInUpgrade(user_data_dir_);
+  if (dirty_stores_ || !account_defaults_.Flush() || !next ||
+      next->request.account_storage_id!=subject) {
+    ShowGuestTransferBlocked();
+    return;
+  }
+  guest_transfer_notice_subject_=subject;
+  data_core::Trace("guest writer deferred");
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+  if(!data_core::TracePath().empty() && GetFileAttributesW((user_data_dir_+L"\\writer-witness").c_str())!=INVALID_FILE_ATTRIBUTES)return;
+#endif
+  if (::MessageBoxW(nullptr,L"Close Phi Browser now to finish importing Guest data the next time you open it? Your Guest data will be kept.",
+        L"Phi Browser",MB_YESNO|MB_DEFBUTTON2|MB_ICONINFORMATION)==IDYES)
+    RequestQuit();
+}
+
 void PhiCoordinator::ReconcileAccessAfterAuth() {
   const PhiAuth& auth = account_.auth();
   if (auth.signing_in() || !auth.signed_in() || auth.reauth_required()) {
@@ -8081,6 +8295,10 @@ void PhiCoordinator::ReconcileAccessAfterAuth() {
   const std::string& sub = auth.user().sub;
   int phase = preferences_.OnboardingPhase(sub);
   if (phase >= 6) {
+    if(data_core::GuestWriterActive()){
+      DeferGuestWriterHandoff(sub);
+      return;
+    }
     // The Mac's guest_mode_exited: the account is in, from Settings ▸ You.
     CaptureAnalytics(kAnalyticsModuleAccount, kEventGuestModeExited,
                      PhiGuestModeExitedProperties("account_setting"));
@@ -8181,6 +8399,10 @@ void PhiCoordinator::OnboardingFinished(bool share_metrics) {
                        PhiGuestModeExitedProperties("account_setting"));
     }
   }
+  if(from_guest && data_core::GuestWriterActive()){
+    DeferGuestWriterHandoff(auth.user().sub);
+    return;
+  }
   if (from_guest) {
     BeginGuestMigration(auth.user().sub);
   }
@@ -8262,6 +8484,9 @@ void PhiCoordinator::NoteAccountChanged() {
     onboarding_->OnAccountChanged();
   }
   ReconcileAccessAfterAuth();
+  if (core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy &&
+      access_==Access::kSignedIn && !account_.auth().signing_in())
+    SyncDataAccountToAccess();
   // Chromium sync re-reads the account, and the token a refresh brought.
   SyncChromiumAccount();
   chromium_sync_.NotifyAuthChanged();
@@ -8317,14 +8542,14 @@ void PhiCoordinator::UpdateSyncKeyService() {
   }
   // Phi native sync's state (docs/user-data-parity.md S5): the marker beside
   // the account's data, the engine cursor outside it (logical time must not
-  // roll back with a restored folder), the settings sidecars device-wide.
+  // roll back with a restored folder).
   PhiSyncKeyService::NativeSyncConfig native;
   sync_launch_metrics_.Load(user_data_dir_);
   native.launch_metrics = &sync_launch_metrics_;
   native.marker_path = account_dir + L"\\sync\\marker.json";
   native.state_path = user_data_dir_ + L"\\Phi\\syncstate\\" +
                       base::UTF8ToWide(PhiAccountDirName(subject)) + L".json";
-  native.sidecar_path = user_data_dir_ + L"\\PhiSyncSidecars.json";
+  // Create resolves the sidecar path only after acquiring both writer leases.
   native.build_identity = std::string("windows/") + PHI_WIN_VERSION_FULL_STRING;
   native.make_settings =
       [this, subject](
@@ -8536,7 +8761,10 @@ bool PhiCoordinator::RunCoreNativeEffect(const std::string& account,
   if (!request) return false;
   const auto id = ++next_core_native_request_;
   core_native_pending_.emplace(id, CoreNativePending{
-      account, effect, std::move(writer_fence), std::move(done)});
+      account, effect,
+      std::make_shared<data_core::RetirementBarrier::NativeOperation>(
+          core_retirement_barrier_, std::move(writer_fence)),
+      std::move(done)});
   framework_->CoreProfileOperation(id, request->c_str());
   return true;
 }

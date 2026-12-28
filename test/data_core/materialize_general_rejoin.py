@@ -5,11 +5,15 @@ if not __debug__:
  raise RuntimeError('synthetic rollback safety checks require Python assertions')
 from export_rejoin_checkpoint import export,sync_directory
 from reverse_local_rows import project
+from rejoin_settings import check_settings_keys
 
-def verify_archive_source(archive,source):
+SUBJECTS = {'synthetic_user':'synthetic|user', 'synthetic_second':'synthetic|second'}
+
+def verify_archive_source(archive,source,*,folder='synthetic_user'):
+ assert folder in SUBJECTS
  # The closed native tree and the independently verified core databases must
  # be the same incarnation and checkpoint, including uncheckpointed WALs.
- prefix='user/Phi/users/synthetic_user/dataCore/'
+ prefix=f'user/Phi/users/{folder}/dataCore/'
  with zipfile.ZipFile(archive) as z:
   entries={}
   for info in z.infolist():
@@ -23,6 +27,9 @@ def verify_archive_source(archive,source):
     assert not re.fullmatch(r'(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])(?:\..*)?',part,re.IGNORECASE), 'reserved Windows path'
    assert (info.external_attr>>16)&0o170000!=0o120000, 'archive symlink'
    key='/'.join(parts).casefold()
+   # A stale rollback journal can be replayed over the replacement DB.
+   if key.endswith('.sqlite-journal'):
+    raise ValueError('unresolved SQLite journal in native archive')
    assert key not in entries, 'ambiguous archive path'
    entries[key]=(info,is_directory)
   for key in entries:
@@ -40,13 +47,14 @@ def verify_archive_source(archive,source):
    with z.open(info) as archived,local.open('rb') as supplied:
     assert hashlib.file_digest(archived,'sha256').digest()==hashlib.file_digest(supplied,'sha256').digest(), 'archive/checkpoint bytes differ: '+name
 
-def materialize(archive,source,template,out,expected_archive_sha256=None):
+def materialize(archive,source,template,out,expected_archive_sha256=None, *, sparse_reader=False, folder='synthetic_user', verifier=None):
+ expected_account=SUBJECTS[folder]
  archive,source,template,out=map(Path,(archive,source,template,out))
  assert not out.exists() and not out.with_suffix('.zip').exists()
  digest=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
  before=digest(archive);expected_archive_sha256=expected_archive_sha256 or '19837b971bc1a2cdd92d73c5d824fed00a763abadec019b9d1d6fa840bc83393'
  assert len(expected_archive_sha256)==64 and before==expected_archive_sha256, 'explicit closed native archive digest required'
- verify_archive_source(archive,source)
+ verify_archive_source(archive,source,folder=folder)
  out.mkdir();(out/'ONLINE-REJOIN-NOT-AUTHORIZED').write_text('Synthetic isolated rejoin witness; production rollback remains held.\n')
  with (out/'ONLINE-REJOIN-NOT-AUTHORIZED').open('rb') as f:os.fsync(f.fileno())
  sync_directory(out);sync_directory(out.parent)
@@ -57,8 +65,9 @@ def materialize(archive,source,template,out,expected_archive_sha256=None):
  with (hold/'hold.json').open('x') as f:
   json.dump({'native_archive_sha256':before,'production_rejoin_allowed':False},f);f.flush();os.fsync(f.fileno())
  sync_directory(hold);sync_directory(out)
- checkpoint=out/'checkpoint';export(source,checkpoint)
- rows=project(source/'data.sqlite',template,out/'local-projection');shutil.copyfile(out/'local-projection/LocalStore.sqlite',checkpoint/'LocalStore.sqlite')
+ checkpoint=out/'checkpoint';export(source,checkpoint,verifier,expected_account=expected_account)
+ missing = check_settings_keys(checkpoint, sparse_reader=sparse_reader)
+ rows=project(source/'data.sqlite',template,out/'local-projection',expected_account=expected_account);shutil.copyfile(out/'local-projection/LocalStore.sqlite',checkpoint/'LocalStore.sqlite')
  with zipfile.ZipFile(archive) as z:
   names=set()
   for i in z.infolist():
@@ -69,7 +78,7 @@ def materialize(archive,source,template,out,expected_archive_sha256=None):
    else:
     target.parent.mkdir(parents=True,exist_ok=True)
     with target.open('xb') as f:f.write(z.read(i))
- user=out/'user';account=user/'Phi/users/synthetic_user';sync=account/'sync'
+ user=out/'user';account=user/'Phi/users'/folder;sync=account/'sync'
  shutil.copyfile(out/'ONLINE-REJOIN-NOT-AUTHORIZED',user/'ONLINE-REJOIN-NOT-AUTHORIZED')
  def read(p):return json.loads(p.read_text())
  def replace(p,v):
@@ -84,7 +93,11 @@ def materialize(archive,source,template,out,expected_archive_sha256=None):
  local=read(checkpoint/'local.json');keys=read(sync/'key_state.json')
  keys['sync.profileGlobalUuids']=local['profiles'];keys['sync.spaceGlobalUuids']={k:v for k,v in local['spaces'].items() if k!='default-space'};replace(sync/'key_state.json',keys)
  for n in ['marker.json','spaces.json','bookmarks-cursors.json','pins-cursors.json','urlrules-cursors.json']:replace(sync/n,read(checkpoint/n))
- replace(user/'Phi/syncstate/synthetic_user.json',read(checkpoint/'state.json'))
+ state=read(checkpoint/'state.json')
+ if missing:
+  state['phi.sync.sparseRollbackV1']='1'
+  (checkpoint/'projected-state.json').write_text(json.dumps(state))
+ replace(user/'Phi/syncstate'/(folder+'.json'),state)
  prefs=read(user/'PhiPreferences.json');sidecars=read(user/'PhiSyncSidecars.json');defaults=read(account/'defaults/account_defaults.json')
  for r in read(checkpoint/'settings-local.json'):
   assert r['value_kind'] in (1,2,3) and r['pending_intent'] is None and r['held_remote'] is None
@@ -109,17 +122,20 @@ def materialize(archive,source,template,out,expected_archive_sha256=None):
  # not fixed fixture counts or names. Independent legacy projection runs first.
  native=read(user/'Local State')['profile']['info_cache']
  expected_profiles={pid:native[pid]['name'] for pid in local['profiles']}
- with sqlite3.connect((source/'data.sqlite').resolve().as_uri()+'?mode=ro',uri=True) as db:
+ query='?mode=ro' if (source/'data.sqlite-wal').exists() else '?mode=ro&immutable=1'
+ with sqlite3.connect((source/'data.sqlite').resolve().as_uri()+query,uri=True) as db:
   db.row_factory=sqlite3.Row
   bookmarks=[dict(r) for r in db.execute("select local_id as guid,case when space_ref_kind=0 then 'default-space' else space_id end as space,title,url from tab_rows where source_type=2")]
   pins=[dict(r) for r in db.execute("select local_id as guid,profile_id as profile,case when space_ref_kind=0 then 'default-space' else space_id end as space,title,url from tab_rows where source_type=1 and pin_dormant=0")]
   rules=[dict(r) for r in db.execute("select local_id as id,case target_kind when 0 then 'default-space' when 1 then space_id when 2 then '__phi_kiosk__' when 3 then 'space.incognito' end as spaceId,host,path_prefix as pathPrefix,ask from url_rules where deleted_at is null")]
   pin_scope=db.execute('select actual_pin_scope from data_settings').fetchone()[0]
- edit_space='work';assert edit_space in local['spaces']
+ edit_space='work' if folder=='synthetic_user' else next(k for k in local['spaces'] if k!='default-space')
+ assert edit_space in local['spaces']
  witness={'profiles':expected_profiles,'spaces':local['rows'],'bookmarks':bookmarks,'pins':pins,'pin_scope':pin_scope,'rules':rules,'edit_space':edit_space,'edit_name':'Rollback verified edit '+before[:12]}
  assert all(r['name']!=witness['edit_name'] for r in witness['spaces'])
  replace(user/'rollback-browser-witness.json',witness)
  assert before==digest(archive)
+ verify_archive_source(archive,source,folder=folder)
  manifest={'production_rejoin_allowed':False,'native_archive_sha256':before,'rows':rows,'checkpoint':read(checkpoint/'checkpoint-manifest.json')}
  with (out/'materialization-manifest.pending').open('x') as f:json.dump(manifest,f,indent=2);f.flush();os.fsync(f.fileno())
  for p in out.rglob('*'):

@@ -98,11 +98,15 @@ int64_t PhiTabArchive::Now() const {
 void PhiTabArchive::OpenAccount(const std::wstring& local_db_dir) {
   account_store_expected_ = !local_db_dir.empty();
   store_.Open(base::WideToUTF8(local_db_dir));
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+  witness_directory_=store_.is_open()?local_db_dir:std::wstring();
+#endif
   activity_.clear();
   dirty_activity_.clear();
   kiosk_activity_.clear();
+  std::weak_ptr<int> alive = lifetime_;
   Notify();
-  if (started_) {
+  if (!alive.expired() && started_) {
     ScheduleCheck(kDebounceMs);
   }
 }
@@ -164,13 +168,41 @@ void PhiTabArchive::Stop() {
   check_interval_ms_ = 0;
 }
 
-bool PhiTabArchive::CanHandoffAccount() const {
-  if (checking_ || *finishing_restore_ || *polling_closes_ ||
+void PhiTabArchive::RetireAccount() {
+  admission_.Retire();
+  Stop();  // Keep polling previously issued work against its original store.
+}
+
+bool PhiTabArchive::FlushActivity() {
+  if (dirty_activity_.empty()) return true;
+  if (!store_.is_open() || activity_generation_ != store_.generation())
+    return false;
+  std::map<std::string, std::pair<std::string, int64_t>> updates;
+  for (const auto& key : dirty_activity_) {
+    auto entry = activity_.find(key);
+    if (entry == activity_.end()) return false;
+    updates.emplace(*entry);
+  }
+  if (!store_.SaveActivity(updates)) return false;
+  dirty_activity_.clear();
+  return true;
+}
+
+bool PhiTabArchive::ResumeAccount(const PhiArchiveAdmission::Guard& guard) {
+  if (!store_.is_open() || !admission_.Activate(guard)) return false;
+  Start();
+  return true;
+}
+
+PhiArchiveAdmission::Guard PhiTabArchive::BeginAccountHandoff(bool retired) {
+  auto guard = admission_.BeginHandoff(retired);
+  if (!guard || checking_ || *finishing_restore_ || *polling_closes_ ||
       !pending_closes_.empty() || !pending_restores_.empty() ||
-      !pending_tabs_.empty() || !dirty_activity_.empty()) return false;
-  if (!store_.is_open()) return !account_store_expected_;
+      !pending_tabs_.empty() || !FlushActivity()) return {};
+  if (!store_.is_open()) return account_store_expected_ ? nullptr : guard;
   bool held = false;
-  return store_.HasUnresolvedRestore(&held) && !held;
+  if (!store_.HasUnresolvedRestore(&held) || held) return {};
+  return guard;
 }
 
 void PhiTabArchive::ResetCheckInterval() {
@@ -228,6 +260,7 @@ int PhiTabArchive::IdleMinutes(const std::string& profile_id) const {
 
 void PhiTabArchive::SetIdleMinutes(const std::string& profile_id,
                                    int minutes) {
+  if (!admission_.accepting()) return;
   const int before = IdleMinutes(profile_id);
   if (!store_.SetPreference(profile_id, minutes, PhiNowUnixMs())) {
     return;
@@ -247,6 +280,7 @@ int PhiTabArchive::KioskMinutes() const {
 }
 
 void PhiTabArchive::SetKioskMinutes(int minutes) {
+  if (!admission_.accepting()) return;
   coordinator_.preferences().SetKioskAutoArchiveInterval(minutes,
                                                          PhiNowUnixMs());
   ResetCheckInterval();
@@ -262,6 +296,7 @@ std::vector<PhiTabArchiveRecord> PhiTabArchive::List(
 }
 
 bool PhiTabArchive::Delete(const std::vector<std::string>& ids) {
+  if (!admission_.accepting()) return false;
   const bool ok = store_.Remove(ids);
   Notify();
   return ok;
@@ -269,6 +304,7 @@ bool PhiTabArchive::Delete(const std::vector<std::string>& ids) {
 
 std::vector<std::string> PhiTabArchive::SaveClosed(
     std::vector<PhiTabArchiveRecord> drafts) {
+  if (!admission_.accepting()) return {};
   if (drafts.empty() || !store_.is_open()) {
     return {};
   }
@@ -283,6 +319,7 @@ std::vector<std::string> PhiTabArchive::SaveClosed(
 }
 
 void PhiTabArchive::RemoveProfile(const std::string& profile_id) {
+  if (!admission_.accepting()) return;
   store_.RemoveProfile(profile_id);
   Notify();
 }
@@ -320,6 +357,7 @@ void PhiTabArchive::RemoveObserver(int token) {
 }
 
 void PhiTabArchive::Notify() {
+  auto callback = admission_.Observe();
   const auto observers = observers_;
   std::weak_ptr<int> alive = lifetime_;
   for (const auto& [token, observer] : observers) {
@@ -331,6 +369,7 @@ void PhiTabArchive::Notify() {
 }
 
 void PhiTabArchive::CheckNow(int64_t skew_ms) {
+  if (!admission_.accepting()) return;
   phi_framework::PhiFramework* framework = coordinator_.framework();
   if (checking_ || !framework || !store_.is_open()) {
     return;
@@ -693,17 +732,10 @@ void PhiTabArchive::CheckNow(int64_t skew_ms) {
   }
 
   // --- Flush activity, prune, confirm ---
-  if (!dirty_activity_.empty()) {
-    std::map<std::string, std::pair<std::string, int64_t>> updates;
-    for (const std::string& key : dirty_activity_) {
-      updates[key] = activity_[key];
-    }
-    if (store_.SaveActivity(updates)) {
-      dirty_activity_.clear();
-    }
-  }
+  FlushActivity();  // Failed writes remain dirty for retry.
   store_.PruneActivity(real_now - kActivityRetentionMs);
   skew_ms_ = 0;
+  auto callback = admission_.Observe();
   checking_ = false;
   if (!pending_closes_.empty() && window_) {
     ::SetTimer(window_, kPollTimer, kPollMs, nullptr);
@@ -817,7 +849,7 @@ void PhiTabArchive::Restore(
     std::function<void(const std::set<std::string>&, const std::string&)>
         done) {
   bool held = false;
-  if (!store_.HasUnresolvedRestore(&held) || held) {
+  if (!admission_.accepting() || !store_.HasUnresolvedRestore(&held) || held) {
     // An interrupted dispatch cannot be distinguished from a completed one
     // by the framework. Do not silently queue another attempt over the hold.
     if (done) done({}, "history.error.unavailable");
@@ -901,7 +933,7 @@ void PhiTabArchive::FinishRestore() {
         done({}, error);
       }
     };
-    if (records.empty() || !framework) {
+    if (!admission_.accepting() || records.empty() || !framework) {
       fail("history.error.unavailable");
       if (alive.expired()) return;
       continue;

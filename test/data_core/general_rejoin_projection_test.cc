@@ -9,6 +9,8 @@
 #include "base/json/json_reader.h"
 #include "base/strings/string_number_conversions.h"
 #include <cstdio>
+#include <set>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -33,7 +35,9 @@ template<class K> void Owned(const std::vector<typename K::Local>& locals,const 
  auto deaths=sync::OwnedTombstones<K>(locals,table,resolver,scope,floor+1);CHECK(deaths.identities.empty() && deaths.cursor_updates.empty() && deaths.deferred.empty());
 }
 int main(int argc,char** argv){
- CHECK(argc==2);std::string root=argv[1];CHECK(root.starts_with("C:\\phi-cu-general-rejoin-"));
+ const bool check_sidecars = argc == 3 && std::string(argv[2]) == "--check-sidecars";
+ CHECK(argc == 2 || check_sidecars);
+ std::string root=argv[1];CHECK(root.starts_with("C:\\phi-cu-general-rejoin-"));
  CHECK(!Read(root+"\\ONLINE-REJOIN-NOT-AUTHORIZED").empty());
  auto path=[&](const char* n){std::string s=root+"\\"+n;return std::wstring(s.begin(),s.end());};
  auto local=Dict(root+"\\local.json"), prefs=Dict(root+"\\space-preferences.json");
@@ -63,12 +67,57 @@ int main(int argc,char** argv){
  PhiSyncPinAccess pins(ui,host);std::vector<sync::LocalPin> ps;CHECK(pins.AllPins(&ps));PhiOwnedTableFile pf(path("pins-cursors.json"));auto pt=pf.Load(table.pins_had_records,&loss);CHECK(!loss);Owned<sync::PinKind>(ps,pt,resolver,pins.CurrentScope(),floor,offset);
  PhiSyncUrlRuleAccess rules(ui,host);std::vector<sync::LocalUrlRule> rs;CHECK(rules.AllRules(&rs));PhiOwnedTableFile rf(path("urlrules-cursors.json"));auto rt=rf.Load(table.url_rules_had_records,&loss);CHECK(!loss);Owned<sync::UrlRuleKind>(rs,rt,resolver,{},floor,offset);
  sync::SettingEntity settings;CHECK(settings.ParseFrom(Read(root+"\\settings.bin")));
- auto values=base::JSONReader::Read(Read(root+"\\settings-local.json"),base::JSON_PARSE_RFC);CHECK(values && values->is_list() && values->GetList().size()==settings.values.size());
- for(const auto& v:values->GetList()){const auto& r=v.GetDict();const auto* k=r.FindString("key");CHECK(k && settings.values.contains(*k));const auto& baseline=settings.values.at(*k);int64_t stamp=static_cast<int64_t>(r.FindDouble("stamp").value_or(0));CHECK(stamp==baseline.updated_at_ms);int kind=r.FindInt("value_kind").value_or(0);
-  if(kind==1)CHECK(baseline.kind==sync::SettingValue::Kind::kBool && baseline.flag()==(r.FindInt("bool_value").value_or(0)!=0));
-  else if(kind==2)CHECK(baseline.kind==sync::SettingValue::Kind::kInt && baseline.integer()==r.FindInt("integer_value").value_or(0));
-  else if(kind==3)CHECK(baseline.kind==sync::SettingValue::Kind::kString && r.FindString("text_value") && baseline.str()==*r.FindString("text_value"));
-  else CHECK(false);
+ auto values=base::JSONReader::Read(Read(root+"\\settings-local.json"),base::JSON_PARSE_RFC);
+ CHECK(values && values->is_list() && !settings.values.empty());
+ PhiSyncStateFile projected(path("projected-state.json"));
+ const bool sparse = projected.Get("phi.sync.sparseRollbackV1") == "1";
+ std::optional<PhiSyncSidecarFile> sidecars;
+ if (check_sidecars) sidecars.emplace(path("PhiSyncSidecars.json"));
+ std::set<std::string> seen;
+ size_t matched = 0;
+ for (const auto& v : values->GetList()) {
+   const auto& r = v.GetDict();
+   const auto* key = r.FindString("key");
+   CHECK(key && !key->empty() && seen.insert(*key).second);
+   auto stamp = r.FindDouble("stamp");
+   CHECK(stamp && *stamp >= 0 && *stamp < 9007199254740992.0 && std::floor(*stamp) == *stamp);
+   sync::SettingValue local_value;
+   switch (r.FindInt("value_kind").value_or(0)) {
+     case 1: {
+       auto flag = r.FindInt("bool_value");
+       CHECK(flag && (*flag == 0 || *flag == 1));
+       local_value.SetBool(*flag != 0);
+       break;
+     }
+     case 2:
+       CHECK(r.FindInt("integer_value"));
+       local_value.SetInt(*r.FindInt("integer_value"));
+       break;
+     case 3:
+       CHECK(r.FindString("text_value"));
+       local_value.SetString(*r.FindString("text_value"));
+       break;
+     default: CHECK(false);
+   }
+   std::string hex;
+   for (unsigned char byte : local_value.Serialize()) {
+     hex += "0123456789abcdef"[byte >> 4];
+     hex += "0123456789abcdef"[byte & 15];
+   }
+   CHECK(r.FindString("stamped_signature") && *r.FindString("stamped_signature") == hex);
+   if (sidecars) {
+     CHECK(sidecars->Timestamp(*key) == static_cast<int64_t>(*stamp));
+     CHECK(sidecars->Value(*key) == local_value.Serialize());
+   }
+   local_value.updated_at_ms = static_cast<int64_t>(*stamp);
+   auto it = settings.values.find(*key);
+   if (it == settings.values.end()) {
+     CHECK(sparse && local_value.updated_at_ms == 0);
+     continue;
+   }
+   CHECK(it->second == local_value);
+   ++matched;
  }
+ CHECK(matched == settings.values.size());
  std::printf("PASS independent legacy projections: %zu Spaces, %zu bookmarks, %zu Pins, %zu rules, %zu settings; no outbound changes or deletions; online hold retained\n",rows.size(),bs.size(),ps.size(),rs.size(),settings.values.size());
 }

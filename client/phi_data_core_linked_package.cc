@@ -1,5 +1,6 @@
 // Copyright 2026 Phinomenon Inc. Licensed under Apache-2.0.
 #include "client/phi_data_core_linked_package.h"
+#include "third_party/phi_data_core/phi_windows_guest.h"
 namespace phi_client::data_core {
 bool LinkedCorePackageCompatible(){
 #if defined(PHI_DATA_CORE_LINKED)
@@ -10,7 +11,8 @@ bool LinkedCorePackageCompatible(){
   phi_core_buffer_free_v1(&buffer);
   auto info=host::Decode<host::CoreInfo>(bytes);
   return info && info->abi_major==1 && info->abi_minor==70 && info->host_schema==1 && info->data_schema==13 &&
-      info->max_message_bytes==host::kMaxMessageBytes && phi_windows_import_abi_version_v1()==1;
+      info->max_message_bytes==host::kMaxMessageBytes && phi_windows_import_abi_version_v1()==1 &&
+      phi_windows_guest_merge_abi_version_v1()==1;
 #else
   return false;
 #endif

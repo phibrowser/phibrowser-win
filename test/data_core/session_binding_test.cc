@@ -97,5 +97,26 @@ int main(){
  destroy_ui.SetViewChanged([&]{assert(!retire.empty());destroy_binding.reset();});
  destroy_binding->Retire();assert(!destroy_binding && !destroy_barrier->idle());
  retire.front()();retire.pop_front();assert(destroy_barrier->idle());
+ // A late native reply must hold up the next account after Stop joins.
+ UiSession accounts;
+ auto native_barrier=std::make_shared<RetirementBarrier>();
+ SessionBinding first(accounts,dispatch,retirement,native_barrier);
+ assert(first.Start("synthetic",1,factory));
+ bool released=false;
+ auto writer=std::shared_ptr<int>(new int(1),[&](int* p){
+   assert(!native_barrier->idle());released=true;delete p;
+ });
+ auto operation=std::make_shared<RetirementBarrier::NativeOperation>(native_barrier,std::move(writer));
+ first.Retire();retire.front()();retire.pop_front();
+ SessionBinding second(accounts,dispatch,retirement,native_barrier);
+ auto other=[&](const auto& account,auto generation,auto){
+   assert(account=="second" && generation==2 && released);return runtime;
+ };
+ assert(!second.Start("second",2,other));
+ operation.reset();
+ assert(released && native_barrier->idle());
+ assert(second.Start("second",2,other));
+ assert(accounts.store().account()=="second");
+ second.Retire();retire.front()();retire.pop_front();
  std::puts("PASS runtime binding: immutable account/generation, no duplicate mount, immediate UI retirement, background join barrier, failed start and destruction");
 }

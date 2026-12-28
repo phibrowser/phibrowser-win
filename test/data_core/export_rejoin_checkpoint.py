@@ -6,6 +6,7 @@ requests, pending cursor work or unsupported kinds. Never releases a rejoin hold
 Usage: export_rejoin_checkpoint.py CORE_WORK_COPY NEW_OUTPUT
 """
 from pathlib import Path
+import shutil, tempfile
 import base64,hashlib,json,sqlite3,sys,os,subprocess,struct
 if not __debug__:
     raise RuntimeError('synthetic rollback safety checks require Python assertions')
@@ -45,15 +46,48 @@ def pin_identity(value):
     assert lineage==lineage.lower(), 'legacy Pin identity case-fold would change identity'
     return lineage+':'+owner
 
-def export(source,out,verifier=None,interrupt=None):
+def copy_checkpoint_inputs(source, work, before):
+    """Copy closed databases and WALs into a fresh private directory."""
+    assert not any(work.iterdir()), 'snapshot destination occupied'
+    for name, expected in before.items():
+        if expected is not None:
+            shutil.copyfile(source/name, work/name, follow_symlinks=False)
+    assert fingerprints(work) == before == fingerprints(source), 'unstable closed copy'
+
+
+def export(source,out,verifier=None,interrupt=None,*,expected_account='synthetic|user'):
+    if expected_account not in ('synthetic|user','synthetic|second'):
+        raise ValueError('unreviewed account')
     assert source.is_dir() and not out.exists()
     source=source.resolve();out=out.resolve()
     assert source not in out.parents and out not in source.parents
-    def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
-    files=['data.sqlite','control.sqlite','data.sqlite-wal','control.sqlite-wal']
-    def fingerprints():
-        return {n:digest(source/n) if (source/n).exists() else None for n in files}
-    before=fingerprints()
+    # A read-only SQLite open can still create an empty WAL or update SHM.
+    # Rebuild SHM privately from an exact copy, including every WAL frame.
+    before = fingerprints(source)
+    with tempfile.TemporaryDirectory(dir=out.parent, prefix='.checkpoint-') as temp:
+        work = Path(temp)
+        copy_checkpoint_inputs(source, work, before)
+        _export(work, out, verifier, interrupt, source, before, expected_account)
+
+
+def digest(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def fingerprints(root):
+    files = {}
+    for db in ('data.sqlite', 'control.sqlite'):
+        journal = root/(db+'-journal')
+        assert not journal.exists() and not journal.is_symlink(), 'unresolved rollback journal'
+        for name in (db, db+'-wal'):
+            path = root/name
+            assert not path.is_symlink(), 'unexpected database link'
+            files[name] = digest(path) if path.exists() else None
+        assert files[db] is not None, 'missing database'
+    return files
+
+
+def _export(source, out, verifier, interrupt, original, before, expected_account):
     def open_db(name):
         db=sqlite3.connect((source/name).resolve().as_uri()+'?mode=ro',uri=True)
         db.row_factory=sqlite3.Row
@@ -61,7 +95,7 @@ def export(source,out,verifier=None,interrupt=None):
         return db
     data=open_db('data.sqlite');control=open_db('control.sqlite')
     meta=data.execute('select * from store_meta').fetchone();clock=control.execute('select * from control_meta').fetchone()
-    assert meta['account_storage_id']=='synthetic|user' and clock['account_storage_id']==meta['account_storage_id']
+    assert meta['account_storage_id']==expected_account and clock['account_storage_id']==meta['account_storage_id']
     assert meta['schema_version']==meta['minimum_reader']==clock['data_schema']==13 and clock['store_uuid']==meta['store_uuid'] and clock['high_water']>=0
     assert meta['backend_identity']==clock['backend_identity']=='http://127.0.0.1:18089'
     assert meta['state']==clock['authority_kind']==1 and meta['activation_sequence']==clock['activation_sequence']
@@ -181,7 +215,7 @@ def export(source,out,verifier=None,interrupt=None):
     for r in rows:
         if r['kind']==6:(out/('retained-profile-'+r['identity'].decode()+'.bin')).write_bytes(r['server_payload'])
     data.close();control.close()
-    assert before==fingerprints(), 'source changed (including newly created or removed WAL)'
+    assert before==fingerprints(original), 'source changed (including newly created or removed WAL)'
     write('checkpoint-manifest.pending',{'source':before,'store':meta['store_uuid'].hex(),'account':meta['account_storage_id'],'counts':{str(k):sum(r['kind']==k for r in rows) for k in range(1,7)},'deleted_bookmarks':sum(r['kind']==3 and r['deleted_at_ms'] is not None for r in rows),'settlement':settlement,'verifier_sha256':digest(verifier),'hlc_floor':str(clock['high_water']),'production_rejoin_allowed':False,'files':{p.name:digest(p) for p in out.iterdir()}})
     for p in out.iterdir():
         with p.open('rb') as f:os.fsync(f.fileno())

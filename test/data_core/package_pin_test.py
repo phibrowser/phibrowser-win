@@ -2,7 +2,7 @@ from pathlib import Path
 import json,sys,tempfile,shutil
 root=Path(__file__).resolve().parents[2];sys.path.insert(0,str(root))
 from tools.data_core_package import verify_package
-package=root/'out/data-core-migration/windows-preview-isolated-read'
+package=root/'out/data-core-migration/windows-preview-convert'
 verify_package(root,package,'x64')
 with tempfile.TemporaryDirectory(prefix='package-pin-',dir=root/'out/data-core-migration') as scratch:
  p=Path(scratch);shutil.copyfile(package/'candidate-manifest.json',p/'candidate-manifest.json')

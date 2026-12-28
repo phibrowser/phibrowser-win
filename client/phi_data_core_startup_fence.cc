@@ -51,6 +51,10 @@ bool ChromiumStartupFence::CompleteNativeHandoff(){
  if(!ReleaseMutex(mutex_))return false;CloseHandle(mutex_);mutex_=nullptr;thread_=0;root_.clear();return true;
 }
 namespace { ChromiumStartupFence* production_fence=nullptr; }
+void AbortProductionStartupFence() {
+  delete production_fence;
+  production_fence = nullptr;
+}
 bool ProductionStartupFenceHeld(){return production_fence && production_fence->held();}
 bool AcquireProductionStartupFence(const std::wstring& user_data){
  if(production_fence)return false;

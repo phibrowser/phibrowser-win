@@ -1,8 +1,15 @@
 """Negative checkpoint witnesses. Copies are disposable, source is never edited."""
 from pathlib import Path
 import sqlite3,sys
-from export_rejoin_checkpoint import export
+from export_rejoin_checkpoint import copy_checkpoint_inputs, fingerprints as source_files, export
 source,root=map(Path,sys.argv[1:]);root.mkdir(exist_ok=False)
+# SQLite backup can create WAL and SHM even through a read-only connection.
+# Run destructive cases and all backup reads against a private snapshot.
+original=source
+baseline_files=source_files(original)
+source=root/'input'
+source.mkdir()
+copy_checkpoint_inputs(original, source, baseline_files)
 cases={
  'uncertain':('data.sqlite','update prepared_batches set status=1 where batch_uuid=(select batch_uuid from prepared_batches limit 1)'),
  'pending':('data.sqlite',"update entity_cursors set pending_outbound=x'00' where kind=2"),
@@ -20,3 +27,5 @@ for name,(database,sql) in cases.items():
  else:raise AssertionError('accepted '+name)
  if (root/(name+'-output')).exists():assert (root/(name+'-output')/'ONLINE-REJOIN-NOT-AUTHORIZED').exists()
 print('PASS 5 unsafe checkpoint states refused; any interrupted output remains held')
+
+assert source_files(original)==baseline_files

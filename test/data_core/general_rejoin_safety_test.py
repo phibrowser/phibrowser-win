@@ -1,8 +1,15 @@
 """Actual v9 settlement, malformed receipt and interruption tests; source read-only."""
 import hashlib,multiprocessing,os,sqlite3,sys
 from pathlib import Path
-from export_rejoin_checkpoint import export,pin_identity
+from export_rejoin_checkpoint import copy_checkpoint_inputs, fingerprints as source_files, export,pin_identity
 source,root=map(Path,sys.argv[1:]);root.mkdir(exist_ok=False)
+# SQLite backup can create WAL and SHM even through a read-only connection.
+# Run destructive cases and all backup reads against a private snapshot.
+original=source
+baseline_files=source_files(original)
+source=root/'input'
+source.mkdir()
+copy_checkpoint_inputs(original, source, baseline_files)
 def fingerprints():return {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in source.iterdir() if p.name in ('data.sqlite','data.sqlite-wal','control.sqlite','control.sqlite-wal')}
 before=fingerprints()
 cases={
@@ -44,3 +51,29 @@ for raw in [b'',b'\x02',b'\x01\0\0\0\x03ABC\x00',b'\x01\0\0\0\x03a:b\x00']:
  else:raise AssertionError('accepted invalid/ambiguous Pin identity')
 assert before==fingerprints()
 print('PASS 10 unsafe native/lifecycle/cursor/identity/clock states refused; process death stays held, no overwrite, original database/WAL hashes unchanged')
+
+# A checkpointed SQLite database can retain WAL journal mode without a
+# physical WAL file. Read-only opens must not change this source inventory.
+clean=root/'checkpointed'
+clean.mkdir()
+for name in ('control.sqlite','data.sqlite'):
+ with sqlite3.connect((source/name).resolve().as_uri()+'?mode=ro',uri=True) as old:
+  copy=sqlite3.connect(clean/name)
+  try:
+   old.backup(copy)
+   assert copy.execute('pragma journal_mode=wal').fetchone()[0]=='wal'
+  finally:copy.close()
+def inventory():
+ return {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in clean.iterdir()}
+baseline=inventory()
+assert set(baseline)=={'control.sqlite','data.sqlite'}
+export(clean,root/'checkpointed-output')
+assert inventory()==baseline
+(clean/'data.sqlite-journal').touch()
+try:export(clean,root/'journal-output')
+except AssertionError:pass
+else:raise AssertionError('accepted unresolved journal')
+assert not (root/'journal-output').exists()
+print('PASS WAL-mode checkpoint preserved the exact source file set and refused an unresolved journal')
+
+assert source_files(original)==baseline_files

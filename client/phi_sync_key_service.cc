@@ -18,6 +18,7 @@
 #include "base/uuid.h"
 #include "base/values.h"
 #include "client/phi_auth.h"
+#include "client/phi_rollback_sidecars.h"
 #include "client/phi_favicon_fetch.h"
 #include "client/phi_key_api_win.h"
 #include "client/phi_local_store.h"
@@ -977,6 +978,9 @@ std::unique_ptr<PhiSyncKeyService> PhiSyncKeyService::Create(
   auto fence = std::make_unique<data_core::SyncWriterFence>();
   if (!fence->AcquireIdentity(PhiAuth::SyncBaseUrl(), subject)) return nullptr;
   if (!fence->Acquire(user_data_dir, account_dir)) return nullptr;
+  auto path = PhiRollbackSidecarPath(user_data_dir, native_sync.state_path, subject);
+  if (!path) return nullptr;
+  native_sync.sidecar_path = *path;
   return std::unique_ptr<PhiSyncKeyService>(new PhiSyncKeyService(
       std::move(account_dir), std::move(subject), auth, std::move(local_profiles),
       std::move(on_changed), std::move(native_sync), std::move(fence)));

@@ -2,6 +2,7 @@
 #include "client/phi_data_core_browser_host.h"
 #include "client/phi_data_core_trace.h"
 #if defined(_WIN32)
+#include <windows.h>
 #include <chrono>
 #include <cstdlib>
 #include <atomic>
@@ -24,7 +25,21 @@ std::shared_ptr<BrowserHost::PreparedUpgrade> BrowserHost::PrepareUpgrade(
       [&]{return u.quiesce() && prepared->leases->identity.Acquire(u.request.backend_identity,u.request.account_storage_id);},
       [&](std::shared_ptr<AccountWriterLease> writer){prepared->leases->writer=std::move(writer);return bool(prepared->leases->writer);});
   WindowsUpgradeHost host(u.user_data,u.backup,kernel);
-  if(DispatchUpgrade(LegacyStartupAllowed(u.user_data),u.validation,&host)!=StartupStore::kCore)return {};
+  if (!u.first_mount_directory.empty()) {
+    const auto expected=u.user_data+L"\\Phi\\users\\"+u.first_mount_directory+L"\\dataCore";
+    const auto& bytes=u.request.control_directory;
+    if (bytes.empty() || bytes.size()>32768) return {};
+    std::wstring path(bytes.size(),0);
+    int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,bytes.data(),
+        static_cast<int>(bytes.size()),path.data(),static_cast<int>(path.size()));
+    if (!n || std::wstring_view(path.data(),n)!=expected) return {};
+  }
+  if (u.cold_import && !u.active_only) host.SetColdPrimary(u.first_mount_directory);
+  if (u.active_only) {
+    if (!host.RemountActive(u.first_mount_directory, u.cold_import)) return {};
+  } else if (DispatchUpgrade(LegacyStartupAllowed(u.user_data), u.validation, &host) != StartupStore::kCore) {
+    return {};
+  }
   prepared->request=u.request;prepared->user_data=u.user_data;prepared->backup=u.backup;prepared->generation=u.generation;
   return prepared;
 }
@@ -187,7 +202,7 @@ void BrowserHost::Run(Upgrade upgrade) {
         upgrade.request.account_storage_id,upgrade.request.control_directory,upgrade.proposed_target,
         [&]{return upgrade.quiesce() && identity.Acquire(upgrade.request.backend_identity,account_);},mount);
     WindowsUpgradeHost host(upgrade.user_data,upgrade.backup,kernel);
-    mounted=DispatchUpgrade(LegacyStartupAllowed(upgrade.user_data),upgrade.validation,&host)==StartupStore::kCore;
+    mounted=upgrade.active_only ? host.RemountActive() : DispatchUpgrade(LegacyStartupAllowed(upgrade.user_data),upgrade.validation,&host)==StartupStore::kCore;
   }
   Ready(mounted);
   while(mounted) {

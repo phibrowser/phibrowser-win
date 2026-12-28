@@ -20,6 +20,8 @@ with zipfile.ZipFile(windows_dirs,'x') as z:
  for n,v in files.items():z.writestr((prefix+n).replace('/','\\'),v)
 verify_archive_source(windows_dirs,source)
 cases={
+ 'core-journal':list(files.items())+[('control.sqlite-journal',b'hot')],
+ 'legacy-journal':list(files.items())+[('LocalStore.SQLITE-JOURNAL',b'hot')],
  'different-database':[(n,b'other' if n=='data.sqlite' else v) for n,v in files.items()],
  'different-wal':[(n,b'other' if n=='data.sqlite-wal' else v) for n,v in files.items()],
  'missing-wal':[(n,v) for n,v in files.items() if n!='data.sqlite-wal'],
@@ -39,7 +41,7 @@ cases={
 }
 for name,values in cases.items():
  try:verify_archive_source(archive(name,values),source)
- except AssertionError:print('PASS refused',name)
+ except (AssertionError, ValueError):print('PASS refused',name)
  else:raise AssertionError('accepted '+name)
 archive_link=root/'archive-symlink.zip'
 with zipfile.ZipFile(archive_link,'x') as z:

@@ -1,6 +1,7 @@
 // Copyright 2026 Phinomenon Inc. Licensed under Apache-2.0.
 #ifndef PHI_DATA_CORE_BROWSER_HOST_H_
 #define PHI_DATA_CORE_BROWSER_HOST_H_
+#include <map>
 #include "client/phi_data_core_kernel_bridge.h"
 #include "client/phi_data_core_runtime.h"
 #include "client/phi_data_core_store.h"
@@ -31,6 +32,12 @@ class BrowserHost {
     // Offline preparation completes before ChromeMain opens native profiles.
     // Copies share a one-shot claim and the same writer/identity fences.
     std::shared_ptr<PreparedUpgrade> prepared;
+    bool active_only = false;
+    // Only before ChromeMain while holding the device startup fence.
+    bool cold_import = false;
+    std::wstring first_mount_directory;
+    bool guest_committed = false;
+    std::map<std::string,std::string> guest_bindings;
   };
   static std::shared_ptr<PreparedUpgrade> PrepareUpgrade(
       WindowsKernelBridge::Version version,WindowsKernelBridge::Import import,

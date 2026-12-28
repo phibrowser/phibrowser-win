@@ -8,7 +8,12 @@ from pathlib import Path
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-root = Path(sys.argv[1])
+import argparse
+parser = argparse.ArgumentParser()
+parser.add_argument('root', type=Path)
+parser.add_argument('--dual', action='store_true', help='match the second browser handoff subject')
+args = parser.parse_args()
+root = args.root
 root.mkdir(exist_ok=False)
 (root / 'public').mkdir()
 encode = lambda b: base64.urlsafe_b64encode(b).rstrip(b'=')
@@ -18,7 +23,7 @@ pub = key.public_key().public_numbers()
 (root / 'public/jwks.json').write_text(json.dumps({'keys': [{
     'kty': 'RSA', 'use': 'sig', 'alg': 'RS256', 'kid': 'migration-test',
     'n': integer(pub.n), 'e': integer(pub.e)}]}))
-for name, subject in [('account', 'synthetic|user'), ('other', 'synthetic|other')]:
+for name, subject in [('account', 'synthetic|user'), ('other', 'synthetic|second' if args.dual else 'synthetic|other')]:
     header = encode(json.dumps({'alg': 'RS256', 'kid': 'migration-test', 'typ': 'JWT'}).encode())
     claims = encode(json.dumps({'iss': 'https://migration.invalid/',
         'aud': 'phi-migration-test', 'sub': subject,

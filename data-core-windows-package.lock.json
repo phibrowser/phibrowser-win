@@ -1,6 +1,6 @@
 {
-  "candidate_lock": "data-core-windows-isolated-read.lock.json",
-  "manifest_sha256": "8954b70049fe6ac93149c9375d2bc051cad2262ad880ed64af334bb636931f74",
+  "candidate_lock": "data-core-windows-handoff.lock.json",
+  "manifest_sha256": "423bdef6569f45f8734ef7d6d5f318b5a07d84c46d31d13d997d179633edd113",
   "target": "x86_64-pc-windows-msvc",
   "cutover_enabled": false
 }

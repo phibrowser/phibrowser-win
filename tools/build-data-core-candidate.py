@@ -75,6 +75,8 @@ def main():
         files[name] = src / name
     if pin.get('windows_import_bridge_abi') == 1:
         files['phi_windows_import.h'] = src / 'include/phi_windows_import.h'
+    if pin.get('windows_guest_merge_abi') == 1:
+        files['phi_windows_guest.h'] = src / 'include/phi_windows_guest.h'
     files['baseline.json'] = src / 'compatibility/baseline.json'
     if patch is not None:
         files['source.patch'] = ROOT / pin['source_patch']

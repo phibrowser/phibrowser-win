@@ -159,8 +159,13 @@ class WindowsUpgradeHost final : public UpgradeHost {
   bool ImportOrResumeAndVerify() override;
   bool CoreHasAuthority() override;
   bool MountCore() override;
+  // Empty by default. An explicit sibling account may be activated only
+  // from its untouched, sealed legacy tree under the existing device lease.
+  // Only supplied by signed-in discovery before ChromeMain.
+  void SetColdPrimary(const std::wstring& folder) { primary_ = folder; }
+  bool RemountActive(const std::wstring& sibling = {}, bool cold_import = false);
  private:
-  std::wstring user_data_, backup_, journal_;
+  std::wstring user_data_, backup_, journal_, primary_;
   UpgradeKernel& kernel_;
   std::shared_ptr<AccountWriterLease> lease_;
   std::array<unsigned char, 16> attempt_{};

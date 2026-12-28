@@ -15,5 +15,5 @@ cmd=[str(archive) if x=='out/data-core-migration/legacy-codec-witness/client-obj
 cmd=[x for x in cmd if x not in ('client/phi_profile_service.cc','client/phi_data_core_store.cc','client/phi_data_core_profile_work.cc','client/phi_data_core_command_work.cc','client/phi_data_core_ui_session.cc')]
 cmd=[('test/data_core/startup_discovery_test.cc' if x=='test/data_core/profile_ui_route_test.cc' else x) for x in cmd]
 cmd=[('/Fo:'+str(out)+'/' if x.startswith('/Fo:') else '/Fe:'+str(out/'startup_discovery_test.exe') if x.startswith('/Fe:') else x) for x in cmd]
-cmd[cmd.index('/link'):cmd.index('/link')]=['client/phi_data_core_startup.cc','client/phi_data_core_startup_fence.cc','client/phi_data_core_migration.cc','client/phi_data_core_linked_package.cc']
+cmd[cmd.index('/link'):cmd.index('/link')]=['client/phi_data_core_guest_merge.cc','client/phi_data_core_startup.cc','client/phi_data_core_startup_fence.cc','client/phi_data_core_migration.cc','client/phi_data_core_linked_package.cc']
 subprocess.run(cmd,cwd=root,check=True)
