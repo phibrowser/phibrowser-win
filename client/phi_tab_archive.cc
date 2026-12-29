@@ -919,13 +919,15 @@ void PhiTabArchive::FinishRestore() {
         coordinator_.RequestSwitchSpace(slot->value, restore.space_id);
       }
     }
-    store_.Remove(remove);
+    // The tabs are already open. Keep their ids in the result even if
+    // removing the archive entries failed, but surface the storage error.
+    const bool removed = remove.empty() || store_.Remove(remove);
     auto done = std::move(restore.done);
     it = pending_restores_.erase(it);
     Notify();
     if (done) {
-      done(succeeded,
-           succeeded.size() == records.size() ? "" : "history.error.unavailable");
+      const bool complete = removed && succeeded.size() == records.size();
+      done(succeeded, complete ? "" : "history.error.unavailable");
     }
   }
 }

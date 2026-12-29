@@ -548,7 +548,7 @@ class Popover : public PhiPopover {
           if (!self || self->generation_ != generation) {
             return;
           }
-          self->OnRestored(restored.count(id) > 0, error);
+          self->OnRestored(restored.count(id) > 0 && error.empty(), error);
         });
   }
 
