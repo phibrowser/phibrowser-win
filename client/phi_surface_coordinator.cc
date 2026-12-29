@@ -624,6 +624,15 @@ void PhiSurfaceCoordinator::UpdateReaderPanelsForWindow(BrowserId window_id) {
         LOG(INFO) << "[PhiClient] sidecar pane follows split partner "
                   << survivor << " (tab " << origin << " left)";
         panel->RebindOrigin(survivor);
+        // Keep the live chat (including its draft) while transferring the
+        // extension's tab services to the same owner as the native panel.
+        base::DictValue change;
+        change.Set("windowId", static_cast<int>(window_id.value));
+        change.Set("previousTabId", origin);
+        change.Set("tabId", survivor);
+        std::string payload;
+        base::JSONWriter::Write(change, &payload);
+        BroadcastToExtensions("sidecar.originChanged", payload);
         origin = survivor;
       }
     }
