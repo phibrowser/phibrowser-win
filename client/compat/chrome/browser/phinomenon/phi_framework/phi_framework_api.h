@@ -1436,10 +1436,8 @@ class PHI_ABI_INTERFACE PhiFramework {
                                         int command_id) = 0;
 
   // --- Startup session restore ---------------------------------------------
-  // Sets the profile's startup pref: LAST (restore the previous session) or
-  // DEFAULT (a fresh new tab). No-op when the profile is not loaded.
-  // Also flips the APP-WIDE cold-start switch (Local State), which is what
-  // Phi's startup actually reads; the per-profile pref is kept in step.
+  // Sets the device's cold-start switch in Local State. The profile ID
+  // remains for ABI compatibility. Never mirror this to synced prefs.
   virtual void SetRestoreOnStartup(const char* profile_id, bool restore) = 0;
 
   // --- Omnibox autocomplete ------------------------------------------------

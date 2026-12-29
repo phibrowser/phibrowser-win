@@ -179,8 +179,8 @@ inline bool NewTabBehaviorFromName(std::string_view name,
 //
 // TRUTH OWNER: client Settings (lane 4 §5 table, "restore-on-startup,
 // language, peek prefs") for EVERY key. RULE: the framework holds a pushed
-// MIRROR of the few it needs — restoreLastSession (each profile's
-// SessionStartupPref), language (Chromium's locale pref), the peek pair —
+// MIRROR of the few it needs — restoreLastSession (Local State),
+// language (Chromium's locale pref), the peek pair —
 // pushed on profile load and on change, never from "the path that loaded
 // the file", and never read back from it. The chrome layout and the theme
 // are client-only concepts (nothing in Chromium mirrors them); the

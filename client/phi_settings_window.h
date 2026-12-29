@@ -205,8 +205,7 @@ class PhiSettingsHost {
   // The UI language. An EMPTY tag means "follow the operating system", which
   // is the default and the only value that tracks a later OS change.
   virtual void SetLanguagePreference(const std::string& tag) = 0;
-  // "Restore last session": app-wide choice, pushed into every loaded
-  // profile's Chromium startup pref (SessionStartupPref LAST).
+  // "Restore last session" applies to this device across all profiles.
   virtual void SetRestoreLastSession(bool enabled) = 0;
   // "Share anonymous usage analytics": the telemetry consent. Off by
   // default; only this pane can turn it on (never the control channel).
