@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 54
+  recovery {
+    outcome: RECOVERY_OUTCOME_JOIN_REQUIRED
+  }
+}

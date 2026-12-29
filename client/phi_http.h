@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace phi_client {
 
@@ -29,6 +30,8 @@ struct PhiHttpResult {
   // A redirect's `Location` header, for a request that does not follow
   // redirects itself (PhiHttpRequestBounded). Empty otherwise.
   std::string location;
+  // Raw values for the core's own clock/backoff validation.
+  std::vector<std::string> date_headers, retry_after_headers;
 };
 
 // The response body cap PhiHttpRequest applies unless told otherwise.
@@ -54,6 +57,12 @@ PhiHttpResult PhiHttpRequestBounded(const wchar_t* method,
                                     const std::wstring& headers,
                                     int timeout_ms,
                                     size_t max_bytes);
+
+// Bounded authenticated request with a body. Never follows redirects, uses no
+// cookies, caps the complete response and retains Date/Retry-After verbatim.
+PhiHttpResult PhiHttpRequestBoundedBody(const wchar_t* method,
+    const std::string& url, const std::wstring& headers, const std::string& body,
+    int timeout_ms, size_t max_bytes);
 
 // Splits an absolute URL into WinHTTP's parts. Exposed for the outbox's
 // presigned URLs; false when the scheme or authority is not usable.

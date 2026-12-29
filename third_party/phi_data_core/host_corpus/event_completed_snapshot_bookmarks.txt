@@ -1,0 +1,56 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 18
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 6
+    bookmarks {
+      bookmarks {
+        id: "root-1"
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        folder: true
+        title: "Bookmarks"
+        url: "https://bookmark.phi/folder"
+        icon: "default"
+      }
+      bookmarks {
+        id: "tab-1"
+        parent: "root-1"
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        title: "Split"
+        url: "https://a.test/"
+        override_title: ""
+        icon: "phi:star"
+        secondary_url: "https://b.test/"
+        secondary_title: "B"
+        layout: "horizontal"
+        needs_metadata: true
+      }
+      bookmarks {
+        id: "root-2"
+        owner {
+          profile: "Profile 1"
+          space {
+            space: "space-1"
+          }
+        }
+        folder: true
+        title: "Work"
+        url: "https://bookmark.phi/folder"
+        icon: "default"
+      }
+    }
+  }
+}

@@ -1,0 +1,3 @@
+# message: phi.host.v1.Event
+chromium_keys_changed {
+}

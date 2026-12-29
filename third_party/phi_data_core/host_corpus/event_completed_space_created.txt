@@ -1,0 +1,11 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 5
+  outcome {
+    revision: 2
+    space_created {
+      id: "space-1"
+      root: "root-1"
+    }
+  }
+}

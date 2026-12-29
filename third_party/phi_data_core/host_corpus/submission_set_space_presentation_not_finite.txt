@@ -1,0 +1,11 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\033\033\033\033\033\033\033\033\033\033\033\033\033\033\033\033"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    set_space_presentation {
+      space: "space-1"
+      overlay_dark_saturation: nan
+    }
+  }
+}

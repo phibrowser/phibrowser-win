@@ -1,0 +1,9 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 159
+  join_approval {
+    outcome: JOIN_APPROVAL_OUTCOME_WAITING
+    verification_code: "K7QP-3M2A"
+    expires_ms: 1796379972345
+  }
+}

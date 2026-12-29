@@ -1,0 +1,47 @@
+# message: phi.host.v1.Event
+effect {
+  token {
+    mount: 5
+    serial: 8
+  }
+  sync_artifacts {
+    step: SYNC_ARTIFACTS_STEP_REMOVE
+    reference: "phi.sync.cleanup.v1/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+    enrollment_epoch: 2
+    retired_revision: 9
+    manifest_version: 1
+    artifacts {
+      artifact: SYNC_ARTIFACT_ENROLLMENT
+    }
+    artifacts {
+      artifact: SYNC_ARTIFACT_RESOLVED_KEYS
+    }
+    artifacts {
+      artifact: SYNC_ARTIFACT_REGISTRATION_ENVELOPES
+    }
+    artifacts {
+      artifact: SYNC_ARTIFACT_MAPPINGS
+    }
+    artifacts {
+      artifact: SYNC_ARTIFACT_OWNED_CURSORS
+    }
+    artifacts {
+      artifact: SYNC_ARTIFACT_ENGINE_STATE
+    }
+    artifacts {
+      artifact: SYNC_ARTIFACT_SETTING_SIDECARS
+    }
+    artifacts {
+      artifact: SYNC_ARTIFACT_DEFAULT_SPACE_MIRROR
+    }
+    artifacts {
+      artifact: SYNC_ARTIFACT_SPACE_STATE
+    }
+    artifacts {
+      artifact: SYNC_ARTIFACT_PROFILE_DELETION_INTENTS
+    }
+    artifacts {
+      artifact: SYNC_ARTIFACT_LEGACY_MARKER
+    }
+  }
+}

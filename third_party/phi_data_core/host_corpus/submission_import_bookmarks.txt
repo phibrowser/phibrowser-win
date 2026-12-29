@@ -1,0 +1,41 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\060\060\060\060\060\060\060\060\060\060\060\060\060\060\060\060"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    import_bookmarks {
+      rows {
+        folder: "Imported From Arc"
+        source: 3
+      }
+      rows {
+        parent: 0
+        bookmark {
+          url {
+            user_text: "one.test"
+          }
+          title: "One"
+          empty_title: EMPTY_TITLE_USE_URL
+          secondary {
+            url {
+              serialized: "https://one-b.test/"
+            }
+            layout: "vertical"
+          }
+        }
+        source: 3
+      }
+      destination {
+        owner {
+          profile: "Profile 1"
+          space {
+            space: "space-1"
+          }
+        }
+        use_root {
+        }
+      }
+      index: 0
+    }
+  }
+}

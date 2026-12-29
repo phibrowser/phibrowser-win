@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 177
+  start_over {
+    outcome: START_OVER_OUTCOME_NOT_SIGNED_IN
+  }
+}

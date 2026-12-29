@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+stream_closed {
+  stream {
+    mount: 5
+    serial: 21
+  }
+}

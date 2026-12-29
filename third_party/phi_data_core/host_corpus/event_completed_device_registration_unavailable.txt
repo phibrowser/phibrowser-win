@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 67
+  device_registration {
+    outcome: DEVICE_REGISTRATION_OUTCOME_UNAVAILABLE
+  }
+}

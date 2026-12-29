@@ -1,0 +1,76 @@
+--- a/crates/phi-store/src/data_rollback.rs
++++ b/crates/phi-store/src/data_rollback.rs
+@@ -40,6 +40,62 @@
+         }
+     }
+     drop(captures);
++    // Retained deletion decisions are safe only with an exact, accepted
++    // request/receipt binding for the current terminal server incarnation.
++    let mut accepted_deaths = std::collections::BTreeSet::new();
++    let mut accepted_arrivals = std::collections::BTreeSet::new();
++    let mut captures = db.prepare("SELECT target_identity FROM lifecycle_journals WHERE kind=21")?;
++    for target in captures.query_map([], |r| r.get::<_, Vec<u8>>(0))? {
++        let batch = phi_core::ids::BatchId::from_bytes(target?.try_into().map_err(|_| Error::InvalidData)?);
++        let j = sync::journal::read(&db, batch)?.ok_or(Error::RecoveryRequired)?;
++        if j.status != sync::journal::Status::Processed || j.entries.is_empty()
++            || j.entries.iter().any(|s| *s != 1) || j.artifact.record().context.parent.is_some() {
++            return Err(Error::RecoveryRequired);
++        }
++        let outcomes = j.artifact.request().decode_response(j.response.as_deref().ok_or(Error::RecoveryRequired)?)
++            .map_err(|_| Error::InvalidData)?;
++        for (entry, outcome) in j.artifact.record().entries.iter().zip(outcomes) {
++            let snapshot = &entry.snapshot;
++            if snapshot.key.kind != phi_core::projection::Kind::Bookmark || !snapshot.deleted {
++                return Err(Error::RecoveryRequired);
++            }
++            let phi_core::wire::commits::Outcome::Accepted(server) = outcome else { return Err(Error::RecoveryRequired) };
++            let matched: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM entity_cursors WHERE kind=3 AND identity=? AND server_id=? AND server_version=? AND deleted_at_ms IS NOT NULL AND local_claim IS NULL AND server_payload IS NULL AND reconciled_payload IS NULL AND pending_delete=0 AND deleted_before_publish=0 AND delete_rejections=0 AND delete_decided_at IS NULL)", params![snapshot.key.identity,server.id,server.version], |r|r.get(0))?;
++            if !matched { return Err(Error::RecoveryRequired); }
++            accepted_arrivals.insert((snapshot.key.tag().map_err(|_| Error::InvalidData)?, server.id.clone(), server.version));
++            accepted_deaths.insert(snapshot.key.identity.clone());
++        }
++    }
++    drop(captures);
++    let mut decisions = db.prepare("SELECT target_identity FROM lifecycle_journals WHERE kind=20")?;
++    for id in decisions.query_map([], |r|r.get::<_,Vec<u8>>(0))? {
++        if !accepted_deaths.contains(&id?) { return Err(Error::RecoveryRequired); }
++    }
++    drop(decisions);
++    // Every retained death must have a corresponding accepted typed capture;
++    // otherwise a forged or unrelated terminal cursor could be projected.
++    let mut terminal = db.prepare("SELECT kind,identity FROM entity_cursors WHERE deleted_at_ms IS NOT NULL")?;
++    for row in terminal.query_map([], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,Vec<u8>>(1)?)))? {
++        let (kind, identity) = row?;
++        if kind != 3 || !accepted_deaths.contains(&identity) { return Err(Error::RecoveryRequired); }
++    }
++    drop(terminal);
++    // A replay of an accepted bookmark tombstone leaves both its terminal
++    // arrival and older superseded encrypted arrivals. Accept only those bound
++    // to the exact typed accepted deletion above and the current birthday.
++    let birthday: String = db.query_row("SELECT birthday FROM sync_state WHERE singleton=1", [], |r| r.get(0))?;
++    let mut arrivals = db.prepare("SELECT birthday,tag_hash,server_id,server_version,reason,disposition,resolved_by_version,inferred_kind FROM unreadable_arrivals WHERE disposition IN(2,7)")?;
++    let rows = arrivals.query_map([], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,i64>(3)?,r.get::<_,i64>(4)?,r.get::<_,i64>(5)?,r.get::<_,Option<i64>>(6)?,r.get::<_,Option<i64>>(7)?)))?;
++    for row in rows {
++        let (birth, tag, server, version, reason, disposition, resolved, kind) = row?;
++        let death_version = if disposition == 7 && reason == 5 && resolved.is_none() { version }
++            else if disposition == 2 && reason == 3 && kind == Some(3) && resolved.is_some_and(|v| v > version) { resolved.unwrap() }
++            else { return Err(Error::RecoveryRequired) };
++        if birth != birthday || !accepted_arrivals.contains(&(tag, server, death_version)) {
++            return Err(Error::RecoveryRequired);
++        }
++    }
++    drop(arrivals);
+     let pending: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM host_effects WHERE NOT ((kind IN(2,7) AND stage=3) OR (kind=3 AND stage=3) OR (kind=8 AND stage=4)) OR response IS NULL)", [], |r| r.get(0))?;
+     let uncertain: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM prepared_batches WHERE status NOT IN(2,4,6,7) OR (status=2 AND (response IS NULL OR processed_attempt IS NULL)) OR (status=4 AND response IS NULL))", [], |r| r.get(0))?;
+     let scope: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM data_settings WHERE pending_scope_operation IS NOT NULL OR actual_pin_scope<>desired_pin_scope)", [], |r| r.get(0))?;
+@@ -50,8 +106,8 @@
+     // rollback adapter of their own; successful mount validation alone does
+     // not mean their external work has finished.
+     for query in [
+-        "SELECT EXISTS(SELECT 1 FROM lifecycle_journals WHERE NOT ((kind IN(5,6,15)) OR (kind IN(11,12) AND stage=3) OR (kind=41 AND stage=5)))",
+-        "SELECT EXISTS(SELECT 1 FROM unreadable_arrivals WHERE disposition NOT IN(1,4,6,10))",
++        "SELECT EXISTS(SELECT 1 FROM lifecycle_journals WHERE NOT ((kind IN(5,6,15,20,21)) OR (kind IN(11,12) AND stage=3) OR (kind=41 AND stage=5)))",
++        "SELECT EXISTS(SELECT 1 FROM unreadable_arrivals WHERE disposition NOT IN(1,2,4,6,7,10))",
+         "SELECT EXISTS(SELECT 1 FROM live_rejections) OR EXISTS(SELECT 1 FROM unmatched_tombstones) OR EXISTS(SELECT 1 FROM pin_identity_repairs)",
+         "SELECT EXISTS(SELECT 1 FROM profile_local_state WHERE intent IS NOT NULL) OR EXISTS(SELECT 1 FROM space_local_state WHERE intent IS NOT NULL) OR EXISTS(SELECT 1 FROM setting_values WHERE pending_intent IS NOT NULL OR held_remote IS NOT NULL)",
+         "SELECT EXISTS(SELECT 1 FROM tab_rows WHERE content_intent IS NOT NULL OR pin_projection_seed IS NOT NULL) OR EXISTS(SELECT 1 FROM url_rules WHERE pending_local_edit<>0 OR merge_partner_uuid IS NOT NULL OR deleted_at IS NOT NULL)",

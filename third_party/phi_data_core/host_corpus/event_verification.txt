@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+verification {
+  attempt: 1
+  stage: SCAN_STAGE_ROW_SCANNED
+  table: 6
+  rows: 123456789
+}

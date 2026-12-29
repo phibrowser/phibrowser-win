@@ -1,0 +1,33 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\110\110\110\110\110\110\110\110\110\110\110\110\110\110\110\110"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    convert_bookmarks_to_pins {
+      bookmarks {
+        id: "tab-1"
+      }
+      bookmarks {
+        id: "tab-2"
+        split: true
+        extra_panes: 2
+      }
+      bookmarks {
+        id: "tab-3"
+        split: true
+        extra_panes: 1
+      }
+      source {
+        profile: "Default"
+        space {
+          default_space {
+          }
+        }
+      }
+      target {
+        profile: "Default"
+      }
+      scope_generation: 3
+    }
+  }
+}

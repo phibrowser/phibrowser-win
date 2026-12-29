@@ -1,0 +1,10 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 38
+  native_profiles_followed {
+    outcome: NATIVE_PROFILES_OUTCOME_CHANGED
+    taken_in: "Profile 3"
+    absent: "Profile 1"
+    returned: "Profile 2"
+  }
+}

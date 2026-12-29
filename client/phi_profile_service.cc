@@ -9,6 +9,7 @@
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
+#include "base/rand_util.h"
 #include "base/values.h"
 #include "chrome/browser/phinomenon/phi_framework/phi_framework_api.h"
 #include "base/strings/utf_string_conversions.h"
@@ -21,6 +22,9 @@ namespace phi_client {
 namespace {
 constexpr char kCreateFailedReply[] =
     "{\"ok\":false,\"error\":\"create_failed\"}";
+std::string OperationId() {
+  std::string id(16, '\0'); base::RandBytes(id.data(), id.size()); return id;
+}
 
 // Two display names are one name in any case (the Mac's
 // caseInsensitiveCompare in displayNameExists).
@@ -29,19 +33,60 @@ bool SameName(const std::string& a, const std::string& b) {
                                 base::UTF8ToWide(b).c_str(), -1,
                                 TRUE) == CSTR_EQUAL;
 }
+bool CoreOwns(const PhiProfileService::Host& host) {
+  const auto* store = host.CoreProfileStore();
+  return store && store->route() != data_core::BrowserStore::Route::kLegacy;
+}
+std::shared_ptr<const data_core::model::ProfilesView> CoreView(const PhiProfileService::Host& host, bool fresh = false) {
+  const auto* store = host.CoreProfileStore();
+  if (!store || store->route() != data_core::BrowserStore::Route::kCore) return {};
+  const auto view = fresh ? store->snapshot() : store->display_snapshot();
+  if (!view || view->stale.Has(data_core::host::Family::kProfiles)) return {};
+  return view->profiles;
+}
+std::vector<PhiProfileSummary> CoreList(const PhiProfileService::Host& host, std::optional<bool> device_only) {
+  std::vector<PhiProfileSummary> out;
+  if (auto view = CoreView(host)) for (const auto& profile : view->profiles) {
+    if (profile.available && (!device_only || profile.device_only == *device_only))
+      out.push_back({profile.id, profile.display_name.value_or(profile.id)});
+  }
+  return out;
+}
 }  // namespace
 
 PhiProfileService::PhiProfileService(phi_framework::PhiFramework& framework,
                                      Host& host)
     : framework_(framework), host_(host) {}
 
-PhiProfileService::~PhiProfileService() = default;
+PhiProfileService::~PhiProfileService() { alive_.reset(); }
+
+void PhiProfileService::FailCreation(const PendingProfile& pending) {
+  if (pending.then == PendingProfile::Then::kSyncPairing)
+    host_.SyncPairingProfileCreated(pending.display_name, {});
+  if (pending.then == PendingProfile::Then::kArcMigration)
+    host_.ArcMigrationProfileCreated(pending.display_name, {});
+  if (pending.pending_reply_id)
+    host_.CompleteProfileReply(pending.pending_reply_id, kCreateFailedReply);
+}
 
 void PhiProfileService::RequestProfile(PendingProfile pending) {
-  if (pending.display_name.empty()) {
-    if (pending.pending_reply_id) {
-      host_.CompleteProfileReply(pending.pending_reply_id, kCreateFailedReply);
-    }
+  if (pending.display_name.empty()) { FailCreation(pending); return; }
+  if (CoreOwns(host_)) {
+    auto* work=host_.CoreProfileWork();
+    // Composite legacy Space/import/agent workflows are still held until
+    // their own stores use core commands. Never create a partial composite.
+    if (!work || pending.agent_only || pending.agent_profile ||
+        (pending.then!=PendingProfile::Then::kReplyOnly &&
+         pending.then!=PendingProfile::Then::kFillForm) ||
+        NameTaken(pending.display_name, {}, false)) { FailCreation(pending); return; }
+    const std::weak_ptr<int> alive=alive_;
+    if (!work->Add(OperationId(),pending.display_name,[this,alive,pending](data_core::ProfileWork::Result result) {
+      if (alive.expired()) return;
+      if (result.status!=data_core::ProfileWork::Status::kApplied) { FailCreation(pending); return; }
+      host_.NoteProfilesChanged();
+      if (alive.expired()) return;
+      CompleteCreation(pending,result.profile);
+    })) FailCreation(pending);
     return;
   }
   pending.deadline_tick = ::GetTickCount64() + kCreateTimeoutMs;
@@ -52,6 +97,7 @@ void PhiProfileService::RequestProfile(PendingProfile pending) {
 }
 
 void PhiProfileService::OnProfileCreated(const char* profile_id) {
+  if (CoreOwns(host_)) return;
   const std::string id = profile_id ? profile_id : "";
   LOG(INFO) << "[PhiClient] OnProfileCreated "
             << (id.empty() ? "(failed)" : id);
@@ -105,6 +151,10 @@ void PhiProfileService::OnProfileCreated(const char* profile_id) {
   }
   capture_created();
   host_.UpdateSweepTimer();
+  CompleteCreation(std::move(request), id);
+}
+
+void PhiProfileService::CompleteCreation(PendingProfile request, const std::string& id) {
   switch (request.then) {
     case PendingProfile::Then::kReplyOnly: {
       base::DictValue out;
@@ -115,7 +165,8 @@ void PhiProfileService::OnProfileCreated(const char* profile_id) {
       out.Set("agentOnly", request.agent_only);
       std::string json;
       base::JSONWriter::Write(out, &json);
-      host_.CompleteProfileReply(request.pending_reply_id, std::move(json));
+      if (request.pending_reply_id)
+        host_.CompleteProfileReply(request.pending_reply_id, std::move(json));
       return;
     }
     case PendingProfile::Then::kFillForm:
@@ -168,6 +219,7 @@ void PhiProfileService::ExpirePending(uint64_t now_ms,
 }
 
 std::vector<PhiProfileSummary> PhiProfileService::Profiles() const {
+  if (CoreOwns(host_)) return CoreList(host_, false);
   std::vector<PhiProfileSummary> out = AllProfiles();
   std::erase_if(out, [this](const PhiProfileSummary& profile) {
     return host_.IsAgentProfile(profile.id, profile.name);
@@ -176,6 +228,7 @@ std::vector<PhiProfileSummary> PhiProfileService::Profiles() const {
 }
 
 std::vector<PhiProfileSummary> PhiProfileService::AgentProfiles() const {
+  if (CoreOwns(host_)) return CoreList(host_, true);
   std::vector<PhiProfileSummary> out = AllProfiles();
   std::erase_if(out, [this](const PhiProfileSummary& profile) {
     return !host_.IsAgentProfile(profile.id, profile.name);
@@ -186,6 +239,7 @@ std::vector<PhiProfileSummary> PhiProfileService::AgentProfiles() const {
 bool PhiProfileService::NameTaken(const std::string& name,
                                   const std::string& excluding,
                                   bool for_agent) const {
+  if (CoreOwns(host_) && !CoreView(host_, true)) return true;
   if (name.empty()) {
     return false;
   }
@@ -205,6 +259,7 @@ bool PhiProfileService::NameTaken(const std::string& name,
 }
 
 std::vector<PhiProfileSummary> PhiProfileService::AllProfiles() const {
+  if (CoreOwns(host_)) return CoreList(host_, {});
   std::vector<PhiProfileSummary> out;
   std::optional<base::Value> parsed = base::JSONReader::Read(
       framework_.ListProfilesJson(), base::JSON_PARSE_RFC);
@@ -235,6 +290,10 @@ std::vector<std::string> PhiProfileService::ProfileSummaries() const {
 
 std::string PhiProfileService::ProfileDisplayName(
     const std::string& profile_id) const {
+  if (CoreOwns(host_)) {
+    for (const auto& profile : CoreList(host_, {})) if (profile.id == profile_id) return profile.name;
+    return {};
+  }
   if (profile_id.empty()) {
     return std::string();
   }
@@ -255,6 +314,10 @@ std::string PhiProfileService::ProfileDisplayName(
 }
 
 bool PhiProfileService::KnowsProfile(const std::string& profile_id) const {
+  if (CoreOwns(host_)) {
+    for (const auto& profile : CoreList(host_, {})) if (profile.id == profile_id) return true;
+    return false;
+  }
   std::optional<base::Value> profiles = base::JSONReader::Read(
       framework_.ListProfilesJson(), base::JSON_PARSE_RFC);
   if (!profiles || !profiles->is_list()) {
@@ -271,6 +334,10 @@ bool PhiProfileService::KnowsProfile(const std::string& profile_id) const {
 }
 
 void PhiProfileService::CreateProfileNamed(const std::string& name) {
+  if (CoreOwns(host_)) {
+    PendingProfile request; request.display_name=name;
+    RequestProfile(std::move(request)); return;
+  }
   // The user's own "New Profile": never under the agent profile's name
   // (it would be hidden as that profile).
   if (!name.empty() && !SameName(name, PhiPreferences::kAgentProfileName)) {
@@ -294,12 +361,38 @@ bool PhiProfileService::RenameProfileById(const std::string& profile_id,
       !host_.IsAgentProfile(profile_id, ProfileDisplayName(profile_id))) {
     return false;
   }
+  if (CoreOwns(host_)) {
+    auto* work=host_.CoreProfileWork();
+    const std::weak_ptr<int> alive=alive_;
+    return work && work->Rename(OperationId(),profile_id,name,[this,alive](data_core::ProfileWork::Result result) {
+      if (!alive.expired() && result.status==data_core::ProfileWork::Status::kApplied)
+        host_.NoteProfilesChanged();
+    });
+  }
   framework_.RenameProfile(profile_id.c_str(), name.c_str());
   host_.NoteProfilesChanged();
   return true;
 }
 
+void PhiProfileService::RenameProfileWithReply(const std::string& profile_id,
+    const std::string& name, int reply_id) {
+  if (!CoreOwns(host_)) {
+    host_.CompleteProfileReply(reply_id,RenameProfileById(profile_id,name)?"{\"ok\":true}":"{\"ok\":false}"); return;
+  }
+  auto* work=host_.CoreProfileWork();
+  const std::weak_ptr<int> alive=alive_;
+  if (!work || name.empty() || SameName(name,PhiPreferences::kAgentProfileName) ||
+      !work->Rename(OperationId(),profile_id,name,[this,alive,reply_id](data_core::ProfileWork::Result result) {
+        if (alive.expired()) return;
+        const bool applied=result.status==data_core::ProfileWork::Status::kApplied;
+        if (applied) host_.NoteProfilesChanged();
+        if (alive.expired()) return;
+        host_.CompleteProfileReply(reply_id,applied?"{\"ok\":true}":"{\"ok\":false,\"error\":\"rename_unconfirmed\"}");
+      })) host_.CompleteProfileReply(reply_id,"{\"ok\":false,\"error\":\"rename_unavailable\"}");
+}
+
 bool PhiProfileService::DeleteProfileById(const std::string& profile_id) {
+  if (CoreOwns(host_)) return false;
   // Default is permanent, and a profile still bound to a Space stays — the
   // Spaces must be re-profiled or deleted first.
   if (profile_id.empty() || profile_id == "Default") {

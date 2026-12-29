@@ -1,0 +1,18 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    initialize_account {
+      profiles {
+        id: "Default"
+        name: "Person 1"
+      }
+      profiles {
+        id: "Profile 1"
+      }
+      owner: "Default"
+      root_title: "\344\271\246\347\255\276"
+    }
+  }
+}

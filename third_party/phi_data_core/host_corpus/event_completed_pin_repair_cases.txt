@@ -1,0 +1,71 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 490
+  pin_repair_cases {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 44
+    cases {
+      repair_case: "\021\021\021\021\021\021\021\021\021\021\021\021\021\021\021\021"
+      evidence_digest: "\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022"
+      generation: 4
+      decidable: true
+      sources {
+        row: "pin-a"
+        revision: 12
+      }
+      sources {
+        row: "pin-b"
+        revision: 13
+      }
+      contributions {
+        contribution {
+          candidate: 1
+          source: "pin-a"
+        }
+        owner_kind: PIN_REPAIR_OWNER_KIND_SPACE
+      }
+      contributions {
+        contribution {
+          candidate: 2
+          source: "pin-b"
+        }
+        owner_kind: PIN_REPAIR_OWNER_KIND_PROFILE
+        owner_group: 1
+      }
+      decision {
+        operation: "\075\075\075\075\075\075\075\075\075\075\075\075\075\075\075\075"
+        planned {
+          contribution {
+            candidate: 1
+            source: "pin-a"
+          }
+          row: "pin-new-a"
+          partner: "pin-new-b"
+        }
+        planned {
+          contribution {
+            candidate: 2
+            source: "pin-b"
+          }
+          row: "pin-new-b"
+        }
+      }
+    }
+    cases {
+      repair_case: "\023\023\023\023\023\023\023\023\023\023\023\023\023\023\023\023"
+      evidence_digest: "\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024\024"
+      generation: 4
+      sources {
+        row: "pin-e"
+        revision: 3
+      }
+      contributions {
+        contribution {
+          candidate: 7
+          source: "pin-e"
+        }
+        owner_kind: PIN_REPAIR_OWNER_KIND_APP
+      }
+    }
+  }
+}

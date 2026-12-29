@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 36
+  last_pin_scope_conversion {
+    converted: true
+    operation: "\112\112\112\112\112\112\112\112\112\112\112\112\112\112\112\112"
+  }
+}

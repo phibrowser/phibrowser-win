@@ -1,0 +1,17 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\045\045\045\045\045\045\045\045\045\045\045\045\045\045\045\045"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    delete_bookmarks {
+      ids: "tab-1"
+      owner {
+        profile: "Default"
+        space {
+          default_space {
+          }
+        }
+      }
+    }
+  }
+}

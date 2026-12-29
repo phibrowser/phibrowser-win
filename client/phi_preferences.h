@@ -14,6 +14,7 @@
 
 #include "base/memory/raw_ptr_exclusion.h"
 #include "client/phi_account_storage.h"
+#include "client/phi_data_core_ui_session.h"
 #include "client/phi_animator.h"
 #include "client/phi_app_model.h"
 #include "client/phi_prompt.h"
@@ -121,7 +122,11 @@ class PhiPreferences : public ChromePrefsHost {
   void Save();
   // The whole model, read-only. Every field the coordinator or the verb
   // ladder reads comes from here; every write goes through a setter.
-  const model::PhiSettings& settings() const { return settings_; }
+  const model::PhiSettings& settings() const;
+  // UI-sequence binding. Core-owned values are projected, never saved into
+  // the legacy model; local-only preferences retain their existing store.
+  void BindCore(data_core::UiSession* session);
+  void CoreViewChanged();
 
   // --- ChromePrefsHost ------------------------------------------------------
   PhiLayoutMode LayoutMode() const override;
@@ -190,7 +195,7 @@ class PhiPreferences : public ChromePrefsHost {
 
   // --- General -------------------------------------------------------------
   model::NewTabBehavior new_tab_behavior() const {
-    return settings_.new_tab_behavior;
+    return settings().new_tab_behavior;
   }
   void SetNewTabBehavior(model::NewTabBehavior behavior);
   bool AlwaysShowFullUrl() const override;
@@ -206,7 +211,7 @@ class PhiPreferences : public ChromePrefsHost {
   }
   void SetSuppressBrowserFullscreenExitHint(bool suppress);
   const std::string& AutoPictureInPictureMode() const {
-    return settings_.auto_picture_in_picture_mode;
+    return settings().auto_picture_in_picture_mode;
   }
   // "off" / "normal" / "parked"; anything else is refused.
   void SetAutoPictureInPictureMode(const std::string& mode);
@@ -217,7 +222,7 @@ class PhiPreferences : public ChromePrefsHost {
     return settings_.mini_player_mode;
   }
   void SetMiniPlayer(bool enabled, const std::string& mode);
-  bool SelectionTintEnabled() const { return settings_.selection_tint_enabled; }
+  bool SelectionTintEnabled() const { return settings().selection_tint_enabled; }
   void SetSelectionTintEnabled(bool enabled);
   void SetShowTabPreviews(bool enabled);
   void SetShowOpenTabIndicators(bool enabled);
@@ -395,6 +400,14 @@ class PhiPreferences : public ChromePrefsHost {
   void SetPinScopeMirror(PhiPinScope scope);
 
  private:
+  bool CoreRouted() const;
+  bool RouteSetting(data_core::host::SettingKey key,
+                    std::variant<std::monostate,bool,std::string,int64_t> value);
+  RAW_PTR_EXCLUSION data_core::UiSession* core_ = nullptr;
+  model::PhiSettings core_values_;
+  mutable model::PhiSettings core_projection_;
+  uint64_t core_generation_ = 0;
+  std::string core_account_;
   // Recomputes `palette_` from the theme id, appearance and saturation.
   void ResolvePalette();
   void MarkDirty();

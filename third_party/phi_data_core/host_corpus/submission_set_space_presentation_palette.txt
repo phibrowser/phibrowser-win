@@ -1,0 +1,16 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\032\032\032\032\032\032\032\032\032\032\032\032\032\032\032\032"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    set_space_presentation {
+      space: "space-1"
+      theme_palette {
+        hue: 0.75
+        saturation: 1
+        brightness: -0
+        harmony: PALETTE_HARMONY_SPLIT_COMPLEMENTARY
+      }
+    }
+  }
+}

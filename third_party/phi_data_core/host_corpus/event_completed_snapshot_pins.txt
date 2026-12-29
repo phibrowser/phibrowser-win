@@ -1,0 +1,36 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 15
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 4
+    pins {
+      scope: PIN_SCOPE_PROFILE
+      scope_generation: 2
+      pending {
+        transition: "\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011"
+        target: PIN_SCOPE_SPACE
+        desired_revision: 4
+      }
+      pins {
+        id: "pin-1"
+        owner {
+          profile: "Default"
+        }
+        title: "A"
+        url: "https://a.test"
+        partner: "pin-2"
+        layout: "vertical"
+      }
+      pins {
+        id: "pin-2"
+        owner {
+          profile: "Default"
+        }
+        url: "https://b.test"
+        needs_metadata: true
+        partner: "pin-1"
+      }
+    }
+  }
+}

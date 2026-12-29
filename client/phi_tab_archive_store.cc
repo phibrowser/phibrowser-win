@@ -39,7 +39,14 @@ constexpr char kSchema[] =
     "CREATE TABLE IF NOT EXISTS tabArchiveActivity ("
     " key TEXT PRIMARY KEY NOT NULL,"
     " profileId TEXT NOT NULL,"
-    " lastUsedAt INTEGER NOT NULL);";
+    " lastUsedAt INTEGER NOT NULL);"
+    "CREATE TABLE IF NOT EXISTS phiArchiveRestore ("
+    " operation TEXT PRIMARY KEY NOT NULL, spaceId TEXT NOT NULL,"
+    " completed INTEGER NOT NULL CHECK(completed IN (0,1)));"
+    "CREATE TABLE IF NOT EXISTS phiArchiveRestoreEntry ("
+    " operation TEXT NOT NULL, entryId TEXT NOT NULL,"
+    " restored INTEGER NOT NULL DEFAULT 0 CHECK(restored IN (0,1)),"
+    " PRIMARY KEY(operation,entryId));";
 
 std::string Lower(std::string_view text) {
   std::string out(text);
@@ -315,7 +322,22 @@ bool PhiTabArchiveStore::Open(const std::string& dir) {
     return false;
   }
   sqlite3_busy_timeout(db_, 2000);
-  if (!Exec("PRAGMA journal_mode=WAL;") || !Exec(kSchema)) {
+  // sqlite3_exec reports success even when a journal-mode change returns a
+  // different mode. Verify both settings before accepting writes; settlement
+  // records cannot be called durable on an unverified connection.
+  if (!Exec("PRAGMA journal_mode=WAL;") || !Exec("PRAGMA synchronous=FULL;")) {
+    Close();
+    return false;
+  }
+  bool durable = false;
+  {
+    Statement journal(db_, "PRAGMA journal_mode;");
+    Statement sync(db_, "PRAGMA synchronous;");
+    durable = journal.ok() && journal.Step() == SQLITE_ROW &&
+              Lower(journal.ColumnText(0)) == "wal" && sync.ok() &&
+              sync.Step() == SQLITE_ROW && sync.ColumnInt(0) == 2;
+  }
+  if (!durable || !Exec(kSchema)) {
     Close();
     return false;
   }
@@ -333,7 +355,10 @@ bool PhiTabArchiveStore::Save(const PhiTabArchiveRecord& record) {
   Statement insert(db_,
                    "INSERT OR REPLACE INTO tabArchive (id, profileId, spaceId,"
                    " archivedAt, reason, payload, isPending)"
-                   " VALUES (?, ?, ?, ?, ?, ?, ?);");
+                   " SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS ("
+                   " SELECT 1 FROM phiArchiveRestoreEntry e"
+                   " JOIN phiArchiveRestore o ON o.operation=e.operation"
+                   " WHERE e.entryId=? AND o.completed=0);");
   if (!insert.ok()) {
     return false;
   }
@@ -344,7 +369,8 @@ bool PhiTabArchiveStore::Save(const PhiTabArchiveRecord& record) {
   insert.Text(5, record.reason.empty() ? "autoArchived" : record.reason);
   insert.Text(6, record.PayloadJson());
   insert.Int(7, record.pending ? 1 : 0);
-  return insert.Step() == SQLITE_DONE;
+  insert.Text(8, record.id);
+  return insert.Step() == SQLITE_DONE && sqlite3_changes(db_) == 1;
 }
 
 bool PhiTabArchiveStore::Save(const std::vector<PhiTabArchiveRecord>& records) {
@@ -367,11 +393,20 @@ bool PhiTabArchiveStore::Save(const std::vector<PhiTabArchiveRecord>& records) {
 }
 
 bool PhiTabArchiveStore::Remove(const std::vector<std::string>& ids) {
+  Statement held(db_, "SELECT EXISTS(SELECT 1 FROM phiArchiveRestoreEntry e "
+                      "JOIN phiArchiveRestore o ON o.operation=e.operation "
+                      "WHERE e.entryId=? AND o.completed=0);");
   Statement remove(db_, "DELETE FROM tabArchive WHERE id = ?;");
-  if (!remove.ok() || !Exec("BEGIN;")) {
+  if (!held.ok() || !remove.ok() || !Exec("BEGIN IMMEDIATE;")) {
     return false;
   }
   for (const std::string& id : ids) {
+    held.Text(1, id);
+    if (held.Step() != SQLITE_ROW || held.ColumnInt(0) != 0) {
+      Exec("ROLLBACK;");
+      return false;
+    }
+    held.Reset();
     remove.Text(1, id);
     if (remove.Step() != SQLITE_DONE) {
       Exec("ROLLBACK;");
@@ -379,7 +414,139 @@ bool PhiTabArchiveStore::Remove(const std::vector<std::string>& ids) {
     }
     remove.Reset();
   }
-  return Exec("COMMIT;");
+  if (Exec("COMMIT;")) {
+    return true;
+  }
+  Exec("ROLLBACK;");
+  return false;
+}
+
+bool PhiTabArchiveStore::HasUnresolvedRestore(bool* held) const {
+  if (!held) return false;
+  Statement query(db_, "SELECT EXISTS(SELECT 1 FROM phiArchiveRestore WHERE completed=0);");
+  if (!query.ok() || query.Step() != SQLITE_ROW) return false;
+  *held = query.ColumnInt(0) != 0;
+  return true;
+}
+
+bool PhiTabArchiveStore::ReadUnresolvedRestore(
+    std::optional<PhiTabArchiveRestoreHold>* hold) const {
+  if (!hold || !Exec("BEGIN;")) return false;
+  auto fail = [&] { Exec("ROLLBACK;"); return false; };
+  std::optional<PhiTabArchiveRestoreHold> result;
+  {
+    Statement op(db_, "SELECT operation,spaceId FROM phiArchiveRestore WHERE completed=0;");
+    if (!op.ok()) return fail();
+    int step = op.Step();
+    if (step == SQLITE_ROW) {
+      result.emplace();
+      result->operation = op.ColumnText(0);
+      result->space_id = op.ColumnText(1);
+      if (result->operation.empty() || result->space_id.empty() || op.Step() != SQLITE_DONE)
+        return fail();
+      Statement entries(db_, "SELECT e.entryId FROM phiArchiveRestoreEntry e "
+                             "JOIN tabArchive a ON a.id=e.entryId "
+                             "WHERE e.operation=? AND e.restored=0 AND a.isPending=0 ORDER BY e.entryId;");
+      Statement count(db_, "SELECT count(*) FROM phiArchiveRestoreEntry WHERE operation=?;");
+      if (!entries.ok() || !count.ok()) return fail();
+      entries.Text(1, result->operation);
+      while ((step = entries.Step()) == SQLITE_ROW) {
+        auto id = entries.ColumnText(0);
+        if (id.empty()) return fail();
+        result->entry_ids.push_back(std::move(id));
+      }
+      count.Text(1, result->operation);
+      if (step != SQLITE_DONE || count.Step() != SQLITE_ROW || result->entry_ids.empty() ||
+          count.ColumnInt(0) != static_cast<int64_t>(result->entry_ids.size())) return fail();
+    } else if (step != SQLITE_DONE) {
+      return fail();
+    }
+  }
+  if (!Exec("COMMIT;")) return fail();
+  *hold = std::move(result);
+  return true;
+}
+
+bool PhiTabArchiveStore::ReserveRestore(const std::string& operation,
+                                        const std::string& space,
+                                        const std::vector<PhiTabArchiveRecord>& records) {
+  std::set<std::string> ids;
+  for (const auto& record : records) {
+    if (record.id.empty() || record.pending || !ids.insert(record.id).second) return false;
+  }
+  if (operation.empty() || space.empty() || ids.empty() || !Exec("BEGIN IMMEDIATE;")) return false;
+  auto fail = [&] { Exec("ROLLBACK;"); return false; };
+  bool held = false;
+  if (!HasUnresolvedRestore(&held) || held) return fail();
+  Statement op(db_, "INSERT INTO phiArchiveRestore(operation,spaceId,completed) VALUES(?,?,0);");
+  Statement available(db_, "SELECT profileId,spaceId,archivedAt,reason,payload,isPending FROM tabArchive WHERE id=?;");
+  Statement entry(db_, "INSERT INTO phiArchiveRestoreEntry(operation,entryId,restored) VALUES(?,?,0);");
+  if (!op.ok() || !available.ok() || !entry.ok()) return fail();
+  op.Text(1, operation); op.Text(2, space);
+  if (op.Step() != SQLITE_DONE) return fail();
+  for (const auto& record : records) {
+    available.Text(1, record.id);
+    PhiTabArchiveRecord current;
+    if (available.Step() != SQLITE_ROW || available.ColumnInt(5) ||
+        available.ColumnText(0) != record.source_profile_id ||
+        available.ColumnText(1) != record.source_space_id ||
+        available.ColumnInt(2) != record.archived_at_ms ||
+        available.ColumnText(3) != record.reason ||
+        !PhiTabArchiveRecord::FromPayload(available.ColumnText(4), &current) ||
+        current.id != record.id || current.PayloadJson() != record.PayloadJson()) return fail();
+    available.Reset();
+    entry.Text(1, operation); entry.Text(2, record.id);
+    if (entry.Step() != SQLITE_DONE) return fail();
+    entry.Reset();
+  }
+  if (Exec("COMMIT;")) return true;
+  return fail();
+}
+
+bool PhiTabArchiveStore::CompleteRestore(const std::string& operation,
+                                         const std::vector<std::string>& succeeded) {
+  if (operation.empty() ||
+      std::set<std::string>(succeeded.begin(), succeeded.end()).size() != succeeded.size() ||
+      !Exec("BEGIN IMMEDIATE;")) return false;
+  auto fail = [&] { Exec("ROLLBACK;"); return false; };
+  Statement op(db_, "SELECT completed FROM phiArchiveRestore WHERE operation=?;");
+  Statement entries(db_, "SELECT entryId,restored FROM phiArchiveRestoreEntry WHERE operation=?;");
+  if (!op.ok() || !entries.ok()) return fail();
+  op.Text(1, operation);
+  if (op.Step() != SQLITE_ROW) return fail();
+  const bool completed = op.ColumnInt(0) != 0;
+  entries.Text(1, operation);
+  std::set<std::string> all, recorded;
+  int step = SQLITE_ROW;
+  while ((step = entries.Step()) == SQLITE_ROW) {
+    const auto id = entries.ColumnText(0);
+    all.insert(id);
+    if (entries.ColumnInt(1)) recorded.insert(id);
+  }
+  const std::set<std::string> wanted(succeeded.begin(), succeeded.end());
+  if (step != SQLITE_DONE || all.empty() ||
+      !std::includes(all.begin(), all.end(), wanted.begin(), wanted.end())) return fail();
+  if (completed) {
+    if (recorded != wanted) return fail();
+    if (Exec("COMMIT;")) return true;
+    return fail();
+  }
+  Statement remove(db_, "DELETE FROM tabArchive WHERE id=?;");
+  Statement mark(db_, "UPDATE phiArchiveRestoreEntry SET restored=1 WHERE operation=? AND entryId=?;");
+  Statement finish(db_, "UPDATE phiArchiveRestore SET completed=1 WHERE operation=? AND completed=0;");
+  if (!remove.ok() || !mark.ok() || !finish.ok()) return fail();
+  for (const auto& id : wanted) {
+    remove.Text(1, id);
+    if (remove.Step() != SQLITE_DONE || sqlite3_changes(db_) != 1) return fail();
+    remove.Reset();
+    mark.Text(1, operation); mark.Text(2, id);
+    if (mark.Step() != SQLITE_DONE || sqlite3_changes(db_) != 1) return fail();
+    mark.Reset();
+  }
+  finish.Text(1, operation);
+  if (finish.Step() != SQLITE_DONE || sqlite3_changes(db_) != 1) return fail();
+  if (Exec("COMMIT;")) return true;
+  return fail();
 }
 
 std::optional<PhiTabArchiveRecord> PhiTabArchiveStore::Get(
@@ -431,19 +598,32 @@ std::vector<PhiTabArchiveRecord> PhiTabArchiveStore::List(
 }
 
 bool PhiTabArchiveStore::RemoveProfile(const std::string& profile_id) {
+  if (!Exec("BEGIN IMMEDIATE;")) return false;
+  Statement held(db_, "SELECT EXISTS(SELECT 1 FROM phiArchiveRestoreEntry e "
+                      "JOIN phiArchiveRestore o ON o.operation=e.operation "
+                      "JOIN tabArchive a ON a.id=e.entryId "
+                      "WHERE o.completed=0 AND a.profileId=?);");
+  if (!held.ok()) { Exec("ROLLBACK;"); return false; }
+  held.Text(1, profile_id);
+  if (held.Step() != SQLITE_ROW || held.ColumnInt(0)) {
+    Exec("ROLLBACK;"); return false;
+  }
   Statement archives(db_, "DELETE FROM tabArchive WHERE profileId = ?;");
   Statement prefs(db_,
                   "DELETE FROM tabArchivePreference WHERE profileId = ?;");
   Statement activity(db_,
                      "DELETE FROM tabArchiveActivity WHERE profileId = ?;");
   if (!archives.ok() || !prefs.ok() || !activity.ok()) {
+    Exec("ROLLBACK;");
     return false;
   }
   archives.Text(1, profile_id);
   prefs.Text(1, profile_id);
   activity.Text(1, profile_id);
-  return archives.Step() == SQLITE_DONE && prefs.Step() == SQLITE_DONE &&
-         activity.Step() == SQLITE_DONE;
+  if (archives.Step() == SQLITE_DONE && prefs.Step() == SQLITE_DONE &&
+      activity.Step() == SQLITE_DONE && Exec("COMMIT;")) return true;
+  Exec("ROLLBACK;");
+  return false;
 }
 
 std::map<std::string, PhiTabArchivePreference>

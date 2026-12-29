@@ -1,0 +1,24 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\062\062\062\062\062\062\062\062\062\062\062\062\062\062\062\062"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    edit_pin {
+      id: "pin-1"
+      owner {
+        space {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+      }
+      scope_generation: 3
+      title: "T"
+      url {
+        user_text: "x.test"
+      }
+    }
+  }
+}

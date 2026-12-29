@@ -1,0 +1,6 @@
+# message: phi.host.v1.OpenRequest
+backend_identity: "backend"
+account_storage_id: "account"
+control_directory: "/accounts/a"
+data_file: "data.sqlite"
+start_over_requests: true

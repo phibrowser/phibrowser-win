@@ -1,0 +1,19 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 482
+  bookmark_deletion_warnings {
+    warnings {
+      batch: "\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007\007"
+      rejected_descendants: 2
+    }
+    warnings {
+      batch: "\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011"
+      rejected_descendants: 1
+    }
+    after {
+      revision: 12
+      batch: "\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011\011"
+    }
+    more: true
+  }
+}

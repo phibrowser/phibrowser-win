@@ -1,0 +1,23 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 164
+  join_requests {
+    outcome: JOIN_REQUESTS_OUTCOME_LISTED
+    requests {
+      request_id: "5b0c7e1e-3f9a-4c1d-8e2b-6a7d9c0f1e23"
+      name: "B\303\274ro Mac"
+      platform: "macos"
+      verification_code: "K7QP-3M2A"
+      created_ms: 1796379072345
+      expires_ms: 1796379972345
+    }
+    requests {
+      request_id: "second"
+      name: "Windows PC"
+      platform: "windows"
+      verification_code: "0123-4567"
+      created_ms: 1796379000000
+      expires_ms: 1796551872000
+    }
+  }
+}

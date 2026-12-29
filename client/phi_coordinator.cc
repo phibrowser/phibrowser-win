@@ -3,6 +3,12 @@
 
 #include "client/phi_screenshot_media.h"
 #include "client/phi_coordinator.h"
+#include "client/phi_data_core_native_mutations.h"
+#include "client/phi_data_core_startup.h"
+#include "client/phi_data_core_linked_package.h"
+#include "client/phi_data_core_auth_transport.h"
+#include "client/phi_data_core_trace.h"
+#include "base/rand_util.h"
 
 #include <windows.h>
 
@@ -44,6 +50,7 @@
 #include "client/phi_features.h"
 #include "client/phi_file_io.h"
 #include "client/phi_guest_migration_win.h"
+#include "client/phi_guest_transfer_policy.h"
 #include "client/phi_history_service.h"
 #include "client/phi_key_api_win.h"
 #include "client/phi_tab_archive.h"
@@ -68,6 +75,7 @@
 #include "client/phi_updater.h"
 #include "client/phi_url_rules_window.h"
 #include "client/phi_version.h"
+#include "client/phi_data_core_startup_fence.h"
 
 namespace phi_client {
 
@@ -75,11 +83,71 @@ namespace {
 // The one coordinator, reachable from the static keyboard hook. The client
 // creates exactly one for the process lifetime.
 PhiCoordinator* g_coordinator = nullptr;
+void ShowGuestTransferBlocked() {
+  ::MessageBoxW(nullptr,
+      PhiStr("account.guestTransferBlocked"),
+      L"Phi Browser", MB_OK | MB_ICONWARNING);
+}
 
 }  // namespace
 
 PhiCoordinator::PhiCoordinator() : tab_store_(local_store_) {
   g_coordinator = this;
+  preferences_.BindCore(&core_ui_);
+  tab_store_.BindReader(&core_tabs_);
+  // The core worker schedules accepted local edits itself, with its 250 ms
+  // coalescing window. A UI receipt is not a foreground transition: forcing
+  // an immediate round here splits composite edits and interrupts discovery.
+  core_ui_.SetViewChanged([this]{
+    preferences_.CoreViewChanged();
+    NotifySettingsObservers(PhiSettingsChange::kStoredRows);
+    auto snapshot=core_ui_.store().snapshot();
+    if(core_binding_ && !core_unlock_started_ && snapshot && snapshot->available && snapshot->stale.empty()){
+      data_core::host::Submission unlock;unlock.work=data_core::host::UnlockSync{snapshot->store};
+      core_unlock_started_=core_binding_->Post(std::move(unlock),[](bool,uint64_t){});
+    }
+    if(framework_ && core_ui_.store().route()==data_core::BrowserStore::Route::kCore && snapshot && snapshot->stale.empty()){
+      if(!guest_committed_account_.empty()){
+        if(snapshot->available && snapshot->account==data_account_ &&
+           guest_committed_account_==data_account_){
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+          // The isolated witness timer first tags a real framework tab.
+          if(data_core::TracePath().empty() ||
+             GetFileAttributesW((user_data_dir_+L"\\tag-witness").c_str())==INVALID_FILE_ATTRIBUTES)
+#endif
+            FinishGuestMigration(data_account_);
+        }
+      }else if(snapshot->available)UnbindTabsOfMissingRows();
+    }
+    if(framework_ && snapshot && snapshot->available && snapshot->stale.empty() && snapshot->spaces){
+      if (core_reconcile_generation_ == snapshot->generation && core_binding_ &&
+          snapshot->account == data_account_ && space_manager_) {
+        core_reconcile_generation_ = 0;
+        space_manager_->RetreatFromMissingSpaces();
+        PushSpaceMenu();
+      }
+      // Startup creates Chromium's window synchronously; core views arrive on
+      // this queue later. An empty initial Space must not leave that window
+      // hidden forever, nor bind its cookies to another native Profile.
+      for(auto* window:registry_.Controllers()){
+        if(window->is_agent() || window->is_incognito() || !window->active_space().empty())continue;
+        const auto browser=window->active_browser_id();const auto* native=window_model_.Get(browser);
+        if(!native)continue;
+        const data_core::model::SpaceView* target=nullptr;
+        for(const auto& space:snapshot->spaces->spaces){
+          if(space.profile!=native->profile_id || !space.profile_available)continue;
+          if(!target || space.id==snapshot->spaces->default_space)target=&space;
+        }
+        if(target)window->BindDeferredCoreSpace(target->id,browser);
+      }
+    }
+    if(snapshot && snapshot->available && snapshot->stale.empty())RememberStartupProfile();
+    if(space_manager_)space_manager_->RebuildSpacePalettes();
+    for(auto* window:registry_.Controllers())window->ApplyPalette();
+    registry_.InvalidateAll();
+    NotifySettingsObservers(PhiSettingsChange::kSpaces);
+    if(url_router_)SchedulePushRoutingTable();
+  });
   tab_archive_ = std::make_unique<PhiTabArchive>(*this);
   // Every secondary window follows the app palette from here on.
   PhiSetPopupPalette(&preferences_.palette());
@@ -105,6 +173,23 @@ PhiCoordinator::PhiCoordinator() : tab_store_(local_store_) {
 }
 
 PhiCoordinator::~PhiCoordinator() {
+  // Complete pending UI cancellations while reply/notification dependencies
+  // still exist. This does not release the runtime's writer fence.
+  core_ui_.SetViewChanged({});
+  core_ui_.SetLocalCommitted({});
+  core_owner_alive_.reset();
+  RetireCoreAccount();
+  if(core_mailbox_)core_mailbox_->Close();
+  // Normal account retirement joins off-UI. At final shutdown, keep PhiAuth
+  // alive until every bounded HTTP call and runtime close has actually joined.
+  for(auto& worker:core_retirements_)if(worker.joinable())worker.join();
+  if(!core_native_pending_.empty()){
+    // A native operation already dispatched to Chromium may not have answered
+    // when final UI teardown begins. Keep its writer leases until OS process
+    // death; merely dropping a callback is not proof that disk work stopped.
+    static auto* shutdown_fences=new std::vector<std::shared_ptr<void>>;
+    for(const auto& [id,pending]:core_native_pending_)shutdown_fences->push_back(pending.writer_fence);
+  }
   site_preview_store_.reset();
   if (mouse_hook_) {
     ::UnhookWindowsHookEx(mouse_hook_);
@@ -188,6 +273,7 @@ constexpr UINT WM_PHI_PEEK_SIDE_BUTTON = WM_APP + 17;
 // by PhiMetricsConsentWatch from a thread-pool wait): the client's switch
 // follows the stored consent (PHI-2394).
 constexpr UINT WM_PHI_METRICS_CONSENT = WM_APP + 18;
+constexpr UINT WM_PHI_CORE_DISPATCH = WM_APP + 19;
 // The side button's release still owed to a press the hook took: swallowed
 // too, wherever it lands, so the window under the pointer once the Peek is
 // gone (the opener) gets no WM_APPCOMMAND back / forward from it.
@@ -196,6 +282,12 @@ bool g_swallow_side_button_up = false;
 
 void PhiCoordinator::OnFrameworkReady(phi_framework::PhiFramework* framework,
                                      const char* user_data_dir_utf8) {
+  // A validated migration owns Chromium's startup mutex before any backup.
+  // Release it only after this process owns the actual native singleton.
+  if(!data_core::CompleteProductionStartupHandoff()){
+    ::MessageBoxW(nullptr,L"Phi could not safely complete the startup handoff. Your data has been kept.",L"Phi Browser",MB_OK|MB_ICONWARNING);
+    ::ExitProcess(ERROR_SHARING_VIOLATION);
+  }
   framework_ = framework;
   // Every nested loop the client runs lets Chromium's tasks run in it from
   // now on (PHIBROWSER-WIN-7).
@@ -307,9 +399,22 @@ void PhiCoordinator::OnFrameworkReady(phi_framework::PhiFramework* framework,
   // The Auth0 session and the feedback outbox (PhiAccountAndFeedback) come
   // before the stores: the session decides WHICH account's data opens.
   account_.Init(framework_, user_data_dir, msg_hwnd_, WM_PHI_AUTH_CHANGED);
+  if(auto upgrade=data_core::TakeProductionUpgrade(user_data_dir)){
+    if(upgrade->guest_committed)guest_committed_account_=upgrade->request.account_storage_id;
+    guest_rebind_=std::move(upgrade->guest_bindings);
+    if(!StartPreparedCoreAccount(std::move(*upgrade))){
+      ::MessageBoxW(nullptr,L"Phi could not mount the upgraded account. Your backup and data have been kept.",L"Phi Browser",MB_OK|MB_ICONWARNING);
+      ::ExitProcess(ERROR_REVISION_MISMATCH);
+    }
+  }
   chromium_sync_.Bind(framework_,
                       [this] { return account_.AccessTokenForSync(); });
   LoadStores(user_data_dir);
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+  if(user_data_dir_.starts_with(L"C:\\phi-cu-core-integration-") &&
+     GetFileAttributesW((user_data_dir_+L"\\switch-witness").c_str())!=INVALID_FILE_ATTRIBUTES)
+    ::SetTimer(msg_hwnd_,9081,500,nullptr);
+#endif
   MirrorPinScope();  // The local store's settings row is the scope's truth.
   // Before the control pipe starts and before sign-in or sync can create a
   // profile: nothing new can take an orphaned id while it is cleaned.
@@ -460,6 +565,14 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
                                             UINT msg,
                                             WPARAM wparam,
                                             LPARAM lparam) {
+  if(msg==WM_PHI_CORE_DISPATCH){
+    auto* self=reinterpret_cast<PhiCoordinator*>(::GetWindowLongPtrW(hwnd,GWLP_USERDATA));
+    if (self) {
+      auto mailbox = self->core_mailbox_;
+      if (mailbox) mailbox->Drain();
+    }
+    return 0;
+  }
   if (msg == WM_NCCREATE) {
     auto* cs = reinterpret_cast<CREATESTRUCTW*>(lparam);
     ::SetWindowLongPtrW(hwnd, GWLP_USERDATA,
@@ -473,12 +586,80 @@ LRESULT CALLBACK PhiCoordinator::MsgWndProc(HWND hwnd,
       return 0;
     }
     switch (wparam) {
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+      case 9081: {
+        if(data_core::GuestWriterActive()){
+          if(self->data_account_==kGuestAccountId && self->local_store_.is_open()){
+            auto next=data_core::DiscoverSignedInUpgrade(self->user_data_dir_);
+            if(next && next->request.account_storage_id=="synthetic|user")
+              self->DeferGuestWriterHandoff(next->request.account_storage_id);
+          }
+          return 0;
+        }
+        auto snapshot=self->core_ui_.store().snapshot();
+        if(!snapshot || !snapshot->available || !snapshot->stale.empty() || !self->core_binding_)return 0;
+        auto current=data_core::DiscoverSignedInUpgrade(self->user_data_dir_);
+        if(!current)return 0;
+        auto id=current->request.account_storage_id;
+        if(id!="synthetic|user" && id!="synthetic|second")return 0;
+        if(!self->guest_committed_account_.empty() && snapshot->account==id &&
+           id==self->data_account_ && GetFileAttributesW((self->user_data_dir_+L"\\tag-witness").c_str())!=INVALID_FILE_ATTRIBUTES){
+          for(auto browser:self->window_model_.Browsers()){
+            const auto* window=self->window_model_.Get(browser);
+            if(window->tabs.empty())continue;
+            auto tab=window->tabs.front().id;
+            for(const auto& [old_id,new_id]:self->guest_rebind_){
+              auto row=self->tab_store_.Find(new_id);
+              if(!row || row->type!=PhiRowType::kBookmark)continue;
+              auto expected=TagForPane(new_id,0);
+              self->TagTab(browser,tab.value,TagForPane(old_id,0).c_str());
+              self->FinishGuestMigration(id);
+              for(const auto& bound:self->window_model_.Get(browser)->tabs)
+                if(bound.id==tab && bound.tag==expected)data_core::Trace("guest tab rebound");
+              return 0;
+            }
+          }
+          return 0;
+        }
+        if(id!=self->data_account_){
+          self->account_.ReloadSynthetic(self->user_data_dir_,hwnd,WM_PHI_AUTH_CHANGED);
+        }else if(snapshot->account==id && self->account_defaults_.dir()==PhiAccountDirPath(self->user_data_dir_,id)){
+          const auto expected=id=="synthetic|user"?"A":"B";
+          const auto& dir=self->account_defaults_.dir();
+          if(self->account_defaults_.GetString("witness")==expected &&
+             self->tab_archive_->WitnessDirectory(dir+L"\\localDB") &&
+             self->session_restore_->WitnessDirectory(dir))
+            data_core::Trace(std::string("sidecars ")+expected+" generation "+std::to_string(snapshot->generation));
+        }
+        return 0;
+      }
+#endif
+      case kCoreRemountTimer:
+        self->TryCoreRemount();
+        return 0;
+      case kCoreCommandRetryTimer: {
+        const auto now=::GetTickCount64();
+        std::vector<std::function<void()>> ready;
+        std::erase_if(self->core_retry_tasks_,[&](auto& task){
+          if(task.first>now)return false;
+          ready.push_back(std::move(task.second));return true;
+        });
+        if(self->core_retry_tasks_.empty())::KillTimer(hwnd,kCoreCommandRetryTimer);
+        // Detach before callbacks: a callback may retire this account or queue
+        // another retry. UiSession owns cancellation and generation checks.
+        for(auto& task:ready)task();
+        return 0;
+      }
       case kAgentSpaceSweepTimer:
         self->SweepAgentSpaces();  // Agent-space keep-alive sweep (10s).
         return 0;
       case kAgentDriveSweepTimer:
         // Retires holds whose driver went quiet and takeovers that aged out.
         self->agent_manager_.drives().Sweep();
+        return 0;
+      case kSyncWriterRetryTimer:
+        ::KillTimer(hwnd, kSyncWriterRetryTimer);
+        self->UpdateSyncKeyService();
         return 0;
       case kSaveTimer:
         self->FlushDirtyStores();
@@ -805,10 +986,17 @@ void PhiCoordinator::FlushDirtyStores() {
     PushSpaceMenu();
   }
   if (dirty & StoreBit(StoreDomain::kRestore)) {
-    session_restore_->Save();
+    if (!session_restore_->Save()) {
+      // Keep the old account's pending state visible to a future drain and
+      // retry rather than reporting it clean after a failed write.
+      dirty_stores_ |= StoreBit(StoreDomain::kRestore);
+    }
   }
   if (dirty & StoreBit(StoreDomain::kConsent)) {
     consent_store_.Save(consent_);
+  }
+  if (dirty_stores_ && msg_hwnd_ && phase_ < AppPhase::kFlushed) {
+    ::SetTimer(msg_hwnd_, kSaveTimer, kSaveDelayMs, nullptr);
   }
 }
 
@@ -1373,6 +1561,30 @@ std::vector<PhiStoredRowView> PhiCoordinator::BookmarkRowsForSpace(
   return out;
 }
 
+bool PhiCoordinator::RequestLibraryRow(const std::string& space_id,const std::string& parent,
+    const std::string& title,const std::string& url,bool pin,bool folder,
+    std::function<void(std::string)> done){
+  if(!done || (pin && folder))return false;
+  if(core_ui_.store().route()==data_core::BrowserStore::Route::kLegacy){
+    done(pin?AddPinnedToSpace(space_id,title,url):AddBookmarkToSpace(space_id,parent,title,url,folder));return true;
+  }
+  auto spaces=core_ui_.Spaces();if(!spaces)return false;
+  std::string profile;
+  for(const auto& row:spaces->spaces)if(row.id==space_id && row.profile_available)profile=row.profile;
+  if(profile.empty())return false;
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  auto completed=[this,pin,done=std::move(done)](data_core::CommandWork::Result result){
+    const auto* ids=result.status==data_core::CommandWork::Status::kCompleted && result.outcome ?
+        std::get_if<data_core::host::Outcome::kCreated>(&result.outcome->kind):nullptr;
+    auto view=core_ui_.store().snapshot();std::string saved;
+    if(ids && ids->ids.size()==1 && view &&
+        (pin ? view->pins && view->pins->Find(ids->ids.front()) : view->bookmarks && view->bookmarks->Find(ids->ids.front(),nullptr)))saved=ids->ids.front();
+    done(std::move(saved));
+  };
+  if(pin)return core_ui_.CreatePin(std::move(operation),profile,space_id,title,url,std::nullopt,std::move(completed));
+  const auto owner=space_id==store::kDefaultSpaceId?data_core::model::OwnerKey::DefaultSpace(profile):data_core::model::OwnerKey::Space(profile,space_id);
+  return core_ui_.CreateBookmark(std::move(operation),owner,parent,title,url,folder,std::nullopt,std::move(completed));
+}
 std::string PhiCoordinator::AddPinnedToSpace(const std::string& space_id,
                                              const std::string& title,
                                              const std::string& url) {
@@ -1539,6 +1751,40 @@ std::string IdsJson(int a, int b) {
 }
 
 }  // namespace
+
+bool PhiCoordinator::StoreCoreTabs(SlotId slot,TabId first,TabId second,bool bookmark,
+    const std::string& parent,int index,bool bind,int reply_id){
+  auto refused=[&]{if(reply_id>=0)CompleteProfileReply(reply_id,"{\"ok\":false,\"error\":\"core_unavailable\"}");return false;};
+  std::string profile,space;
+  if(!framework_ || index<-1 || !OwnerForSlot(slot,&profile,&space))return refused();
+  const BrowserId browser=ResolveBrowser(slot);std::vector<TabId> ids{first};
+  if(second.valid() && second!=first){ids.push_back(second);auto more=LaterSplitPanes(browser,first,second);ids.insert(ids.end(),more.begin(),more.end());}
+  std::vector<data_core::model::PaneView> panes;std::vector<std::string> tags;
+  for(const auto id:ids){const auto* live=window_model_.FindTab(browser,id);if(!live || live->url.empty())return refused();panes.push_back({live->url,live->title});tags.push_back(live->tag);}
+  const auto layout=ids.size()>1?LiveSplitLayout(browser,first):std::string();
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  std::weak_ptr<int> alive=core_owner_alive_;
+  auto done=[this,alive,slot,browser,ids,panes,tags,bookmark,bind,reply_id](data_core::CommandWork::Result result){
+    if(alive.expired())return;
+    const auto* created=result.status==data_core::CommandWork::Status::kCompleted && result.outcome?
+        std::get_if<data_core::host::Outcome::kCreated>(&result.outcome->kind):nullptr;
+    const bool ok=created && created->ids.size()==(bookmark?1:ids.size()) && tab_store_.Find(created->ids.front());
+    if(ok && bind && ResolveBrowser(slot)==browser){
+      // The user can navigate, move or close a pane while the command runs.
+      // Keep the saved copy, but never bind a changed live unit to stale pages.
+      bool unchanged=true;
+      for(size_t i=0;i<ids.size();++i){const auto* live=window_model_.FindTab(browser,ids[i]);if(!live || live->url!=panes[i].url || live->tag!=tags[i])unchanged=false;}
+      if(unchanged)for(size_t i=0;i<ids.size();++i)TagTab(browser,ids[i].value,TagForPane(created->ids.front(),static_cast<int>(i)).c_str());
+    }
+    if(reply_id>=0){
+      base::DictValue response;response.Set("ok",ok);if(ok)response.Set("guid",created->ids.front());else response.Set("error",data_core::CommandWork::Failure(result));
+      std::string json;base::JSONWriter::Write(response,&json);CompleteProfileReply(reply_id,json);
+    }else if(!ok)if(auto* shell=registry_.Get(slot))PhiShowToast(shell->shell_hwnd(),shell->CurrentPalette(),PhiStr("library.saveFailed"));
+  };
+  if(!core_ui_.CreateTabCell(std::move(operation),profile,space,parent,panes,bookmark,layout,
+      index<0?std::nullopt:std::optional<int64_t>(index),std::move(done)))return refused();
+  return true;
+}
 
 std::string PhiCoordinator::StoreTabsById(SlotId slot,
                                           TabId tab_a,
@@ -1769,6 +2015,8 @@ bool PhiCoordinator::ApplyMove(SlotId slot,
     const TabId tab_b{key.kind == SidebarKey::Kind::kSplit
                           ? TabOfKey(tree, key, 1)
                           : 0};
+    if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)
+      return StoreCoreTabs(slot,TabId{TabOfKey(tree,key,0)},tab_b,as_bookmark,parent,PlaceSiblingIndex(tree,place,""),true);
     return !StoreTabsById(slot, TabId{TabOfKey(tree, key, 0)}, tab_b,
                           as_bookmark, parent,
                           PlaceSiblingIndex(tree, place, ""),
@@ -1779,6 +2027,10 @@ bool PhiCoordinator::ApplyMove(SlotId slot,
   if (is_pin == !as_bookmark) {
     // Same section: a reorder (pins) or a tree move (bookmarks, folders).
     const int index = PlaceSiblingIndex(tree, place, key.id);
+    if(!is_pin && core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+      const auto row=tab_store_.Find(key.id);
+      return row && MoveCoreBookmark(key.id,row->profile_id,row->space_id,parent,index);
+    }
     const bool ok = is_pin ? tab_store_.Reorder(key.id, index)
                            : tab_store_.Move(key.id, parent, index);
     if (ok) {
@@ -2125,6 +2377,8 @@ bool PhiCoordinator::ApplyCommand(int64_t slot_number,
             const TabId tab_b{cmd.key.kind == SidebarKey::Kind::kSplit
                                   ? TabOfKey(tree, cmd.key, 1)
                                   : 0};
+            if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)
+              return StoreCoreTabs(slot,TabId{TabOfKey(tree,cmd.key,0)},tab_b,true,"",-1,false);
             return !StoreTabsById(slot, TabId{TabOfKey(tree, cmd.key, 0)},
                                   tab_b, /*as_bookmark=*/true, std::string(),
                                   /*insert_index=*/-1, /*bind=*/false)
@@ -2293,6 +2547,9 @@ void PhiCoordinator::StoreSplitInternal(SlotId slot, TabId tab_a,
                                         TabId tab_b, bool as_bookmark,
                                         int insert_index,
                                         bool bind_bookmark) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    StoreCoreTabs(slot,tab_a,tab_b,as_bookmark,"",insert_index,!as_bookmark || bind_bookmark);return;
+  }
   std::string profile_id, space_id;
   if (!framework_ || !OwnerForSlot(slot, &profile_id, &space_id)) {
     return;
@@ -2413,7 +2670,7 @@ void PhiCoordinator::UnbindTabsOfMissingRows() {
     for (const phi_framework::TabSnapshot& tab : window_model_.Get(browser)->tabs) {
       SidebarTag parsed;
       if (ParseTag(tab.tag, &parsed) && !parsed.guid.empty() &&
-          !local_store_.FindTab(parsed.guid)) {
+          !tab_store_.Find(parsed.guid)) {
         stale.push_back({browser, tab.id, parsed.pane});
       }
     }
@@ -2426,6 +2683,9 @@ void PhiCoordinator::UnbindTabsOfMissingRows() {
 void PhiCoordinator::BeginGuestMigration(const std::string& target) {
   guest_rebind_.clear();
   guest_cleanup_pending_ = false;
+  // Only the legacy route can use the LocalStore importer and its cleanup
+  // journal. A retired core account must never write to the old store.
+  if (core_ui_.store().route() != data_core::BrowserStore::Route::kLegacy) return;
   if (data_account_ != kGuestAccountId || target == kGuestAccountId) {
     return;
   }
@@ -2448,6 +2708,13 @@ void PhiCoordinator::BeginGuestMigration(const std::string& target) {
 }
 
 void PhiCoordinator::FinishGuestMigration(const std::string& target) {
+  const bool legacy = core_ui_.store().route()==data_core::BrowserStore::Route::kLegacy;
+  if (!legacy) {
+    if (!framework_ || target.empty() || target!=data_account_ || target!=guest_committed_account_)return;
+    data_core::Trace("guest bindings "+std::to_string(guest_rebind_.size()));
+    guest_committed_account_.clear();
+    preferences_.SetGuestModeEnabled(false);
+  }
   if (framework_ && !guest_rebind_.empty()) {
     // The Mac's rebindWindowControllers(migrationReceipt:): an open tab
     // bound to a Guest row follows it to the row it became.
@@ -2472,7 +2739,7 @@ void PhiCoordinator::FinishGuestMigration(const std::string& target) {
   }
   guest_rebind_.clear();
   UnbindTabsOfMissingRows();
-  if (!guest_cleanup_pending_) {
+  if (!legacy || !guest_cleanup_pending_) {
     return;
   }
   guest_cleanup_pending_ = false;
@@ -2484,6 +2751,10 @@ void PhiCoordinator::FinishGuestMigration(const std::string& target) {
 }
 
 void PhiCoordinator::RemoveStoredRow(const std::string& guid) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+    core_ui_.DeleteTab(std::move(operation),guid,[](auto){});return;
+  }
   if (tab_store_.Remove(guid)) {
     // Clear the identity tag from any tab bound to the removed row (either
     // pane) — it returns to the tab list as a normal tab, and a stale tag
@@ -2500,6 +2771,9 @@ void PhiCoordinator::RemoveStoredRow(const std::string& guid) {
 
 bool PhiCoordinator::SetStoredRowIcon(const std::string& guid,
                                      const std::string& icon) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    data_core::UiSession::TabEdit edit;edit.icon=icon;return EditCoreStoredRow(guid,std::move(edit));
+  }
   if (!tab_store_.SetRowIcon(guid, icon)) {
     return false;
   }
@@ -2510,6 +2784,9 @@ bool PhiCoordinator::SetStoredRowIcon(const std::string& guid,
 
 bool PhiCoordinator::SetStoredRowUrl(const std::string& guid,
                                     const std::string& url) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    data_core::UiSession::TabEdit edit;edit.url=url;return EditCoreStoredRow(guid,std::move(edit));
+  }
   if (!tab_store_.SetRowUrl(guid, url)) {
     return false;
   }
@@ -2559,6 +2836,33 @@ bool PhiCoordinator::SetStoredSplitPanes(const std::string& guid,
     }
   }
   const std::vector<StoredPane> before = StoredSplitPanes(guid);
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    if(row->type!=PhiRowType::kBookmark)return false;
+    std::vector<data_core::model::PaneView> core_panes;
+    for(const auto& pane:panes)core_panes.push_back({pane.url,pane.title});
+    std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+    std::weak_ptr<int> alive=core_owner_alive_;const auto space=row->space_id;
+    return core_ui_.EditBookmarkPanes(std::move(operation),guid,core_panes,
+        [this,alive,guid,space,before,panes](data_core::CommandWork::Result result){
+      if(alive.expired())return;
+      if(result.status!=data_core::CommandWork::Status::kCompleted){
+        if(auto* shell=registry_.Get(SlotOfBrowser(BrowserForSpace(space))))
+          PhiShowToast(shell->shell_hwnd(),shell->CurrentPalette(),PhiStr("library.saveFailed"));
+        return;
+      }
+      // Navigate only the panes still bound to this row, after persistence.
+      if(framework_)for(size_t i=0;i<panes.size();++i){
+        if(before[i].url==panes[i].url)continue;
+        for(const auto& [browser,tab]:window_model_.TabsWithTag(TagForPane(guid,static_cast<int>(i)))) {
+          const auto* live=window_model_.FindTab(browser,tab);
+          // A navigation after submission belongs to the user. Persist the
+          // edit, but do not replace that newer page when the receipt arrives.
+          if(live && live->url==before[i].url)
+            framework_->NavigateTabInPlace(browser.value,tab.value,panes[i].url.c_str(),false);
+        }
+      }
+    });
+  }
   // Pane A is the cell's own row; B and the later panes ride it (or, for a
   // pin's B, its partner row). A pane that keeps its address keeps its
   // favicon.
@@ -2610,6 +2914,9 @@ bool PhiCoordinator::SetStoredSplitPanes(const std::string& guid,
 bool PhiCoordinator::RewriteStoredSplit(
     const std::string& guid,
     const std::vector<PhiRow::ExtraPane>& panes) {
+  // This legacy interface is synchronous. Core callers must use the atomic
+  // command below and wait before publishing any live pane binding.
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return false;
   const std::optional<PhiRow> row = tab_store_.Find(guid);
   if (!row || row->url_b.empty() || panes.size() < 2 ||
       panes.size() > static_cast<size_t>(kSidebarMaxPanes)) {
@@ -2775,6 +3082,44 @@ void PhiCoordinator::NoteStoredPaneReplaced(int64_t browser_id,
     saved.favicon_height = height;
   }
   panes[static_cast<size_t>(tag.pane)] = saved;
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    const TabId replacement{incoming_tab};
+    const std::string replacement_url=incoming->url;
+    const std::string replacement_tag=incoming->tag;
+    std::weak_ptr<int> alive=core_owner_alive_;
+    auto finished=[this,alive,browser,replacement,replacement_url,replacement_tag,
+                   evicted_tab,tag](bool persisted){
+      if(alive.expired() || !framework_)return;
+      const auto* live=window_model_.FindTab(browser,replacement);
+      if(live && live->url==replacement_url && live->tag==replacement_tag){
+        if(persisted){
+          const auto* old=window_model_.FindTab(browser,TabId{evicted_tab});
+          if(old && old->tag==TagForPane(tag.guid,tag.pane))TagTab(browser,evicted_tab,"");
+          TagTab(browser,replacement.value,TagForPane(tag.guid,tag.pane).c_str());
+        }else{
+          // A native replacement can inherit the old tag before persistence.
+          // Keep the new live page, but don't claim it is the saved split.
+          SidebarTag binding;
+          if(ParseTag(live->tag,&binding) && binding.guid==tag.guid)
+            TagTab(browser,replacement.value,"");
+        }
+      }
+      if(!persisted)if(auto* shell=registry_.Get(SlotOfBrowser(browser)))
+        PhiShowToast(shell->shell_hwnd(),shell->CurrentPalette(),PhiStr("library.saveFailed"));
+      registry_.InvalidateAll();
+    };
+    // The pinned ABI has no atomic multi-Pin content edit. Never decompose
+    // this operation into separate writes or touch the legacy database.
+    if(row->type!=PhiRowType::kBookmark){finished(false);return;}
+    std::vector<data_core::model::PaneView> core_panes;
+    for(const auto& pane:panes)core_panes.push_back({pane.url,pane.title});
+    std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+    if(!core_ui_.EditBookmarkPanes(std::move(operation),tag.guid,core_panes,
+        [finished](data_core::CommandWork::Result result){
+          finished(result.status==data_core::CommandWork::Status::kCompleted);
+        }))finished(false);
+    return;
+  }
   if (!RewriteStoredSplit(tag.guid, panes)) {
     return;
   }
@@ -4830,6 +5175,9 @@ void PhiCoordinator::NoteUserSpaceSwitched() {
 
 bool PhiCoordinator::SetStoredRowLayout(const std::string& guid,
                                        const std::string& layout) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    data_core::UiSession::TabEdit edit;edit.layout=layout;return EditCoreStoredRow(guid,std::move(edit));
+  }
   if (!tab_store_.SetRowLayout(guid, layout)) {
     return false;
   }
@@ -4837,8 +5185,79 @@ bool PhiCoordinator::SetStoredRowLayout(const std::string& guid,
   return true;
 }
 
+bool PhiCoordinator::EditCoreStoredRow(const std::string& guid,data_core::UiSession::TabEdit edit){
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  return core_ui_.EditTab(std::move(operation),guid,std::move(edit),[](auto){});
+}
+void PhiCoordinator::CorePinCreateWithReply(const std::string& profile,const std::string& space,
+    const std::string& title,const std::string& url,std::optional<int64_t> index,int reply_id){
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  auto done=[this,reply_id,profile](data_core::CommandWork::Result result){
+    const auto* ids=result.status==data_core::CommandWork::Status::kCompleted && result.outcome ?
+        std::get_if<data_core::host::Outcome::kCreated>(&result.outcome->kind) : nullptr;
+    auto view=core_ui_.store().snapshot();
+    const auto* row=ids && ids->ids.size()==1 && view && view->pins ? view->pins->Find(ids->ids.front()) : nullptr;
+    base::DictValue response;response.Set("ok",row!=nullptr);
+    if(row){response.Set("guid",row->id);response.Set("profileId",row->owner.profile.empty()?profile:row->owner.profile);response.Set("title",row->title);response.Set("url",row->url);}
+    else response.Set("error",data_core::CommandWork::Failure(result));
+    std::string json;base::JSONWriter::Write(response,&json);CompleteProfileReply(reply_id,json);
+  };
+  if(!core_ui_.CreatePin(std::move(operation),profile,space,title,url,index,std::move(done)))
+    CompleteProfileReply(reply_id,"{\"ok\":false,\"error\":\"core_unavailable\"}");
+}
+void PhiCoordinator::CoreStoredRowWithReply(const std::string& guid,data_core::UiSession::TabEdit edit,bool remove,int reply_id){
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  auto done=[this,reply_id](data_core::CommandWork::Result result){
+    const bool ok=result.status==data_core::CommandWork::Status::kCompleted && result.outcome &&
+        (result.outcome->kind.index()==data_core::host::Outcome::kChanged || result.outcome->kind.index()==data_core::host::Outcome::kUnchanged);
+    CompleteProfileReply(reply_id,ok?std::string("{\"ok\":true}"):std::string("{\"ok\":false,\"error\":\"")+data_core::CommandWork::Failure(result)+"\"}");
+  };
+  const bool admitted=remove ? core_ui_.DeleteTab(std::move(operation),guid,done) : core_ui_.EditTab(std::move(operation),guid,std::move(edit),done);
+  if(!admitted)CompleteProfileReply(reply_id,"{\"ok\":false,\"error\":\"core_unavailable\"}");
+}
+
+namespace {
+data_core::model::OwnerKey CoreBookmarkOwner(const std::string& profile,const std::string& space){
+  return space==store::kDefaultSpaceId ? data_core::model::OwnerKey::DefaultSpace(profile) : data_core::model::OwnerKey::Space(profile,space);
+}
+}
+void PhiCoordinator::CoreBookmarkCreateWithReply(const std::string& profile,const std::string& space,
+    const std::string& parent,const std::string& title,const std::string& url,bool folder,
+    std::optional<int64_t> index,int reply_id){
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  auto done=[this,reply_id,space](data_core::CommandWork::Result result){
+    const auto* ids=result.status==data_core::CommandWork::Status::kCompleted && result.outcome ?
+        std::get_if<data_core::host::Outcome::kCreated>(&result.outcome->kind) : nullptr;
+    base::DictValue response;const bool ok=ids && ids->ids.size()==1 && core_ui_.store().snapshot() &&
+        core_ui_.store().snapshot()->bookmarks && core_ui_.store().snapshot()->bookmarks->Find(ids->ids.front(),nullptr);
+    response.Set("ok",ok);
+    if(ok){response.Set("guid",ids->ids.front());response.Set("spaceId",space);}
+    else response.Set("error",data_core::CommandWork::Failure(result));
+    std::string json;base::JSONWriter::Write(response,&json);CompleteProfileReply(reply_id,json);
+  };
+  if(!core_ui_.CreateBookmark(std::move(operation),CoreBookmarkOwner(profile,space),parent,title,url,folder,index,std::move(done)))
+    CompleteProfileReply(reply_id,"{\"ok\":false,\"error\":\"core_unavailable\"}");
+}
+bool PhiCoordinator::MoveCoreBookmark(const std::string& guid,const std::string& profile,
+    const std::string& space,const std::string& parent,int index,int reply_id){
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  auto done=[this,reply_id](data_core::CommandWork::Result result){
+    if(reply_id<0)return;
+    const bool ok=result.status==data_core::CommandWork::Status::kCompleted && result.outcome &&
+        (result.outcome->kind.index()==data_core::host::Outcome::kChanged || result.outcome->kind.index()==data_core::host::Outcome::kUnchanged);
+    CompleteProfileReply(reply_id,ok?std::string("{\"ok\":true}"):std::string("{\"ok\":false,\"error\":\"")+data_core::CommandWork::Failure(result)+"\"}");
+  };
+  const bool admitted=index>=-1 && core_ui_.MoveBookmark(std::move(operation),guid,CoreBookmarkOwner(profile,space),parent,
+      index<0?std::nullopt:std::optional<int64_t>(index),std::move(done));
+  if(!admitted && reply_id>=0)CompleteProfileReply(reply_id,"{\"ok\":false,\"error\":\"core_unavailable\"}");
+  return admitted;
+}
+
 bool PhiCoordinator::RenameStoredRow(const std::string& guid,
                                      const std::string& name) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    data_core::UiSession::TabEdit edit;edit.title=name;return EditCoreStoredRow(guid,std::move(edit));
+  }
   if (!tab_store_.RenameRow(guid, name)) {
     return false;
   }
@@ -4847,7 +5266,43 @@ bool PhiCoordinator::RenameStoredRow(const std::string& guid,
   return true;
 }
 
+bool PhiCoordinator::RequestDuplicateBookmark(int64_t slot_number,const std::string& guid){
+  const auto row=tab_store_.Find(guid);if(!row)return false;
+  const char* action=row->type==PhiRowType::kBookmarkFolder ?
+      "spaceUndo.action.addFolder":"spaceUndo.action.addBookmark";
+  if(core_ui_.store().route()==data_core::BrowserStore::Route::kLegacy){
+    PhiUndoScope undo(this,slot_number,action);
+    return !DuplicateBookmarkRow(guid).empty();
+  }
+  const SlotId slot{slot_number};
+  if(!UndoRecordsIn(slot) || window_undo_[slot.value].replaying)return false;
+  auto record=std::make_shared<data_core::UiSession::CloneHistory>();
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  std::weak_ptr<int> alive=core_owner_alive_;
+  return core_ui_.DuplicateBookmark(std::move(operation),guid,record,
+      [this,alive,slot,action,record](data_core::CommandWork::Result result){
+    if(alive.expired())return;
+    auto* shell=registry_.Get(slot);if(!shell)return;
+    if(result.status!=data_core::CommandWork::Status::kCompleted){
+      PhiShowToast(shell->shell_hwnd(),shell->CurrentPalette(),PhiStr("library.saveFailed"));return;
+    }
+    DropRedo(slot);
+    if(!record->ready || !record->applied)return;
+    PhiUndoEntry entry;entry.action=action;entry.space_id=shell->active_space();entry.browser=ResolveBrowser(slot).value;
+    entry.core_replay=[this,alive,record](bool redo,std::function<void(bool)> done){
+      if(alive.expired())return false;
+      std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+      return core_ui_.ReplayBookmarkClone(std::move(operation),record,redo,
+          [done=std::move(done)](data_core::CommandWork::Result result){
+        done(result.status==data_core::CommandWork::Status::kCompleted);
+      });
+    };
+    window_undo_[slot.value].Push(std::move(entry));
+  });
+}
+
 std::string PhiCoordinator::DuplicateBookmarkRow(const std::string& guid) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return {};
   const std::optional<PhiRow> found = tab_store_.Find(guid);
   if (!found || (found->type != PhiRowType::kBookmark &&
                  found->type != PhiRowType::kBookmarkFolder)) {
@@ -4964,6 +5419,12 @@ bool PhiCoordinator::MoveStoredRowToSpace(const std::string& guid,
   const Space* target = space_manager_->Find(space_id);
   if (!target) {
     return false;
+  }
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    if(!clone)return MoveCoreBookmark(guid,target->profile_id,target->id,"",-1);
+    std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+    return core_ui_.CloneBookmark(std::move(operation),guid,
+        CoreBookmarkOwner(target->profile_id,target->id),"",std::nullopt,[](auto){});
   }
   if (!clone) {
     // A MOVE is the Mac's moveBookmarks(toSpace:): the same row — its
@@ -5173,7 +5634,7 @@ void PhiCoordinator::LoadStores(const std::wstring& user_data_dir) {
         preferences_.GuestModeEnabled());
     // A Guest migration a crash interrupted resumes (or is retired) before
     // any account's data opens.
-    PhiRecoverGuestMigration(
+    if(core_ui_.store().route()==data_core::BrowserStore::Route::kLegacy)PhiRecoverGuestMigration(
         user_data_dir, account,
         base::WideToUTF8(
             PhiStr("localData.bookmarks.importedFromGuestFolderTitle")));
@@ -5250,13 +5711,214 @@ void PhiCoordinator::LoadStores(const std::wstring& user_data_dir) {
   first_time_actions_.Load(user_data_dir, PhiNowUnixMs());
 }
 
+bool PhiCoordinator::RequestCoreSync(){
+  auto view=core_ui_.store().snapshot();
+  if(!core_binding_ || !view || !view->available || core_sync_status_!=data_core::host::SyncStatus::kReady)return false;
+  data_core::host::Submission request;request.work=data_core::host::RequestSync{view->store,data_core::host::SyncDemand::kUser};
+  // Admission queues a request; SyncReport alone describes its eventual result.
+  return core_binding_->Post(std::move(request),[](bool,uint64_t){});
+}
+
+bool PhiCoordinator::StartPreparedCoreAccount(data_core::BrowserHost::Upgrade upgrade){
+  const auto& auth=account_.auth();const auto account=upgrade.request.account_storage_id;
+  // Joining the core worker is not sufficient for a new account: archive,
+  // defaults and restore sidecars remain attached until a verified handoff.
+  // The handoff must flush the old sidecars before admitting a new binding.
+  if(!msg_hwnd_ || !framework_ || core_binding_ || core_local_loaded_ || !core_retirement_barrier_->idle() || local_store_.is_open() || sync_keys_ ||
+      !auth.signed_in() || auth.user().sub!=account || upgrade.request.backend_identity!=PhiAuth::SyncBaseUrl())return false;
+  auto fence=data_core::BrowserHost::RetainPreparedFence(upgrade.prepared);if(!fence)return false;
+  if (upgrade.generation <= core_generation_) return false;
+  core_generation_ = upgrade.generation;
+  core_validation_ = upgrade.validation;
+  core_unlock_started_ = false;
+  data_account_=account;const auto generation=upgrade.generation;
+  core_mailbox_=std::make_shared<data_core::UiMailbox>([hwnd=msg_hwnd_]{::PostMessageW(hwnd,WM_PHI_CORE_DISPATCH,0,0);});
+  auto mailbox=core_mailbox_;std::weak_ptr<int> alive=core_owner_alive_;
+  core_ui_.SetRetryScheduler([this,alive](unsigned delay,std::function<void()> task){
+    if(alive.expired() || !msg_hwnd_)return false;
+    if(!::SetTimer(msg_hwnd_,kCoreCommandRetryTimer,50,nullptr))return false;
+    core_retry_tasks_.emplace_back(::GetTickCount64()+delay,std::move(task));return true;
+  });
+  auto dispatch=[mailbox](std::function<void()> task){mailbox->Post(std::move(task));};
+  core_binding_=std::make_unique<data_core::SessionBinding>(core_ui_,dispatch,[this](std::function<void()> close){core_retirements_.emplace_back(std::move(close));},core_retirement_barrier_);
+  auto binding_lifetime=core_binding_->lifetime();
+  auto native=[this,alive,mailbox,account,fence,binding_lifetime](const data_core::host::Effect& effect){
+    using E=data_core::host::Effect;
+    if(effect.kind.index()!=E::kObserveProfiles && effect.kind.index()!=E::kCheckProfileNames &&
+        effect.kind.index()!=E::kCompareProfileNames && effect.kind.index()!=E::kObserveProfile &&
+        effect.kind.index()!=E::kCreateProfile && effect.kind.index()!=E::kRenameProfile)return false;
+    return mailbox->Post([this,alive,account,fence,effect,binding_lifetime]{
+      if(alive.expired() || binding_lifetime.expired() || !core_binding_)return;
+      auto done=[this,alive,binding_lifetime](data_core::host::EffectCompletion answer){if(!alive.expired() && !binding_lifetime.expired() && core_binding_)core_binding_->Complete(std::move(answer));};
+      using E=data_core::host::Effect;
+      if(effect.kind.index()==E::kObserveProfiles || effect.kind.index()==E::kCheckProfileNames || effect.kind.index()==E::kCompareProfileNames){
+        done(ReadCoreNativeEffect(account,effect));return;
+      }
+      auto view=core_ui_.store().snapshot();
+      if(!view || !RunCoreNativeEffect(account,view->store,effect,fence,done))done(data_core::DeclinedEffect(effect));
+    });
+  };
+  auto effects=std::make_shared<data_core::SignedInEffects>(PhiAccountDirPath(user_data_dir_,account)+L"\\sync\\device_key.dat",
+      data_core::MakeAuthenticatedCoreHttp(*account_.auth_for_sync_keys(),account),data_core::SignedInEffects::Profiles{},std::move(native));
+  auto factory=data_core::LinkedBrowserRuntimeFactory([effects](auto& runtime,const auto& effect){return effects->Handle(runtime,effect);},std::move(upgrade));
+  if(!factory){core_binding_.reset();return false;}
+  auto observed=[this,alive,dispatch,binding_lifetime,factory=std::move(*factory)](const std::string& account,uint64_t generation,data_core::UiSession::HostCallbacks callbacks)mutable{
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+    data_core::Trace("mount generation "+std::to_string(generation));
+#endif
+    auto events=std::move(callbacks.event);
+    callbacks.event=[this,alive,dispatch,account,generation,binding_lifetime,events=std::move(events)](const data_core::host::Event& event){
+      events(event);
+      const auto* sync=std::get_if<data_core::host::Event::kSync>(&event.kind);
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+      if(const auto* done=std::get_if<data_core::host::Event::kSyncReport>(&event.kind)){
+        if(!done->round_running && done->last_success_ms && !done->failed_rounds &&
+           !done->setup_required && done->problem==data_core::host::SyncProblem::kNone)
+          data_core::Trace(std::string("synced ")+(account=="synthetic|user"?"A":"B")+" generation "+std::to_string(generation));
+        else if(done->failed_rounds)
+          data_core::Trace("sync failure "+std::to_string(static_cast<unsigned>(done->problem)));
+      }
+#endif
+      if(const auto* report=std::get_if<data_core::host::Event::kSyncReport>(&event.kind))dispatch([this,alive,account,binding_lifetime,report=*report]{if(!alive.expired() && !binding_lifetime.expired() && core_binding_ && data_account_==account)core_sync_report_=report;});
+      if(sync)dispatch([this,alive,account,generation,binding_lifetime,status=sync->status]{
+        if(alive.expired() || binding_lifetime.expired() || !core_binding_ || data_account_!=account)return;
+        const bool newly_ready=status==data_core::host::SyncStatus::kReady && core_sync_status_!=status;
+        core_sync_status_=status;if(!newly_ready)return;
+        auto view=core_ui_.store().snapshot();
+        if(!view || view->generation!=generation || !view->available)return;
+        data_core::host::Submission request;request.work=data_core::host::RequestSync{view->store,data_core::host::SyncDemand::kUser};
+        core_binding_->Post(std::move(request),[](bool,uint64_t){});
+      });
+    };
+    return factory(account,generation,std::move(callbacks));
+  };
+  return core_binding_->Start(account,generation,std::move(observed));
+}
+void PhiCoordinator::RetireCoreAccount(){
+  data_core::Trace("coordinator retires account");
+  // Do not start new archival scans against the departing account. Stop does
+  // not cancel the poll that settles already-issued closes/restores; those
+  // retain their old store until the handoff guard can be acquired.
+  if(tab_archive_)tab_archive_->RetireAccount();
+  ::KillTimer(msg_hwnd_,kCoreCommandRetryTimer);core_retry_tasks_.clear();
+  guest_committed_account_.clear();
+  guest_rebind_.clear();
+  core_sync_report_.reset();
+  core_reconcile_generation_ = 0;
+  core_sync_status_ = data_core::host::SyncStatus::kUnspecified;
+  if (core_mailbox_) core_mailbox_->Close();
+  auto old = std::move(core_binding_);
+  if (old) old->Retire();
+  else core_ui_.Retire();
+}
+
+void PhiCoordinator::TryCoreRemount() {
+  if (core_remount_busy_) return;
+  if (phase_ >= AppPhase::kClosing || core_remount_target_.empty() ||
+      core_binding_ || !core_validation_.complete() || core_generation_ == UINT64_MAX) {
+    ::KillTimer(msg_hwnd_, kCoreRemountTimer);
+    return;
+  }
+  if (!core_retirement_barrier_->idle() || !core_native_pending_.empty() ||
+      local_store_.is_open() || sync_keys_ || BrowserImportRunning() ||
+      ArcMigrationRunning()) return;
+  auto guard = tab_archive_->BeginAccountHandoff(true);
+  if (!guard) return;
+  core_remount_busy_ = true;
+  FlushDirtyStores();
+  if (dirty_stores_ || !account_defaults_.Flush()) {
+    core_remount_busy_ = false;
+    return;
+  }
+  ::KillTimer(msg_hwnd_, kCoreRemountTimer);
+  auto target = core_remount_target_;
+  auto upgrade = data_core::DiscoverSignedInUpgrade(user_data_dir_);
+  if (!upgrade || upgrade->request.account_storage_id != target ||
+      !account_.auth().signed_in() || account_.auth().user().sub != target) {
+    core_remount_busy_ = false;
+    return;
+  }
+  upgrade->active_only = true;
+  upgrade->validation = core_validation_;
+  upgrade->generation = core_generation_ + 1;
+  upgrade->quiesce = [barrier = core_retirement_barrier_] { return barrier->idle(); };
+  // Hash the sealed backup and check kernel authority off the UI thread.
+  // Only an untouched sibling from the original device backup can be
+  // activated here. Fresh accounts and changed legacy trees stay held.
+  if (target!=data_account_ && target!=kGuestAccountId)
+    upgrade->first_mount_directory=base::UTF8ToWide(PhiAccountDirName(target));
+  core_mailbox_ = std::make_shared<data_core::UiMailbox>(
+      [hwnd=msg_hwnd_] { ::PostMessageW(hwnd, WM_PHI_CORE_DISPATCH, 0, 0); });
+  std::weak_ptr<int> alive = core_owner_alive_;
+  core_retirements_.emplace_back([this, alive, target, mailbox=core_mailbox_,
+      guard=std::move(guard), upgrade=std::move(*upgrade)]() mutable {
+    upgrade.prepared = data_core::PrepareLinkedBrowserUpgrade(upgrade);
+    mailbox->Post([this, alive, target, guard=std::move(guard),
+                   upgrade=std::move(upgrade)]() mutable {
+      if (alive.expired()) return;
+      core_remount_busy_ = false;
+      if (phase_ >= AppPhase::kClosing || target != core_remount_target_ ||
+          !upgrade.prepared || !core_retirement_barrier_->idle() ||
+          !account_.auth().signed_in() || account_.auth().user().sub != target ||
+          !data_core::RollbackHoldAbsent(user_data_dir_)) return;
+      FlushDirtyStores();
+      if (dirty_stores_ || !account_defaults_.Flush() ||
+          target != core_remount_target_) return;
+      core_local_loaded_ = false;
+      PhiMigrationWindow::CloseForAccountChange();
+      if (target != core_remount_target_ || phase_ >= AppPhase::kClosing) return;
+      if (!StartPreparedCoreAccount(std::move(upgrade))) {
+        RetireCoreAccount();
+        return;
+      }
+      core_reconcile_generation_ = core_generation_;
+      core_remount_target_.clear();
+      OpenDataAccount(target, false);
+      if (!core_binding_ || !tab_archive_->ResumeAccount(guard)) {
+        RetireCoreAccount();
+        return;
+      }
+      registry_.InvalidateAll();
+    });
+  });
+}
+
 void PhiCoordinator::OpenDataAccount(const std::string& account_id,
                                      bool reconcile_windows) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    if (core_ui_.store().account() != account_id) {
+      core_remount_target_ = account_id;
+      if (core_binding_) RetireCoreAccount();
+      if (core_owner_alive_ && phase_ < AppPhase::kClosing)
+        ::SetTimer(msg_hwnd_, kCoreRemountTimer, 250, nullptr);
+      return;
+    }
+    if(!core_local_loaded_){
+      core_local_loaded_=true;
+      const auto dir=PhiAccountDirPath(user_data_dir_,account_id);
+      tab_archive_->OpenAccount(dir+L"\\localDB");account_defaults_.Load(dir);
+      preferences_.BindAccount(&account_defaults_);space_manager_->Load();session_restore_->Load(dir);
+    }
+    // Core account changes require the mounted runtime's retirement/join and
+    // a new validated binding. Never reopen LocalStore as a fallback here.
+    return;
+  }
   if (account_id == data_account_ && local_store_.is_open()) {
+    return;
+  }
+  // Reserve before flushing or closing UI. Either may pump callbacks.
+  auto archive_guard = tab_archive_->BeginAccountHandoff();
+  if (!archive_guard) {
+    LOG(ERROR) << "[PhiClient] account switch held: archive work is unresolved";
     return;
   }
   // A pending Spaces/restore write belongs to the account being left.
   FlushDirtyStores();
+  if ((dirty_stores_ & StoreBit(StoreDomain::kRestore)) ||
+      !account_defaults_.Flush()) {
+    LOG(ERROR) << "[PhiClient] account switch held: account data was not saved";
+    return;
+  }
   // So does an open Arc migration preview.
   PhiMigrationWindow::CloseForAccountChange();
   data_account_ = account_id;
@@ -5981,7 +6643,77 @@ void PhiCoordinator::PreviewSpacePalette(const std::string& space_id,
 
 bool PhiCoordinator::RenameSpace(const std::string& space_id,
                                  const std::string& name) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+    return core_ui_.RenameSpace(std::move(operation),space_id,name,[](auto){});
+  }
   return space_manager_->RenameSpace(space_id, name);
+}
+
+void PhiCoordinator::RenameSpaceWithReply(const std::string& space_id,
+                                         const std::string& name,int reply_id){
+  if(core_ui_.store().route()==data_core::BrowserStore::Route::kLegacy){
+    CompleteProfileReply(reply_id,RenameSpace(space_id,name)?"{\"ok\":true}":"{\"ok\":false}");
+    return;
+  }
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  if(!core_ui_.RenameSpace(std::move(operation),space_id,name,[this,reply_id](auto result){
+      const bool ok=result.status==data_core::CommandWork::Status::kCompleted && result.outcome &&
+          (result.outcome->kind.index()==data_core::host::Outcome::kChanged ||
+           result.outcome->kind.index()==data_core::host::Outcome::kUnchanged);
+      CompleteProfileReply(reply_id,ok?std::string("{\"ok\":true}"):std::string("{\"ok\":false,\"error\":\"")+data_core::CommandWork::Failure(result)+"\"}");
+    }))CompleteProfileReply(reply_id,"{\"ok\":false,\"error\":\"core_unavailable\"}");
+}
+
+bool PhiCoordinator::ApplyCoreSpacePlan(data_core::UiSession::SpacePlan plan,int reply_id,int64_t slot,bool activate){
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  auto done=[this,reply_id,slot,activate](data_core::UiSession::SpaceResult result){
+    if(result.ok && activate)RequestSwitchSpace(slot,result.space);
+    if(result.error!="core_account_retired"){RebuildSpacePalettes();NoteSpaceListChanged();}
+    if(!result.ok && !reply_id)if(auto* shell=ControllerForSlot(SlotId{slot}))shell->EndCreateSpacePreview();
+    if(reply_id){
+      base::DictValue response;response.Set("ok",result.ok);response.Set("id",result.space);response.Set("spaceId",result.space);
+      // Preserve the management verb's response shape, using the persisted
+      // publication rather than echoing an optimistic request value.
+      if(auto view=core_ui_.Spaces())for(const auto& row:view->spaces)if(row.id==result.space){
+        response.Set("name",row.name);response.Set("profileId",row.profile);
+        response.Set("themeId",row.theme.empty()?ThemeId():row.theme);
+        response.Set("iconName",row.icon_name);break;
+      }
+      response.Set("completedSteps",static_cast<int>(result.completed));response.Set("totalSteps",static_cast<int>(result.total));
+      response.Set("partial",!result.ok && result.completed>0);
+      if(!result.ok)response.Set("error",result.error);
+      std::string json;base::JSONWriter::Write(response,&json);CompleteProfileReply(reply_id,std::move(json));
+    }else if(!result.ok){
+      if(auto* shell=ControllerForSlot(SlotId{slot}))PhiShowToast(shell->shell_hwnd(),shell->CurrentPalette(),
+          result.space.empty()?L"Could not create Space. Try again.":L"Space saved, but some changes could not be completed.");
+    }
+  };
+  if(core_ui_.ApplySpacePlan(std::move(operation),std::move(plan),done))return true;
+  data_core::UiSession::SpaceResult result;result.error="core_unavailable";done(std::move(result));return false;
+}
+
+void PhiCoordinator::EditCoreSpaceWithReply(data_core::host::Command command,int reply_id){
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  auto done=[this,reply_id](data_core::CommandWork::Result result){
+    const bool ok=result.status==data_core::CommandWork::Status::kCompleted && result.outcome &&
+        (result.outcome->kind.index()==data_core::host::Outcome::kChanged ||
+         result.outcome->kind.index()==data_core::host::Outcome::kUnchanged);
+    CompleteProfileReply(reply_id,ok?std::string("{\"ok\":true}"):std::string("{\"ok\":false,\"error\":\"")+data_core::CommandWork::Failure(result)+"\"}");
+  };
+  bool admitted=false;
+  if(auto* edit=std::get_if<data_core::host::EditSpace>(&command.kind))
+    admitted=core_ui_.EditSpace(operation,std::move(*edit),done);
+  else if(auto* theme=std::get_if<data_core::host::SetSpaceTheme>(&command.kind))
+    admitted=core_ui_.SetSpaceTheme(operation,std::move(*theme),done);
+  else if(auto* order=std::get_if<data_core::host::ReorderSpaces>(&command.kind)){
+    // A complete permutation, constructed from the current immutable view.
+    auto view=core_ui_.Spaces();std::set<std::string> ids(order->spaces.begin(),order->spaces.end());
+    bool valid=view && ids.size()==order->spaces.size() && ids.size()==view->spaces.size();
+    if(view)for(const auto& row:view->spaces)valid=valid && ids.contains(row.id);
+    if(valid && core_ui_.commands())admitted=core_ui_.commands()->Submit(operation,std::move(command),done);
+  }
+  if(!admitted)CompleteProfileReply(reply_id,"{\"ok\":false,\"error\":\"core_unavailable\"}");
 }
 
 bool PhiCoordinator::DeleteSpace(const std::string& space_id) {
@@ -6088,6 +6820,7 @@ bool PhiCoordinator::DeleteProfileById(const std::string& profile_id) {
 }
 
 void PhiCoordinator::CleanUpOrphanedProfileData() {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return;
   if (orphan_profile_cleanup_ran_) {
     return;
   }
@@ -6359,10 +7092,19 @@ void PhiCoordinator::CleanUpOrphanedProfileData() {
 bool PhiCoordinator::RenameProfileById(const std::string& profile_id,
                                        const std::string& name) {
   const bool renamed = profile_service_->RenameProfileById(profile_id, name);
-  if (renamed) {
+  if (renamed && core_ui_.store().route() == data_core::BrowserStore::Route::kLegacy) {
     MirrorProfileNames();
   }
   return renamed;
+}
+
+void PhiCoordinator::RenameProfileWithReply(const std::string& profile_id,
+    const std::string& name, int reply_id) {
+  if (core_ui_.store().route() == data_core::BrowserStore::Route::kLegacy) {
+    CompleteProfileReply(reply_id,RenameProfileById(profile_id,name)?"{\"ok\":true}":"{\"ok\":false}");
+  } else {
+    profile_service_->RenameProfileWithReply(profile_id,name,reply_id);
+  }
 }
 
 bool PhiCoordinator::DeveloperMode() const {
@@ -6600,7 +7342,20 @@ bool PhiCoordinator::OpenLibrarySpaces() {
 }
 
 std::vector<std::string> PhiCoordinator::URLRuleRows() const {
+  // Legacy text rows are not a substitute for core's stable-id view.
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return {};
   return url_router_->RuleRows();
+}
+
+void PhiCoordinator::EditCoreRulesWithReply(data_core::host::EditRules edits,int reply_id){
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  if(!core_ui_.EditRules(std::move(operation),std::move(edits),[this,reply_id](auto result){
+    bool ok=result.status==data_core::CommandWork::Status::kCompleted && result.outcome &&
+        (result.outcome->kind.index()==data_core::host::Outcome::kChanged ||
+         result.outcome->kind.index()==data_core::host::Outcome::kUnchanged ||
+         result.outcome->kind.index()==data_core::host::Outcome::kRulesCreated);
+    CompleteProfileReply(reply_id,ok?std::string("{\"ok\":true}"):std::string("{\"ok\":false,\"error\":\"")+data_core::CommandWork::Failure(result)+"\"}");
+  }))CompleteProfileReply(reply_id,"{\"ok\":false,\"error\":\"core_unavailable\"}");
 }
 
 const PhiPreferences& PhiCoordinator::Preferences() const {
@@ -6631,22 +7386,26 @@ void PhiCoordinator::AddURLRule(const std::string& space_id,
                                 const std::string& host,
                                 const std::string& path_prefix,
                                 bool ask) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return;
   url_router_->AddRule(space_id, host, path_prefix, ask);
 }
 
 void PhiCoordinator::SetURLRulePattern(int index,
                                        const std::string& host,
                                        const std::string& path_prefix) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return;
   url_router_->SetRulePattern(index, host, path_prefix);
 }
 
 void PhiCoordinator::SetURLRuleTarget(int index,
                                       const std::string& space_id,
                                       bool ask) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return;
   url_router_->SetRuleTarget(index, space_id, ask);
 }
 
 void PhiCoordinator::RemoveURLRule(int index) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return;
   url_router_->RemoveRule(index);
 }
 
@@ -6673,7 +7432,7 @@ void PhiCoordinator::OnPreferencesChanged(
   using PreferenceChange = PhiPreferences::PreferenceChange;
   // A synced preference changed here: Phi native sync publishes it after a
   // short debounce (the service ignores its own writes of pulled values).
-  if (sync_keys_) {
+  if (sync_keys_ && core_ui_.store().route()==data_core::BrowserStore::Route::kLegacy) {
     switch (what) {
       case PreferenceChange::kLayoutMode:
       case PreferenceChange::kBookmarkBar:
@@ -6879,7 +7638,8 @@ void PhiCoordinator::OnSpacesChanged(PhiSpaceManager::SpacesChange what) {
   using SpacesChange = PhiSpaceManager::SpacesChange;
   RememberStartupProfile();  // The default Space or its binding may move.
   // Phi native sync publishes the user's Space edits (not its own).
-  if (sync_keys_ && !space_manager_->sync_applying()) {
+  if (core_ui_.store().route()==data_core::BrowserStore::Route::kLegacy &&
+      sync_keys_ && !space_manager_->sync_applying()) {
     sync_keys_->NoteLocalSpacesChanged();
   }
   switch (what) {
@@ -7327,7 +8087,7 @@ void PhiCoordinator::ResolveInitialAccess() {
   // guest choice, else the sign-in screen.
   if (session && phase >= 6) {
     access_ = Access::kSignedIn;
-    preferences_.SetGuestModeEnabled(false);
+    if(guest_committed_account_.empty())preferences_.SetGuestModeEnabled(false);
     LOG(INFO) << "[PhiClient] access: signed in";
     return;
   }
@@ -7492,6 +8252,28 @@ void PhiCoordinator::RequestOnboardingBrowser() {
           .valid();
 }
 
+void PhiCoordinator::DeferGuestWriterHandoff(const std::string& subject) {
+  // Keep the existing guest binding until normal shutdown drains the
+  // archive, restore and DB writers. Startup rechecks the persisted session.
+  if (subject.empty() || guest_transfer_notice_subject_==subject) return;
+  preferences_.SetGuestModeEnabled(true);
+  FlushDirtyStores();
+  auto next=data_core::DiscoverSignedInUpgrade(user_data_dir_);
+  if (dirty_stores_ || !account_defaults_.Flush() || !next ||
+      next->request.account_storage_id!=subject) {
+    ShowGuestTransferBlocked();
+    return;
+  }
+  guest_transfer_notice_subject_=subject;
+  data_core::Trace("guest writer deferred");
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+  if(!data_core::TracePath().empty() && GetFileAttributesW((user_data_dir_+L"\\writer-witness").c_str())!=INVALID_FILE_ATTRIBUTES)return;
+#endif
+  if (::MessageBoxW(nullptr,L"Close Phi Browser now to finish importing Guest data the next time you open it? Your Guest data will be kept.",
+        L"Phi Browser",MB_YESNO|MB_DEFBUTTON2|MB_ICONINFORMATION)==IDYES)
+    RequestQuit();
+}
+
 void PhiCoordinator::ReconcileAccessAfterAuth() {
   const PhiAuth& auth = account_.auth();
   if (auth.signing_in() || !auth.signed_in() || auth.reauth_required()) {
@@ -7500,11 +8282,22 @@ void PhiCoordinator::ReconcileAccessAfterAuth() {
   if (access_ != Access::kGuest) {
     return;  // Signed in already, or the onboarding window is driving.
   }
+  if (GuestTransferBlocked(true, core_ui_.store().route() == data_core::BrowserStore::Route::kLegacy)) {
+    if (guest_transfer_notice_subject_ != auth.user().sub) {
+      guest_transfer_notice_subject_ = auth.user().sub;
+      ShowGuestTransferBlocked();
+    }
+    return;
+  }
   // A sign-in from Guest Mode (Settings ▸ You): a finished account is in
   // at once; a new one runs its remaining onboarding over the browser.
   const std::string& sub = auth.user().sub;
   int phase = preferences_.OnboardingPhase(sub);
   if (phase >= 6) {
+    if(data_core::GuestWriterActive()){
+      DeferGuestWriterHandoff(sub);
+      return;
+    }
     // The Mac's guest_mode_exited: the account is in, from Settings ▸ You.
     CaptureAnalytics(kAnalyticsModuleAccount, kEventGuestModeExited,
                      PhiGuestModeExitedProperties("account_setting"));
@@ -7578,9 +8371,24 @@ void PhiCoordinator::OnboardingSetPhase(int phase) {
   }
 }
 
-void PhiCoordinator::OnboardingFinished(bool share_metrics) {
-  preferences_.SetAnalyticsEnabled(share_metrics);
+bool PhiCoordinator::CanFinishOnboarding() {
   const PhiAuth& auth = account_.auth();
+  const bool from_guest = (preferences_.GuestModeEnabled() || access_ == Access::kGuest) && auth.signed_in();
+  if (GuestTransferBlocked(from_guest, core_ui_.store().route() == data_core::BrowserStore::Route::kLegacy)) {
+    if (guest_transfer_notice_subject_ != auth.user().sub) {
+      guest_transfer_notice_subject_ = auth.user().sub;
+      ShowGuestTransferBlocked();
+    }
+    return false;
+  }
+  return true;
+}
+
+void PhiCoordinator::OnboardingFinished(bool share_metrics) {
+  const PhiAuth& auth = account_.auth();
+  const bool from_guest = preferences_.GuestModeEnabled() && auth.signed_in();
+  if (!CanFinishOnboarding()) return;
+  preferences_.SetAnalyticsEnabled(share_metrics);
   if (auth.signed_in()) {
     preferences_.SetOnboardingPhase(auth.user().sub, 6);
     if (preferences_.GuestModeEnabled()) {
@@ -7590,7 +8398,10 @@ void PhiCoordinator::OnboardingFinished(bool share_metrics) {
                        PhiGuestModeExitedProperties("account_setting"));
     }
   }
-  const bool from_guest = preferences_.GuestModeEnabled() && auth.signed_in();
+  if(from_guest && data_core::GuestWriterActive()){
+    DeferGuestWriterHandoff(auth.user().sub);
+    return;
+  }
   if (from_guest) {
     BeginGuestMigration(auth.user().sub);
   }
@@ -7660,6 +8471,7 @@ std::string PhiCoordinator::SyncSummaryPhaseName() const {
 }
 
 void PhiCoordinator::NoteAccountChanged() {
+  if (!account_.auth().signed_in()) guest_transfer_notice_subject_.clear();
   NotifySettingsObservers(PhiSettingsChange::kAccount);
   // The sidebar's profile button reads the account at paint time: every
   // shell's bottom bar recomposes, so a late avatar fetch reaches it.
@@ -7671,6 +8483,9 @@ void PhiCoordinator::NoteAccountChanged() {
     onboarding_->OnAccountChanged();
   }
   ReconcileAccessAfterAuth();
+  if (core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy &&
+      access_==Access::kSignedIn && !account_.auth().signing_in())
+    SyncDataAccountToAccess();
   // Chromium sync re-reads the account, and the token a refresh brought.
   SyncChromiumAccount();
   chromium_sync_.NotifyAuthChanged();
@@ -7690,6 +8505,13 @@ void PhiCoordinator::SyncChromiumAccount() {
 }
 
 void PhiCoordinator::UpdateSyncKeyService() {
+  ::KillTimer(msg_hwnd_, kSyncWriterRetryTimer);
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy){
+    // Retired legacy workers keep their identity lease until their bounded
+    // requests drain; a core mount must wait for that real join separately.
+    if(sync_keys_){PhiSyncSetupWindow::CloseForAccountChange();sync_keys_.reset();}
+    return;
+  }
   const PhiAuth& auth = account_.auth();
   // The key layer belongs to a finished sign-in (the Mac builds it on
   // loginCompleted); Guest Mode and a pending onboarding have none.
@@ -7719,14 +8541,14 @@ void PhiCoordinator::UpdateSyncKeyService() {
   }
   // Phi native sync's state (docs/user-data-parity.md S5): the marker beside
   // the account's data, the engine cursor outside it (logical time must not
-  // roll back with a restored folder), the settings sidecars device-wide.
+  // roll back with a restored folder).
   PhiSyncKeyService::NativeSyncConfig native;
   sync_launch_metrics_.Load(user_data_dir_);
   native.launch_metrics = &sync_launch_metrics_;
   native.marker_path = account_dir + L"\\sync\\marker.json";
   native.state_path = user_data_dir_ + L"\\Phi\\syncstate\\" +
                       base::UTF8ToWide(PhiAccountDirName(subject)) + L".json";
-  native.sidecar_path = user_data_dir_ + L"\\PhiSyncSidecars.json";
+  // Create resolves the sidecar path only after acquiring both writer leases.
   native.build_identity = std::string("windows/") + PHI_WIN_VERSION_FULL_STRING;
   native.make_settings =
       [this, subject](
@@ -7829,10 +8651,16 @@ void PhiCoordinator::UpdateSyncKeyService() {
       sync_keys_->NoteLocalOwnedChanged();
     }
   });
-  sync_keys_ = std::make_unique<PhiSyncKeyService>(
-      account_dir, subject, account_.auth_for_sync_keys(),
+  sync_keys_ = PhiSyncKeyService::Create(
+      user_data_dir_, account_dir, subject, account_.auth_for_sync_keys(),
       [this] { return SyncLocalProfiles(); }, [this] { OnSyncKeysChanged(); },
       std::move(native));
+  if (!sync_keys_) {
+    // A retiring worker may still be draining a request. Stay off until its
+    // lease is released; a migration reservation continues to refuse retries.
+    ::SetTimer(msg_hwnd_, kSyncWriterRetryTimer, 1000, nullptr);
+    return;
+  }
   for (const keys::LocalProfile& local : SyncLocalProfiles()) {
     sync_profile_ids_.insert(local.profile_id);
   }
@@ -7853,10 +8681,12 @@ void PhiCoordinator::OnSyncKeysChanged() {
 }
 
 PhiSyncKeyService* PhiCoordinator::SyncKeys() {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return nullptr;
   return sync_keys_.get();
 }
 
 void PhiCoordinator::RequestSyncSetup(HWND anchor) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return;
   PhiSyncSetupWindow::Open(this, anchor);
 }
 
@@ -7894,6 +8724,88 @@ void PhiCoordinator::SyncPairingProfileCreated(const std::string& display_name,
     return;
   }
   PhiSyncSetupWindow::NoteProfileCreated(display_name, profile_id);
+}
+
+bool PhiCoordinator::RunCoreNativeEffect(const std::string& account,
+    const std::string& store, const data_core::host::Effect& effect,
+    std::shared_ptr<void> writer_fence,
+    std::function<void(data_core::host::EffectCompletion)> done) {
+  if (!msg_hwnd_ || ::GetWindowThreadProcessId(msg_hwnd_, nullptr) != ::GetCurrentThreadId() ||
+      !framework_ || account != data_account_ || !writer_fence || !done ||
+      core_native_pending_.size() >= 128 || next_core_native_request_ == UINT64_MAX) return false;
+  // Repeat the platform name check at dispatch. Agent/device-only profiles
+  // never enter this account's native mutation lane.
+  const auto* create = std::get_if<data_core::host::Effect::kCreateProfile>(&effect.kind);
+  const auto* rename = std::get_if<data_core::host::Effect::kRenameProfile>(&effect.kind);
+  const bool lookup = create ? create->lookup : rename ? rename->lookup : true;
+  if (!lookup) {
+    data_core::host::Effect check;
+    check.token = effect.token;
+    auto& names = check.kind.emplace<data_core::host::Effect::kCheckProfileNames>();
+    names.candidates = {create ? create->name : rename->name};
+    if (rename) names.excluding = rename->profile;
+    auto checked = ReadCoreNativeEffect(account, check);
+    const auto* response = std::get_if<data_core::host::EffectCompletion::kProfileNames>(&checked.result);
+    const auto* rows = response ? std::get_if<data_core::host::ProfileNamesChecked::kChecked>(&response->kind) : nullptr;
+    if (!rows || (create && !rows->refused.empty())) return false;
+    if (rename) {
+      bool found = false;
+      for (const auto& profile : rows->profiles) {
+        if (profile.id == rename->profile) { found = !profile.device_only; break; }
+      }
+      if (!found) return false;
+    }
+  }
+  auto request = data_core::NativeProfileRequest(effect, account, store);
+  if (!request) return false;
+  const auto id = ++next_core_native_request_;
+  core_native_pending_.emplace(id, CoreNativePending{
+      account, effect,
+      std::make_shared<data_core::RetirementBarrier::NativeOperation>(
+          core_retirement_barrier_, std::move(writer_fence)),
+      std::move(done)});
+  framework_->CoreProfileOperation(id, request->c_str());
+  return true;
+}
+
+void PhiCoordinator::OnCoreProfileOperation(uint64_t id, const char* json) {
+  auto found = core_native_pending_.find(id);
+  if (found == core_native_pending_.end()) return;
+  auto pending = std::move(found->second);
+  core_native_pending_.erase(found);
+  auto answer = pending.account == data_account_ && json
+      ? data_core::NativeProfileAnswer(pending.effect, json)
+      : data_core::DeclinedEffect(pending.effect);
+  if (auto* observed = std::get_if<data_core::host::EffectCompletion::kProfileObserved>(&answer.result)) {
+    if (auto* present = std::get_if<data_core::host::ProfileObserved::kPresent>(&observed->kind)) {
+      present->importing = import_run_.has_value() || ArcMigrationRunning();
+      // Conservatively hold deletion while any agent activity exists; the
+      // native identity observation must never silently clear these blockers.
+      present->agent = !agent_manager_.spaces().empty() || !agent_manager_.shadows().empty() ||
+          preferences_.IsAgentProfile(present->profile, ProfileDisplayName(present->profile));
+    }
+  }
+  pending.done(std::move(answer));
+  // pending.writer_fence releases after the reply has been delivered.
+}
+
+data_core::host::EffectCompletion PhiCoordinator::ReadCoreNativeEffect(
+    const std::string& account, const data_core::host::Effect& effect) const {
+  if (!msg_hwnd_ || ::GetWindowThreadProcessId(msg_hwnd_, nullptr) != ::GetCurrentThreadId() ||
+      !framework_ || account.empty() || account != data_account_) {
+    return data_core::DeclinedEffect(effect);
+  }
+  const auto parsed = base::JSONReader::Read(framework_->ListProfilesJson(), base::JSON_PARSE_RFC);
+  if (!parsed || !parsed->is_list()) return data_core::DeclinedEffect(effect);
+  std::vector<data_core::host::NativeProfile> profiles;
+  for (const auto& value : parsed->GetList()) {
+    const auto* row = value.GetIfDict();
+    const auto* id = row ? row->FindString("id") : nullptr;
+    const auto* name = row ? row->FindString("name") : nullptr;
+    if (!id || !name) return data_core::DeclinedEffect(effect);
+    profiles.push_back({*id, *name, preferences_.IsAgentProfile(*id, *name)});
+  }
+  return data_core::NativeProfileQuery(effect, profiles, PhiPreferences::kAgentProfileName);
 }
 
 std::vector<keys::LocalProfile> PhiCoordinator::SyncLocalProfiles() {
@@ -8265,26 +9177,47 @@ void PhiCoordinator::RequestCreateProfileForSpaceForm(int64_t slot,
   RequestProfile(std::move(pending));
 }
 
-std::string PhiCoordinator::RequestCreateSpaceWithOptions(
+bool PhiCoordinator::RequestCreateSpaceWithOptions(
     int64_t slot,
     const PhiNewSpaceSpec& spec,
     const char* surface) {
-  return CreateSpaceWithOptions(slot, spec, surface, /*activate=*/true);
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return QueueCoreSpaceWithOptions(slot,spec,true);
+  return !CreateSpaceWithOptions(slot, spec, surface, /*activate=*/true).empty();
 }
 
-std::string PhiCoordinator::RequestCreateSpaceInBackground(
+bool PhiCoordinator::RequestCreateSpaceInBackground(
     int64_t slot,
     const PhiNewSpaceSpec& spec,
     const char* surface) {
   // The Library's inline card: the new Space takes its place after the
   // window's current one and is not presented (the Mac's .library style).
-  return CreateSpaceWithOptions(slot, spec, surface, /*activate=*/false);
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return QueueCoreSpaceWithOptions(slot,spec,false);
+  return !CreateSpaceWithOptions(slot, spec, surface, /*activate=*/false).empty();
+}
+
+bool PhiCoordinator::QueueCoreSpaceWithOptions(int64_t slot,const PhiNewSpaceSpec& spec,bool activate){
+    data_core::UiSession::SpacePlan plan;data_core::host::CreateSpace create;
+    create.profile=spec.profile_id.empty()?"Default":spec.profile_id;create.name=spec.name.empty()?"Space "+std::to_string(spaces_model().spaces.size()+1):spec.name;
+    create.icon_name=spec.icon;create.color_hex=spec.color_hex;create.root_title=store::kBookmarkRootTitle;
+    if(!spec.after_space_id.empty())create.after=spec.after_space_id;plan.create=std::move(create);
+    if(!spec.theme_id.empty()){
+      if(spec.theme_id!=PhiThemeById(spec.theme_id).id)return false;
+      data_core::host::SetSpaceTheme theme;theme.pinned=data_core::host::PinnedTheme{spec.theme_id,PhiThemeOverlayHex(spec.theme_id)};plan.theme=std::move(theme);
+    }
+    if(spec.saturation>=0){data_core::host::SetSpacePresentation p;p.value.emplace<data_core::host::SetSpacePresentation::kPureThemeSlider>(std::min(100,spec.saturation));plan.presentation.push_back(std::move(p));}
+    if(spec.palette){
+      data_core::host::SetSpacePresentation p;
+      if(!space_manager_->BuildCorePalette(*spec.palette,&p))return false;
+      plan.presentation.push_back(std::move(p));
+    }
+    return ApplyCoreSpacePlan(std::move(plan),0,slot,activate);
 }
 
 std::string PhiCoordinator::CreateSpaceWithOptions(int64_t slot,
                                                    const PhiNewSpaceSpec& spec,
                                                    const char* surface,
                                                    bool activate) {
+  if(core_ui_.store().route()!=data_core::BrowserStore::Route::kLegacy)return {};
   // CreateSpacePanel.create: the Space through the one creation flow, then
   // its theme pinned (setTheme / setOverlaySaturation), then — when the
   // form's style presents it — activated in the window the form was in.
@@ -8312,7 +9245,7 @@ std::string PhiCoordinator::CreateSpaceWithOptions(int64_t slot,
       base::JSONReader::ReadDict(created, base::JSON_PARSE_RFC);
   const std::string* id = r ? r->FindString("id") : nullptr;
   if (!id) {
-    return std::string();
+    return {};
   }
   const std::string new_id = *id;
   if (!spec.theme_id.empty()) {

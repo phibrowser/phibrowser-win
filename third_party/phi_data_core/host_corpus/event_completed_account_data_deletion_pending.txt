@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 71
+  account_data_deletion {
+    outcome: ACCOUNT_DATA_DELETION_OUTCOME_PENDING
+  }
+}

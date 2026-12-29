@@ -1,0 +1,9 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 4
+  outcome {
+    revision: 1
+    rules_created {
+    }
+  }
+}

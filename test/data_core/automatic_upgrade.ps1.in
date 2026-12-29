@@ -1,0 +1,156 @@
+$ErrorActionPreference='Stop'
+$r='ROOT'
+$e='REMOTE'
+$stage='scope'
+$p=$null
+try {
+ if($r -notmatch '^C:\\phi-cu-core-integration-[a-zA-Z0-9_-]+$' -or
+   $e -ne ($r+'\shipping-rollback-TAG') -or
+   (Get-Content 'C:\phi-agent-lock.txt' -Raw).Trim() -ne 'shipping-rollback-TAG' -or
+   (Test-Path "$r\live")){throw 'scope'}
+ $env:TEMP=$e;$env:TMP=$e
+ $env:PHI_SYNC_BASE_URL='http://127.0.0.1:18089'
+ $env:PHI_ACCOUNT_BASE_URL='http://127.0.0.1:9'
+ $env:PHI_APPCAST_URL='http://127.0.0.1:9'
+ $env:PHI_SYNC_URL='http://127.0.0.1:9'
+ $env:PHI_AUTH0_DOMAIN='migration.invalid'
+ $env:PHI_ACCESS_TOKEN=$null
+ $env:PHI_FIXTURE_A=$null
+ $env:PHI_FIXTURE_B=$null
+ $stage='extract'
+ Expand-Archive "$e\fixture.zip" $r
+ Add-Type -AssemblyName System.Security
+ $u="$r\live"
+ $backup="$u.data-core-backup-v1"
+ $journal="$u.data-core-upgrade\upgrade.journal"
+ $log="$u\core-runtime-witness.log"
+ New-Item -ItemType File "$u\switch-witness"|Out-Null
+ $stage='seed'
+ $initial=@{}
+ foreach($alias in 'user','second'){
+  $path="Phi\users\synthetic_$alias"
+  $initial[$alias]=(Get-FileHash "$u\$path\localDB\LocalStore.sqlite").Hash
+  if(Test-Path "$u\$path\dataCore"){throw 'not clean'}
+  $key="$u\$path\sync\device_key.dat"
+  if(Test-Path $key){throw 'key exists'}
+  [IO.File]::WriteAllBytes($key,[Security.Cryptography.ProtectedData]::Protect([byte[]](1..32),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))
+ }
+ if((Test-Path $backup) -or (Test-Path $journal)){throw 'not clean'}
+ $round=0
+ $primary='TAG'.EndsWith('primary')
+ if($primary){
+  Move-Item "$u\Phi\users\synthetic_user" "$e\originalA"
+  Move-Item "$u\Phi\syncstate\synthetic_user.json" "$e\originalA.json"
+  New-Item -ItemType Directory "$u\Phi\users\synthetic_user\defaults"|Out-Null
+  [IO.File]::WriteAllText("$u\Phi\users\synthetic_user\defaults\account_defaults.json",'{"loginPhase":6,"witness":"A"}')
+ }
+ $blank='TAG'.EndsWith('blanklate')
+ $late='TAG'.EndsWith('late')
+ if($late){
+  Move-Item "$u\Phi\users\synthetic_second" "$e\delayed"
+  Move-Item "$u\Phi\syncstate\synthetic_second.json" "$e\delayed.json"
+ }
+ $extra="$u.data-core-upgrade\account-synthetic_second"
+ foreach($alias in 'user','user','second','user','second','user'){
+  $round++
+  if($late -and $round -eq 3){
+   if($blank){
+    New-Item -ItemType Directory "$u\Phi\users\synthetic_second"|Out-Null
+    New-Item -ItemType Directory "$u\Phi\users\synthetic_second\defaults"|Out-Null
+    [IO.File]::WriteAllText("$u\Phi\users\synthetic_second\defaults\account_defaults.json",'{"loginPhase":6,"witness":"B"}')
+   }else{
+    Move-Item "$e\delayed" "$u\Phi\users\synthetic_second"
+    Move-Item "$e\delayed.json" "$u\Phi\syncstate\synthetic_second.json"
+   }
+  }
+  $letter=if($alias -eq 'user'){'A'}else{'B'}
+  $stage="identity $round"
+  if($round -ne 2){
+   $plain=[Text.Encoding]::UTF8.GetBytes((@{refreshToken='';reauthRequired=$true;user=@{sub="synthetic|$alias";name='Synthetic'}}|ConvertTo-Json))
+   [IO.File]::WriteAllBytes("$u\PhiAuth.dat",[Security.Cryptography.ProtectedData]::Protect($plain,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))
+  }
+  $stage="browser $round"
+  if(Test-Path $log){Move-Item $log "$e\before$round.log"}
+  $p=Start-Process "$e\app\Phi.exe" -ArgumentList @("--user-data-dir=$u","--no-first-run","--disable-background-networking","--disable-component-update") -PassThru
+  $end=(Get-Date).AddSeconds(30)
+  do {
+   Start-Sleep -Milliseconds 400
+   $p.Refresh()
+   $ready=(Test-Path $log) -and (Select-String -Path $log -SimpleMatch "sidecars $letter generation 1" -Quiet)
+  }while(!$p.HasExited -and (!$ready -or !$p.MainWindowHandle) -and (Get-Date) -lt $end)
+  if(!$ready -or $p.HasExited -or !$p.MainWindowHandle -or !$p.Responding){throw 'no mount'}
+  Start-Sleep -Milliseconds 1500
+  $p.Refresh()
+  if($p.HasExited){$stage="early exit $round code $($p.ExitCode)";throw 'early exit'}
+  $stage="close request $round handle $($p.MainWindowHandle)"
+  if(!$p.CloseMainWindow()){throw 'close'}
+  $stage="exit timeout $round"
+  if(!$p.WaitForExit(30000)){throw 'timeout'}
+  $stage="exit $round code $($p.ExitCode)"
+  if($p.ExitCode -ne 0){throw 'exit'}
+  $stage="inventory $round"
+  if(!(Test-Path "$u\Phi\users\synthetic_$alias\dataCore\data.sqlite")){throw 'missing core'}
+  if($round -lt 3 -and (Test-Path "$u\Phi\users\synthetic_second\dataCore")){throw 'eager sibling'}
+  if($round -eq 1){
+   $seal=(Get-FileHash "$backup\backup.seal").Hash
+   $attempt=(Get-FileHash $journal).Hash
+  }
+  if((Get-FileHash "$backup\backup.seal").Hash -ne $seal -or (Get-FileHash $journal).Hash -ne $attempt){throw 'new attempt'}
+  foreach($name in 'user','second'){
+   $db="Phi\users\synthetic_$name\localDB\LocalStore.sqlite"
+   $origin=$backup
+   if($primary -and $name -eq 'user' -and $round -eq 1){
+    $before="$u.data-core-upgrade\primary-before-init"
+    if(!(Test-Path "$before\backup.seal") -or (Test-Path "$before\payload\$db")){throw 'missing primary baseline'}
+    $initial[$name]=(Get-FileHash "$backup\payload\$db").Hash
+   }
+   if($late -and $name -eq 'second'){
+    if(Test-Path "$backup\payload\Phi\users\synthetic_second"){throw 'unexpected original'}
+    if($round -lt 3){continue}
+    $origin=$extra
+    if($blank -and $round -eq 3){
+     if(!(Test-Path "$extra-before-init\backup.seal") -or (Test-Path "$extra-before-init\payload\$db")){throw 'missing blank baseline'}
+     $initial[$name]=(Get-FileHash "$extra\payload\$db").Hash
+    }
+    if($round -eq 3){$extraSeal=(Get-FileHash "$extra\backup.seal").Hash}
+    if((Get-FileHash "$extra\backup.seal").Hash -ne $extraSeal){throw 'new sibling attempt'}
+   }
+   if((Get-FileHash "$origin\payload\$db").Hash -ne $initial[$name] -or (Get-FileHash "$u\$db").Hash -ne $initial[$name]){throw 'legacy mutation'}
+  }
+  [IO.File]::AppendAllText("$e\rounds.txt","PASS $round $letter current binding, unchanged journal, seal and present legacy databases`r`n")
+ }
+ $stage='fresh UI'
+ foreach($mode in 'fresh','pending'){
+  $stage="$mode setup"
+  $path="$r\$mode"
+  if($mode -eq 'fresh'){
+   New-Item -ItemType Directory $path |Out-Null
+   $expected='guest writer admitted'
+  }else{
+   Expand-Archive "$e\fixture.zip" "$r\seed"
+   Move-Item "$r\seed\live" $path
+   $defaults="$path\Phi\users\synthetic_user\defaults\account_defaults.json"
+   $obj=Get-Content $defaults -Raw -Encoding UTF8|ConvertFrom-Json
+   $obj.loginPhase=5
+   [IO.File]::WriteAllText($defaults,($obj|ConvertTo-Json -Depth 20))
+   Copy-Item "$u\PhiAuth.dat" "$path\PhiAuth.dat"
+   $expected='onboarding resumed'
+  }
+  $stage="$mode onboarding"
+  $p=Start-Process "$e\app\Phi.exe" -ArgumentList @("--user-data-dir=$path","--no-first-run","--disable-background-networking","--disable-component-update") -PassThru
+  $end=(Get-Date).AddSeconds(20)
+  do{Start-Sleep -Milliseconds 400;$p.Refresh()}while(!$p.HasExited -and !$p.MainWindowHandle -and (Get-Date) -lt $end)
+  if($p.HasExited -or !$p.MainWindowHandle -or !$p.Responding){throw 'missing UI'}
+  Start-Sleep -Seconds 2
+  if(!(Select-String -Path "$path\core-runtime-witness.log" -SimpleMatch $expected -Quiet)){throw 'admission'}
+  $stage="$mode close"
+  if(!$p.CloseMainWindow() -or !$p.WaitForExit(15000) -or $p.ExitCode -ne 0){throw 'exit'}
+  if((Test-Path "$path.data-core-upgrade") -or (Test-Path "$path.data-core-backup-v1")){throw 'early migration'}
+  [IO.File]::AppendAllText("$e\rounds.txt","PASS $mode visible startup closed without an early migration"+[Environment]::NewLine)
+ }
+ $report='PASS automatic first upgrade, same account restart, cold sibling activation and return'
+} catch {$report="FAIL $stage"}
+finally {
+ if($p -and !$p.HasExited){Stop-Process -Id $p.Id}
+ [IO.File]::WriteAllText("$e\reportTAG.txt",$report)
+}

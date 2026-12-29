@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 491
+  pin_repair_cases {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 7
+  }
+}

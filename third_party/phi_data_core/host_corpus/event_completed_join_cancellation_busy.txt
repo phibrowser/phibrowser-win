@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 151
+  join_cancellation {
+    outcome: JOIN_CANCELLATION_OUTCOME_BUSY
+  }
+}

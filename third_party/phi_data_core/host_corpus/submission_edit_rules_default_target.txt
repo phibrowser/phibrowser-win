@@ -1,0 +1,18 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\061\061\061\061\061\061\061\061\061\061\061\061\061\061\061\061"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    edit_rules {
+      creates {
+        content {
+          host: "a.test"
+        }
+        target {
+          default_space {
+          }
+        }
+      }
+    }
+  }
+}

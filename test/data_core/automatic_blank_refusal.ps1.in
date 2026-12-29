@@ -1,0 +1,47 @@
+$ErrorActionPreference='Stop'
+$r='ROOT'
+$e='REMOTE'
+$p=$null
+$stage='scope'
+try{
+ if($r -notmatch '^C:\\phi-cu-core-integration-[a-zA-Z0-9_-]+$' -or
+    $e -ne ($r+'\shipping-rollback-TAG') -or
+    (Get-Content C:\phi-agent-lock.txt -Raw).Trim() -ne 'shipping-rollback-TAG'){throw 'scope'}
+ $env:TEMP=$e;$env:TMP=$e
+ $env:PHI_SYNC_BASE_URL='http://127.0.0.1:18089'
+ $env:PHI_ACCOUNT_BASE_URL='http://127.0.0.1:9'
+ $env:PHI_ACCESS_TOKEN=$null
+ Add-Type -AssemblyName System.Security
+ foreach($case in 'state','partial','preferences'){
+  $stage=$case
+  $u="$r\$case"
+  if(Test-Path $u){throw 'prior'}
+  $base="$u\Phi\users\synthetic_user"
+  New-Item -ItemType Directory "$base\defaults"|Out-Null
+  $settings=if($case -eq 'preferences'){'{"loginPhase":6,"defaultSpaceId":"missing"}'}else{'{"loginPhase":6}'}
+  [IO.File]::WriteAllText("$base\defaults\account_defaults.json",$settings)
+  if($case -eq 'state'){
+   New-Item -ItemType Directory "$u\Phi\syncstate"|Out-Null
+   [IO.File]::WriteAllText("$u\Phi\syncstate\synthetic_user.json",'{}')
+  }
+  if($case -eq 'partial'){
+   New-Item -ItemType Directory "$base\localDB"|Out-Null
+   [IO.File]::WriteAllText("$base\localDB\LocalStore.sqlite-wal",'unrecovered')
+  }
+  $plain=[Text.Encoding]::UTF8.GetBytes('{"refreshToken":"","reauthRequired":true,"user":{"sub":"synthetic|user"}}')
+  [IO.File]::WriteAllBytes("$u\PhiAuth.dat",[Security.Cryptography.ProtectedData]::Protect($plain,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))
+  $before=Get-ChildItem $u -File -Recurse|Get-FileHash
+  $p=Start-Process "$e\app\Phi.exe" -ArgumentList @("--user-data-dir=$u","--no-first-run","--disable-background-networking","--disable-component-update") -PassThru
+  $end=(Get-Date).AddSeconds(30)
+  do{Start-Sleep -Milliseconds 350;$p.Refresh()}while(!$p.HasExited -and $p.MainWindowTitle -ne 'Phi Browser' -and (Get-Date) -lt $end)
+  if($p.HasExited -or $p.MainWindowTitle -ne 'Phi Browser' -or !$p.CloseMainWindow() -or !$p.WaitForExit(10000) -or $p.ExitCode -ne 1306){throw 'exit'}
+  if((Test-Path "$base\localDB\LocalStore.sqlite") -or (Test-Path "$base\dataCore") -or (Test-Path "$u.data-core-backup-v1")){throw 'created data'}
+  foreach($file in $before){if((Get-FileHash $file.Path).Hash -ne $file.Hash){throw 'modified'}}
+  [IO.File]::AppendAllText("$e\rounds.txt","PASS rejected $case and retained input hashes"+[Environment]::NewLine)
+ }
+ $report='PASS incomplete primary inputs'
+}catch{$report="FAIL $stage"}
+finally{
+ if($p -and !$p.HasExited){Stop-Process -Id $p.Id}
+ [IO.File]::WriteAllText("$e\reportTAG.txt",$report)
+}

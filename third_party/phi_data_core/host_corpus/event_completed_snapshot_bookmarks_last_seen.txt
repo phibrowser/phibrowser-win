@@ -1,0 +1,39 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 23
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 9
+    bookmarks {
+      bookmarks {
+        id: "root-1"
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        folder: true
+        title: "Bookmarks"
+        url: "https://bookmark.phi/folder"
+        icon: "default"
+      }
+      bookmarks {
+        id: "tab-1"
+        parent: "root-1"
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        title: "Seen"
+        url: "https://seen.test/"
+        icon: "default"
+        last_seen_ms: 1763337600123
+      }
+    }
+  }
+}

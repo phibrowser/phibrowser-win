@@ -1,0 +1,50 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\053\053\053\053\053\053\053\053\053\053\053\053\053\053\053\053"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    create_folder_with_bookmarks {
+      title: "Saved tabs"
+      destination {
+        owner {
+          profile: "Profile 1"
+          space {
+            space: "space-1"
+          }
+        }
+        folder: "folder-2"
+      }
+      index: 1
+      bookmarks {
+        url {
+          user_text: "example.com"
+        }
+        empty_title: EMPTY_TITLE_USE_URL
+      }
+      bookmarks {
+        url {
+          serialized: "https://example.test/a?q=%E4%B8%AD"
+        }
+        title: "A"
+        empty_title: EMPTY_TITLE_PRESERVE
+        secondary {
+          url {
+            user_text: "second.test"
+          }
+          title: ""
+          layout: "horizontal"
+        }
+        asset {
+          encoded: "\001\002"
+        }
+        secondary_asset {
+          bgra {
+            pixels: "\000\001\002\003\004\005\006\007"
+            width: 2
+            height: 1
+          }
+        }
+      }
+    }
+  }
+}

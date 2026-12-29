@@ -5,7 +5,9 @@
 #define PHIBROWSER_WIN_CLIENT_PHI_SPACE_UNDO_H_
 
 #include <cstdint>
+#include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -113,6 +115,10 @@ struct PhiUndoIds {
 
 // One step of a window's history.
 struct PhiUndoEntry {
+  // Core operations complete only after a durable receipt and fresh view.
+  // False means no submission; callback false keeps the entry for inspection
+  // or retry. These inverses never run ApplyUndoDelta's legacy writers.
+  std::function<bool(bool,std::function<void(bool)>)> core_replay;
   std::string action;    // A spaceUndo.action.* (or tabs.clearAll.title) key.
   std::string space_id;  // The Space it belongs to.
   int64_t browser = 0;   // That Space's browser when it was recorded.
@@ -167,6 +173,7 @@ struct PhiWindowUndo {
   std::set<int> closing;
   // Inside an Undo or Redo, or a Library edit: nothing records.
   bool replaying = false;
+  std::shared_ptr<int> core_replay_token;
 
   void Push(PhiUndoEntry entry) {
     undo.push_back(std::move(entry));

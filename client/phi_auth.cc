@@ -68,10 +68,15 @@ constexpr char kProductionBundleId[] = "com.phibrowser.Mac";
 // build compiles the lookups out (phi_features.h).
 std::string EnvOr(const char* name, const char* fallback) {
   if constexpr (kPhiDevHooks) {
-    char value[512] = {};
-    const DWORD length = ::GetEnvironmentVariableA(name, value, sizeof(value));
-    if (length > 0 && length < sizeof(value)) {
-      return std::string(value, length);
+    // JWTs routinely exceed 512 bytes. Query the required size instead of
+    // silently dropping a valid test token; still bound the allocation and
+    // refuse a value that grows between the two reads. Release builds never
+    // consult these overrides.
+    const DWORD length = ::GetEnvironmentVariableA(name, nullptr, 0);
+    if (length > 1 && length <= 32768) {
+      std::string value(length, '\0');
+      const DWORD read = ::GetEnvironmentVariableA(name, value.data(), length);
+      if (read > 0 && read < length) { value.resize(read); return value; }
     }
   }
   return fallback;
@@ -374,9 +379,21 @@ std::string PhiAuth::SyncBaseUrl() {
 }
 
 std::string PhiAuth::AccessTokenBlockingFor(const std::string& subject) {
-  std::string token = AccessTokenBlocking();
+  std::string token;
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+  // Test-only dual sessions. Never supply these to unrelated account APIs.
+  if (SyncBaseUrl()=="http://127.0.0.1:18089" &&
+      (subject=="synthetic|user" || subject=="synthetic|second")) {
+    token = EnvOr(subject=="synthetic|user" ? "PHI_FIXTURE_A" : "PHI_FIXTURE_B", "");
+  }
+  const bool fixture = !token.empty();
+#endif
+  if (token.empty()) token = AccessTokenBlocking();
   std::optional<int64_t> left = JwtSecondsLeft(token);
   if (!token.empty() && left && *left <= 60) {
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+    if (fixture) return {};
+#endif
     // About to lapse mid-flow: renew now rather than eat a 401.
     InvalidateAccessToken();
     token = AccessTokenBlocking();
@@ -386,6 +403,11 @@ std::string PhiAuth::AccessTokenBlockingFor(const std::string& subject) {
       payload ? base::JSONReader::ReadDict(*payload, base::JSON_PARSE_RFC)
               : std::nullopt;
   const std::string* sub = claims ? claims->FindString("sub") : nullptr;
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+  if (fixture && (!claims || !left ||
+      claims->FindString("iss")==nullptr || *claims->FindString("iss")!="https://migration.invalid/" ||
+      claims->FindString("aud")==nullptr || *claims->FindString("aud")!="phi-migration-test"))return {};
+#endif
   if (!sub || subject.empty() || *sub != subject) {
     return std::string();
   }

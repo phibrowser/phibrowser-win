@@ -1,0 +1,15 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\064\064\064\064\064\064\064\064\064\064\064\064\064\064\064\064"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    delete_pin {
+      id: "pin-1"
+      owner {
+        app {
+        }
+      }
+      scope_generation: 2
+    }
+  }
+}

@@ -1,0 +1,27 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\065\065\065\065\065\065\065\065\065\065\065\065\065\065\065\065"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    transfer_pin {
+      id: "pin-1"
+      source {
+        app {
+        }
+      }
+      target {
+        space {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+      }
+      partner_hint: "pin-2"
+      index: -1
+      index_includes_source: true
+      scope_generation: 7
+    }
+  }
+}

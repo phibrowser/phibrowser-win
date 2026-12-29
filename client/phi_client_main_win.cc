@@ -16,6 +16,10 @@
 #include "base/no_destructor.h"
 #include "content/public/common/content_switches.h"
 #include "client/phi_auth.h"
+#include "client/phi_data_core_migration.h"
+#include "client/phi_data_core_linked_package.h"
+#include "client/phi_data_core_startup_fence.h"
+#include "client/phi_data_core_startup.h"
 #include "client/phi_client_logging.h"
 #include "client/phi_coordinator.h"
 #include "client/phi_startup_profile.h"
@@ -55,6 +59,83 @@ extern "C" __declspec(dllexport) void PhiClientInitialize(
     const wchar_t* user_data_dir) {
   UserDataDir() = user_data_dir ? user_data_dir : L"";
   base::CommandLine::Init(0, nullptr);
+#if defined(PHI_DATA_CORE_LINKED)
+  // Read-only package preflight; this neither opens an account nor grants
+  // migration authority. The static package is pinned by build-client.py.
+  if(!phi_client::data_core::LinkedCorePackageCompatible()){
+    ::MessageBoxW(nullptr,L"Phi's data package is incompatible. Reinstall this version before opening your data.",L"Phi Browser",MB_OK|MB_ICONWARNING);
+    ::ExitProcess(ERROR_REVISION_MISMATCH);
+  }
+#endif
+  const bool isolated = base::CommandLine::ForCurrentProcess()->HasSwitch("phi-offline-account");
+  const bool local_edits = isolated || base::CommandLine::ForCurrentProcess()->HasSwitch("phi-offline-edits");
+  if(local_edits || base::CommandLine::ForCurrentProcess()->HasSwitch("phi-prepare-rollback") ||
+     base::CommandLine::ForCurrentProcess()->HasSwitch("phi-offline-snapshot")){
+    const auto prefix=base::CommandLine::ForCurrentProcess()->GetSwitchValueNative("phi-prepare-rollback");
+    const bool offline = local_edits || base::CommandLine::ForCurrentProcess()->HasSwitch("phi-offline-snapshot");
+    const bool held=phi_client::data_core::PrepareProductionRollback(UserDataDir(),prefix,offline,local_edits,isolated)==
+        phi_client::data_core::RollbackPreparation::kPreparedHeld;
+    ::MessageBoxW(nullptr,held && isolated ?
+        L"Open only -previous\\offline-account in the older browser. This copy contains the selected "
+        L"Phi account and shared Chromium profile data. Keep both backups. Stay offline, do not "
+        L"switch accounts and do not enable sync." :
+        held && local_edits ?
+        L"Offline local rows ready in -previous\\offline-edited. Only the selected account's tabs, "
+        L"Pins, profiles, Spaces, URL rules and supported preferences were converted. Synced settings and other accounts use the snapshot. "
+        L"Keep both backups. Stay signed out and do not set up sync." :
+        held && offline ?
+        L"Offline pre-upgrade snapshot ready in the offline folder under -previous. "
+        L"Later edits remain in -current. Only open the offline folder in the compatible older browser. "
+        L"Stay signed out of online services and do not set up sync. Keep both sealed backups." :
+        held ?
+        L"Verified recovery copies are ready at the requested path with -current and -previous suffixes. "
+        L"The current copy retains all work since upgrading. The previous copy contains pre-upgrade data. "
+        L"Online rollback is still held: do not open either copy in an older browser until current edits and sync state have been converted and verified." :
+        L"Phi could not safely prepare rollback. Close all browsers using this data folder and retry with a separate recovery path. "
+        L"Existing data, backups and any partial recovery copies have been kept.",
+        L"Phi Browser recovery",MB_OK|(held?MB_ICONINFORMATION:MB_ICONWARNING));
+    ::ExitProcess(held?ERROR_SUCCESS:ERROR_REVISION_MISMATCH);
+  }
+  // Dispatch before ChromeMain, profile loading, account recovery or sync.
+  // A validated build discovers and prepares the signed-in account offline;
+  // the coordinator consumes its one-use mount after the native handoff.
+  if (!UserDataDir().empty() &&
+      phi_client::data_core::PrepareProductionStartup(UserDataDir()) ==
+          phi_client::data_core::StartupStore::kBlocked) {
+    const auto& root = UserDataDir();
+    if (phi_client::data_core::CanOfferOfflineRecovery(root)) {
+      FILETIME now{};
+      ::GetSystemTimeAsFileTime(&now);
+      const auto prefix = root + L".recovery-" + std::to_wstring(
+          (static_cast<uint64_t>(now.dwHighDateTime) << 32) | now.dwLowDateTime);
+      const auto question =
+          L"Phi could not finish opening your upgraded data. Create a separate offline "
+          L"copy from the verified pre-upgrade backup?\n\n"
+          L"Later changes will be saved separately. Your current folder will stay in place. "
+          L"Choose No to close and retry later.\n\nRecovery location\n" + prefix + L"-previous\\offline";
+      if (::MessageBoxW(nullptr, question.c_str(), L"Phi Browser recovery",
+                        MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) == IDYES) {
+        const bool ready = phi_client::data_core::PrepareProductionRollback(root, prefix, true) ==
+                           phi_client::data_core::RollbackPreparation::kPreparedHeld;
+        const std::wstring message = ready
+            ? L"Offline pre-upgrade snapshot ready. Stay signed out and do not set up sync. "
+              L"Open only this folder with the compatible older browser\n" + prefix +
+              L"-previous\\offline\n\nLater edits remain in\n" + prefix + L"-current"
+            : L"Recovery could not finish safely. Close other Phi windows and check free disk space. "
+              L"Your data and backups are preserved. Do not open partial copies.";
+        ::MessageBoxW(nullptr, message.c_str(), L"Phi Browser recovery",
+                      MB_OK | (ready ? MB_ICONINFORMATION : MB_ICONWARNING));
+      }
+    } else {
+      ::MessageBoxW(nullptr,
+          L"Phi could not safely open this data folder. Close other Phi windows and retry "
+          L"with a compatible version. Your data has been kept. Do not open this folder "
+          L"or a sealed backup with an older browser.",
+          L"Phi Browser", MB_OK | MB_ICONWARNING);
+    }
+    ::ExitProcess(ERROR_REVISION_MISMATCH);
+  }
+
   phi_client::InitEarlyClientLogging();
 
   // The file log the feedback zip picks up, warnings and up unless the launch

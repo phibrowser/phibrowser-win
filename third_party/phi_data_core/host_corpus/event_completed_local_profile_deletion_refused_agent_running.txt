@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 453
+  local_profile_deletion {
+    outcome: LOCAL_PROFILE_DELETION_OUTCOME_REFUSED
+    refusal: PROFILE_DELETION_REFUSAL_AGENT_RUNNING
+  }
+}

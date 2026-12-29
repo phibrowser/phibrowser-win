@@ -599,6 +599,11 @@ PhiVerbResult PhiControlDispatcher::VerbTabsStoreSplit(
       browser, ctx.params.Int("indexB", -1));
   bool ok = false;
   if (window_id && a && b) {
+    if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+      const int reply=RegisterPendingReply(false,false);const bool bookmark=ctx.params.Bool("asBookmark",false);
+      coordinator_->StoreCoreTabs(SlotId{window_id},a->id,b->id,bookmark,"",-1,!bookmark,reply);
+      return PhiVerbResult::Deferred(reply);
+    }
     coordinator_->StoreSplitInternal(SlotId{window_id}, a->id, b->id,
                                      ctx.params.Bool("asBookmark", false),
                                      /*insert_index=*/-1,

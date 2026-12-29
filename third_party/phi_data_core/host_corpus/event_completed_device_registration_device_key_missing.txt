@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 68
+  device_registration {
+    outcome: DEVICE_REGISTRATION_OUTCOME_DEVICE_KEY_MISSING
+  }
+}

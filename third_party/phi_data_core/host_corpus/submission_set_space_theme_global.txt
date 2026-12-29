@@ -1,0 +1,10 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\026\026\026\026\026\026\026\026\026\026\026\026\026\026\026\026"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    set_space_theme {
+      space: "space-1"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 182
+  row_seen {
+    outcome: ROW_SEEN_OUTCOME_REFUSED
+    revision: 7
+    rejection {
+      code: REJECTION_CODE_UNAVAILABLE_OWNER
+    }
+  }
+}

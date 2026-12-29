@@ -1,0 +1,6 @@
+# message: phi.host.v1.Submission
+register_device {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  name: "B\303\274ro Mac"
+  platform: "macos"
+}

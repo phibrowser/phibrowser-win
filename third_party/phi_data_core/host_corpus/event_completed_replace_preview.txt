@@ -1,0 +1,30 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 119
+  replace_preview {
+    state: REPLACE_PREVIEW_STATE_PREVIEWED
+    plan {
+      admission: REPLACE_ADMISSION_REPLACEABLE
+      removed_profiles: "Profile 1"
+      removed_profiles: "Profile 3"
+      device {
+        profiles: 3
+        spaces: 4
+        bookmarks: 120
+        folders: 9
+        pins: 7
+        rules: 2
+        holds_data: true
+      }
+      account {
+        profiles: 2
+        spaces: 5
+        items {
+          bookmarks: 340
+          pins: 11
+          rules: 3
+        }
+      }
+    }
+  }
+}

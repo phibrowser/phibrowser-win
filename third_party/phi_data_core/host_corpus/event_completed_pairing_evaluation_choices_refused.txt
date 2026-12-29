@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 116
+  pairing_evaluation {
+    state: PAIRING_EVALUATION_STATE_CHOICES_REFUSED
+  }
+}

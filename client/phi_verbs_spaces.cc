@@ -36,6 +36,30 @@
 namespace phi_client {
 
 namespace {
+std::string CoreRuleTargetId(const data_core::model::RuleView& rule){
+  using Target=data_core::model::RuleView::Target;
+  switch(rule.target){
+    case Target::kDefaultSpace:return "default-space";
+    case Target::kSpace:return rule.space;
+    case Target::kKiosk:return "__phi_kiosk__";
+    case Target::kIncognito:return "space.incognito";
+  }
+  return {};
+}
+std::optional<data_core::host::RuleTarget> CoreRuleTarget(
+    const data_core::UiSession& ui,const std::string& id){
+  data_core::host::RuleTarget target;
+  if(id=="default-space")target.kind.emplace<data_core::host::RuleTarget::kDefaultSpace>();
+  else if(id=="__phi_kiosk__")target.kind.emplace<data_core::host::RuleTarget::kKiosk>();
+  else if(id=="space.incognito")target.kind.emplace<data_core::host::RuleTarget::kIncognito>();
+  else{
+    auto spaces=ui.Spaces();bool found=false;
+    if(spaces)for(const auto& row:spaces->spaces)if(row.id==id)found=row.profile_available;
+    if(!found)return {};
+    target.kind.emplace<data_core::host::RuleTarget::kSpace>(id);
+  }
+  return target;
+}
 
 // The slot a payload names, taken from the ALREADY RESOLVED scope. A wire
 // windowId may be a slot id, a browser bound to one (what spaces.list
@@ -133,7 +157,25 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesList(const PhiVerbContext& ctx) {
       coordinator_->registry().Resolve(ctx.params.Int64("windowId", 0));
   base::ListValue list;
   int sort_order = 0;
-  for (const Space& space : coordinator_->spaces_model().spaces) {
+  std::vector<Space> core_spaces;
+  const std::vector<Space>* rows=nullptr;
+  std::string default_space;
+  const bool core_routed=coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy;
+  if(core_routed){
+    auto view=coordinator_->CoreUi().Spaces();
+    if(!view)return PhiVerbResult::Fail("core_unavailable");
+    default_space=view->default_space;
+    for(const auto& row:view->spaces){
+      Space space;space.id=row.id;space.profile_id=row.profile;space.name=row.name;
+      space.icon=row.icon_name;space.color_hex=row.color_hex;space.theme_id=row.theme;
+      core_spaces.push_back(std::move(space));
+    }
+    rows=&core_spaces;
+  }else{
+    rows=&coordinator_->spaces_model().spaces;
+    default_space=coordinator_->DefaultSpaceId();
+  }
+  for (const Space& space : *rows) {
     base::DictValue s;
     // The client-UI shape (id/icon/themeId) AND the skill's management shape
     // (spaceId/colorHex/iconName/sortOrder/isDefault/isActive) — one list
@@ -145,14 +187,13 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesList(const PhiVerbContext& ctx) {
     s.Set("icon", space.icon);
     s.Set("iconName", space.icon);
     s.Set("colorHex", space.color_hex);
-    // What the Space renders with: its pinned theme, else the app-wide one
-    // (the Mac's resolvedThemeId) — never empty, so a caller can compare
-    // it with what spaces.update answered.
-    s.Set("themeId", space.theme_id.empty() ? coordinator_->ThemeId()
+    // A core row's empty theme means inheritance. Do not read the old
+    // account's preferences to invent a resolved theme during cutover.
+    s.Set("themeId", space.theme_id.empty() && !core_routed ? coordinator_->ThemeId()
                                             : space.theme_id);
     s.Set("iconText", PhiIconDisplayText(space.icon));
     s.Set("sortOrder", sort_order++);
-    s.Set("isDefault", space.id == coordinator_->DefaultSpaceId());
+    s.Set("isDefault", space.id == default_space);
     const bool active = shell && shell->active_space() == space.id;
     s.Set("active", active);
     s.Set("isActive", active);
@@ -181,6 +222,7 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesList(const PhiVerbContext& ctx) {
 
 PhiVerbResult PhiControlDispatcher::VerbSpacesCreate(
     const PhiVerbContext& ctx) {
+
   // A Space id is a UUID, as the Mac mints them (SpaceManager); the
   // number only names a Space nobody named.
   const std::string id = store::NewUppercaseUuid();
@@ -226,10 +268,20 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesCreate(
           ? icon_name
           : "phi:" +
                 std::string(catalog[base::RandGenerator(catalog.size())].id);
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    data_core::UiSession::SpacePlan plan;data_core::host::CreateSpace create;
+    create.profile=profile_id;create.name=name;create.icon_name=icon;
+    create.color_hex=from_agent?PhiThemeOverlayHex(theme_id):ctx.params.String("colorHex");
+    create.root_title=store::kBookmarkRootTitle;plan.create=std::move(create);
+    if(!theme_id.empty()){data_core::host::SetSpaceTheme theme;theme.pinned=data_core::host::PinnedTheme{theme_id,PhiThemeOverlayHex(theme_id)};plan.theme=std::move(theme);}
+    const int reply=RegisterPendingReply(false,false);
+    coordinator_->ApplyCoreSpacePlan(std::move(plan),reply,SlotOf(ctx).value,ctx.params.Bool("activate",false));
+    return PhiVerbResult::Deferred(reply);
+  }
   Space space{id, name, profile_id, icon};
   space.color_hex = from_agent ? PhiThemeOverlayHex(theme_id)
                                : ctx.params.String("colorHex");
-  coordinator_->spaces_model().spaces.push_back(std::move(space));
+  coordinator_->mutable_spaces_model().spaces.push_back(std::move(space));
   // Now, not on the save timer: a bookmark or pin added to the Space by the
   // next verb needs its store row (read-your-writes).
   coordinator_->SaveNow(PhiCoordinator::StoreDomain::kSpaces);
@@ -305,11 +357,13 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesSwitch(
 
 PhiVerbResult PhiControlDispatcher::VerbSpacesRename(
     const PhiVerbContext& ctx) {
-  if (!FindSpace(ctx.params.String("spaceId"))) {
+  if (coordinator_->CoreUi().store().route()==data_core::BrowserStore::Route::kLegacy &&
+      !FindSpace(ctx.params.String("spaceId"))) {
     return PhiVerbResult::Fail("unknown_space");
   }
-  return PhiVerbOk(coordinator_->RenameSpace(ctx.params.String("spaceId"),
-                                             ctx.params.String("name")));
+  const int reply_id=RegisterPendingReply(/*document=*/false,/*include_html=*/false);
+  coordinator_->RenameSpaceWithReply(ctx.params.String("spaceId"),ctx.params.String("name"),reply_id);
+  return PhiVerbResult::Deferred(reply_id);
 }
 
 PhiVerbResult PhiControlDispatcher::VerbSpacesDelete(
@@ -337,6 +391,15 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesReorder(
     const PhiVerbContext& ctx) {
   const std::string space_id = ctx.params.String("spaceId");
   const int index = ctx.params.Int("index", -1);
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    auto view=coordinator_->CoreUi().Spaces();if(!view || index<0)return PhiVerbResult::Fail("core_unavailable");
+    data_core::host::ReorderSpaces order;bool found=false;
+    for(const auto& row:view->spaces){if(row.id==space_id)found=row.profile_available;else order.spaces.push_back(row.id);}
+    if(!found)return PhiVerbResult::Fail("unknown_space");
+    order.spaces.insert(order.spaces.begin()+std::min(static_cast<size_t>(index),order.spaces.size()),space_id);
+    data_core::host::Command command;command.kind=std::move(order);
+    const int reply=RegisterPendingReply(false,false);coordinator_->EditCoreSpaceWithReply(std::move(command),reply);return PhiVerbResult::Deferred(reply);
+  }
   if (!FindSpace(space_id)) {
     return PhiVerbResult::Fail("unknown_space");
   }
@@ -351,6 +414,13 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesSetTheme(
     const PhiVerbContext& ctx) {
   const std::string space_id = ctx.params.String("spaceId");
   const std::string theme_id = ctx.params.String("themeId");
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    if(!theme_id.empty() && theme_id!=PhiThemeById(theme_id).id)return PhiVerbResult::Fail("unknown_theme");
+    data_core::host::SetSpaceTheme theme;theme.space=space_id;
+    if(!theme_id.empty())theme.pinned=data_core::host::PinnedTheme{theme_id,PhiThemeOverlayHex(theme_id)};
+    data_core::host::Command command;command.kind=std::move(theme);
+    const int reply=RegisterPendingReply(false,false);coordinator_->EditCoreSpaceWithReply(std::move(command),reply);return PhiVerbResult::Deferred(reply);
+  }
   if (!FindSpace(space_id)) {
     return PhiVerbResult::Fail("unknown_space");
   }
@@ -367,7 +437,13 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesSetTheme(
 PhiVerbResult PhiControlDispatcher::VerbSpacesSetIcon(
     const PhiVerbContext& ctx) {
   const std::string icon = ctx.params.String("icon");
-  Space* space = FindSpace(ctx.params.String("spaceId"));
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    if(!PhiIconIsValid(icon))return PhiVerbResult::Fail("invalid_icon");
+    data_core::host::EditSpace edit;edit.space=ctx.params.String("spaceId");edit.icon_name=icon;
+    data_core::host::Command command;command.kind=std::move(edit);
+    const int reply=RegisterPendingReply(false,false);coordinator_->EditCoreSpaceWithReply(std::move(command),reply);return PhiVerbResult::Deferred(reply);
+  }
+  Space* space = FindMutableSpace(ctx.params.String("spaceId"));
   if (!space) {
     return PhiVerbResult::Fail("unknown_space");
   }
@@ -568,10 +644,6 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesActivate(
 PhiVerbResult PhiControlDispatcher::VerbSpacesUpdate(
     const PhiVerbContext& ctx) {
   const std::string space_id = ctx.params.String("spaceId");
-  Space* entry = FindSpace(space_id);
-  if (!entry) {
-    return PhiVerbResult::Fail("unknown_space");
-  }
   // Validate everything before writing anything, so a bad field never
   // leaves a half-applied update behind.
   std::string theme_id, icon, error;
@@ -579,6 +651,16 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesUpdate(
       !RequestedIconName(ctx.params, &icon, &error)) {
     return PhiVerbResult::Fail(error);
   }
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    data_core::UiSession::SpacePlan plan;data_core::host::EditSpace edit;edit.space=space_id;
+    if(const auto* name=ctx.params.FindString("name");name && !base::TrimWhitespaceASCII(*name,base::TRIM_ALL).empty())edit.name=*name;
+    if(!icon.empty())edit.icon_name=icon;
+    plan.edit=std::move(edit);
+    if(!theme_id.empty()){data_core::host::SetSpaceTheme theme;theme.space=space_id;theme.pinned=data_core::host::PinnedTheme{theme_id,PhiThemeOverlayHex(theme_id)};plan.theme=std::move(theme);}
+    if(!plan.edit->name && !plan.edit->icon_name && !plan.theme)return PhiVerbResult::Fail("empty_update");
+    const int reply=RegisterPendingReply(false,false);coordinator_->ApplyCoreSpacePlan(std::move(plan),reply,SlotOf(ctx).value,false);return PhiVerbResult::Deferred(reply);
+  }
+  Space* entry=FindMutableSpace(space_id);if(!entry)return PhiVerbResult::Fail("unknown_space");
   bool ok = true;
   if (const std::string* name = ctx.params.FindString("name");
       name && !base::TrimWhitespaceASCII(*name, base::TRIM_ALL).empty()) {
@@ -618,6 +700,16 @@ PhiVerbResult PhiControlDispatcher::VerbSpacesUpdate(
 PhiVerbResult PhiControlDispatcher::VerbProfilesList(
     const PhiVerbContext& ctx) {
   base::DictValue out;
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    auto view=coordinator_->CoreUi().store().display_snapshot();
+    if(!view)return PhiVerbResult::Fail("core_unavailable");
+    base::ListValue profiles;
+    for(const auto& p:view->profiles->profiles){
+      base::DictValue row;row.Set("id",p.id);row.Set("name",p.display_name.value_or(p.id));
+      row.Set("agentOnly",p.device_only);row.Set("available",p.available);profiles.Append(std::move(row));
+    }
+    out.Set("profiles",std::move(profiles));return PhiVerbResult::Ok(std::move(out));
+  }
   if (framework_) {
     std::optional<base::Value> v = base::JSONReader::Read(
         framework_->ListProfilesJson(), base::JSON_PARSE_RFC);
@@ -644,6 +736,11 @@ PhiVerbResult PhiControlDispatcher::VerbProfilesList(
 
 PhiVerbResult PhiControlDispatcher::VerbProfilesCreate(
     const PhiVerbContext& ctx) {
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    auto view=coordinator_->CoreUi().store().snapshot();
+    if(!view || !view->available || view->stale.Has(data_core::host::Family::kProfiles))
+      return PhiVerbResult::Fail("core_unavailable");
+  }
   const std::string name = ctx.params.String("name");
   if (!framework_ || name.empty()) {
     // Nothing to ask and nothing to name: the bare refusal, as before.
@@ -684,8 +781,9 @@ PhiVerbResult PhiControlDispatcher::VerbProfilesRename(
     const PhiVerbContext& ctx) {
   // Both key spellings ride the schema's aliases: the box probes'
   // {id,name} and the Mac skill's {profileId,displayName}.
-  return PhiVerbOk(coordinator_->RenameProfileById(ctx.params.String("id"),
-                                                   ctx.params.String("name")));
+  const int reply_id = RegisterPendingReply(/*document=*/false, /*include_html=*/false);
+  coordinator_->RenameProfileWithReply(ctx.params.String("id"),ctx.params.String("name"),reply_id);
+  return PhiVerbResult::Deferred(reply_id);
 }
 
 PhiVerbResult PhiControlDispatcher::VerbProfilesDelete(
@@ -738,6 +836,15 @@ PhiVerbResult PhiControlDispatcher::VerbProfilesDelete(
 PhiVerbResult PhiControlDispatcher::VerbUrlRulesList(
     const PhiVerbContext& ctx) {
   base::ListValue rules;
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    auto view=coordinator_->CoreUi().Rules();if(!view)return PhiVerbResult::Fail("core_unavailable");
+    for(const auto& row:view->rules){
+      base::DictValue d;d.Set("id",row.id);d.Set("spaceId",CoreRuleTargetId(row));
+      d.Set("host",row.host);d.Set("pathPrefix",row.path_prefix?base::Value(*row.path_prefix):base::Value());
+      d.Set("ask",row.ask);d.Set("sortOrder",static_cast<double>(row.sort_order));rules.Append(std::move(d));
+    }
+    base::DictValue out;out.Set("rules",std::move(rules));return PhiVerbResult::Ok(std::move(out));
+  }
   const std::vector<std::string> rows = coordinator_->URLRuleRows();
   for (size_t i = 0; i < rows.size(); ++i) {
     const std::vector<std::string> parts = SplitTabRow(rows[i]);
@@ -762,6 +869,16 @@ PhiVerbResult PhiControlDispatcher::VerbUrlRulesList(
 PhiVerbResult PhiControlDispatcher::VerbUrlRulesAdd(
     const PhiVerbContext& ctx) {
   const std::string space_id = ctx.params.String("spaceId");
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    auto target=CoreRuleTarget(coordinator_->CoreUi(),space_id);
+    if(!target || !coordinator_->CoreUi().Rules())return PhiVerbResult::Fail("core_unavailable");
+    if(RuleHostLooksLikeUrl(ctx.params.String("host")))return PhiVerbResult::Fail(PhiErrorCode::kInvalidPayload);
+    data_core::host::RuleContent content;content.host=NormalizeUrlRuleHost(ctx.params.String("host"));content.ask=ctx.params.Bool("ask",false);
+    const auto prefix=NormalizeUrlRulePathPrefix(ctx.params.String("pathPrefix"));if(!prefix.empty())content.path_prefix=prefix;
+    data_core::host::RuleCreate create;create.content=std::move(content);create.target=std::move(target);
+    data_core::host::EditRules edits;edits.creates.push_back(std::move(create));
+    const int reply=RegisterPendingReply(false,false);coordinator_->EditCoreRulesWithReply(std::move(edits),reply);return PhiVerbResult::Deferred(reply);
+  }
   if (!SpaceExists(space_id)) {
     return PhiVerbResult::Fail("unknown_space");
   }
@@ -777,6 +894,34 @@ PhiVerbResult PhiControlDispatcher::VerbUrlRulesAdd(
 
 PhiVerbResult PhiControlDispatcher::UrlRuleEdit(const PhiVerbContext& ctx,
                                                 bool remove) {
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    auto view=coordinator_->CoreUi().Rules();if(!view)return PhiVerbResult::Fail("core_unavailable");
+    const data_core::model::RuleView* row=nullptr;
+    for(const auto& r:view->rules)if(r.id==ctx.params.String("id"))row=&r;
+    if(!row)return PhiVerbResult::Fail("unknown_rule");
+    data_core::host::EditRules edits;
+    if(remove)edits.deletes.push_back(row->id);
+    else{
+      data_core::host::RuleEdit edit;edit.id=row->id;
+      data_core::host::RuleContent content{row->host,row->path_prefix,row->ask};
+      if(auto* h=ctx.params.FindString("host")){
+        if(RuleHostLooksLikeUrl(*h))return PhiVerbResult::Fail(PhiErrorCode::kInvalidPayload);
+        content.host=NormalizeUrlRuleHost(*h);
+      }
+      if(ctx.params.Has("pathPrefix")){
+        auto prefix=NormalizeUrlRulePathPrefix(ctx.params.String("pathPrefix"));
+        content.path_prefix=prefix.empty()?std::nullopt:std::optional(prefix);
+      }
+      if(ctx.params.Has("ask"))content.ask=ctx.params.Bool("ask",row->ask);
+      edit.content=std::move(content);
+      if(auto* target=ctx.params.FindString("spaceId")){
+        edit.target=CoreRuleTarget(coordinator_->CoreUi(),*target);
+        if(!edit.target)return PhiVerbResult::Fail("unknown_space");
+      }
+      edits.edits.push_back(std::move(edit));
+    }
+    const int reply=RegisterPendingReply(false,false);coordinator_->EditCoreRulesWithReply(std::move(edits),reply);return PhiVerbResult::Deferred(reply);
+  }
   int index = -1;
   if (const std::string* id = ctx.params.FindString("id")) {
     size_t parsed = 0;
@@ -953,6 +1098,11 @@ PhiVerbResult PhiControlDispatcher::VerbPinnedAdd(const PhiVerbContext& ctx) {
         }
       }
     }
+    if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+      const int reply=RegisterPendingReply(false,false);
+      coordinator_->CorePinCreateWithReply(profile_id,space_id,title,url,std::nullopt,reply);
+      return PhiVerbResult::Deferred(reply);
+    }
     int fw = 0, fh = 0;
     // Only when we are pinning what the slot is SHOWING: the live favicon
     // belongs to the active tab, not to some other url the caller named.
@@ -984,6 +1134,11 @@ PhiVerbResult PhiControlDispatcher::StoredRowRemove(
       guid.empty() ? std::nullopt : coordinator_->tab_store().Find(guid);
   if (!row) {
     return PhiVerbResult::Refuse(PhiErrorCode::kInvalidPayload);
+  }
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    const int reply=RegisterPendingReply(false,false);
+    coordinator_->CoreStoredRowWithReply(guid,{},true,reply);
+    return PhiVerbResult::Deferred(reply);
   }
   // The owner rides the response so the skill can settle against the
   // right Space's list after the row is gone.
@@ -1060,6 +1215,11 @@ PhiVerbResult PhiControlDispatcher::VerbBookmarksAddFlat(
           title = window->nav.title;
         }
       }
+    }
+    if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+      const int reply=RegisterPendingReply(false,false);
+      coordinator_->CoreBookmarkCreateWithReply(profile_id,space_id,parent,title,folder?std::string():url,folder,std::nullopt,reply);
+      return PhiVerbResult::Deferred(reply);
     }
     int fw = 0, fh = 0;
     const std::string favicon =
@@ -1167,6 +1327,12 @@ PhiVerbResult PhiControlDispatcher::BookmarkTreeAdd(const PhiVerbContext& ctx,
     }
     parent = *p;
   }
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    const int reply=RegisterPendingReply(false,false);
+    coordinator_->CoreBookmarkCreateWithReply(profile_id,space_id,parent,ctx.params.String("title"),
+        folder?std::string():ctx.params.String("url"),folder,ctx.params.FindInt("index"),reply);
+    return PhiVerbResult::Deferred(reply);
+  }
   const std::string guid = coordinator_->tab_store().AddBookmark(
       profile_id, space_id, parent, ctx.params.String("title"),
       folder ? std::string() : ctx.params.String("url"), folder,
@@ -1201,6 +1367,19 @@ PhiVerbResult PhiControlDispatcher::BookmarkTreeOp(const PhiVerbContext& ctx,
   if (!row || (row->type != PhiRowType::kBookmark &&
                row->type != PhiRowType::kBookmarkFolder)) {
     return PhiVerbResult::Fail("unknown_bookmark");
+  }
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    if(op!="update"){
+      const int reply=RegisterPendingReply(false,false);
+      coordinator_->MoveCoreBookmark(guid,row->profile_id,row->space_id,ctx.params.String("parentGuid"),ctx.params.Int("index",-1),reply);
+      return PhiVerbResult::Deferred(reply);
+    }
+    data_core::UiSession::TabEdit edit;
+    if(const auto* title=ctx.params.FindString("title"))edit.title=*title;
+    if(const auto* url=ctx.params.FindString("url"))edit.url=*url;
+    if(const auto* icon=ctx.params.FindString("icon"))edit.icon=PhiResolveFolderIcon(*icon);
+    if(const auto* layout=ctx.params.FindString("layout"))edit.layout=*layout;
+    const int reply=RegisterPendingReply(false,false);coordinator_->CoreStoredRowWithReply(guid,std::move(edit),false,reply);return PhiVerbResult::Deferred(reply);
   }
   const std::string owner_space = row->space_id;
   bool ok = true;
@@ -1272,6 +1451,13 @@ PhiVerbResult PhiControlDispatcher::VerbPinnedTabsAdd(
   if (!DialectOwner(ctx.params.String("profileId"), &profile_id, &space_id)) {
     return PhiVerbResult::Fail("no_window");
   }
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    auto index=ctx.params.FindInt("index");
+    if(index && *index<0)return PhiVerbResult::Fail("invalid_index");
+    const int reply=RegisterPendingReply(false,false);
+    coordinator_->CorePinCreateWithReply(profile_id,space_id,ctx.params.String("title"),ctx.params.String("url"),index,reply);
+    return PhiVerbResult::Deferred(reply);
+  }
   const std::string guid = coordinator_->tab_store().AddPinned(
       profile_id, space_id, ctx.params.String("title"),
       ctx.params.String("url"), /*favicon_base64=*/"", 0, 0);
@@ -1295,6 +1481,13 @@ PhiVerbResult PhiControlDispatcher::PinnedTabsOp(const PhiVerbContext& ctx,
   const std::string guid = ctx.params.String("guid");
   if (!coordinator_->tab_store().Contains(guid)) {
     return PhiVerbResult::Fail("unknown_pin");
+  }
+  if(coordinator_->CoreUi().store().route()!=data_core::BrowserStore::Route::kLegacy){
+    const auto row=coordinator_->tab_store().Find(guid);if(!row || row->type!=PhiRowType::kPinnedTab)return PhiVerbResult::Fail("unknown_pin");
+    data_core::UiSession::TabEdit edit;
+    if(const auto* title=ctx.params.FindString("title"))edit.title=*title;
+    if(const auto* url=ctx.params.FindString("url"))edit.url=*url;
+    const int reply=RegisterPendingReply(false,false);coordinator_->CoreStoredRowWithReply(row->guid,std::move(edit),op=="remove",reply);return PhiVerbResult::Deferred(reply);
   }
   if (op == "remove") {
     coordinator_->RemoveStoredRow(guid);

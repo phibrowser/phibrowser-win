@@ -1,0 +1,46 @@
+name: phi-migration-isolated
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: phi_test
+      POSTGRES_PASSWORD: isolated_fixture_only
+      POSTGRES_DB: phi_migration
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    networks: [isolated]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U phi_test -d phi_migration]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  jwks:
+    image: nginx:1.31.4-alpine
+    volumes:
+      - ./public:/usr/share/nginx/html:ro
+    networks: [isolated]
+  migrate:
+    image: phi-migration-sync-test:3aed344e
+    entrypoint: [/usr/local/bin/sync-migrate]
+    environment:
+      SYNC_DATABASE_URL: postgres://phi_test:isolated_fixture_only@db:5432/phi_migration?sslmode=disable
+    networks: [isolated]
+    profiles: [manual]
+  service:
+    depends_on:
+      db:
+        condition: service_healthy
+      jwks:
+        condition: service_started
+    image: phi-migration-sync-test:3aed344e
+    environment:
+      SYNC_DATABASE_URL: postgres://phi_test:isolated_fixture_only@db:5432/phi_migration?sslmode=disable
+      SYNC_AUTH_ISSUER: https://migration.invalid/
+      SYNC_AUTH_AUDIENCE: phi-migration-test
+      SYNC_AUTH_JWKS_URL: http://jwks/jwks.json
+      SYNC_SENTRY_DSN: ''
+    # Internal network: use its private IP via an SSH loopback forward.
+    networks: [isolated]
+networks:
+  isolated:
+    internal: true

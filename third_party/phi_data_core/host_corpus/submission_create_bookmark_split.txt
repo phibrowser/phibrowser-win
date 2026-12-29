@@ -1,0 +1,42 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\050\050\050\050\050\050\050\050\050\050\050\050\050\050\050\050"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    create_bookmark {
+      url {
+        serialized: "https://example.test/a?q=%E4%B8%AD"
+      }
+      title: "A"
+      empty_title: EMPTY_TITLE_PRESERVE
+      secondary {
+        url {
+          user_text: "second.test"
+        }
+        title: ""
+        layout: "horizontal"
+      }
+      asset {
+        encoded: "\001\002"
+      }
+      secondary_asset {
+        bgra {
+          pixels: "\000\001\002\003\004\005\006\007"
+          width: 2
+          height: 1
+        }
+      }
+      destination {
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        use_root {
+        }
+      }
+    }
+  }
+}

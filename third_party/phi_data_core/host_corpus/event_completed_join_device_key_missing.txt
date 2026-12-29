@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 97
+  join {
+    outcome: JOIN_OUTCOME_DEVICE_KEY_MISSING
+  }
+}

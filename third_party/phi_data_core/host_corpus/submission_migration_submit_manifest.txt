@@ -1,0 +1,7 @@
+# message: phi.host.v1.Submission
+migration {
+  submit_manifest {
+    migration: "\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003"
+    manifest: "manifest bytes"
+  }
+}

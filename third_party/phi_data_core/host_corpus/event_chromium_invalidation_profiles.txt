@@ -1,0 +1,21 @@
+# message: phi.host.v1.Event
+chromium_invalidation {
+  profiles {
+    profiles {
+      profile: "6f1c2a9e-4b7d-4e2a-9c1f-0d3b5a7e9f21"
+      data_types {
+        id: 32904
+      }
+      data_types {
+        id: 37702
+      }
+      excluding_client: "device-2"
+    }
+    profiles {
+      profile: "b2d4f6a8-1c3e-4a5b-8d7f-9e0a1b2c3d4e"
+      data_types {
+        id: 37702
+      }
+    }
+  }
+}

@@ -8,13 +8,17 @@
 
 #include <cstdint>
 #include <functional>
+#include <list>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "base/memory/raw_ptr_exclusion.h"
+#include "client/phi_archive_admission.h"
 #include "client/phi_tab_archive_store.h"
+#include "client/phi_tab_archive_restore_settlement.h"
 
 namespace phi_client {
 
@@ -55,9 +59,21 @@ class PhiTabArchive {
 
   // The data account's localDB folder: the archive follows the account.
   void OpenAccount(const std::wstring& local_db_dir);
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+  bool WitnessDirectory(const std::wstring& dir) const {
+    return store_.is_open() && witness_directory_==dir;
+  }
+ private:
+  std::wstring witness_directory_;
+ public:
+#endif
   // Starts the scheduler (after the session settled).
   void Start();
   void Stop();
+  // Keep the guard through rebinding all account sidecars and notifying UI.
+  [[nodiscard]] PhiArchiveAdmission::Guard BeginAccountHandoff(bool retired = false);
+  bool ResumeAccount(const PhiArchiveAdmission::Guard& guard);
+  void RetireAccount();
 
   // --- Preferences ---
   int IdleMinutes(const std::string& profile_id) const;
@@ -122,7 +138,10 @@ class PhiTabArchive {
   int64_t Now() const;
 
   RAW_PTR_EXCLUSION PhiCoordinator& coordinator_;
+  bool FlushActivity();
+  PhiArchiveAdmission admission_;
   PhiTabArchiveStore store_;
+  bool account_store_expected_ = false;
   HWND window_ = nullptr;
   bool started_ = false;
   bool checking_ = false;
@@ -141,11 +160,18 @@ class PhiTabArchive {
   struct PendingRestore {
     std::vector<std::string> ids;
     std::string space_id;
+    std::string operation;
     std::function<void(const std::set<std::string>&, const std::string&)>
         done;
+    uint64_t store_generation = 0;
     int attempts = 0;
+    bool uncertain_partial = false;
+    PhiTabArchiveRestoreSettlement settlement;
   };
-  std::vector<PendingRestore> pending_restores_;
+  std::list<PendingRestore> pending_restores_;
+  std::shared_ptr<int> lifetime_ = std::make_shared<int>(0);
+  std::shared_ptr<bool> finishing_restore_ = std::make_shared<bool>(false);
+  std::shared_ptr<bool> polling_closes_ = std::make_shared<bool>(false);
   std::map<int, std::function<void()>> observers_;
   int next_observer_ = 1;
   ScanReport last_scan_;

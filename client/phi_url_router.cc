@@ -2,6 +2,9 @@
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
 #include "client/phi_url_router.h"
+#include "client/phi_data_core_ui_session.h"
+#include "base/rand_util.h"
+#include <set>
 
 #include <windows.h>
 
@@ -32,13 +35,97 @@ PhiUrlRouter::PhiUrlRouter(model::PhiSpacesModel& model,
 
 PhiUrlRouter::~PhiUrlRouter() = default;
 
+bool PhiUrlRouter::CoreRouted() const {
+  auto* ui=host_.CoreRules();return ui && ui->store().route()!=data_core::BrowserStore::Route::kLegacy;
+}
+const model::PhiSpacesModel& PhiUrlRouter::ReadModel() const {
+  if(!CoreRouted())return model_;
+  model::PhiSpacesModel next;next.spaces.clear();next.default_space_id.clear();
+  auto* ui=host_.CoreRules();auto rules=ui->Rules();auto spaces=ui->Spaces();
+  if(rules && spaces){
+    next.default_space_id=spaces->default_space;
+    for(const auto& row:spaces->spaces)if(row.profile_available)
+      next.spaces.push_back({row.id,row.name,row.profile,row.icon_name});
+    for(const auto& row:rules->rules){
+      model::UrlRule rule;rule.id=row.id;rule.host=row.host;rule.path_prefix=row.path_prefix.value_or("");rule.ask=row.ask;
+      using Target=data_core::model::RuleView::Target;
+      switch(row.target){
+        case Target::kDefaultSpace:rule.space_id=spaces->default_space;break;
+        case Target::kSpace:rule.space_id=row.space;break;
+        case Target::kKiosk:rule.space_id=kPhiKioskRuleTargetId;break;
+        case Target::kIncognito:rule.space_id=kPhiIncognitoRuleTargetId;break;
+      }
+      next.url_rules.push_back(std::move(rule));
+    }
+  }
+  if(next!=core_projection_)core_projection_=std::move(next);
+  return core_projection_;
+}
+std::string PhiUrlRouter::RulesVersion() const {
+  if(!CoreRouted())return "legacy:"+std::to_string(model_.url_rules_generation);
+  auto* ui=host_.CoreRules();auto s=ui->store().snapshot();
+  if(!s || !ui->Rules())return {};
+  return std::to_string(s->generation)+":"+s->store+":"+std::to_string(s->revision);
+}
+bool PhiUrlRouter::ReplaceRulesWithReply(const std::vector<model::UrlRule>& rows,
+                                        const std::string& version,std::function<void(bool)> done){
+  if(!done || version.empty() || version!=RulesVersion())return false;
+  if(!CoreRouted()){ReplaceRules(rows);done(true);return true;}
+  auto* ui=host_.CoreRules();auto view=ui->Rules();auto spaces=ui->Spaces();
+  if(!view || !spaces)return false;
+  data_core::host::EditRules edits;std::set<std::string> seen;
+  // Rules are ordered within their target in core, matching Linux's view.
+  std::map<std::string,int64_t> positions;
+  for(const auto& input:rows){
+    const auto row=CanonicalUrlRule(input);
+    if(row.host.empty() || row.space_id.empty())return false;
+    const data_core::model::RuleView* previous=nullptr;
+    if(!row.id.empty()){
+      if(!seen.insert(row.id).second)return false;
+      for(const auto& old:view->rules)if(old.id==row.id)previous=&old;
+      if(!previous)return false;
+    }
+    data_core::host::RuleTarget target;
+    // Preserve the default-role target when the editor left its display
+    // target unchanged; do not turn a role into today's literal Space ID.
+    if(previous && previous->target==data_core::model::RuleView::Target::kDefaultSpace && row.space_id==spaces->default_space)
+      target.kind.emplace<data_core::host::RuleTarget::kDefaultSpace>();
+    else if(UrlRuleTargetIsKiosk(row.space_id))target.kind.emplace<data_core::host::RuleTarget::kKiosk>();
+    else if(UrlRuleTargetIsIncognito(row.space_id))target.kind.emplace<data_core::host::RuleTarget::kIncognito>();
+    else {
+      bool live=false;for(const auto& space:spaces->spaces)if(space.id==row.space_id)live=space.profile_available;
+      if(!live)return false;
+      target.kind.emplace<data_core::host::RuleTarget::kSpace>(row.space_id);
+    }
+    data_core::host::RuleContent content;content.host=row.host;content.ask=row.ask;
+    if(!row.path_prefix.empty())content.path_prefix=row.path_prefix;
+    const std::string group=std::to_string(target.kind.index())+":"+row.space_id;
+    const auto index=positions[group]++;
+    if(previous){
+      data_core::host::RuleEdit edit;edit.id=row.id;edit.content=std::move(content);edit.target=std::move(target);edit.index=index;
+      edits.edits.push_back(std::move(edit));
+    }else{
+      data_core::host::RuleCreate create;create.content=std::move(content);create.target=std::move(target);create.index=index;
+      edits.creates.push_back(std::move(create));
+    }
+  }
+  for(const auto& row:view->rules)if(!seen.contains(row.id))edits.deletes.push_back(row.id);
+  if(edits.edits.empty() && edits.creates.empty() && edits.deletes.empty()){done(true);return true;}
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  return ui->EditRules(std::move(operation),std::move(edits),[done=std::move(done)](auto result){
+    bool ok=result.status==data_core::CommandWork::Status::kCompleted && result.outcome;
+    if(ok){const auto kind=result.outcome->kind.index();ok=kind==data_core::host::Outcome::kChanged || kind==data_core::host::Outcome::kUnchanged || kind==data_core::host::Outcome::kRulesCreated;}
+    done(ok);
+  });
+}
+
 // --- Rules ----------------------------------------------------------------------
 
 std::vector<PhiUrlRuleRow> PhiUrlRouter::RulesWithIds() const {
   std::vector<PhiUrlRuleRow> rows;
-  rows.reserve(model_.url_rules.size());
-  for (size_t i = 0; i < model_.url_rules.size(); ++i) {
-    rows.push_back({UrlRuleIdAt(model_, i), model_.url_rules[i]});
+  rows.reserve(rules().size());
+  for (size_t i = 0; i < rules().size(); ++i) {
+    rows.push_back({UrlRuleIdAt(ReadModel(), i), rules()[i]});
   }
   return rows;
 }
@@ -47,6 +134,7 @@ void PhiUrlRouter::AddRule(const std::string& space_id,
                            const std::string& host,
                            const std::string& path_prefix,
                            bool ask) {
+  if(CoreRouted())return;
   if (!AddUrlRuleTo(&model_, space_id, host, path_prefix, ask)) {
     return;
   }
@@ -57,6 +145,7 @@ void PhiUrlRouter::AddRule(const std::string& space_id,
 void PhiUrlRouter::SetRulePattern(int index,
                                   const std::string& host,
                                   const std::string& path_prefix) {
+  if(CoreRouted())return;
   if (!SetUrlRulePatternIn(&model_, index, host, path_prefix)) {
     return;
   }
@@ -67,6 +156,7 @@ void PhiUrlRouter::SetRulePattern(int index,
 void PhiUrlRouter::SetRuleTarget(int index,
                                  const std::string& space_id,
                                  bool ask) {
+  if(CoreRouted())return;
   if (!SetUrlRuleTargetIn(&model_, index, space_id, ask)) {
     return;
   }
@@ -75,6 +165,7 @@ void PhiUrlRouter::SetRuleTarget(int index,
 }
 
 void PhiUrlRouter::RemoveRule(int index) {
+  if(CoreRouted())return;
   if (!RemoveUrlRuleFrom(&model_, index)) {
     return;
   }
@@ -83,6 +174,7 @@ void PhiUrlRouter::RemoveRule(int index) {
 }
 
 void PhiUrlRouter::ReplaceRules(const std::vector<model::UrlRule>& rules) {
+  if(CoreRouted())return;
   if (!ReplaceUrlRulesIn(&model_, rules)) {
     return;  // Canonically what is stored already: nothing to write or push.
   }
@@ -93,6 +185,7 @@ void PhiUrlRouter::ReplaceRules(const std::vector<model::UrlRule>& rules) {
 bool PhiUrlRouter::SetRulePatternById(const std::string& rule_id,
                                      const std::string& host,
                                      const std::string& path_prefix) {
+  if(CoreRouted())return false;
   size_t index = 0;
   if (!ResolveRuleIndex(rule_id, &index)) {
     return false;
@@ -104,6 +197,7 @@ bool PhiUrlRouter::SetRulePatternById(const std::string& rule_id,
 bool PhiUrlRouter::SetRuleTargetById(const std::string& rule_id,
                                      const std::string& space_id,
                                      bool ask) {
+  if(CoreRouted())return false;
   size_t index = 0;
   if (!ResolveRuleIndex(rule_id, &index)) {
     return false;
@@ -113,6 +207,7 @@ bool PhiUrlRouter::SetRuleTargetById(const std::string& rule_id,
 }
 
 bool PhiUrlRouter::RemoveRuleById(const std::string& rule_id) {
+  if(CoreRouted())return false;
   size_t index = 0;
   if (!ResolveRuleIndex(rule_id, &index)) {
     return false;
@@ -122,6 +217,7 @@ bool PhiUrlRouter::RemoveRuleById(const std::string& rule_id) {
 }
 
 void PhiUrlRouter::DropRulesForSpace(const std::string& space_id) {
+  if(CoreRouted())return;
   // The generation moves either way (the Space list's write is the same
   // file); the manager's own save carries the rules, so no push of its own
   // is needed beyond the one every Spaces flush makes — but one is cheap
@@ -164,7 +260,7 @@ void PhiUrlRouter::OnAskSpaceForURL(const char* url_c,
   ask.default_space_id = default_space_id_c ? default_space_id_c : "";
   ask.source_window_id = source_window_id;
   ask.source_is_new_tab = source_is_new_tab;
-  if (ask.url.empty() || model_.spaces.empty()) {
+  if (ask.url.empty() || ReadModel().spaces.empty()) {
     return;
   }
   // Deferred (see the header): the throttle callback this arrives in is no
@@ -180,7 +276,7 @@ void PhiUrlRouter::RunPendingAsk() {
   }
   const PendingAsk ask = std::move(pending_asks_.front());
   pending_asks_.pop_front();
-  if (model_.spaces.empty()) {
+  if (ReadModel().spaces.empty()) {
     return;
   }
   // The source slot's shell owns the (modal) chooser; its active Space is
@@ -202,7 +298,7 @@ void PhiUrlRouter::RunPendingAsk() {
     ids.push_back(id);
     rows.push_back({std::move(label), starts_section, current});
   };
-  for (const model::Space& space : model_.spaces) {
+  for (const model::Space& space : ReadModel().spaces) {
     if (space.id == current_space_id) {
       add(space.id, base::UTF8ToWide(space.name), false, true);
     }
@@ -211,7 +307,7 @@ void PhiUrlRouter::RunPendingAsk() {
     add(kPhiIncognitoRuleTargetId,
         PhiStr("spaces.builtIn.incognito.routingTargetName"), false, true);
   }
-  for (const model::Space& space : model_.spaces) {
+  for (const model::Space& space : ReadModel().spaces) {
     if (space.id != current_space_id) {
       add(space.id, base::UTF8ToWide(space.name), false, false);
     }
@@ -341,7 +437,7 @@ void PhiUrlRouter::RouteUrlToSpace(const std::string& space_id,
   // off-the-record session's, whose parent the framework picks.
   std::string profile_id = "Default";
   if (!model::IsIncognitoSpaceId(space_id)) {
-    const model::Space* space = FindSpaceIn(model_.spaces, space_id);
+    const model::Space* space = FindSpaceIn(ReadModel().spaces, space_id);
     if (!space) {
       return;
     }
@@ -380,7 +476,9 @@ void PhiUrlRouter::PushRoutingTableNow() {
   base::DictValue root;
   base::ListValue rules;
   int sort_order = 0;
-  for (const model::UrlRule& rule : model_.url_rules) {
+  for (const model::UrlRule& rule : this->rules()) {
+    if (CoreRouted() && !UrlRuleTargetIsAction(rule.space_id) &&
+        !FindSpaceIn(ReadModel().spaces,rule.space_id))continue;
     if (!UrlRuleIsLive(rule)) {
       continue;
     }
@@ -434,6 +532,7 @@ void PhiUrlRouter::PushRoutingTableNow() {
 }
 
 void PhiUrlRouter::MarkDirty() {
+  if(CoreRouted())return;
   if (dirty_) {
     dirty_();
   }

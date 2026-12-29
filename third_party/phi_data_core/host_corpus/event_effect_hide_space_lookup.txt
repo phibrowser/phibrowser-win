@@ -1,0 +1,13 @@
+# message: phi.host.v1.Event
+effect {
+  token {
+    mount: 4
+    serial: 1
+  }
+  hide_space {
+    operation: "\100\100\100\100\100\100\100\100\100\100\100\100\100\100\100\100"
+    space: "default-space"
+    profile: "Default"
+    lookup: true
+  }
+}

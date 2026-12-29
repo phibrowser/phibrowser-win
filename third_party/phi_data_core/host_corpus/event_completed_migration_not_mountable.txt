@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 19
+  migration {
+    outcome: MIGRATION_OUTCOME_TARGET_NOT_MOUNTABLE
+    mount_refusal: MIGRATION_MOUNT_REFUSAL_INVALID_DATA
+  }
+}

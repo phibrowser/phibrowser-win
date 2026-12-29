@@ -1,0 +1,9 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 454
+  local_profile_deletion {
+    outcome: LOCAL_PROFILE_DELETION_OUTCOME_REFUSED
+    refusal: PROFILE_DELETION_REFUSAL_SPACE_NOT_DELETABLE
+    space: "default-space"
+  }
+}

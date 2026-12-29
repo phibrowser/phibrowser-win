@@ -1,0 +1,21 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 17
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 4
+    pins {
+      scope: PIN_SCOPE_PROFILE
+      scope_generation: 2
+      pins {
+        id: "pin-1"
+        owner {
+          profile: "Default"
+        }
+        title: "A"
+        url: "https://a.test"
+        override_title: "Mine"
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 171
+  start_over {
+    outcome: START_OVER_OUTCOME_PENDING
+    execute_after_ms: 1796551872345
+    verification_code: "K7QP-3M2A"
+  }
+}

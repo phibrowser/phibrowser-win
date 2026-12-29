@@ -1,0 +1,14 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\070\070\070\070\070\070\070\070\070\070\070\070\070\070\070\070"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    change_pin_scope {
+      source: PIN_SCOPE_SPACE
+      target: PIN_SCOPE_PROFILE
+      generation: 4
+      preferred_profile: "Default"
+      preferred_space: "space-1"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001\001"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  expected_revision: 0
+  command {
+    set_default_space {
+      space: "default-space"
+    }
+  }
+}

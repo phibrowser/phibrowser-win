@@ -1,0 +1,11 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\023\023\023\023\023\023\023\023\023\023\023\023\023\023\023\023"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    rebind_space {
+      space: "space-1"
+      profile: "Profile 1"
+    }
+  }
+}

@@ -375,7 +375,8 @@ class PhiControlDispatcher : public PhiControlDelegate {
   bool DialectOwner(const std::string& profile_id_or_empty,
                     std::string* profile_id, std::string* space_id);
   // The Space `id` names in the spaces model, or null.
-  Space* FindSpace(const std::string& id);
+  const Space* FindSpace(const std::string& id);
+  Space* FindMutableSpace(const std::string& id);
   bool SpaceExists(const std::string& id);
   // The user Space window a spaces.* dialect payload names: kind == kUser
   // with a known Space, else the refusal token in `*error`.

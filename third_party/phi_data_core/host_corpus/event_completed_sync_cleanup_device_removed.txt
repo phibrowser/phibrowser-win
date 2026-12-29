@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 60
+  sync_cleanup {
+    mode: SYNC_CLEANUP_MODE_REMOVE_THIS_DEVICE
+    outcome: SYNC_CLEANUP_OUTCOME_DEVICE_REMOVED
+  }
+}

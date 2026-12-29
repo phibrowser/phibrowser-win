@@ -1,0 +1,8 @@
+# message: phi.host.v1.EffectCompletion
+token {
+  mount: 5
+  serial: 9
+}
+device_key_rotation {
+  result: DEVICE_KEY_ROTATION_RESULT_UNAVAILABLE
+}

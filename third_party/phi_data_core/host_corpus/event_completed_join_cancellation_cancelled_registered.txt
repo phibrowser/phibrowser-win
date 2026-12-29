@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 152
+  join_cancellation {
+    outcome: JOIN_CANCELLATION_OUTCOME_CANCELLED
+    device_registered: true
+  }
+}

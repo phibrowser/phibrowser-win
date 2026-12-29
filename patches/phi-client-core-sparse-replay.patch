@@ -1,0 +1,28 @@
+diff --git a/core/client/phi_sync_engine.cc b/core/client/phi_sync_engine.cc
+index 03a81c1..920c8e8 100644
+--- a/core/client/phi_sync_engine.cc
++++ b/core/client/phi_sync_engine.cc
+@@ -909,10 +909,22 @@ void PhiSyncEngine::PushSettings(bool retry_on_conflict) {
+   if (!local) {
+     return;
+   }
++  // A converted core account can have unstamped local defaults that
++  // never existed on the server. Preserve that absence until an actual
++  // local edit receives a stamp. Never synthesize a server baseline.
++  SettingEntity publishable = *local;
++  if (last && deps_.state->Get("phi.sync.sparseRollbackV1") == "1") {
++    for (auto it = publishable.values.begin(); it != publishable.values.end();) {
++      if (it->second.updated_at_ms == 0 && !last->values.contains(it->first))
++        it = publishable.values.erase(it);
++      else
++        ++it;
++    }
++  }
+   // Merging against the last server entity keeps keys this build does not
+   // know (a newer client's) instead of deleting them on every push.
+   const SettingEntity outgoing =
+-      MergeSettings(*local, last.value_or(SettingEntity()));
++      MergeSettings(publishable, last.value_or(SettingEntity()));
+   if (last && outgoing == *last) {
+     return;
+   }

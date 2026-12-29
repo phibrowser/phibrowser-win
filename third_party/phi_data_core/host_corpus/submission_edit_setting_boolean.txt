@@ -1,0 +1,11 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\034\034\034\034\034\034\034\034\034\034\034\034\034\034\034\034"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    edit_setting {
+      key: SETTING_KEY_ALWAYS_SHOW_URL_PATH
+      boolean: false
+    }
+  }
+}

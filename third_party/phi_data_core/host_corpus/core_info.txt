@@ -1,0 +1,7 @@
+# message: phi.host.v1.CoreInfo
+abi_major: 1
+abi_minor: 70
+core_version: "0.7.0"
+host_schema: 1
+data_schema: 13
+max_message_bytes: 16777216

@@ -1,0 +1,13 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\030\030\030\030\030\030\030\030\030\030\030\030\030\030\030\030"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    edit_space_opacity {
+      space: "space-1"
+      dark {
+        set: 0
+      }
+    }
+  }
+}

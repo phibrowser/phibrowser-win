@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 61
+  sync_cleanup {
+    mode: SYNC_CLEANUP_MODE_RESET_ACCOUNT_SYNC_DATA
+    outcome: SYNC_CLEANUP_OUTCOME_ACCOUNT_SYNC_DATA_DELETED
+  }
+}

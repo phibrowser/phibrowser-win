@@ -1,0 +1,18 @@
+{
+  "repository": "https://github.com/phibrowser/phi-data-core",
+  "revision": "aa256d5fc0035c90c9a58905b87323b8d4d1c708",
+  "target": "x86_64-pc-windows-msvc",
+  "candidate_rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "upstream_rust_toolchain": "1.96.0",
+  "windows_legacy_import_supported": false,
+  "cutover_enabled": false,
+  "crt": "static",
+  "abi": "1.70",
+  "linux_reference_revision": "328a7226694b35c6cac0daa546ce946bc487dbdc",
+  "linux_reference_abi": "1.69",
+  "source_patch": "patches/phi-data-core-windows-kernel.patch",
+  "source_patch_sha256": "93f33e74f74a15d1dc2af41c73c44655331d190fa6086f1bf1408ecdbe081a29",
+  "windows_private_staging": "Windows sealed-export v1 prepare_kernel adapter, shared durable activation; no public Windows import ABI or browser cutover",
+  "host_proto_sha256": "fd2c55d258d4751d9be7f43c39f693dc3decdce52f421ae30b46f9f4b08b7125",
+  "host_corpus_sha256": "f04e7ddef35933d5eca90af2cd93437a27aa54b8980e16f761c529b97cbe853d"
+}

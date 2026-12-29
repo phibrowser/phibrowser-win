@@ -1,0 +1,15 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 161
+  profile_additions {
+    additions {
+      operation: "\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005\005"
+      name: "Work"
+    }
+    additions {
+      operation: "\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006\006"
+      name: "Play"
+    }
+    more: true
+  }
+}

@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+sync_report {
+  last_success_ms: 1700000000000
+  round_running: true
+  problem: SYNC_PROBLEM_UNNAMED_FAILURE
+  failed_rounds: 3
+}

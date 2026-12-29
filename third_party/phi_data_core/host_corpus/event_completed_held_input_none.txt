@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 472
+  held_input {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 7
+  }
+}

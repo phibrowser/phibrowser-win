@@ -1,0 +1,35 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 184
+  row_images {
+    revision: 8
+    rows {
+      found: true
+      revision: 5
+      primary {
+        image {
+          encoded: "\001\002\003"
+        }
+      }
+      secondary {
+        image {
+          bgra {
+            pixels: "\000\001\002\003\004\005\006\007"
+            width: 2
+            height: 1
+          }
+        }
+      }
+    }
+    rows {
+      found: true
+      revision: 6
+      primary {
+        too_large {
+        }
+      }
+    }
+    rows {
+    }
+  }
+}

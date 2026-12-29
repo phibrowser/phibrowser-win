@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 47
+  chromium_passphrase {
+    outcome: CHROMIUM_PASSPHRASE_OUTCOME_WITHDRAWN
+  }
+}

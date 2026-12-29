@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 42
+  pin_icon_set {
+    outcome: PIN_ICON_OUTCOME_UNCHANGED
+    revision: 9
+  }
+}

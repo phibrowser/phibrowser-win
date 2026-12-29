@@ -1,0 +1,23 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 12
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 3
+    spaces {
+      spaces {
+        id: "default-space"
+        profile: "Default"
+        name: "Default"
+        color_hex: "#3A6FF8"
+        icon_name: "phi:phi-icon-view-grid-add"
+        profile_available: true
+      }
+      spaces {
+        id: "space-2"
+        profile: "Profile 1"
+      }
+      default_space: "default-space"
+    }
+  }
+}

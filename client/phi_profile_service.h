@@ -15,6 +15,8 @@
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/values.h"
 #include "client/phi_ids.h"
+#include "client/phi_data_core_store.h"
+#include "client/phi_data_core_profile_work.h"
 #include "client/phi_settings_types.h"
 #include "client/phi_sync_status.h"
 #include "client/phi_window_registry.h"
@@ -76,6 +78,10 @@ class PhiProfileService {
   class Host {
    public:
     virtual ~Host() = default;
+    // A bound core view owns this account even while loading/unavailable.
+    // Never fall through to the framework/legacy writer in that state.
+    virtual const data_core::BrowserStore* CoreProfileStore() const { return nullptr; }
+    virtual data_core::ProfileWork* CoreProfileWork() { return nullptr; }
     // Answers a verb waiting on a deferred reply (the dispatcher's slot).
     virtual void CompleteProfileReply(int reply_id, std::string json) = 0;
     // Then::kFillForm — the create-Space form's profile picker selects it.
@@ -176,6 +182,9 @@ class PhiProfileService {
   void CreateProfileNamed(const std::string& name);
   bool RenameProfileById(const std::string& profile_id,
                          const std::string& name);
+  // Core callers wait for this reply; bool synchronous API only admits work.
+  void RenameProfileWithReply(const std::string& profile_id,
+                             const std::string& name, int reply_id);
   bool DeleteProfileById(const std::string& profile_id);
 
   // --- Per-profile settings ------------------------------------------------
@@ -216,6 +225,9 @@ class PhiProfileService {
   RAW_PTR_EXCLUSION phi_framework::PhiFramework& framework_;
   RAW_PTR_EXCLUSION Host& host_;
   std::deque<PendingProfile> pending_;
+  std::shared_ptr<int> alive_ = std::make_shared<int>(0);
+  void CompleteCreation(PendingProfile request, const std::string& id);
+  void FailCreation(const PendingProfile& request);
 };
 
 }  // namespace phi_client

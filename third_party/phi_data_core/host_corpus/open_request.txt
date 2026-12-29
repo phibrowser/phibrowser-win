@@ -1,0 +1,6 @@
+# message: phi.host.v1.OpenRequest
+backend_identity: "https://sync.example"
+account_storage_id: "caf\303\251-account"
+control_directory: "/private/accounts/caf\303\251"
+data_file: "data.sqlite"
+no_legacy_source: true

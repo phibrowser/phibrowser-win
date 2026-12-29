@@ -1,0 +1,87 @@
+$ErrorActionPreference='Stop'
+try{
+
+$e='REMOTE'
+if($e -notmatch '^C:\\phi-cu-core-integration-[a-zA-Z0-9_-]+\\shipping-rollback-TAG$' -or
+   (Get-Content C:\phi-agent-lock.txt -Raw).Trim() -ne 'shipping-rollback-TAG'){throw 'scope'}
+$r=$env:LOCALAPPDATA+'\PhiSyntheticTAG'
+if(Test-Path $r){throw 'occupied'}
+New-Item -ItemType Directory $r|Out-Null
+$env:TEMP=$r;$env:TMP=$r
+
+ Expand-Archive ($e+'\fixture.zip') ($r+'\live')
+ Add-Type -AssemblyName System.Security
+ $plain=[Text.Encoding]::UTF8.GetBytes('{"refreshToken":"","reauthRequired":true,"user":{"sub":"synthetic|user","name":"Synthetic native core"}}')
+ [IO.File]::WriteAllBytes(($r+'\live\PhiAuth.dat'),[Security.Cryptography.ProtectedData]::Protect($plain,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))
+
+ & ($e+'\recovery.exe') $r recovery |Out-Null
+ if($LASTEXITCODE -ne 0){throw 'host failed'}
+
+if(Get-CimInstance Win32_Process|Where-Object {$_.ExecutablePath -like ($r+'\*')}){throw 'active fixture'}
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$env:PHI_SYNC_BASE_URL='http://127.0.0.1:18089'
+$env:PHI_ACCOUNT_BASE_URL='http://127.0.0.1:9'
+$env:PHI_ACCESS_TOKEN=$null
+$p=Start-Process ($e+'\app\Phi.exe') -ArgumentList @("--user-data-dir=$r\live","--no-first-run","--disable-background-networking") -PassThru
+try{
+ $handle=$p.Handle
+ $desktop=[Windows.Automation.AutomationElement]::RootElement
+ $condition=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty,[int]$p.Id)
+ $end=(Get-Date).AddSeconds(45)
+ do{
+  Start-Sleep -Milliseconds 400
+  $dialog=$desktop.FindFirst([Windows.Automation.TreeScope]::Children,$condition)
+ }while(!$dialog -and !$p.HasExited -and (Get-Date) -lt $end)
+ if(!$dialog -or $dialog.Current.Name -ne 'Phi Browser recovery'){throw 'dialog missing'}
+ Start-Sleep 1;$children=$dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+ $body=($children|ForEach-Object {$_.Current.Name}) -join ' '
+ if(!$body.Contains('Create a separate offline')){throw 'no recovery offer'}
+ $yes=@($children|Where-Object {$_.Current.AutomationId -eq '6'})
+ if($yes.Count -ne 1){throw 'no Yes button'}
+ Add-Type -Namespace Fixture -Name Native -MemberDefinition "[System.Runtime.InteropServices.DllImport(`"user32.dll`")] public static extern bool PostMessageW(System.IntPtr hwnd, uint msg, System.IntPtr wp, System.IntPtr lp);"
+ if($yes[0].Current.ProcessId -ne $p.Id -or !$yes[0].Current.NativeWindowHandle){throw 'wrong process'}
+ if(![Fixture.Native]::PostMessageW([IntPtr]$yes[0].Current.NativeWindowHandle,245,[IntPtr]::Zero,[IntPtr]::Zero)){throw 'invoke failed'}
+ $end=(Get-Date).AddSeconds(40)
+ do{
+  Start-Sleep -Milliseconds 400
+  $dialog=$desktop.FindFirst([Windows.Automation.TreeScope]::Children,$condition)
+  if($dialog -and $dialog.Current.Name -eq 'Phi Browser recovery'){
+   $children=$dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+   $body=($children|ForEach-Object {$_.Current.Name}) -join ' '
+   if($body.Contains('could not finish safely')){throw 'recovery refused'}
+  }
+ }while(!$body.Contains('Offline pre-upgrade snapshot ready') -and (Get-Date) -lt $end)
+ $ok=$body.Contains('Offline pre-upgrade snapshot ready') -and $body.Contains('Later edits remain')
+ $dirs=@(Get-ChildItem $r -Directory -Filter 'live.recovery-*-previous')
+ if($dirs.Count -ne 1){throw 'missing recovery output'}
+ $prefix=$dirs[0].FullName -replace '-previous$',''
+
+ $buttons=@($children|Where-Object {$_.Current.Name -in 'OK','确定'})
+ if($buttons.Count -ne 1){throw ('button count '+$buttons.Count)}
+ $p.Refresh();if($p.MainWindowHandle.ToInt64() -ne $dialog.Current.NativeWindowHandle -or !$p.CloseMainWindow()){throw "close refused"}
+ if(!$p.WaitForExit(10000)){throw 'exit timeout'}
+ if(!$ok){throw 'unexpected dialog'};$exit=$p.ExitCode;if($exit -ne 1306){throw 'wrong blocked exit'}
+}finally{if(!$p.HasExited){Stop-Process -Id $p.Id}}
+
+$offline="$prefix-previous\offline"
+$dir="$offline\Phi\users\synthetic_user"
+if(!(Test-Path "$prefix-previous.data-core-rejoin") -or !(Test-Path "$prefix-current\backup.seal")){throw 'hold or backup'}
+if(!(Get-Content "$dir\sync\marker.json" -Raw|ConvertFrom-Json).requiresReconfiguration){throw 'no latch'}
+if(Test-Path "$dir\sync\device_key.dat"){throw 'device key retained'}
+if((Get-FileHash "$dir\localDB\LocalStore.sqlite").Hash -ne (Get-FileHash "$prefix-previous\payload\Phi\users\synthetic_user\localDB\LocalStore.sqlite").Hash){throw 'local store changed'}
+$app='OLDAPP'
+if($app -notmatch '^C:\\phi-cu-general-rejoin-legacy[a-z0-9]+\\app$' -or
+   (Get-FileHash "$app\Phi.exe").Hash -ne '377dc37a203b7fc67b8097a95f55566882c831996dbd717792f25d6ebaac39ed'){throw 'unexpected exe'}
+if((Get-FileHash "$app\phi_client.dll").Hash -ne 'e1049bdff39466b06ce66beec065606ec6fe963790bb6e41dc3900e1e438afdf'){throw 'unexpected old version'}
+$p=Start-Process "$app\Phi.exe" -ArgumentList @("--user-data-dir=$offline","--no-first-run","--disable-background-networking","--disable-component-update") -PassThru
+try{
+ Start-Sleep -Seconds 9
+ $p.Refresh()
+ if($p.HasExited -or !$p.Responding -or !$p.MainWindowHandle){throw 'old browser unavailable'}
+ try{$db=[IO.File]::Open("$dir\localDB\LocalStore.sqlite","Open","Read","None");$db.Dispose();throw 'did not mount'}catch [IO.IOException]{}
+ if(!$p.CloseMainWindow() -or !$p.WaitForExit(15000) -or $p.ExitCode -ne 0){throw 'old release exit'}
+ if(!(Get-Content "$dir\sync\marker.json" -Raw|ConvertFrom-Json).requiresReconfiguration){throw 'lost latch'}
+}finally{if(!$p.HasExited){Stop-Process -Id $p.Id}}
+$report="PASS official 0.13.0.41 opened snapshot, limited UI exit=$exit hold=$(Test-Path ($prefix+'-previous.data-core-rejoin'))"
+}catch{$report='FAIL '+$_.Exception.Message}
+[IO.File]::WriteAllText('REMOTE\reportTAG.txt',$report)

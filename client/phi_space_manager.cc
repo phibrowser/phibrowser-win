@@ -2,6 +2,9 @@
 // Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
 #include "client/phi_space_manager.h"
+#include "client/phi_data_core_ui_session.h"
+#include "base/rand_util.h"
+#include "base/json/json_reader.h"
 
 #include "client/phi_account_storage.h"
 #include "client/phi_agent_spaces.h"
@@ -133,6 +136,7 @@ void PhiSpaceManager::RemoveObserver(Observer* observer) {
 }
 
 void PhiSpaceManager::Load() {
+  if(CoreRouted())return;
   model_ = model::PhiSpacesModel();
   if (!store_.is_open()) {
     return;  // The built-in default Space stands in; nothing is saved.
@@ -181,6 +185,7 @@ void PhiSpaceManager::Load() {
 }
 
 void PhiSpaceManager::ReloadUrlRulesFromStore() {
+  if(CoreRouted())return;
   model_.url_rules.clear();
   for (const store::UrlRule& row : store_.UrlRules()) {
     model::UrlRule rule;
@@ -194,6 +199,7 @@ void PhiSpaceManager::ReloadUrlRulesFromStore() {
 }
 
 void PhiSpaceManager::Save() {
+  if(CoreRouted())return;
   if (!store_.is_open()) {
     return;
   }
@@ -346,6 +352,7 @@ void PhiSpaceManager::Save() {
 }
 
 std::vector<PhiThemePalette> PhiSpaceManager::SavedThemePalettes() const {
+  if(CoreRouted())return {};
   std::vector<PhiThemePalette> out;
   const base::DictValue* record =
       defaults_.GetDict(kDefaultsSavedThemePalettes);
@@ -365,6 +372,7 @@ std::vector<PhiThemePalette> PhiSpaceManager::SavedThemePalettes() const {
 
 void PhiSpaceManager::SetSavedThemePalettes(
     const std::vector<PhiThemePalette>& palettes) {
+  if(CoreRouted())return;
   base::ListValue list;
   for (const PhiThemePalette& palette : palettes) {
     list.Append(PaletteToDict(palette));
@@ -375,6 +383,7 @@ void PhiSpaceManager::SetSavedThemePalettes(
 }
 
 void PhiSpaceManager::RetreatFromMissingSpaces() {
+  if(CoreRouted() && !host_.CoreSpaces()->Spaces())return;
   const std::string retreat = DefaultSpaceId();
   // Over a copy: a retreat can close a slot (its last browser going).
   const std::vector<PhiShellWindow*> controllers = registry_.Controllers();
@@ -417,8 +426,61 @@ void PhiSpaceManager::RetreatFromMissingSpaces() {
 
 // --- Reads --------------------------------------------------------------------
 
+bool PhiSpaceManager::CoreRouted() const {
+  auto* core=host_.CoreSpaces();
+  return core && core->store().route()!=data_core::BrowserStore::Route::kLegacy;
+}
+const model::PhiSpacesModel& PhiSpaceManager::model() const {
+  if(!CoreRouted())return model_;
+  auto display=host_.CoreSpaces()->store().display_snapshot();
+  auto view=display ? display->spaces : nullptr;
+  model::PhiSpacesModel projected;
+  projected.spaces.clear();projected.default_space_id.clear();
+  if(view){
+    projected.default_space_id=view->default_space;
+    for(const auto& row:view->spaces){
+      model::Space space{row.id,row.name,row.profile,row.icon_name};
+      space.color_hex=row.color_hex;space.theme_id=row.theme;
+      if(row.appearance){
+        const auto& a=*row.appearance;
+        if(a.pure_theme_slider && std::isfinite(*a.pure_theme_slider))
+          space.saturation=static_cast<int>(std::clamp(*a.pure_theme_slider,0.0,100.0));
+        if(a.palette){
+          const auto& p=*a.palette;
+          if(p.mac_json){
+            auto parsed=base::JSONReader::Read(*p.mac_json,base::JSON_PARSE_RFC);
+            if(parsed && parsed->is_dict())space.palette=PaletteFromDict(parsed->GetDict());
+          }else{
+            std::optional<PhiThemePalette::Harmony> harmony;
+            switch(p.harmony){
+              case data_core::host::PaletteHarmony::kSingle:harmony=PhiThemePalette::Harmony::kSingle;break;
+              case data_core::host::PaletteHarmony::kAnalogous:harmony=PhiThemePalette::Harmony::kAnalogous;break;
+              case data_core::host::PaletteHarmony::kComplementary:harmony=PhiThemePalette::Harmony::kComplementary;break;
+              case data_core::host::PaletteHarmony::kSplitComplementary:harmony=PhiThemePalette::Harmony::kSplitComplementary;break;
+              default:break;
+            }
+            if(harmony)space.palette=PhiThemePalette::Make(p.hue,p.saturation,p.brightness,*harmony);
+          }
+        }
+      }
+      projected.spaces.push_back(std::move(space));
+    }
+  }
+  // Do not invalidate Find() pointers on a repeated read of the same view.
+  // The immutable view identity changes only when core republishes this family.
+  if(!core_view_initialized_ || core_view_identity_!=view.get()){
+    core_view_initialized_=true;
+    core_projection_=std::move(projected);core_view_identity_=view.get();
+    core_view_owner_=view;
+  }
+  return core_projection_;
+}
+namespace {
+std::string SpaceOperation(){std::string id(16,'\0');base::RandBytes(id.data(),id.size());return id;}
+}
+
 const model::Space* PhiSpaceManager::Find(const std::string& id) const {
-  if (const model::Space* stored = FindSpaceIn(model_.spaces, id)) {
+  if (const model::Space* stored = FindSpaceIn(spaces(), id)) {
     return stored;
   }
   for (const IncognitoEntry& entry : incognito_) {
@@ -431,7 +493,7 @@ const model::Space* PhiSpaceManager::Find(const std::string& id) const {
 
 std::vector<PhiSpaceView> PhiSpaceManager::Spaces() const {
   std::vector<PhiSpaceView> out;
-  out.reserve(model_.spaces.size() + incognito_.size());
+  out.reserve(spaces().size() + incognito_.size());
   const auto add = [&](const model::Space& space) {
     PhiSpaceView view;
     view.id = space.id;
@@ -442,7 +504,7 @@ std::vector<PhiSpaceView> PhiSpaceManager::Spaces() const {
     view.incognito = model::IsIncognitoSpaceId(space.id);
     out.push_back(std::move(view));
   };
-  for (const model::Space& space : model_.spaces) {
+  for (const model::Space& space : spaces()) {
     add(space);
   }
   // After the user Spaces, before the agent pips (the Mac's order).
@@ -454,8 +516,8 @@ std::vector<PhiSpaceView> PhiSpaceManager::Spaces() const {
 
 std::vector<PhiSpaceSummary> PhiSpaceManager::Summaries() const {
   std::vector<PhiSpaceSummary> out;
-  out.reserve(model_.spaces.size());
-  for (const model::Space& space : model_.spaces) {
+  out.reserve(spaces().size());
+  for (const model::Space& space : spaces()) {
     out.push_back({space.id, space.name, PhiIconDisplayText(space.icon),
                    space.profile_id, space.theme_id,
                    SpaceSaturation(space.id)});
@@ -465,11 +527,12 @@ std::vector<PhiSpaceSummary> PhiSpaceManager::Summaries() const {
 }
 
 std::string PhiSpaceManager::DefaultSpaceId() const {
-  return DefaultSpaceIdOf(model_.spaces, model_.default_space_id);
+  if(CoreRouted())return model().default_space_id;
+  return DefaultSpaceIdOf(spaces(), model().default_space_id);
 }
 
 bool PhiSpaceManager::CanDeleteSpace(const std::string& space_id) const {
-  return CanDeleteSpaceIn(model_.spaces, space_id);
+  return CanDeleteSpaceIn(spaces(), space_id);
 }
 
 std::string PhiSpaceManager::KioskTargetSpaceId() const {
@@ -511,6 +574,7 @@ std::optional<PhiThemePalette> PhiSpaceManager::SpacePalette(
 
 bool PhiSpaceManager::RenameSpace(const std::string& space_id,
                                   const std::string& name) {
+  if(CoreRouted())return host_.CoreSpaces()->RenameSpace(SpaceOperation(),space_id,name,[](auto){});
   if (name.empty()) {
     return false;
   }
@@ -527,6 +591,8 @@ bool PhiSpaceManager::RenameSpace(const std::string& space_id,
 }
 
 bool PhiSpaceManager::DeleteSpace(const std::string& space_id) {
+  // Retirement/window effects and undo must be coordinated before enabling delete.
+  if(CoreRouted())return false;
   // Only the LAST Space is undeletable (the Mac's last-Space rule); the
   // default Space itself may go, handing its role on below.
   if (!CanDeleteSpace(space_id)) {
@@ -554,6 +620,7 @@ bool PhiSpaceManager::DeleteSpace(const std::string& space_id) {
 
 void PhiSpaceManager::ReorderSpace(const std::string& space_id,
                                    int new_index) {
+  if(CoreRouted()){host_.CoreSpaces()->ReorderSpace(SpaceOperation(),space_id,new_index,[](auto){});return;}
   auto it = std::find_if(
       model_.spaces.begin(), model_.spaces.end(),
       [&](const model::Space& s) { return s.id == space_id; });
@@ -582,6 +649,10 @@ void PhiSpaceManager::SetSpaceIcon(const std::string& space_id,
       return;
     }
   }
+  if(CoreRouted()){
+    data_core::host::EditSpace edit;edit.space=space_id;edit.icon_name=icon;
+    host_.CoreSpaces()->EditSpace(SpaceOperation(),std::move(edit),[](auto){});return;
+  }
   for (model::Space& space : model_.spaces) {
     if (space.id != space_id) {
       continue;
@@ -595,6 +666,11 @@ void PhiSpaceManager::SetSpaceIcon(const std::string& space_id,
 
 void PhiSpaceManager::SetSpaceTheme(const std::string& space_id,
                                     const std::string& theme_id) {
+  if(CoreRouted()){
+    data_core::host::SetSpaceTheme edit;edit.space=space_id;
+    if(!theme_id.empty())edit.pinned=data_core::host::PinnedTheme{PhiThemeById(theme_id).id,PhiThemeOverlayHex(theme_id)};
+    host_.CoreSpaces()->SetSpaceTheme(SpaceOperation(),std::move(edit),[](auto){});return;
+  }
   for (model::Space& space : model_.spaces) {
     if (space.id != space_id) {
       continue;
@@ -614,6 +690,18 @@ void PhiSpaceManager::SetSpaceTheme(const std::string& space_id,
 
 void PhiSpaceManager::SetSpaceSaturation(const std::string& space_id,
                                          int value) {
+  if(CoreRouted()){
+    if(auto palette=SpacePalette(space_id)){
+      SetSpacePalette(space_id,palette->SettingRadialPosition(std::clamp(value,0,100)/100.0));
+    }else if(value>=0){
+      data_core::host::SetSpacePresentation edit;edit.space=space_id;
+      edit.value.emplace<data_core::host::SetSpacePresentation::kPureThemeSlider>(std::min(100,value));
+      host_.CoreSpaces()->SetSpacePresentation(SpaceOperation(),std::move(edit),[](auto){});
+    }
+    // The current ABI has no scalar-clear operation. Never convert inherit
+    // (-1) to a pinned value or write it through legacy preferences.
+    return;
+  }
   for (model::Space& space : model_.spaces) {
     if (space.id != space_id) {
       continue;
@@ -637,6 +725,7 @@ void PhiSpaceManager::SetSpaceSaturation(const std::string& space_id,
 void PhiSpaceManager::PinSpaceTheme(const std::string& space_id,
                                     const std::string& theme_id,
                                     int saturation) {
+  if(CoreRouted())return;
   for (model::Space& space : model_.spaces) {
     if (space.id == space_id) {
       space.theme_id = PhiThemeById(theme_id).id;
@@ -650,8 +739,28 @@ void PhiSpaceManager::PinSpaceTheme(const std::string& space_id,
   Notify(SpacesChange::kTheme);
 }
 
+bool PhiSpaceManager::BuildCorePalette(const PhiThemePalette& palette,data_core::host::SetSpacePresentation* result){
+  data_core::host::ThemePalette value;value.hue=palette.hue;value.saturation=palette.saturation;value.brightness=palette.brightness;
+  switch(palette.harmony){
+    case PhiThemePalette::Harmony::kSingle:value.harmony=data_core::host::PaletteHarmony::kSingle;break;
+    case PhiThemePalette::Harmony::kAnalogous:
+    case PhiThemePalette::Harmony::kAnalogousThree:value.harmony=data_core::host::PaletteHarmony::kAnalogous;break;
+    case PhiThemePalette::Harmony::kComplementary:value.harmony=data_core::host::PaletteHarmony::kComplementary;break;
+    case PhiThemePalette::Harmony::kSplitComplementary:value.harmony=data_core::host::PaletteHarmony::kSplitComplementary;break;
+  }
+  std::string json;if(!base::JSONWriter::Write(PaletteToDict(palette),&json))return false;
+  value.mac_json=std::move(json); // Includes the exact Windows harmony, opacity and noise.
+  result->value=std::move(value);
+  return true;
+}
+
 void PhiSpaceManager::SetSpacePalette(const std::string& space_id,
                                       const PhiThemePalette& palette) {
+  if(CoreRouted()){
+    data_core::host::SetSpacePresentation edit;edit.space=space_id;
+    if(!BuildCorePalette(palette,&edit))return;
+    host_.CoreSpaces()->SetSpacePresentation(SpaceOperation(),std::move(edit),[](auto){});return;
+  }
   for (model::Space& space : model_.spaces) {
     if (space.id != space_id) {
       continue;
@@ -670,6 +779,7 @@ void PhiSpaceManager::SetSpacePalette(const std::string& space_id,
 
 void PhiSpaceManager::PreviewSpacePalette(const std::string& space_id,
                                           const PhiThemePalette& palette) {
+  if(CoreRouted())return;
   const model::Space* space = FindSpaceIn(model_.spaces, space_id);
   if (!space) {
     return;
@@ -691,6 +801,7 @@ void PhiSpaceManager::PreviewSpacePalette(const std::string& space_id,
 
 bool PhiSpaceManager::SetSpaceProfile(const std::string& space_id,
                                       const std::string& profile_id) {
+  if(CoreRouted())return false;
   if (space_id.empty() || profile_id.empty()) {
     return false;
   }
@@ -858,7 +969,7 @@ void PhiSpaceManager::RebuildSpacePalettes() {
   // the theme or appearance (the Mac's Theme.incognito, forced dark).
   incognito_palette_ = std::make_unique<PhiPalette>(
       PhiResolvePalette(PhiThemeById("pure"), PhiAppearance::kDark));
-  for (const model::Space& space : model_.spaces) {
+  for (const model::Space& space : spaces()) {
     COLORREF accent = 0;
     // The Mac's default colorHex is what every Space nobody coloured
     // carries (the store never holds an empty one), so it means "no
@@ -960,6 +1071,7 @@ void PhiSpaceManager::PushSpaceMenuNow() {
 }
 
 void PhiSpaceManager::MarkDirty() {
+  if(CoreRouted())return;
   if (dirty_) {
     dirty_();
   }
@@ -1044,6 +1156,7 @@ std::optional<double> OpacityIn(const base::DictValue* entry,
 }  // namespace
 
 std::vector<PhiSpaceManager::SyncRow> PhiSpaceManager::SyncRows() const {
+  if(CoreRouted())return {};
   std::vector<SyncRow> rows;
   if (!store_.is_open()) {
     return rows;
@@ -1080,6 +1193,7 @@ std::vector<PhiSpaceManager::SyncRow> PhiSpaceManager::SyncRows() const {
 }
 
 bool PhiSpaceManager::SyncCreate(const SyncRow& row) {
+  if(CoreRouted())return false;
   if (!store_.is_open() || row.id.empty() || row.profile_id.empty() ||
       Has(row.id) || PhiIsAgentSpaceId(row.id)) {
     return false;
@@ -1114,6 +1228,7 @@ bool PhiSpaceManager::SyncUpdate(const std::string& space_id,
                                  const std::optional<std::string>& color_hex,
                                  const std::optional<std::string>& icon,
                                  std::optional<int64_t> created_ms) {
+  if(CoreRouted())return false;
   model::Space* space = nullptr;
   for (model::Space& candidate : model_.spaces) {
     if (candidate.id == space_id) {
@@ -1149,6 +1264,7 @@ bool PhiSpaceManager::SyncUpdate(const std::string& space_id,
 
 bool PhiSpaceManager::SyncRebind(const std::string& space_id,
                                  const std::string& profile_id) {
+  if(CoreRouted())return false;
   const model::Space* space = Find(space_id);
   if (!space) {
     return false;
@@ -1174,6 +1290,7 @@ bool PhiSpaceManager::SyncThemeState(const std::string& space_id,
                                      const std::optional<std::string>& theme_id,
                                      std::optional<double> opacity_light,
                                      std::optional<double> opacity_dark) {
+  if(CoreRouted())return false;
   model::Space* space = nullptr;
   for (model::Space& candidate : model_.spaces) {
     if (candidate.id == space_id) {
@@ -1217,6 +1334,7 @@ bool PhiSpaceManager::SyncThemeState(const std::string& space_id,
 }
 
 bool PhiSpaceManager::SyncOrder(const std::vector<std::string>& ordered) {
+  if(CoreRouted())return false;
   std::vector<model::Space> spaces;
   for (const std::string& id : ordered) {
     if (const model::Space* space = Find(id)) {
@@ -1237,6 +1355,7 @@ bool PhiSpaceManager::SyncOrder(const std::vector<std::string>& ordered) {
 }
 
 bool PhiSpaceManager::SyncHide(const std::string& space_id) {
+  if(CoreRouted())return false;
   if (hidden_ids_.count(space_id)) {
     return true;
   }
@@ -1254,6 +1373,7 @@ bool PhiSpaceManager::SyncHide(const std::string& space_id) {
 }
 
 bool PhiSpaceManager::SyncPurge(const std::string& space_id) {
+  if(CoreRouted())return false;
   if (!store_.is_open()) {
     return false;
   }
@@ -1280,6 +1400,7 @@ bool PhiSpaceManager::SyncPurge(const std::string& space_id) {
 }
 
 void PhiSpaceManager::ApplyAccountDefaultSpace(const std::string& space_id) {
+  if(CoreRouted())return;
   if (!Find(space_id) || model_.default_space_id == space_id) {
     return;
   }
@@ -1290,6 +1411,7 @@ void PhiSpaceManager::ApplyAccountDefaultSpace(const std::string& space_id) {
 }
 
 void PhiSpaceManager::SetSyncHiddenSpaces(const std::set<std::string>& ids) {
+  if(CoreRouted())return;
   if (ids == hidden_ids_) {
     return;
   }

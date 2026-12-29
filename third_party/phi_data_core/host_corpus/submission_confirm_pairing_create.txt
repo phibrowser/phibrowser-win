@@ -1,0 +1,9 @@
+# message: phi.host.v1.Submission
+confirm_pairing {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  choices {
+    create: "8d6f3c1e-52b7-4f0a-9a3e-0c1d2e3f4a5b"
+    create: "legacy-profile"
+    new_profile_name: "Profil"
+  }
+}

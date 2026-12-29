@@ -1,0 +1,21 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 25
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 10
+    pins {
+      scope: PIN_SCOPE_PROFILE
+      pins {
+        id: "pin-1"
+        owner {
+          profile: "Default"
+        }
+        title: "A"
+        url: "https://a.test"
+        image_primary: true
+        revision: 10
+      }
+    }
+  }
+}

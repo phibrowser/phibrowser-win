@@ -1,0 +1,9 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 146
+  setup_state {
+    stage: SETUP_STAGE_JOINED
+    busy: true
+    review_waits: true
+  }
+}

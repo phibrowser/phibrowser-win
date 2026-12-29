@@ -1,0 +1,57 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 101
+  pairing_review {
+    state: PAIRING_REVIEW_STATE_CHOICES_REQUIRED
+    view {
+      profiles {
+        id: "Default"
+        name: "Person 1"
+        is_default: true
+        account_profile: "8d6f3c1e-52b7-4f0a-9a3e-0c1d2e3f4a5b"
+        fixed: true
+      }
+      profiles {
+        id: "Profile 1"
+        name: "B\303\274ro"
+        register_new {
+        }
+      }
+      account_profiles {
+        id: "8d6f3c1e-52b7-4f0a-9a3e-0c1d2e3f4a5b"
+        name: "Home"
+        is_default: true
+      }
+      account_profiles {
+        id: "legacy-profile"
+        name: ""
+        is_default: false
+      }
+      spaces {
+        id: "33AFBE0E-0176-8D78-A9A0-DBA0DD24ADE2"
+        profile: "Profile 1"
+        name: "Work"
+        color_hex: "#3A6FF8"
+        icon_name: "phi:phi-icon-view-grid-add"
+      }
+      account_spaces {
+        id: "f2a1b0c9-d8e7-4f65-a4b3-c2d1e0f9a8b7"
+        profile: "8d6f3c1e-52b7-4f0a-9a3e-0c1d2e3f4a5b"
+        profile_name: "Home"
+        name: "Personal"
+        color_hex: "#FF8800"
+        icon_name: "phi:phi-icon-home"
+        theme: "aurora"
+        overlay_opacity_light: 35
+        overlay_opacity_dark: -1
+      }
+      account_spaces {
+        id: "0b9c7a52-1d3e-4f60-8a71-92b3c4d5e6f7"
+        profile: "legacy-profile"
+        name: "Work"
+        color_hex: "#3A6FF8"
+        icon_name: "phi:phi-icon-view-grid-add"
+      }
+    }
+  }
+}

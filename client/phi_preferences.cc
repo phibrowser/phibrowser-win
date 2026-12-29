@@ -11,6 +11,7 @@
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
+#include "base/rand_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "client/phi_file_io.h"
 #include "client/phi_folio.h"
@@ -185,6 +186,77 @@ void PhiPreferences::RemoveObserver(Observer* observer) {
   std::erase(observers_, observer);
 }
 
+bool PhiPreferences::CoreRouted() const {
+  return core_ && core_->store().route()!=data_core::BrowserStore::Route::kLegacy;
+}
+void PhiPreferences::BindCore(data_core::UiSession* session) {
+  core_=session;
+  if(CoreRouted())CoreViewChanged();else ResolvePalette();
+}
+const model::PhiSettings& PhiPreferences::settings() const {
+  if(!CoreRouted())return settings_;
+  core_projection_=settings_;
+  core_projection_.layout_mode=core_values_.layout_mode;
+  core_projection_.suppress_close_incognito_space_warning=core_values_.suppress_close_incognito_space_warning;
+  core_projection_.auto_picture_in_picture_mode=core_values_.auto_picture_in_picture_mode;
+  core_projection_.selection_tint_enabled=core_values_.selection_tint_enabled;
+  core_projection_.always_show_bookmark_bar=core_values_.always_show_bookmark_bar;
+  core_projection_.bookmark_bar_on_new_tab=core_values_.bookmark_bar_on_new_tab;
+  core_projection_.theme_id=core_values_.theme_id;
+  core_projection_.appearance=core_values_.appearance;
+  core_projection_.new_tab_behavior=core_values_.new_tab_behavior;
+  core_projection_.always_show_full_url=core_values_.always_show_full_url;
+  core_projection_.new_tabs_at_top=core_values_.new_tabs_at_top;
+  return core_projection_;
+}
+bool PhiPreferences::RouteSetting(data_core::host::SettingKey key,
+    std::variant<std::monostate,bool,std::string,int64_t> value) {
+  if(!CoreRouted())return false;
+  data_core::host::EditSetting edit;edit.key=key;edit.value=std::move(value);
+  std::string operation(16,'\0');base::RandBytes(operation.data(),operation.size());
+  core_->EditSetting(std::move(operation),std::move(edit),[](auto){});
+  // Even stale/refused work must not fall through to the old writer.
+  return true;
+}
+void PhiPreferences::CoreViewChanged() {
+  if(!CoreRouted())return;
+  const auto before=core_values_;
+  auto snapshot=core_->store().snapshot();
+  if(!snapshot || snapshot->generation!=core_generation_ || snapshot->account!=core_account_){
+    core_values_=model::PhiSettings{};
+    core_generation_=snapshot ? snapshot->generation : 0;
+    core_account_=snapshot ? snapshot->account : std::string();
+  }
+  using K=data_core::host::SettingKey;
+  if(auto view=core_->Settings())for(const auto& row:view->settings){
+    const auto* boolean=std::get_if<bool>(&row.value);
+    const auto* text=std::get_if<std::string>(&row.value);
+    const auto* integer=std::get_if<int64_t>(&row.value);
+    switch(row.key){
+      case K::kOpenNewTabPageOnCmdT:if(boolean)core_values_.new_tab_behavior=*boolean ? model::NewTabBehavior::kNewTabPage : model::NewTabBehavior::kOmnibox;break;
+      case K::kAlwaysShowUrlPath:if(boolean)core_values_.always_show_full_url=*boolean;break;
+      case K::kAlwaysShowBookmarkBar:if(boolean)core_values_.always_show_bookmark_bar=*boolean;break;
+      case K::kShowBookmarkBarOnNewTabPage:if(boolean)core_values_.bookmark_bar_on_new_tab=*boolean;break;
+      case K::kSuppressCloseIncognitoSpaceWarning:if(boolean)core_values_.suppress_close_incognito_space_warning=*boolean;break;
+      case K::kSelectionTint:if(boolean)core_values_.selection_tint_enabled=*boolean;break;
+      case K::kNewTabsAtTop:if(boolean)core_values_.new_tabs_at_top=*boolean;break;
+      case K::kLayoutMode:if(text)PhiLayoutModeFromName(*text,&core_values_.layout_mode);break;
+      case K::kAutoPictureInPictureMode:if(text && (*text=="off" || *text=="normal" || *text=="parked"))core_values_.auto_picture_in_picture_mode=*text;break;
+      case K::kAppearance:if(integer && *integer>=0 && *integer<=2)core_values_.appearance=static_cast<model::Appearance>(*integer);break;
+      case K::kTheme:if(text){auto id=*text=="default" ? std::string("pure") : *text;if(PhiThemeById(id).id==id)core_values_.theme_id=id;}break;
+      default:break; // Unknown or unsupported values keep the last shown value.
+    }
+  }
+  ResolvePalette();
+  if(before.layout_mode!=core_values_.layout_mode)Notify(PreferenceChange::kLayoutMode);
+  if(before.suppress_close_incognito_space_warning!=core_values_.suppress_close_incognito_space_warning || before.auto_picture_in_picture_mode!=core_values_.auto_picture_in_picture_mode || before.selection_tint_enabled!=core_values_.selection_tint_enabled)Notify(PreferenceChange::kSyncedMisc);
+  if(before.always_show_bookmark_bar!=core_values_.always_show_bookmark_bar || before.bookmark_bar_on_new_tab!=core_values_.bookmark_bar_on_new_tab)Notify(PreferenceChange::kBookmarkBar);
+  if(before.theme_id!=core_values_.theme_id || before.appearance!=core_values_.appearance)Notify(PreferenceChange::kTheme);
+  if(before.new_tab_behavior!=core_values_.new_tab_behavior)Notify(PreferenceChange::kNewTab);
+  if(before.always_show_full_url!=core_values_.always_show_full_url)Notify(PreferenceChange::kFullUrl);
+  if(before.new_tabs_at_top!=core_values_.new_tabs_at_top)Notify(PreferenceChange::kNewTabsAtTop);
+}
+
 void PhiPreferences::Load(const std::wstring& user_data_dir) {
   user_data_dir_ = user_data_dir;
   store_.Init(user_data_dir);
@@ -286,14 +358,15 @@ void PhiPreferences::SaveShortcuts() const {
 // --- ChromePrefsHost --------------------------------------------------------
 
 PhiLayoutMode PhiPreferences::LayoutMode() const {
-  return settings_.layout_mode;
+  return settings().layout_mode;
 }
 
 bool PhiPreferences::SuppressCloseIncognitoSpaceWarning() const {
-  return settings_.suppress_close_incognito_space_warning;
+  return settings().suppress_close_incognito_space_warning;
 }
 
 void PhiPreferences::SetSuppressCloseIncognitoSpaceWarning(bool suppress) {
+  if (RouteSetting(data_core::host::SettingKey::kSuppressCloseIncognitoSpaceWarning, suppress)) return;
   if (settings_.suppress_close_incognito_space_warning == suppress) {
     return;
   }
@@ -311,6 +384,7 @@ void PhiPreferences::SetSuppressBrowserFullscreenExitHint(bool suppress) {
 }
 
 void PhiPreferences::SetAutoPictureInPictureMode(const std::string& mode) {
+  if (RouteSetting(data_core::host::SettingKey::kAutoPictureInPictureMode, mode)) return;
   if ((mode != "off" && mode != "normal" && mode != "parked") ||
       settings_.auto_picture_in_picture_mode == mode) {
     return;
@@ -335,6 +409,7 @@ void PhiPreferences::SetMiniPlayer(bool enabled, const std::string& mode) {
 }
 
 void PhiPreferences::SetSelectionTintEnabled(bool enabled) {
+  if (RouteSetting(data_core::host::SettingKey::kSelectionTint, enabled)) return;
   if (settings_.selection_tint_enabled == enabled) {
     return;
   }
@@ -344,6 +419,7 @@ void PhiPreferences::SetSelectionTintEnabled(bool enabled) {
 }
 
 void PhiPreferences::RequestLayoutMode(PhiLayoutMode mode) {
+  if (RouteSetting(data_core::host::SettingKey::kLayoutMode, std::string(PhiLayoutModeName(mode)))) return;
   if (settings_.layout_mode == mode) {
     return;
   }
@@ -404,7 +480,7 @@ bool PhiPreferences::GroupTabsOpenedFromLinks() const {
 }
 
 bool PhiPreferences::NewTabsAtTop() const {
-  return settings_.new_tabs_at_top;
+  return settings().new_tabs_at_top;
 }
 
 bool PhiPreferences::DirectionalTabClosing() const {
@@ -436,7 +512,7 @@ bool PhiPreferences::MicaMaterial() const {
 }
 
 bool PhiPreferences::NewTabOpensOmnibox() const {
-  return settings_.new_tab_behavior == model::NewTabBehavior::kOmnibox;
+  return settings().new_tab_behavior == model::NewTabBehavior::kOmnibox;
 }
 
 int PhiPreferences::SidebarWidth() const {
@@ -552,10 +628,11 @@ const PhiPalette& PhiPreferences::Palette() const {
 }
 
 bool PhiPreferences::AlwaysShowBookmarkBar() const {
-  return settings_.always_show_bookmark_bar;
+  return settings().always_show_bookmark_bar;
 }
 
 void PhiPreferences::SetAlwaysShowBookmarkBar(bool enabled) {
+  if (RouteSetting(data_core::host::SettingKey::kAlwaysShowBookmarkBar, enabled)) return;
   if (enabled == settings_.always_show_bookmark_bar) {
     return;
   }
@@ -565,10 +642,11 @@ void PhiPreferences::SetAlwaysShowBookmarkBar(bool enabled) {
 }
 
 bool PhiPreferences::BookmarkBarOnNewTab() const {
-  return settings_.bookmark_bar_on_new_tab;
+  return settings().bookmark_bar_on_new_tab;
 }
 
 void PhiPreferences::SetBookmarkBarOnNewTab(bool enabled) {
+  if (RouteSetting(data_core::host::SettingKey::kShowBookmarkBarOnNewTabPage, enabled)) return;
   if (enabled == settings_.bookmark_bar_on_new_tab) {
     return;
   }
@@ -578,13 +656,13 @@ void PhiPreferences::SetBookmarkBarOnNewTab(bool enabled) {
 }
 
 std::string PhiPreferences::ThemeId() const {
-  return settings_.theme_id;
+  return settings().theme_id;
 }
 
 PhiAppearance PhiPreferences::Appearance() const {
   // Same enumerators in the same order (phi_app_model.h): the model's twin
   // exists only to keep that header off windows.h.
-  return static_cast<PhiAppearance>(settings_.appearance);
+  return static_cast<PhiAppearance>(settings().appearance);
 }
 
 int PhiPreferences::Saturation() const {
@@ -594,6 +672,7 @@ int PhiPreferences::Saturation() const {
 // --- Theme ------------------------------------------------------------------
 
 void PhiPreferences::SetThemeId(const std::string& id) {
+  if (RouteSetting(data_core::host::SettingKey::kTheme, id=="pure" ? std::string("default") : id)) return;
   const std::string normalised = PhiThemeById(id).id;
   if (normalised == settings_.theme_id) {
     return;
@@ -609,6 +688,7 @@ void PhiPreferences::RequestAppearance(PhiAppearance appearance) {
 }
 
 void PhiPreferences::SetAppearance(PhiAppearance appearance) {
+  if (RouteSetting(data_core::host::SettingKey::kAppearance, int64_t(appearance))) return;
   if (appearance == Appearance()) {
     return;
   }
@@ -630,13 +710,14 @@ void PhiPreferences::SetSaturation(int value) {
 }
 
 void PhiPreferences::ResolvePalette() {
-  palette_ = PhiResolvePalette(PhiThemeById(settings_.theme_id), Appearance(),
+  palette_ = PhiResolvePalette(PhiThemeById(settings().theme_id), Appearance(),
                                settings_.saturation);
 }
 
 // --- General ----------------------------------------------------------------
 
 void PhiPreferences::SetNewTabBehavior(model::NewTabBehavior behavior) {
+  if (RouteSetting(data_core::host::SettingKey::kOpenNewTabPageOnCmdT, behavior==model::NewTabBehavior::kNewTabPage)) return;
   if (behavior == settings_.new_tab_behavior) {
     return;
   }
@@ -646,10 +727,11 @@ void PhiPreferences::SetNewTabBehavior(model::NewTabBehavior behavior) {
 }
 
 bool PhiPreferences::AlwaysShowFullUrl() const {
-  return settings_.always_show_full_url;
+  return settings().always_show_full_url;
 }
 
 void PhiPreferences::SetAlwaysShowFullUrl(bool enabled) {
+  if (RouteSetting(data_core::host::SettingKey::kAlwaysShowUrlPath, enabled)) return;
   if (enabled == settings_.always_show_full_url) {
     return;
   }
@@ -777,6 +859,7 @@ void PhiPreferences::SetGroupTabsOpenedFromLinks(bool enabled) {
 }
 
 void PhiPreferences::SetNewTabsAtTop(bool enabled) {
+  if (RouteSetting(data_core::host::SettingKey::kNewTabsAtTop, enabled)) return;
   if (enabled == settings_.new_tabs_at_top) {
     return;
   }
@@ -1416,6 +1499,7 @@ void PhiPreferences::SetReaderStyle(const model::ReaderStyle& style) {
 }
 
 void PhiPreferences::SetPinScopeMirror(PhiPinScope scope) {
+  if (CoreRouted()) return; // Owned by coordinated core pin-scope work.
   if (settings_.pin_scope == scope) {
     return;
   }

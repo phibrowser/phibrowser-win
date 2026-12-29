@@ -1,0 +1,112 @@
+# message: phi.host.v1.LegacyExportChunk
+migration: "\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003"
+index: 0
+records {
+  handle: "p"
+  mac_profile {
+    guid: "profile-guid"
+    profile_id: "Default"
+    display_name: ""
+    created_date: 4739155233967426926
+    tabs: "t"
+    tabs: "root"
+    bookmark_root: "root"
+  }
+}
+records {
+  handle: "s"
+  mac_space {
+    space_id: "work"
+    profile_id: "Default"
+    name: "Work"
+    color_hex: "#123456"
+    icon_name: "phi:work"
+    sort_order: -1
+    created_date: 4739155233967426926
+    updated_date: 4739155233981200814
+    bookmark_root: "root"
+  }
+}
+records {
+  handle: "t"
+  mac_tab {
+    guid: "t"
+    title: "Title"
+    index: -3
+    url: "https://a.example/"
+    favicon: "\000\377\000\377"
+    created_date: 13832806255468478464
+    updated_date: 18446744073709551615
+    kind: 3
+    override_title: ""
+    is_openned: true
+    is_created_by_chromium: true
+    need_update_meta_data: true
+    space_id: "work"
+    profile_id: "Default"
+    source: 2
+    secondary_url: "https://b.example/"
+    secondary_title: "B"
+    split_extra_panes: "[]"
+    split_partner_guid: "q"
+    split_pane_guids: "t,q"
+    layout: "horizontal"
+    last_seen: 1
+    icon: "default"
+    pin_lineage_id: "l"
+    is_pinned_tab_dormant: true
+    sync_id: "y"
+    content_updated_date: 2
+    location_updated_date: 0
+    parent: "root"
+    children: "c1"
+    children: "c2"
+    profile: "p"
+  }
+  extensions {
+    field: "themeId"
+    class: LEGACY_EXTENSION_CLASS_UNCLASSIFIED
+    value: "x"
+  }
+}
+records {
+  handle: "r"
+  mac_url_rule {
+    id: "rule"
+    space_id: "work"
+    host: "a.test"
+    path_prefix: "/docs"
+    ask_before_routing: true
+    sort_order: 4
+    created_date: 4739155233967426926
+    sync_id: "rule-sync"
+    content_updated_date: 5
+    target_updated_date: 6
+    deleted_date: 7
+    pending_local_edit: true
+    merge_partner_sync_id: "partner"
+  }
+}
+records {
+  handle: "d"
+  mac_data_settings {
+    id: "browser-data-settings"
+    pinned_tab_scope: "space"
+  }
+}
+records {
+  handle: "\001marker.json\000\000\000\000\000\000\000\000\000"
+  file_part {
+    kind: LEGACY_EXPORT_FILE_KIND_MAC_SYNC
+    name: "marker.json"
+    content: "{}"
+  }
+}
+records {
+  handle: "\001sync.phiSpaces"
+  default_value {
+    domain: LEGACY_EXPORT_DEFAULTS_DOMAIN_ACCOUNT
+    key: "sync.phiSpaces"
+    value: "bplist00"
+  }
+}

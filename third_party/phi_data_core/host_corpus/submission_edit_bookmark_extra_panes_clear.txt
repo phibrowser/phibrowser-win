@@ -1,0 +1,22 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\107\107\107\107\107\107\107\107\107\107\107\107\107\107\107\107"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    edit_bookmark {
+      id: "tab-1"
+      owner {
+        profile: "Default"
+        space {
+          default_space {
+          }
+        }
+      }
+      empty_title: EMPTY_TITLE_USE_URL
+      extra_panes {
+        clear {
+        }
+      }
+    }
+  }
+}

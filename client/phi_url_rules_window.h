@@ -59,6 +59,7 @@ class PhiUrlRulesWindow : public PhiSecondaryWindow {
     UrlRuleMatchType type = UrlRuleMatchType::kDomainSuffix;
     std::string value;      // The display value the field shows.
     std::string cleared_value;  // Undo when the native edit drops a full clear.
+    std::string stored_id;  // Persistent rule identity, distinct from the control ID.
     std::string target_id;  // A Space id, or an action target.
     bool ask = false;       // "Ask every time" (target_id is the default).
     bool invalid = false;   // The last Save could not store it (outlined).
@@ -128,6 +129,9 @@ class PhiUrlRulesWindow : public PhiSecondaryWindow {
   void OnNcDestroy() override;
 
   RAW_PTR_EXCLUSION PhiSettingsHost* const host_;
+  std::shared_ptr<int> save_lifetime_=std::make_shared<int>(0);
+  std::string rules_version_;
+  bool saving_=false;
   std::vector<Row> rows_;
   int next_row_id_ = 1;
   std::string initial_fingerprint_;

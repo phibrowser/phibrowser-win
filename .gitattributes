@@ -1,0 +1,4 @@
+# The host schema, corpus and contracts are verified byte for byte.
+/third_party/phi_data_core/** -text
+# The migration locks also pin the exact source patch bytes.
+/patches/phi-data-core-*.patch -text

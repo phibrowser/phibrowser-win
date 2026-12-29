@@ -1,0 +1,13 @@
+# message: phi.host.v1.Event
+effect {
+  token {
+    mount: 5
+    serial: 15
+  }
+  http {
+    method: HTTP_METHOD_PATCH
+    path: "/keys/v1/profiles/0f8fad5b-d9cb-469f-a165-70867728950e"
+    body: "{\"expected_profile_key_envelope\":\"AQID\",\"profile_key_envelope\":\"AQQF\"}"
+    content_type: HTTP_CONTENT_TYPE_JSON
+  }
+}

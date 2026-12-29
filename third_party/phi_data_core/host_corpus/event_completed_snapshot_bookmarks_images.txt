@@ -1,0 +1,28 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 26
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 10
+    bookmarks {
+      bookmarks {
+        id: "tab-1"
+        parent: "root-1"
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        title: "Split"
+        url: "https://a.test/"
+        icon: "default"
+        secondary_url: "https://b.test/"
+        image_primary: true
+        image_secondary: true
+        revision: 10
+      }
+    }
+  }
+}

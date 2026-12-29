@@ -1,0 +1,33 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 33
+  pin_id_changes {
+    converted: true
+    owners {
+      owner {
+        profile: "Default"
+      }
+      changes {
+        old_id: "pin-a"
+        new_id: "pin-a1"
+      }
+      changes {
+        old_id: "pin-b"
+        new_id: "pin-b1"
+      }
+    }
+    owners {
+      owner {
+        profile: "Profile 1"
+      }
+      changes {
+        old_id: "pin-a"
+        new_id: "pin-a2"
+      }
+      changes {
+        old_id: "pin-b"
+        new_id: "pin-b2"
+      }
+    }
+  }
+}

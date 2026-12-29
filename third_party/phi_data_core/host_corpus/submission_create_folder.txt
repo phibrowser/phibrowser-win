@@ -1,0 +1,21 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\046\046\046\046\046\046\046\046\046\046\046\046\046\046\046\046"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    create_folder {
+      title: "Reading \351\230\205\350\257\273"
+      destination {
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        use_root {
+        }
+      }
+    }
+  }
+}

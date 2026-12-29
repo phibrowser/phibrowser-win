@@ -1,0 +1,16 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 164
+  join_requests {
+    outcome: JOIN_REQUESTS_OUTCOME_LISTED
+    start_over {
+      join_request_id: "8f1e2d3c-4b5a-4968-8776-655443322110"
+      name: "B\303\274ro Mac"
+      platform: "macos"
+      verification_code: "K7QP-3M2A"
+      created_ms: 1796379072345
+      execute_after_ms: 1796551872345
+      approvable: true
+    }
+  }
+}

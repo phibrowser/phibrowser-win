@@ -1,0 +1,4 @@
+# message: phi.host.v1.Submission
+read_pin_id_changes {
+  operation: "\111\111\111\111\111\111\111\111\111\111\111\111\111\111\111\111"
+}

@@ -1,0 +1,8 @@
+# message: phi.host.v1.EffectCompletion
+token {
+  mount: 3
+  serial: 2
+}
+space_hidden {
+  outcome: SPACE_HIDE_OUTCOME_HIDDEN
+}

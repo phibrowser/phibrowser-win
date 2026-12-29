@@ -1,0 +1,20 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    initialize_account {
+      profiles {
+        id: "Default"
+        name: "Person 1"
+      }
+      profiles {
+        id: "Profile 7"
+        name: "Phi Agent (reserved)"
+        device_only: true
+      }
+      owner: "Default"
+      root_title: "\344\271\246\347\255\276"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 483
+  bookmark_deletion_warnings {
+  }
+}

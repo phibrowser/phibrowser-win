@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 71
+  pairing_review {
+    state: PAIRING_REVIEW_STATE_NOTHING_TO_CHOOSE
+  }
+}

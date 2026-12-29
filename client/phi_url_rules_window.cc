@@ -717,6 +717,7 @@ void PhiUrlRulesWindow::CloseForSignOut() {
 PhiUrlRulesWindow::PhiUrlRulesWindow(PhiSettingsHost* host) : host_(host) {}
 
 PhiUrlRulesWindow::~PhiUrlRulesWindow() {
+  save_lifetime_.reset();
   list_.reset();
   for (HFONT font : {font_, headline_font_, small_font_}) {
     if (font) {
@@ -918,9 +919,11 @@ void PhiUrlRulesWindow::Paint(HDC dc, const RECT&) {
 
 void PhiUrlRulesWindow::Load() {
   rows_.clear();
+  rules_version_=host_->UrlRules().RulesVersion();
   for (const model::UrlRule& rule : host_->UrlRules().rules()) {
     Row row;
     row.id = next_row_id_++;
+    row.stored_id=rule.id;
     row.type = UrlRuleMatchTypeOf(rule.host, rule.path_prefix);
     row.value = UrlRuleDisplayValue(rule.host, rule.path_prefix);
     row.target_id = rule.space_id;
@@ -1164,6 +1167,7 @@ std::string PhiUrlRulesWindow::Fingerprint() const {
 }
 
 void PhiUrlRulesWindow::Save() {
+  if(saving_)return;
   if (list_) {
     list_->CommitFields();
   }
@@ -1198,7 +1202,7 @@ void PhiUrlRulesWindow::Save() {
       } else if (!row.ask && valid.count(row.target_id)) {
         target = row.target_id;
       }
-      model::UrlRule rule;
+      model::UrlRule rule;rule.id=row.stored_id;
       const std::string value = NormalizeUrlRuleHost(row.value);
       if (!value.empty()) {
         UrlRuleEncode(row.type, value, &rule.host, &rule.path_prefix);
@@ -1223,7 +1227,20 @@ void PhiUrlRulesWindow::Save() {
       Invalidate();  // The footer note.
       return;
     }
-    host_->UrlRules().ReplaceRules(rules);
+    saving_=true;::EnableWindow(hwnd(),FALSE);
+    std::weak_ptr<int> lifetime=save_lifetime_;
+    auto finish=[this,lifetime](bool ok){
+      if(lifetime.expired())return;
+      saving_=false;
+      if(ok){Destroy();return;}
+      ::EnableWindow(hwnd(),TRUE);
+      // Keep the complete draft on conflicts/refusal; never reload over edits.
+      for(auto& row:rows_)row.invalid=true;
+      if(list_)list_->Invalidate();
+      Invalidate();
+    };
+    if(!host_->UrlRules().ReplaceRulesWithReply(rules,rules_version_,finish))finish(false);
+    return;
   }
   Destroy();
 }

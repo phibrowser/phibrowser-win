@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 104
+  pairing {
+    outcome: PAIRING_OUTCOME_CHOICES_REFUSED
+  }
+}

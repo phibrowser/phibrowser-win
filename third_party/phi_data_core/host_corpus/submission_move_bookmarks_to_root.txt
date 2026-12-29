@@ -1,0 +1,28 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\042\042\042\042\042\042\042\042\042\042\042\042\042\042\042\042"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    move_bookmarks {
+      ids: "tab-1"
+      source {
+        profile: "Default"
+        space {
+          default_space {
+          }
+        }
+      }
+      destination {
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        use_root {
+        }
+      }
+    }
+  }
+}

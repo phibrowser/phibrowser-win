@@ -1,0 +1,20 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 102
+  pairing_review {
+    state: PAIRING_REVIEW_STATE_CHOICES_REQUIRED
+    view {
+      profiles {
+        id: "Default"
+        name: "Person 1"
+        is_default: true
+        register_new {
+        }
+      }
+      account_profiles {
+        id: "8d6f3c1e-52b7-4f0a-9a3e-0c1d2e3f4a5b"
+      }
+      skipped_entities: 3
+    }
+  }
+}

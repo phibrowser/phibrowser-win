@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 166
+  join_request_decision {
+    outcome: JOIN_REQUEST_DECISION_OUTCOME_UNAVAILABLE
+  }
+}

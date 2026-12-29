@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 176
+  local_profile_rename {
+    outcome: LOCAL_PROFILE_RENAME_OUTCOME_UNRESOLVED
+  }
+}

@@ -1,0 +1,89 @@
+$ErrorActionPreference='Stop'
+$e='REMOTE'
+$r='ROOT'
+$p=$null
+$stage='scope'
+try {
+ if($r -notmatch '^C:\\phi-cu-core-integration-[a-zA-Z0-9_-]+$' -or
+    $e -ne ($r+'\shipping-rollback-TAG') -or
+    (Get-Content C:\phi-agent-lock.txt -Raw).Trim() -ne 'shipping-rollback-TAG'){throw 'scope'}
+ $env:TEMP=$e;$env:TMP=$e
+ $env:PHI_SYNC_BASE_URL='http://127.0.0.1:18089'
+ $env:PHI_ACCOUNT_BASE_URL='http://127.0.0.1:9'
+ $env:PHI_ACCESS_TOKEN=$null
+ $folder=$env:LOCALAPPDATA+'\PhiEditedTAG'
+ if(Test-Path "$e\seed.exe"){
+  $stage='device preferences'
+  $prefs="$r\live\PhiPreferences.json"
+  $json='{"schema":1,"restoreLastSession":false,"showTabPreviews":false,"keepPinnedTabsLoaded":true,"showOpenTabIndicators":false,"dimUnloadedTabIcons":true,"alwaysShowURLPath":false,"layoutMode":"compact","testUnknown":true}'
+  [IO.File]::WriteAllText($prefs,$json)
+  $hash=(Get-FileHash $prefs).Hash
+  $a='Phi\users\synthetic_user\defaults\account_defaults.json'
+  $b='Phi\users\synthetic_second\defaults\account_defaults.json'
+  foreach($key in @($a,$b)){
+   $path="$r\live\$key"
+   $local=Get-Content $path -Raw|ConvertFrom-Json
+   $local|Add-Member -NotePropertyName lastKnownSidebarWidth -NotePropertyValue $(if($key -eq $a){321}else{412})
+   $local.winSpaceSaturations.work=$(if($key -eq $a){42}else{99})
+   $local.spaceThemeIds.work='ignored-legacy'
+   [IO.File]::WriteAllText($path,($local|ConvertTo-Json -Depth 8))
+  }
+  $aHash=(Get-FileHash "$r\live\$a").Hash
+  $bHash=(Get-FileHash "$r\live\$b").Hash
+ }
+ New-Item -ItemType Directory $folder|Out-Null
+ $prefix="$folder\copy"
+ $stage='release conversion'
+ $p=Start-Process "$e\app\Phi.exe" -ArgumentList @("--user-data-dir=$r\live","--phi-prepare-rollback=$prefix","--phi-offline-edits","--disable-background-networking") -PassThru
+ $end=(Get-Date).AddSeconds(240)
+ do{Start-Sleep -Milliseconds 400;$p.Refresh()}while(!$p.HasExited -and $p.MainWindowTitle -ne 'Phi Browser recovery' -and (Get-Date) -lt $end)
+ if($p.HasExited -or $p.MainWindowTitle -ne 'Phi Browser recovery' -or !$p.CloseMainWindow() -or !$p.WaitForExit(10000) -or $p.ExitCode -ne 0){throw 'failed'}
+ $stage='output'
+ $offline="$prefix-previous\offline-edited"
+ $dir="$offline\Phi\users\synthetic_user"
+ if(!(Test-Path "$prefix-previous.data-core-rejoin") -or !(Test-Path "$prefix-current\backup.seal") -or
+    !(Test-Path "$prefix-previous\offline") -or (Test-Path "$dir\sync\device_key.dat") -or
+    !(Get-Content "$dir\sync\marker.json" -Raw|ConvertFrom-Json).requiresReconfiguration){throw 'hold'}
+ if(Test-Path "$e\seed.exe"){
+  $stage='check selected account isolation'
+  $selected=Get-Content "$offline\$a" -Raw|ConvertFrom-Json
+  if($selected.witness -ne 'A' -or $selected.lastKnownSidebarWidth -ne 321 -or
+     $selected.winSpaceSaturations.work -ne 42 -or $selected.spaceThemeIds.work -ne 'pure' -or
+     (Get-FileHash "$offline\$b").Hash -ne (Get-FileHash "$prefix-previous\offline\$b").Hash -or
+     (Get-FileHash "$r\live\$a").Hash -ne $aHash -or (Get-FileHash "$r\live\$b").Hash -ne $bHash -or
+     (Get-Content "$prefix-previous\offline\$a" -Raw|ConvertFrom-Json).winSpaceSaturations.work -ne 73){throw 'account isolation'}
+  $stage='check device preferences'
+  $settings=Get-Content "$offline\PhiPreferences.json" -Raw|ConvertFrom-Json
+  if($settings.restoreLastSession -ne $false -or $settings.showTabPreviews -ne $false -or
+     $settings.keepPinnedTabsLoaded -ne $true -or $settings.showOpenTabIndicators -ne $false -or
+     $settings.dimUnloadedTabIcons -ne $true -or $settings.alwaysShowURLPath -ne $true -or
+     $settings.layoutMode -ne 'comfortable' -or $null -ne $settings.testUnknown -or
+     (Get-FileHash $prefs).Hash -ne $hash -or
+     (Get-FileHash "$offline\PhiSyncSidecars.json").Hash -ne (Get-FileHash "$prefix-previous\offline\PhiSyncSidecars.json").Hash -or
+     !(Get-Content "$prefix-previous\offline\PhiPreferences.json" -Raw|ConvertFrom-Json).restoreLastSession){throw 'preference isolation'}
+ }
+ $stage='older browser'
+$app='OLDAPP'
+if($app -notmatch '^C:\\phi-cu-general-rejoin-legacy[a-z0-9]+\\app$' -or
+   (Get-FileHash "$app\Phi.exe").Hash -ne '377dc37a203b7fc67b8097a95f55566882c831996dbd717792f25d6ebaac39ed'){throw 'unexpected exe'}
+if((Get-FileHash "$app\phi_client.dll").Hash -ne 'e1049bdff39466b06ce66beec065606ec6fe963790bb6e41dc3900e1e438afdf'){throw 'unexpected old version'}
+$p=Start-Process "$app\Phi.exe" -ArgumentList @("--user-data-dir=$offline","--no-first-run","--disable-background-networking","--disable-component-update") -PassThru
+try{
+ Start-Sleep -Seconds 9
+ $p.Refresh()
+ if($p.HasExited -or !$p.Responding -or !$p.MainWindowHandle){throw 'old browser unavailable'}
+ try{$db=[IO.File]::Open("$dir\localDB\LocalStore.sqlite","Open","Read","None");$db.Dispose();throw 'did not mount'}catch [IO.IOException]{}
+ if(!$p.CloseMainWindow() -or !$p.WaitForExit(15000) -or $p.ExitCode -ne 0){throw 'old release exit'}
+ if(!(Get-Content "$dir\sync\marker.json" -Raw|ConvertFrom-Json).requiresReconfiguration){throw 'lost latch'}
+}finally{if(!$p.HasExited){Stop-Process -Id $p.Id}}
+ if(Test-Path "$e\seed.exe"){
+  $stage='check converted edit'
+  & "$e\seed.exe" --verify "$dir\localDB\LocalStore.sqlite"
+  if($LASTEXITCODE -ne 0){throw 'edit missing'}
+ }
+ $report='PASS release offline-edits conversion and old reader'
+}catch{$report="FAIL $stage exit=$($p.ExitCode)";if($prefix){foreach($x in '-current','-current\backup.seal','-previous','-previous\offline','-previous.data-core-rejoin\edits\current','-previous.data-core-rejoin\edits\view','-previous\offline-edited'){$report+=" $x=$(Test-Path ($prefix+$x))"}}}
+finally{
+ if($p -and !$p.HasExited){Stop-Process -Id $p.Id}
+ [IO.File]::WriteAllText("$e\resultTAG.txt",$report)
+}

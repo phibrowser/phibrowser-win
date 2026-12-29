@@ -1,0 +1,5 @@
+# message: phi.host.v1.Event
+sync_report {
+  problem: SYNC_PROBLEM_LOCAL_STATE_MISSING
+  failed_rounds: 1
+}

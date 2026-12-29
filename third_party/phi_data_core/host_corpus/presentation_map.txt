@@ -1,0 +1,208 @@
+# message: phi.host.v1.PresentationMap
+rejections {
+  code: REJECTION_CODE_STALE_REVISION
+  presentation: PRESENTATION_REFRESH_AND_RETRY
+}
+rejections {
+  code: REJECTION_CODE_NOT_FOUND
+  presentation: PRESENTATION_GONE
+}
+rejections {
+  code: REJECTION_CODE_WRONG_OWNER
+  presentation: PRESENTATION_NOT_ALLOWED
+}
+rejections {
+  code: REJECTION_CODE_PROTECTED_ROOT
+  presentation: PRESENTATION_NOT_ALLOWED
+}
+rejections {
+  code: REJECTION_CODE_INVALID_STATE
+  presentation: PRESENTATION_NOT_ALLOWED
+}
+rejections {
+  code: REJECTION_CODE_INVALID_PARENT
+  presentation: PRESENTATION_HOST_DEFECT
+}
+rejections {
+  code: REJECTION_CODE_INVALID_TREE
+  presentation: PRESENTATION_HOST_DEFECT
+}
+rejections {
+  code: REJECTION_CODE_WOULD_CYCLE
+  presentation: PRESENTATION_NOT_ALLOWED
+}
+rejections {
+  code: REJECTION_CODE_INVALID_RANK
+  presentation: PRESENTATION_HOST_DEFECT
+}
+rejections {
+  code: REJECTION_CODE_UNAVAILABLE_OWNER
+  presentation: PRESENTATION_NOT_ALLOWED
+}
+rejections {
+  code: REJECTION_CODE_INVALID_URL
+  presentation: PRESENTATION_INVALID_INPUT
+}
+rejections {
+  code: REJECTION_CODE_INVALID_ASSET
+  presentation: PRESENTATION_INVALID_INPUT
+}
+rejections {
+  code: REJECTION_CODE_INVALID_SETTING
+  presentation: PRESENTATION_INVALID_INPUT
+}
+rejections {
+  code: REJECTION_CODE_STALE_SCOPE
+  presentation: PRESENTATION_REFRESH_AND_RETRY
+}
+rejections {
+  code: REJECTION_CODE_PIN_IDENTITY_REPAIR_REQUIRED
+  presentation: PRESENTATION_DECISION_REQUIRED
+}
+rejections {
+  code: REJECTION_CODE_STALE_REPAIR_EVIDENCE
+  presentation: PRESENTATION_REFRESH_AND_RETRY
+}
+rejections {
+  code: REJECTION_CODE_INVALID_REPAIR_DECISION
+  presentation: PRESENTATION_HOST_DEFECT
+}
+rejections {
+  code: REJECTION_CODE_REPAIR_DECISION_ALREADY_RECORDED
+  presentation: PRESENTATION_ALREADY_DONE
+}
+rejections {
+  code: REJECTION_CODE_REPAIR_DECISION_REQUIRED
+  presentation: PRESENTATION_DECISION_REQUIRED
+}
+rejections {
+  code: REJECTION_CODE_REPAIR_APPLICATION_BLOCKED
+  presentation: PRESENTATION_DECISION_REQUIRED
+}
+rejections {
+  code: REJECTION_CODE_REPAIR_ALREADY_RESOLVED
+  presentation: PRESENTATION_ALREADY_DONE
+}
+rejections {
+  code: REJECTION_CODE_SCOPE_APPLICATION_BLOCKED
+  presentation: PRESENTATION_DECISION_REQUIRED
+}
+store_errors {
+  code: STORE_ERROR_CODE_CONTROL
+  presentation: PRESENTATION_RESTART_REQUIRED
+}
+store_errors {
+  code: STORE_ERROR_CODE_VERIFICATION_INCOMPLETE
+  presentation: PRESENTATION_TRY_LATER
+}
+store_errors {
+  code: STORE_ERROR_CODE_VERIFICATION_UNCLASSIFIED
+  presentation: PRESENTATION_DATA_NEEDS_RECOVERY
+}
+store_errors {
+  code: STORE_ERROR_CODE_UNCLEAN_CLOSE
+  presentation: PRESENTATION_RESTART_REQUIRED
+}
+store_errors {
+  code: STORE_ERROR_CODE_INVALID_PATH
+  presentation: PRESENTATION_HOST_DEFECT
+}
+store_errors {
+  code: STORE_ERROR_CODE_INVALID_DATA
+  presentation: PRESENTATION_DATA_NEEDS_RECOVERY
+}
+store_errors {
+  code: STORE_ERROR_CODE_UNSUPPORTED_STATE
+  presentation: PRESENTATION_DATA_NEEDS_RECOVERY
+}
+store_errors {
+  code: STORE_ERROR_CODE_RECOVERY_REQUIRED
+  presentation: PRESENTATION_DATA_NEEDS_RECOVERY
+}
+store_errors {
+  code: STORE_ERROR_CODE_CLEANUP_PENDING
+  presentation: PRESENTATION_TRY_LATER
+}
+store_errors {
+  code: STORE_ERROR_CODE_STALE_SESSION
+  presentation: PRESENTATION_REFRESH_AND_RETRY
+}
+store_errors {
+  code: STORE_ERROR_CODE_OPERATION_ID_CONFLICT
+  presentation: PRESENTATION_HOST_DEFECT
+}
+store_errors {
+  code: STORE_ERROR_CODE_ACCOUNT_DELETED
+  presentation: PRESENTATION_ACCOUNT_DELETED
+}
+store_errors {
+  code: STORE_ERROR_CODE_BUSY
+  presentation: PRESENTATION_TRY_LATER
+}
+store_errors {
+  code: STORE_ERROR_CODE_EXHAUSTED
+  presentation: PRESENTATION_DATA_NEEDS_RECOVERY
+}
+store_errors {
+  code: STORE_ERROR_CODE_FENCED
+  presentation: PRESENTATION_RESTART_REQUIRED
+}
+store_errors {
+  code: STORE_ERROR_CODE_COMMIT_OUTCOME_UNKNOWN
+  presentation: PRESENTATION_OUTCOME_UNKNOWN
+}
+store_errors {
+  code: STORE_ERROR_CODE_STORAGE
+  presentation: PRESENTATION_RESTART_REQUIRED
+}
+store_errors {
+  code: STORE_ERROR_CODE_CLOCK
+  presentation: PRESENTATION_RESTART_REQUIRED
+}
+store_errors {
+  code: STORE_ERROR_CODE_OTHER
+  presentation: PRESENTATION_FAILED
+}
+mount_failures {
+  failure: MOUNT_FAILURE_LOCK_BUSY
+  presentation: PRESENTATION_TRY_LATER
+}
+mount_failures {
+  failure: MOUNT_FAILURE_LOCK_INVALID_PATH
+  presentation: PRESENTATION_HOST_DEFECT
+}
+mount_failures {
+  failure: MOUNT_FAILURE_LOCK_IO
+  presentation: PRESENTATION_RESTART_REQUIRED
+}
+mount_failures {
+  failure: MOUNT_FAILURE_NOT_ACTIVATED
+  presentation: PRESENTATION_IMPORT_REQUIRED
+}
+mount_failures {
+  failure: MOUNT_FAILURE_MIGRATION_REQUIRED
+  presentation: PRESENTATION_IMPORT_REQUIRED
+}
+mount_failures {
+  failure: MOUNT_FAILURE_ACTIVATION
+  presentation: PRESENTATION_RESTART_REQUIRED
+}
+mount_failures {
+  failure: MOUNT_FAILURE_CONTROL
+  presentation: PRESENTATION_RESTART_REQUIRED
+}
+mount_failures {
+  failure: MOUNT_FAILURE_ENTROPY
+  presentation: PRESENTATION_RESTART_REQUIRED
+}
+mount_failures {
+  failure: MOUNT_FAILURE_CLOSED
+  presentation: PRESENTATION_CANCELLED
+}
+mount_failures {
+  failure: MOUNT_FAILURE_CANCELLED
+  presentation: PRESENTATION_CANCELLED
+}
+cancelled: PRESENTATION_CANCELLED
+interrupted: PRESENTATION_OUTCOME_UNKNOWN
+retired: PRESENTATION_RESTART_REQUIRED

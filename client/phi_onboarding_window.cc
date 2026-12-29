@@ -1979,7 +1979,7 @@ void PhiOnboardingWindow::OnEnter() {
       }
       break;
     case Page::kGuestPrivacy:
-      if (legal_checked_) {
+      if (legal_checked_ && host_->CanFinishOnboarding()) {
         // The Mac's completeGuestOOBE: two steps, then the crossing.
         oobe_.Finish(/*is_guest=*/true, 2, Uptime());
         host_->CaptureAnalytics(kAnalyticsModuleAccount,
@@ -2231,6 +2231,7 @@ void PhiOnboardingWindow::OnAccountChanged() {
       return;
     }
     if (account_->auth().signed_in() && !account_->AccountReauthRequired()) {
+      if (!host_->CanFinishOnboarding()) return;
       const std::string sub = account_->auth().user().sub;
       int phase = prefs_->OnboardingPhase(sub);
       if (phase == 0) {

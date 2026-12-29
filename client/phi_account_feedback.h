@@ -128,6 +128,12 @@ class PhiAccountAndFeedback : public PhiFeedbackHost {
   void RefreshAccountProfile(bool force);
   // The Auth0 session, for the harness verbs' reports.
   const PhiAuth& auth() const { return auth_; }
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+  void ReloadSynthetic(const std::wstring& root, HWND hwnd, UINT message) {
+    auth_.Load(root,hwnd,message);
+    OnAuthChanged();
+  }
+#endif
   // Harness only: agentSpace.feedback.setAccount set a stand-in account.
   bool has_test_feedback_account() const {
     return !test_feedback_user_id_.empty();

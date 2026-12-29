@@ -1,0 +1,8 @@
+# message: phi.host.v1.Submission
+stream_ended {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  stream {
+    mount: 5
+    serial: 21
+  }
+}

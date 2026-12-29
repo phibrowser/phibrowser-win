@@ -1,0 +1,10 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 7
+  outcome {
+    rejected {
+      code: REJECTION_CODE_PIN_IDENTITY_REPAIR_REQUIRED
+      repair_case: "\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003\003"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\047\047\047\047\047\047\047\047\047\047\047\047\047\047\047\047"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    create_bookmark {
+      url {
+        user_text: "example.com"
+      }
+      empty_title: EMPTY_TITLE_USE_URL
+      destination {
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        folder: "folder-1"
+      }
+      index: 3
+    }
+  }
+}

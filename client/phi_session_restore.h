@@ -111,8 +111,11 @@ class PhiSessionRestore {
   // Binds and loads PhiRestore.json (a missing file imports what it
   // replaces; a corrupt one is quarantined and defaults stand).
   void Load(const std::wstring& user_data_dir);
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+  bool WitnessDirectory(const std::wstring& dir) const;
+#endif
   // Rebuilds the groups from the live windows (Refresh), then writes.
-  void Save();
+  bool Save();
   // The shutdown pass: the last-active Space is re-derived from the live
   // window before the file is written.
   void PrepareForShutdown();

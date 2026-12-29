@@ -1,0 +1,39 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 186
+  pins_imported {
+    outcome {
+      revision: 10
+      created {
+        ids: "pin-1"
+        ids: "pin-2"
+        ids: "pin-3"
+        ids: "pin-4"
+        ids: "pin-5"
+        ids: "pin-6"
+      }
+    }
+    entries {
+      copies {
+        id: "pin-1"
+        second_id: "pin-2"
+      }
+      copies {
+        id: "pin-3"
+        second_id: "pin-4"
+      }
+    }
+    entries {
+      skipped: true
+    }
+    entries {
+      second_page_dropped: true
+      copies {
+        id: "pin-5"
+      }
+      copies {
+        id: "pin-6"
+      }
+    }
+  }
+}

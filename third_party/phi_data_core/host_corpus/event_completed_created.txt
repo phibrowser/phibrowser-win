@@ -1,0 +1,12 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 3
+  outcome {
+    revision: 9007199254740993
+    created {
+      ids: "a"
+      ids: ""
+      ids: "\303\251"
+    }
+  }
+}

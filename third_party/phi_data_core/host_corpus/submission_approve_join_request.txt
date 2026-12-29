@@ -1,0 +1,6 @@
+# message: phi.host.v1.Submission
+approve_join_request {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  request_id: "5b0c7e1e-3f9a-4c1d-8e2b-6a7d9c0f1e23"
+  verification_code: "K7QP-3M2A"
+}

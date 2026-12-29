@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 451
+  profile_deletion_preview {
+    refusal: PROFILE_DELETION_REFUSAL_SPACE_NOT_DELETABLE
+    refused_space: "space.incognito.1"
+  }
+}

@@ -1,0 +1,15 @@
+"""Build the production manager against the pinned Windows host test archive."""
+from pathlib import Path
+import ast,subprocess
+root=Path(__file__).resolve().parents[2]
+# Keep the common ABI mock and compiler flags identical to the profile witness.
+ns={};tree=ast.parse((root/'test/data_core/build_profile_ui_test.py').read_text())
+for node in tree.body:
+ if isinstance(node,ast.Expr) and isinstance(node.value,ast.Call) and isinstance(node.value.func,ast.Attribute) and node.value.func.attr=='run':break
+ exec(compile(ast.Module(body=[node],type_ignores=[]),str(root/'test/data_core/build_profile_ui_test.py'),'exec'),{'__file__':str(root/'test/data_core/build_profile_ui_test.py'),**ns},ns)
+cmd=ns['cmd'];out=root/'out/data-core-migration/tab-reader';out.mkdir(exist_ok=True)
+cmd=[x for x in cmd if x not in ('client/phi_profile_service.cc',)]
+cmd=[('test/data_core/tab_reader_test.cc' if x=='test/data_core/profile_ui_route_test.cc' else x) for x in cmd]
+cmd=[('/Fo:'+str(out)+'/' if x.startswith('/Fo:') else '/Fe:'+str(out/'tab_reader_test.exe') if x.startswith('/Fe:') else x) for x in cmd]
+cmd[cmd.index('client/phi_data_core_store.cc'):cmd.index('client/phi_data_core_store.cc')]=['phi-client-core/core/client/phi_tab_store.cc','client/phi_data_core_tab_reader.cc','datacore/model/pins_view.cc','datacore/model/bookmarks_view.cc','datacore/model/owner.cc']
+subprocess.run(cmd,cwd=root,check=True)

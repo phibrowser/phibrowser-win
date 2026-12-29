@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 58
+  recovery {
+    outcome: RECOVERY_OUTCOME_DEVICE_KEY_CHANGED
+  }
+}

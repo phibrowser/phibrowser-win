@@ -1,0 +1,33 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\057\057\057\057\057\057\057\057\057\057\057\057\057\057\057\057"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    clone_bookmarks {
+      rows {
+        id: "folder-1"
+        whole: true
+      }
+      rows {
+        id: "tab-1"
+      }
+      source {
+        profile: "Default"
+        space {
+          default_space {
+          }
+        }
+      }
+      destination {
+        owner {
+          profile: "Profile 1"
+          space {
+            space: "space-1"
+          }
+        }
+        use_root {
+        }
+      }
+    }
+  }
+}

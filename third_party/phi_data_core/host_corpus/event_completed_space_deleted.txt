@@ -1,0 +1,8 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 21
+  space_deletion {
+    state: SPACE_DELETION_STATE_DELETED
+    revision: 9
+  }
+}

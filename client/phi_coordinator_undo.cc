@@ -1345,6 +1345,23 @@ void PhiCoordinator::RunUndo(SlotId slot, bool redo) {
   }
   PhiWindowUndo& history = window_undo_[slot.value];
   std::vector<PhiUndoEntry>& stack = redo ? history.redo : history.undo;
+  if(stack.back().core_replay){
+    auto entry=std::make_shared<PhiUndoEntry>(std::move(stack.back()));stack.pop_back();
+    auto token=std::make_shared<int>(0);history.core_replay_token=token;history.replaying=true;
+    std::weak_ptr<int> alive=core_owner_alive_;
+    auto complete=[this,alive,slot,redo,entry,token](bool ok){
+      if(alive.expired())return;
+      const auto found=window_undo_.find(slot.value);
+      if(found==window_undo_.end() || found->second.core_replay_token!=token)return;
+      auto& history=found->second;history.core_replay_token.reset();history.replaying=false;
+      auto& target=ok ? (redo?history.undo:history.redo):(redo?history.redo:history.undo);
+      target.push_back(*entry);
+      if(!ok)if(auto* shell=registry_.Get(slot))PhiShowToast(shell->shell_hwnd(),shell->CurrentPalette(),
+          PhiStrF(redo?"spaceUndo.unavailable.redo":"spaceUndo.unavailable.undo",{PhiStr(entry->action.c_str())}));
+    };
+    if(!entry->core_replay(redo,complete))complete(false);
+    return;
+  }
   if (redo && stack.back().deleted_space) {
     // Redo deletes the recreated Space again, so it asks first, as the
     // Space's own Delete does. Cancel keeps the Space and the Redo step.

@@ -44,6 +44,10 @@ void PhiFrameworkDispatcher::OnProfileLoaded(const char* profile_id) {
   coordinator_.OnProfileLoaded(profile_id);
 }
 
+void PhiFrameworkDispatcher::OnCoreProfileOperation(uint64_t request_id, const char* json) {
+  coordinator_.OnCoreProfileOperation(request_id, json);
+}
+
 void PhiFrameworkDispatcher::OnProfileCreated(const char* profile_id) {
   coordinator_.profiles().OnProfileCreated(profile_id);
 }

@@ -1,0 +1,68 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\075\075\075\075\075\075\075\075\075\075\075\075\075\075\075\075"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    record_pin_repair_decision {
+      repair_case: "\021\021\021\021\021\021\021\021\021\021\021\021\021\021\021\021"
+      evidence_digest: "\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022\022"
+      generation: 4
+      sources {
+        row: "pin-a"
+        revision: 12
+      }
+      sources {
+        row: "pin-b"
+        revision: 13
+      }
+      sources {
+        row: "pin-c"
+        revision: 14
+      }
+      sources {
+        row: "pin-d"
+        revision: 15
+      }
+      choices {
+        contribution {
+          candidate: 1
+          source: "pin-a"
+        }
+        archive {
+        }
+      }
+      choices {
+        contribution {
+          candidate: 2
+          source: "pin-b"
+        }
+        keep {
+          partner {
+            candidate: 3
+            source: "pin-c"
+          }
+        }
+      }
+      choices {
+        contribution {
+          candidate: 3
+          source: "pin-c"
+        }
+        keep {
+          partner {
+            candidate: 2
+            source: "pin-b"
+          }
+        }
+      }
+      choices {
+        contribution {
+          candidate: 4
+          source: "pin-d"
+        }
+        keep {
+        }
+      }
+    }
+  }
+}

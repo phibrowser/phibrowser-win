@@ -1,0 +1,10 @@
+# message: phi.host.v1.Event
+changed {
+  revision: 7
+  families {
+    family: FAMILY_PROFILES
+  }
+  families {
+    family: FAMILY_SPACES
+  }
+}

@@ -1,0 +1,19 @@
+# message: phi.host.v1.EffectCompletion
+token {
+  mount: 5
+  serial: 8
+}
+sync_artifacts {
+  available: true
+  reference: "phi.sync.cleanup.v1/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+  enrollment_epoch: 2
+  retired_revision: 9
+  manifest_version: 1
+  barrier_intact: true
+  removed {
+    artifact: SYNC_ARTIFACT_ENROLLMENT
+  }
+  removed {
+    artifact: SYNC_ARTIFACT_LEGACY_MARKER
+  }
+}

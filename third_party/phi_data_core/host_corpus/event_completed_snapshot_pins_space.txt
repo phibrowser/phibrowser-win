@@ -1,0 +1,38 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 16
+  snapshot {
+    store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+    revision: 5
+    pins {
+      scope: PIN_SCOPE_SPACE
+      pins {
+        id: "pin-3"
+        owner {
+          space {
+            profile: "Default"
+            space {
+              default_space {
+              }
+            }
+          }
+        }
+        title: "C"
+        url: "https://c.test"
+      }
+      pins {
+        id: "pin-4"
+        owner {
+          space {
+            profile: "Profile 1"
+            space {
+              space: "space-1"
+            }
+          }
+        }
+        title: "D"
+        url: "https://d.test"
+      }
+    }
+  }
+}

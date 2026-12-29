@@ -1,0 +1,10 @@
+# message: phi.host.v1.Event
+effect {
+  token {
+    mount: 3
+    serial: 1
+  }
+  observe_space {
+    space: "space-1"
+  }
+}

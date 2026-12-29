@@ -44,9 +44,15 @@ void PhiSessionRestore::Load(const std::wstring& user_data_dir) {
   arrived_.clear();
 }
 
-void PhiSessionRestore::Save() {
+#if defined(PHI_DATA_CORE_SYNTHETIC_TEST)
+bool PhiSessionRestore::WitnessDirectory(const std::wstring& dir) const {
+  return store_->dir()==dir;
+}
+#endif
+
+bool PhiSessionRestore::Save() {
   Refresh();
-  store_->Save(model_);
+  return store_->Save(model_);
 }
 
 void PhiSessionRestore::PrepareForShutdown() {

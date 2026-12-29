@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 110
+  pairing_cancellation {
+    outcome: PAIRING_CANCELLATION_OUTCOME_CANCELLED
+  }
+}

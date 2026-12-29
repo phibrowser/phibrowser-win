@@ -1,0 +1,21 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\054\054\054\054\054\054\054\054\054\054\054\054\054\054\054\054"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    create_folder_with_bookmarks {
+      title: "Empty"
+      destination {
+        owner {
+          profile: "Default"
+          space {
+            default_space {
+            }
+          }
+        }
+        use_root {
+        }
+      }
+    }
+  }
+}

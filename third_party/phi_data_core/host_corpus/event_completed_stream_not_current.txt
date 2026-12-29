@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 34
+  stream {
+    outcome: STREAM_DELIVERY_OUTCOME_NOT_CURRENT
+  }
+}

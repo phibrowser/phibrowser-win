@@ -1,0 +1,27 @@
+# message: phi.host.v1.Submission
+execute {
+  operation: "\063\063\063\063\063\063\063\063\063\063\063\063\063\063\063\063"
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  command {
+    create_pins {
+      owner {
+        profile: "Profile 1"
+      }
+      entries {
+        title: "A"
+        url {
+          serialized: "https://a.test/"
+        }
+        partner: 1
+        layout: "vertical"
+      }
+      entries {
+        url {
+          user_text: "b.test"
+        }
+        partner: 0
+      }
+      index: 0
+    }
+  }
+}

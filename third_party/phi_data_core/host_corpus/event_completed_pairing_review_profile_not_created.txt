@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 106
+  pairing_review {
+    state: PAIRING_REVIEW_STATE_PROFILE_NOT_CREATED
+  }
+}

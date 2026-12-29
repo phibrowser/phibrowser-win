@@ -1,0 +1,6 @@
+# message: phi.host.v1.Submission
+confirm_pairing {
+  store: "\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002\002"
+  choices {
+  }
+}

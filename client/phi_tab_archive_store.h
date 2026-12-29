@@ -57,6 +57,14 @@ struct PhiTabArchivePreference {
   bool IsDue(int64_t last_used_ms, int64_t now_ms) const;
 };
 
+// Evidence of an interrupted restore. It does not establish whether the
+// browser created tabs and must not by itself authorize release.
+struct PhiTabArchiveRestoreHold {
+  std::string operation;
+  std::string space_id;
+  std::vector<std::string> entry_ids;
+};
+
 // URL policy (TabArchiveRecord.isArchivableURL / closesWithoutArchive).
 bool PhiTabArchiveIsArchivableUrl(const std::string& url);
 bool PhiTabArchiveClosesWithoutArchive(const std::string& url);
@@ -90,6 +98,17 @@ class PhiTabArchiveStore {
   // Every record in one transaction: all saved, or none.
   bool Save(const std::vector<PhiTabArchiveRecord>& records);
   bool Remove(const std::vector<std::string>& ids);
+  // A reserved restore is an ambiguous outcome after interruption. Only an
+  // exact completion may remove its records; an unknown outcome remains held.
+  bool ReserveRestore(const std::string& operation,
+                      const std::string& space,
+                      const std::vector<PhiTabArchiveRecord>& records);
+  bool CompleteRestore(const std::string& operation,
+                       const std::vector<std::string>& succeeded);
+  // Returns false on read failure, not an answer that there is no hold.
+  bool HasUnresolvedRestore(bool* held) const;
+  // An empty optional means no hold; false means the evidence is unreadable.
+  bool ReadUnresolvedRestore(std::optional<PhiTabArchiveRestoreHold>* hold) const;
   std::optional<PhiTabArchiveRecord> Get(const std::string& id) const;
   // Newest first; `include_pending` false hides records whose close is in
   // flight. Empty `profile_id` = every profile.

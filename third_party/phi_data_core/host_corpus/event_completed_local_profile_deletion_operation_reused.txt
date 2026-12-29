@@ -1,0 +1,7 @@
+# message: phi.host.v1.Event
+completed {
+  ticket: 459
+  local_profile_deletion {
+    outcome: LOCAL_PROFILE_DELETION_OUTCOME_OPERATION_REUSED
+  }
+}
