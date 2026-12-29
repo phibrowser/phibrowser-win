@@ -649,10 +649,11 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     }
     return false;
   };
+  int chat_width = scaled(in.chat_width_dip);
   const auto item_width = [&](ShellBottomItem item) {
     switch (item) {
       case ShellBottomItem::kChat:
-        return scaled(in.chat_width_dip);
+        return chat_width;
       case ShellBottomItem::kFeedback:
         return scaled(kFeedbackPillWidth);
       default:
@@ -698,6 +699,14 @@ ShellLayout ComputeShellLayout(const ShellLayoutInputs& in) {
     for (SidebarRect& rect : rects) {
       rect = SidebarRect{};
     }
+    place_items(/*with_archive=*/false, rects, &left_end, &right_start);
+  }
+  // A localized Chat label can still push the groups together after
+  // Archive drops out. Let the existing text painter ellipsize the label
+  // while keeping the gap between hit targets, in any button order.
+  const int overflow = left_end + btn_gap - right_start;
+  if (bar_chat && overflow > 0) {
+    chat_width = std::max(scaled(kChatWidth), chat_width - overflow);
     place_items(/*with_archive=*/false, rects, &left_end, &right_start);
   }
   out.sidebar_profile = rects[static_cast<int>(ShellBottomItem::kProfile)];
