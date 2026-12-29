@@ -5536,8 +5536,9 @@ void PhiSidebarView::PaintBand(HDC dc,
         if (!pane.favicon.empty()) {
           DrawFavicon(dc, icon_b, pane.favicon, pane.favicon_width,
                       pane.favicon_height, bookmark_bg,
-                      pane.unloaded && !bookmark.active ? kReclaimedOpacity
-                                                        : 1.0f);
+                      pane.unloaded && !bookmark.active && dim_reclaimed
+                          ? kReclaimedOpacity
+                          : 1.0f);
         } else {
           HGDIOBJ previous_glyph_font =
               glyph_font ? ::SelectObject(dc, glyph_font) : nullptr;
