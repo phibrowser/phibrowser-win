@@ -379,7 +379,12 @@ bool PhiTabArchiveStore::Remove(const std::vector<std::string>& ids) {
     }
     remove.Reset();
   }
-  return Exec("COMMIT;");
+  if (Exec("COMMIT;")) {
+    return true;
+  }
+  // As in Save, a failed commit may leave the transaction open.
+  Exec("ROLLBACK;");
+  return false;
 }
 
 std::optional<PhiTabArchiveRecord> PhiTabArchiveStore::Get(
