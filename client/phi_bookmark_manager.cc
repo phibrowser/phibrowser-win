@@ -280,7 +280,8 @@ LRESULT CALLBACK PhiBookmarkManager::SearchFieldProc(HWND hwnd,
       self->search_ground_ = colors.hover_strong;
       self->search_ink_ = colors.label_tertiary;
       if (PhiPaintEditOpaque(hwnd, base, colors.hover_strong,
-                             self->search_surface_, L"Search bookmarks",
+                             self->search_surface_,
+                             PhiStr("bookmarkManager.searchBookmarks"),
                              colors.label_tertiary)) {
         return 0;
       }
@@ -605,8 +606,8 @@ void PhiBookmarkManager::RebuildHits() {
   }
   // LAST, so it wins the pointer over a row scrolled under the header —
   // the two independent PtInRect tests this replaces could both answer yes.
-  AddHit(new_folder_button_, kNewFolderKey, L"New Folder",
-         PhiHitRole::kButton);
+  AddHit(new_folder_button_, kNewFolderKey,
+         PhiStr("app.bookmarkFolderDialog.createTitle"), PhiHitRole::kButton);
   if (!::IsRectEmpty(&import_button_)) {
     AddHit(import_button_, kImportKey,
            std::wstring(PhiStr("appMenu.importFromBrowser")),
@@ -778,7 +779,7 @@ void PhiBookmarkManager::Paint(HDC dc, const RECT&) {
                    rc.top + Scaled(kHeaderHeight)};
   HGDIOBJ prev_font = ::SelectObject(dc, fonts().Get(kTitleSize, FW_SEMIBOLD));
   ::SetTextColor(dc, palette.label);
-  ::DrawTextW(dc, L"Bookmarks", -1, &title_rc,
+  ::DrawTextW(dc, PhiStr("app.bookmarksMenu.title"), -1, &title_rc,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
   // The "Import…" and "New Folder" buttons.
@@ -790,7 +791,8 @@ void PhiBookmarkManager::Paint(HDC dc, const RECT&) {
     int key;
     const wchar_t* label;
   } buttons[] = {{import_button_, kImportKey, import_label.c_str()},
-                 {new_folder_button_, kNewFolderKey, L"New Folder"}};
+                 {new_folder_button_, kNewFolderKey,
+                  PhiStr("app.bookmarkFolderDialog.createTitle")}};
   for (const auto& button : buttons) {
     if (::IsRectEmpty(&button.bounds)) {
       continue;
@@ -827,8 +829,8 @@ void PhiBookmarkManager::Paint(HDC dc, const RECT&) {
     HGDIOBJ prev = ::SelectObject(dc, fonts().Get(kRowSize, FW_NORMAL));
     ::SetTextColor(dc, palette.label_tertiary);
     ::DrawTextW(dc,
-                Trim(query_).empty() ? L"No bookmarks yet"
-                                     : L"No bookmarks match your search",
+                Trim(query_).empty() ? PhiStr("bookmarkManager.noBookmarksYet")
+                                     : PhiStr("bookmarkManager.noBookmarksMatchYourSearch"),
                 -1, &empty,
                 DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     ::SelectObject(dc, prev);
@@ -1352,17 +1354,23 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
   }
   if (!batch) {
     if (!row.folder) {
-      ::AppendMenuW(menu, MF_STRING, kOpen, L"Open");
+      ::AppendMenuW(menu, MF_STRING, kOpen,
+                    PhiStr("bookmarkManager.open"));
       if (split) {
-        ::AppendMenuW(menu, MF_STRING, kCopyLeft, L"Copy Left URL");
-        ::AppendMenuW(menu, MF_STRING, kCopyRight, L"Copy Right URL");
+        ::AppendMenuW(menu, MF_STRING, kCopyLeft,
+                      PhiStr("sidebar.bookmarkContextMenu.copyLeftPrimaryUrl"));
+        ::AppendMenuW(menu, MF_STRING, kCopyRight,
+                      PhiStr("sidebar.bookmarkContextMenu.copyRightSecondaryUrl"));
       } else {
-        ::AppendMenuW(menu, MF_STRING, kCopy, L"Copy Link");
+        ::AppendMenuW(menu, MF_STRING, kCopy,
+                      PhiStr("history.menu.copyLink"));
       }
     }
-    ::AppendMenuW(menu, MF_STRING, kEdit, L"Edit...");
+    ::AppendMenuW(menu, MF_STRING, kEdit,
+                  PhiStr("sidebar.bookmarkContextMenu.editAction"));
     if (row.folder) {
-      ::AppendMenuW(menu, MF_STRING, kNewNested, L"New Nested Folder...");
+      ::AppendMenuW(menu, MF_STRING, kNewNested,
+                    PhiStr("sidebar.bookmarkContextMenu.newNestedFolderAction"));
     }
     ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   }
@@ -1378,7 +1386,8 @@ void PhiBookmarkManager::OnContextMenu(POINT pt) {
                                            : batch_bookmarks + batch_folders;
     ::AppendMenuW(menu, MF_STRING, kDelete, PhiStrN(family, count).c_str());
   } else {
-    ::AppendMenuW(menu, MF_STRING, kDelete, L"Delete");
+    ::AppendMenuW(menu, MF_STRING, kDelete,
+                  PhiStr("common.bookmarkDeletion.deleteButton"));
   }
 
   POINT screen = pt;
