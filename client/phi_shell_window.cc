@@ -11799,6 +11799,28 @@ bool PhiShellWindow::MenuCloseTabClosesMultiSelection() {
   return CloseSidebarMultiSelection();
 }
 
+void PhiShellWindow::OpenUnboundCopy(BrowserId browser, const MenuRow& row) {
+  const TabId first = framework_->OpenTab(browser, row.url.c_str());
+  if (!row.url_b.empty() && first.valid()) {
+    const TabId second = framework_->OpenTab(browser, row.url_b.c_str());
+    framework_->ActivateTabById(browser.value, first.value);
+    if (second.valid()) {
+      const std::string split = framework_->CreateSplitViewForTabs(
+          browser.value, first.value, second.value,
+          row.layout == "horizontal" ? "horizontal" : "vertical");
+      for (size_t i = 0; i < row.more_urls.size() && !split.empty(); ++i) {
+        const TabId pane =
+            framework_->OpenTab(browser, row.more_urls[i].c_str());
+        if (pane.valid()) {
+          framework_->ActivateTabById(browser.value, first.value);
+          framework_->AddTabToSplitById(browser, split.c_str(), pane,
+                                        static_cast<int>(i) + 2);
+        }
+      }
+    }
+  }
+}
+
 void PhiShellWindow::ShowPinnedCellMenu(POINT pt, const MenuRow& row) {
   // The Mac pinned-cell menu: open, duplicate, copy, rename, unpin, and
   // close (the bound live tab or pair) when open.
@@ -11829,18 +11851,7 @@ void PhiShellWindow::ShowPinnedCellMenu(POINT pt, const MenuRow& row) {
   if (action.is("pin.open") && !row.url.empty()) {
     OpenOrFocusPinned(row.guid, row.url);
   } else if (action.is("pin.duplicate") && framework_ && !row.url.empty()) {
-    // A fresh unbound copy — for a split cell, a fresh split, in the axis
-    // the cell remembers.
-    const TabId fresh_a = framework_->OpenTab(browser, row.url.c_str());
-    if (in.split_cell && fresh_a.valid() && !row.url_b.empty()) {
-      const TabId fresh_b = framework_->OpenTab(browser, row.url_b.c_str());
-      framework_->ActivateTabById(browser.value, fresh_a.value);
-      if (fresh_b.valid()) {
-        framework_->CreateSplitViewForTabs(
-            browser.value, fresh_a.value, fresh_b.value,
-            in.horizontal ? "horizontal" : "vertical");
-      }
-    }
+    OpenUnboundCopy(browser, row);
   } else if (action.is("pin.mute") || action.is("pin.unmute")) {
     SetTabsMuted(browser, row.live_ids, action.is("pin.mute"));
   } else if (action.is("pin.copyUrl") || action.is("pin.copyLeft")) {
@@ -11994,25 +12005,7 @@ void PhiShellWindow::ShowBookmarkRowMenu(POINT pt, const MenuRow& row) {
     // bookmark is already open somewhere: that copy and the binding stay as
     // they are. A split bookmark opens as a fresh unbound duplicate split
     // (PHI-2540 #115).
-    const TabId first = framework_->OpenTab(browser, row.url.c_str());
-    if (!row.url_b.empty() && first.valid()) {
-      const TabId second = framework_->OpenTab(browser, row.url_b.c_str());
-      framework_->ActivateTabById(browser.value, first.value);
-      if (second.valid()) {
-        const std::string split = framework_->CreateSplitViewForTabs(
-            browser.value, first.value, second.value,
-            row.layout == "horizontal" ? "horizontal" : "vertical");
-        for (size_t i = 0; i < row.more_urls.size() && !split.empty(); ++i) {
-          const TabId pane =
-              framework_->OpenTab(browser, row.more_urls[i].c_str());
-          if (pane.valid()) {
-            framework_->ActivateTabById(browser.value, first.value);
-            framework_->AddTabToSplitById(browser, split.c_str(), pane,
-                                          static_cast<int>(i) + 2);
-          }
-        }
-      }
-    }
+    OpenUnboundCopy(browser, row);
   } else if (action.is("bm.openSplit") && framework_ && !row.url.empty() &&
              row.url_b.empty()) {
     // The Mac's formSplitFromBookmark: the bookmark pairs with the focused

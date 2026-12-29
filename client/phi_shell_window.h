@@ -2061,6 +2061,8 @@ class PhiShellWindow : public PhiHitSource,
   static MenuRow TabMenuRowSnapshot(const TabRow& row);
   // Duplicate (a split row as a fresh split in its axis).
   void DuplicateTabRow(BrowserId browser, const MenuRow& row);
+  // Open a pin or bookmark as fresh tabs, preserving every saved split pane.
+  void OpenUnboundCopy(BrowserId browser, const MenuRow& row);
   // --- Multi-selection (PHI-2163, the Mac's TabMultiSelectionMenu) -------
   // The sidebar's selected rows (the active one included), in list order.
   std::vector<MenuRow> MultiSelectedRows() const;
