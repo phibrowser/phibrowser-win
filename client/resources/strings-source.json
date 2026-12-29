@@ -103,6 +103,21 @@
     "zh-Hant": "按住 Ctrl 切換 →"
    }
   },
+  "agent.ownedTabs": {
+   "comment": "Sidebar section for the watched agent's tabs. {0} is the agent name.",
+   "en": "{0}’s tabs",
+   "translations": {
+    "de": "Tabs von {0}",
+    "es": "Pestañas de {0}",
+    "fr": "Onglets de {0}",
+    "ja": "{0} のタブ",
+    "ko": "{0}의 탭",
+    "nl": "Tabbladen van {0}",
+    "pt-BR": "Abas de {0}",
+    "zh-Hans": "{0} 的标签页",
+    "zh-Hant": "{0} 的分頁"
+   }
+  },
   "agent.credentialPick.continueButton": {
    "comment": "agent — credential chooser confirm button (an ambiguous vault query); used at phi_credential_service.cc",
    "en": "Continue"

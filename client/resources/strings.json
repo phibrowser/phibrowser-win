@@ -321,6 +321,18 @@
    "zh-Hans": "智能体需要你",
    "zh-Hant": "AI 代理需要你協助"
   },
+  "agent.ownedTabs": {
+   "de": "Tabs von {0}",
+   "en": "{0}’s tabs",
+   "es": "Pestañas de {0}",
+   "fr": "Onglets de {0}",
+   "ja": "{0} のタブ",
+   "ko": "{0}의 탭",
+   "nl": "Tabbladen van {0}",
+   "pt-BR": "Abas de {0}",
+   "zh-Hans": "{0} 的标签页",
+   "zh-Hant": "{0} 的分頁"
+  },
   "agentControl.connectionApproval.agentLabel": {
    "de": "Agent",
    "en": "Agent",

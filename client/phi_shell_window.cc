@@ -1099,6 +1099,27 @@ void PhiShellWindow::NoteUpdateAvailabilityChanged() {
   }
 }
 
+namespace {
+
+const wchar_t* AgentStatusLabel(PhiAgentPipView::Badge badge) {
+  using Badge = PhiAgentPipView::Badge;
+  switch (badge) {
+    case Badge::kRunning:
+      return PhiStr("spaces.hoverCard.status.running");
+    case Badge::kIdle:
+      return PhiStr("spaces.hoverCard.status.idle");
+    case Badge::kUserHolds:
+      return PhiStr("spaces.hoverCard.status.held");
+    case Badge::kCompleted:
+      return PhiStr("spaces.hoverCard.status.completed");
+    case Badge::kError:
+      return PhiStr("spaces.hoverCard.status.error");
+  }
+  return L"";
+}
+
+}  // namespace
+
 void PhiShellWindow::ComputeAgentChip() {
   agent_chip_dip_ = 0;
   agent_chip_compact_ = false;
@@ -1134,27 +1155,21 @@ void PhiShellWindow::ComputeAgentChip() {
   const PhiAgentDriverBadge badge = PhiAgentDriverBadgeFor(pip->agent_name);
   agent_chip_name_ = base::UTF8ToWide(badge.label);
   agent_chip_mark_ = pip->icon;
-  // The five states' words and colours (§5.10): Running green, Waiting
-  // orange, Idle grey, Done green, Error red.
+  agent_chip_status_ = AgentStatusLabel(pip->badge);
   switch (pip->badge) {
     case PhiAgentPipView::Badge::kRunning:
-      agent_chip_status_ = L"Running";
       agent_chip_dot_ = RGB(0x1E, 0x9E, 0x4A);
       break;
     case PhiAgentPipView::Badge::kIdle:
-      agent_chip_status_ = L"Idle";
       agent_chip_dot_ = RGB(0x8E, 0x8E, 0x93);
       break;
     case PhiAgentPipView::Badge::kUserHolds:
-      agent_chip_status_ = L"Waiting for you";
       agent_chip_dot_ = RGB(0xF0, 0xA0, 0x20);
       break;
     case PhiAgentPipView::Badge::kCompleted:
-      agent_chip_status_ = L"Done";
       agent_chip_dot_ = RGB(0x1E, 0x9E, 0x4A);
       break;
     case PhiAgentPipView::Badge::kError:
-      agent_chip_status_ = L"Error";
       agent_chip_dot_ = RGB(0xE0, 0x46, 0x3A);
       break;
   }
@@ -12509,24 +12524,7 @@ void PhiShellWindow::ShowSpaceSwitcherMenu(POINT pt, bool overflow) {
       choice.glyph = pip.icon;
       // The status word leads the agent row's hint (§5.3), then the
       // profile and the tab count like a user Space's.
-      const wchar_t* status = L"Running";
-      switch (pip.badge) {
-        case PhiAgentPipView::Badge::kRunning:
-          status = L"Running";
-          break;
-        case PhiAgentPipView::Badge::kIdle:
-          status = L"Idle";
-          break;
-        case PhiAgentPipView::Badge::kUserHolds:
-          status = L"You have control";
-          break;
-        case PhiAgentPipView::Badge::kCompleted:
-          status = L"Done";
-          break;
-        case PhiAgentPipView::Badge::kError:
-          status = L"Error";
-          break;
-      }
+      const wchar_t* status = AgentStatusLabel(pip.badge);
       const int tabs = SpacesTabCount(pip.space_id);
       choice.hint = std::wstring(status) + L"  \u00B7  " +
                     base::UTF8ToWide(pip.profile_id) + L"  \u00B7  " +
@@ -15390,7 +15388,8 @@ void PhiShellWindow::PaintChrome(HDC dc,
     // The section labels are gone (§4.2); the one line left is §5.10's
     // cue 6, the agent's own Space reading "Claude's tabs".
     if (!agent_chip_compact_ && !agent_chip_name_.empty()) {
-      const std::wstring owned = agent_chip_name_ + L"\u2019s tabs";
+      const std::wstring owned =
+          PhiStrF("agent.ownedTabs", {agent_chip_name_});
       label(layout.tabs_label, owned.c_str());
     }
     if (previous_label_font) {
