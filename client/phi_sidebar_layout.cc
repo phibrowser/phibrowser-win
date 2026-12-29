@@ -155,7 +155,8 @@ StripWidths SolveStripWidths(int resting_count,
                              int ideal_rest,
                              int ideal_active,
                              int active_min,
-                             int floor) {
+                             int floor,
+                             int overflow_room) {
   StripWidths w{ideal_rest, has_active ? ideal_active : 0};
   if (resting_count * w.rest + w.active <= room) {
     return w;  // Everything fits at its ideal width.
@@ -182,6 +183,12 @@ StripWidths SolveStripWidths(int resting_count,
   // there is, never less than the floor.
   w.active = std::max(floor, std::min(active_min, room));
   if (resting_count > 0) {
+    // If even the smallest resting tabs force overflow, the chevron
+    // must still leave room for the active tab (PHI-2564). Group chips
+    // can scroll away, so use the full viewport less the chevron here.
+    if (w.active + resting_count * floor > room) {
+      w.active = std::max(floor, std::min(w.active, overflow_room));
+    }
     w.rest = std::max(floor, (room - w.active) / resting_count);
   }
   return w;

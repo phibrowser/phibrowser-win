@@ -2104,6 +2104,7 @@ void PhiSidebarView::Rebuild() {
   // Beyond the ideal width all of them shrink evenly; only below the active
   // minimum does the active tab hold its width while the others go on to
   // the floor (the Mac's rule, PHI-2115).
+  const int chevron_room = Scaled(kNavButton) + Scaled(kTopBarSpacing);
   StripWidths strip_widths{Scaled(kHTabWidth), Scaled(kHTabActiveWidth)};
   // The strip's group chips (the Mac's TabGroupChipView, placed by
   // TabStripLayoutEngine.layoutNormalWithGroups): a chip stands before each
@@ -2197,7 +2198,8 @@ void PhiSidebarView::Rebuild() {
     strip_widths = SolveStripWidths(
         resting, has_active, layout.tabs_limit - x - chips_room,
         Scaled(kHTabWidth), Scaled(kHTabActiveWidth),
-        Scaled(kHTabActiveMinWidth), Scaled(kHTabMinWidth));
+        Scaled(kHTabActiveMinWidth), Scaled(kHTabMinWidth),
+        layout.tabs_limit - x - chevron_room);
   }
   const auto finish_row = [&](TabRow* row) {
     const int close_box = Scaled(kCloseBoxSize);
@@ -2347,7 +2349,7 @@ void PhiSidebarView::Rebuild() {
     // Overflowing, the window gives the chevron a button's room.
     const StripWindow window = SolveStripWindow(
         spans, x, layout.tabs_limit,
-        Scaled(kNavButton) + Scaled(kTopBarSpacing), strip_first_,
+        chevron_room, strip_first_,
         reveal_item);
     const bool overflow = window.overflow;
     strip_first_ = window.first;
