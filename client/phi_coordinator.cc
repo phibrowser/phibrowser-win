@@ -855,9 +855,8 @@ void PhiCoordinator::OnProfileLoaded(const char* profile_id) {
       sync_keys_->SilentUnlockAndResolve();
     }
   }
-  // Per profile: Chromium's SessionStartupPref is the profile's own copy
-  // of the app-wide "Restore last session" choice, so each one takes it as
-  // it loads (a cold Space switch, CreateProfile, RequestBrowser included).
+  // Keep passing the profile ID for older frameworks. Current frameworks
+  // mirror this device-wide choice only to Local State.
   framework_->SetRestoreOnStartup(id.c_str(),
                                   preferences_.RestoreLastSession());
   if (global_mirrors_pushed_) {
