@@ -146,7 +146,8 @@ StripWidths SolveStripWidths(int resting_count,
                              int ideal_rest,
                              int ideal_active,
                              int active_min,
-                             int floor);
+                             int floor,
+                             int overflow_room);
 
 // ---- The horizontal strip's window (overflow) ------------------------------
 // Past the tabs' floor width the strip's items (chips and tabs, in order) no
