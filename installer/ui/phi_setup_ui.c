@@ -36,7 +36,7 @@
 // Kinds: text.title text.sub text.lead text.label text.hint text.strong
 //        text.warn text.warnb text.link text.footer (suffix "/card" or
 //        "/warn" for the background they sit on), field (a painted box),
-//        edit, mark, card, chev, toggle, check, progress, infobar.warn,
+//        edit, mark, brand, card, chev, toggle, check, progress, infobar.warn,
 //        okcircle, blockcircle, glyph:XXXX (hex code point), sep,
 //        btn.pri btn.sec btn.dng btn.sm (suffix "/card" as above).
 //
@@ -189,8 +189,7 @@ static HWND g_parent;
 static ULONG_PTR g_gdiplus;
 static wchar_t g_caption[256];  // pinned by Caption; NSIS's ": Installing" suffixes are dropped
 static const wchar_t* g_icon_face = L"Segoe Fluent Icons";
-static const wchar_t* g_text_face = L"Segoe UI Variable Text";
-static const wchar_t* g_display_face = L"Segoe UI Variable Display";
+
 
 static void SetPalette(int dark) {
   if (!dark) {
@@ -206,9 +205,9 @@ static void SetPalette(int dark) {
     g_pal.stroke = RGB(0xE3, 0xE3, 0xE3);
     g_pal.stroke_strong = RGB(0xD3, 0xD3, 0xD3);
     g_pal.sep = RGB(0xE2, 0xE2, 0xE2);
-    g_pal.accent = RGB(0x2A, 0x86, 0xB5);
-    g_pal.accent_hover = RGB(0x26, 0x7A, 0xA6);
-    g_pal.accent_press = RGB(0x22, 0x6E, 0x96);
+    g_pal.accent = RGB(0x21, 0x75, 0xA1);
+    g_pal.accent_hover = RGB(0x1D, 0x69, 0x92);
+    g_pal.accent_press = RGB(0x19, 0x5E, 0x84);
     g_pal.accent_ink = RGB(0xFF, 0xFF, 0xFF);
     g_pal.danger = RGB(0xC4, 0x2B, 0x1C);
     g_pal.danger_hover = RGB(0xB2, 0x27, 0x19);
@@ -223,7 +222,7 @@ static void SetPalette(int dark) {
     g_pal.warn_border = RGB(0xED, 0xE2, 0xBC);
     g_pal.hover = RGB(0xE9, 0xE9, 0xE9);
     g_pal.chev_fill = RGB(0xF2, 0xF2, 0xF2);
-    g_pal.link = RGB(0x2A, 0x86, 0xB5);
+    g_pal.link = RGB(0x21, 0x75, 0xA1);
   } else {
     g_pal.ground = RGB(0x20, 0x20, 0x20);
     g_pal.card = RGB(0x2B, 0x2B, 0x2B);
@@ -267,7 +266,7 @@ static int Px(int dip) {
 }
 
 // ---------------------------------------------------------------- fonts
-enum { F_BODY, F_BODY_STRONG, F_CAPTION, F_CAPTION_STRONG, F_TITLE, F_SUBTITLE, F_COUNT };
+enum { F_BODY, F_BODY_STRONG, F_CAPTION, F_LEAD, F_TITLE, F_SUBTITLE, F_COUNT };
 static HFONT g_fonts[F_COUNT];
 static HFONT g_icon_fonts[8];
 static int g_icon_sizes[8];
@@ -300,18 +299,16 @@ static HFONT MakeFont(const wchar_t* face, int dip, int weight) {
 static void InitFonts(void) {
   if (g_fonts[F_BODY])
     return;
-  if (!HasFace(g_text_face))
-    g_text_face = L"Segoe UI";
-  if (!HasFace(g_display_face))
-    g_display_face = L"Segoe UI";
+  // Use the named static faces for consistent GDI weight selection.
+  const wchar_t* strong = HasFace(L"Segoe UI Semibold") ? L"Segoe UI Semibold" : L"Segoe UI";
   if (!HasFace(g_icon_face))
     g_icon_face = L"Segoe MDL2 Assets";
-  g_fonts[F_BODY] = MakeFont(g_text_face, 14, FW_NORMAL);
-  g_fonts[F_BODY_STRONG] = MakeFont(g_text_face, 14, FW_SEMIBOLD);
-  g_fonts[F_CAPTION] = MakeFont(g_text_face, 12, FW_NORMAL);
-  g_fonts[F_CAPTION_STRONG] = MakeFont(g_text_face, 12, FW_SEMIBOLD);
-  g_fonts[F_TITLE] = MakeFont(g_display_face, 28, FW_SEMIBOLD);
-  g_fonts[F_SUBTITLE] = MakeFont(g_display_face, 20, FW_SEMIBOLD);
+  g_fonts[F_BODY] = MakeFont(L"Segoe UI", 14, FW_NORMAL);
+  g_fonts[F_BODY_STRONG] = MakeFont(strong, 14, FW_SEMIBOLD);
+  g_fonts[F_CAPTION] = MakeFont(L"Segoe UI", 13, FW_NORMAL);
+  g_fonts[F_LEAD] = MakeFont(L"Segoe UI", 15, FW_NORMAL);
+  g_fonts[F_TITLE] = MakeFont(strong, 24, FW_SEMIBOLD);
+  g_fonts[F_SUBTITLE] = MakeFont(strong, 18, FW_SEMIBOLD);
 }
 
 static HFONT IconFont(int dip) {
@@ -335,6 +332,7 @@ enum Kind {
   K_FIELD,     // painted field box
   K_EDIT,      // stock edit inside a field
   K_MARK,      // the app icon at 48 dip
+  K_BRAND,
   K_CARD,
   K_CHEV,      // val 1 = expanded
   K_TOGGLE,    // val 1 = on
@@ -548,7 +546,7 @@ static HICON MarkIcon(int px) {
   // 103 is the installer's own icon resource (NSIS's IDI_ICON2).
   g_mark = (HICON)LoadImageW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(103), IMAGE_ICON, px, px, 0);
   if (!g_mark)
-    g_mark = (HICON)SendMessageW(g_parent, WM_GETICON, ICON_BIG, 0);
+    g_mark = CopyIcon((HICON)SendMessageW(g_parent, WM_GETICON, ICON_BIG, 0));
   g_mark_px = px;
   return g_mark;
 }
@@ -621,11 +619,40 @@ static void PaintButton(Ctl* c, const DRAWITEMSTRUCT* di) {
   SelectObject(dc, old);
 }
 
+// Keep the artwork in one control so the entire panel can give way to
+// the full-width editor. The off-centre rings echo the spiral in phi.ico.
+static void PaintBrand(HDC dc, RECT r) {
+  const int cx = (r.left + r.right) / 2, cy = r.top + Px(151);
+  const int size = Px(88);
+  HICON icon = MarkIcon(size);
+  HFONT old;
+  int i;
+  FillSolid(dc, &r, g_dark ? RGB(27, 37, 48) : RGB(223, 237, 249));
+  for (i = 3; i >= 0; --i) {
+    int radius = Px(72 + i * 60);
+    int x = cx - Px(i * 10), y = cy - Px(i * 8);
+    RECT ring = {x - radius, y - radius, x + radius, y + radius};
+    EllipseAA(dc, &ring, i ? CLR_INVALID : (g_dark ? RGB(37, 51, 66) : RGB(239, 247, 255)),
+              g_dark ? RGB(47, 66, 83) : RGB(201, 222, 240));
+  }
+  if (icon)
+    DrawIconEx(dc, cx - size / 2, cy - size / 2, icon, size, size, 0, NULL, DI_NORMAL);
+  r.top += Px(230);
+  old = (HFONT)SelectObject(dc, g_fonts[F_SUBTITLE]);
+  SetBkMode(dc, TRANSPARENT);
+  SetTextColor(dc, g_pal.ink);
+  DrawTextW(dc, L"Phi Browser", -1, &r, DT_CENTER | DT_SINGLELINE | DT_NOPREFIX);
+  SelectObject(dc, old);
+}
+
 static void PaintStatic(Ctl* c, const DRAWITEMSTRUCT* di) {
   HDC dc = di->hDC;
   RECT r = di->rcItem;
   FillSolid(dc, &r, BgColor(c->bg));
   switch (c->kind) {
+    case K_BRAND:
+      PaintBrand(dc, r);
+      break;
     case K_MARK: {
       int px = r.right - r.left;
       HICON icon = MarkIcon(px);
@@ -890,6 +917,31 @@ static void HookButton(Ctl* c) {
 // with the percent mirrored into a label.
 static HWND g_progress_label;
 
+// The compositor can sample the empty track between the GDI+ track and
+// fill draws. Present both together, buffering only the four-DIP strip.
+static void PaintProgress(Ctl* c, HWND hwnd, HDC dc) {
+  DRAWITEMSTRUCT di = {0};
+  HDC buffer;
+  HBITMAP bitmap;
+  HGDIOBJ previous;
+  GetClientRect(hwnd, &di.rcItem);
+  if (IsRectEmpty(&di.rcItem))
+    return;
+  buffer = CreateCompatibleDC(dc);
+  bitmap = buffer ? CreateCompatibleBitmap(dc, di.rcItem.right, di.rcItem.bottom) : NULL;
+  previous = bitmap ? SelectObject(buffer, bitmap) : NULL;
+  di.hDC = previous ? buffer : dc;
+  PaintStatic(c, &di);
+  if (previous) {
+    BitBlt(dc, 0, 0, di.rcItem.right, di.rcItem.bottom, buffer, 0, 0, SRCCOPY);
+    SelectObject(buffer, previous);
+  }
+  if (bitmap)
+    DeleteObject(bitmap);
+  if (buffer)
+    DeleteDC(buffer);
+}
+
 static LRESULT CALLBACK ProgressProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   Ctl* c = FindCtl(hwnd);
   WNDPROC old = c ? c->old : NULL;
@@ -901,18 +953,15 @@ static LRESULT CALLBACK ProgressProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_PAINT: {
       PAINTSTRUCT ps;
       HDC dc = BeginPaint(hwnd, &ps);
-      DRAWITEMSTRUCT di;
+      int previous = c->val;
       int lo = (int)CallWindowProcW(old, hwnd, PBM_GETRANGE, TRUE, 0);
       int hi = (int)CallWindowProcW(old, hwnd, PBM_GETRANGE, FALSE, 0);
       int pos = (int)CallWindowProcW(old, hwnd, PBM_GETPOS, 0, 0);
       int pct = hi > lo ? MulDiv(pos - lo, 100, hi - lo) : 0;
-      ZeroMemory(&di, sizeof(di));
-      di.hDC = dc;
-      GetClientRect(hwnd, &di.rcItem);
       c->val = pct < 0 ? 0 : pct > 100 ? 100 : pct;
-      PaintStatic(c, &di);
+      PaintProgress(c, hwnd, dc);
       EndPaint(hwnd, &ps);
-      if (g_progress_label && IsWindow(g_progress_label)) {
+      if (previous != c->val && g_progress_label && IsWindow(g_progress_label)) {
         wchar_t t[16];
         wsprintfW(t, L"%d%%", c->val);
         SetWindowTextW(g_progress_label, t);
@@ -970,6 +1019,8 @@ static int ParseKind(const wchar_t* spec_in, int* bg, int* font, COLORREF* color
     } else if (!wcscmp(t, L"sub") || !wcscmp(t, L"hint") || !wcscmp(t, L"footer")) {
       *font = F_CAPTION;
       *color = g_pal.dim;
+    } else if (!wcscmp(t, L"intro")) {
+      *font = F_LEAD;
     } else if (!wcscmp(t, L"strong")) {
       *font = F_BODY_STRONG;
     } else if (!wcscmp(t, L"warn")) {
@@ -986,6 +1037,8 @@ static int ParseKind(const wchar_t* spec_in, int* bg, int* font, COLORREF* color
     return K_FIELD;
   if (!wcscmp(kind, L"edit"))
     return K_EDIT;
+  if (!wcscmp(kind, L"brand"))
+    return K_BRAND;
   if (!wcscmp(kind, L"mark"))
     return K_MARK;
   if (!wcscmp(kind, L"card"))
@@ -1162,6 +1215,8 @@ PLUGIN(Frame) {
   if (footer) {
     LONG_PTR s = GetWindowLongPtrW(footer, GWL_STYLE);
     SetWindowLongPtrW(footer, GWL_STYLE, (s & ~(LONG_PTR)0x1F) | SS_LEFT | SS_NOPREFIX | SS_ENDELLIPSIS);
+    // NSIS disables its branding label, which forces embossed gray text.
+    EnableWindow(footer, TRUE);
     ApplyKind(footer, L"text.footer", 0);
     SetWindowTextW(footer, L"");
   }
@@ -1240,8 +1295,8 @@ PLUGIN(Buttons) {
   }
   footer = GetDlgItem(g_parent, 1028);
   if (footer)
-    MoveWindow(footer, Px(kMargin), Px(kFooterTop) + Px((kClientH - kFooterTop - 16) / 2), right - Px(kMargin) - Px(8),
-               Px(16), TRUE);
+    MoveWindow(footer, Px(kMargin), Px(kFooterTop) + Px((kClientH - kFooterTop - 20) / 2), right - Px(kMargin) - Px(8),
+               Px(20), TRUE);
 }
 
 PLUGIN(Footer) {
@@ -1389,7 +1444,7 @@ PLUGIN(Progress) {
   bar = PopHwnd();
   label = PopHwnd();
   g_progress_label = label;
-  c = Register(bar, K_PROGRESS, 0, BG_GROUND);
+  c = Register(bar, K_PROGRESS, -1, BG_GROUND);  // Publish even an initial 0%.
   if (c && !c->old) {
     SetWindowTheme(bar, L"", L"");
     c->old = (WNDPROC)SetWindowLongPtrW(bar, GWLP_WNDPROC, (LONG_PTR)ProgressProc);

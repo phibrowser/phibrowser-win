@@ -1486,71 +1486,53 @@ needed except `phi_split_view_style.h`.
 
 ## 12. The installer and uninstaller (the two "Installer" artboards, added 2026-09-18)
 
-`installer/phi-installer.nsi` is a stock MUI2 wizard: the black
-onboarding sidebar on the Welcome page, a header bitmap, five pages
-(Welcome, Program folder, Browsing data, progress, Finish), four
-`MessageBox` prompts and a Yes/No box for the browsing data on uninstall.
-It is the only Phi surface that still looks like 2005. The redesign makes
-it the same kind of window as Settings: one 600 × 420 dip window on the
-Windows Settings ground (`#F3F3F3` / `#202020`, §2.3), Segoe UI Variable,
-the brand mark (§2.2b), Fluent controls, no wizard chrome at all.
+`installer/phi-installer.nsi` uses one 600 × 420 dip window with
+native controls styled by PhiSetupUI. The installer uses the static
+Segoe UI and Segoe UI Semibold faces for GDI. Action headings are 24 dip,
+the brand name and notice headings 18, introductory copy 15, controls
+and body text 14, and supporting text 13. The footer status label stays
+enabled so its text uses the theme’s secondary color.
 
-### 12.1 Anatomy (every screen)
+### 12.1 Anatomy
 
 * **Caption** 32 dip: the mark at 16 with a 3 dip radius, the title
   "Phi Browser Setup" (the uninstaller: "Uninstall Phi Browser"), Minimize
   and Close. No Back / Next row, no branding text, no header bitmap.
-* **Header**: the mark at 48 (10 dip radius) + the product name at 28 / 600
-  Display + a 12 dip dim line "Version 0.1.0 · x64 · Phinomenon Inc.".
-  The version line is also where an update shows "Update 0.1.0 → 0.2.0".
-* **Body** on a 32 dip left margin: one 14 dip lead sentence, then ONE
-  expander card (§7's card: white / `#2B2B2B`, 1 dip stroke, 4 dip radius,
-  56 dip header row with a folder glyph, label, hint and chevron).
-* **Footer** 76 dip with a 1 dip separator: a 12 dip link or status on the
+* **Setup and progress** share a 184 × 344 dip panel on the left.
+  The plugin draws the 88 dip installer icon, offset rings and Phi Browser
+  name on a blue tint that follows Windows light or dark mode. The right
+  column begins at 216 dip and leaves a 32 dip outside margin.
+* **Full width** is available for folder editing, warnings, blocking
+  notices, completion and removal. Completion and removal use the compact
+  48 dip icon header.
+* **Footer** 76 dip with a 1 dip separator: a 13 dip link or status on the
   left, the buttons right-aligned in ContentDialog order (primary first,
   then Cancel), 32 dip high, 4 dip radius, min 96 dip wide.
 
 ### 12.2 The screens (Installer · install flow)
 
-1. **Setup opens** with the folder expander collapsed. A fresh install
-   shows "Just for you" and defaults to `%LOCALAPPDATA%\Programs\Phi Browser`.
-   Setup, WinSparkle updates and uninstall run as the current user. Shortcuts,
-   browser registration and Apps & Features belong to that user.
-   Run Setup with `/ALLUSERS` for a machine install in Program Files.
-   Existing machine installs keep their scope and request elevation when
-   needed. Changing the program folder alone does not change scope.
-2. **Expander open** — three rows: Program folder (field + Browse…),
-   Browsing data (field + Browse…, hint "Spaces, history, bookmarks,
-   settings and passwords. An update never touches this folder."), Desktop
-   shortcut (toggle, on; "A Start menu entry is always added."). The
-   write-probe checks of `DirLeave` / `DataDirLeave` run when Install is
-   pressed; a failure turns the row's hint red (§6's danger ink) instead of
-   a MessageBox.
-3. **Installing** — the header stays; "Installing…" 14 / 600 with the
-   percentage on the right, a 4 dip Fluent progress bar (accent fill on a
-   12 % ink track), the current file in 12 dip dim, and a hint about the
-   rollback copy. Footer: the destination on the left, [Cancel] alone.
+1. **Setup opens** with an action heading, version and architecture,
+   a short introduction and the Folders and shortcuts card. Its hint shows
+   the current shortcut settings. Install continues with one click.
+   Fresh installs default to `%LOCALAPPDATA%\Programs\Phi Browser`. Setup,
+   updates and uninstall run as the current user. Use `/ALLUSERS` for a
+   machine install. Existing machine installs retain their scope.
+2. **Expander open** shows two 400 dip edits with Browse buttons and
+   a desktop shortcut toggle. Start menu registration is automatic.
+   Failed write checks reopen the editor with a warning above it.
+3. **Installing** keeps the left panel and shows one overall percentage
+   with a 4 dip progress bar. The destination appears in the footer.
 4. **Done** — a card with a 40 dip green check circle, "Phi Browser is
    installed", a key/value list (Program, Browsing data, Shortcuts).
-   Footer: "Updates arrive on their own; Settings › About checks now." ·
-   [Launch Phi Browser] [Close]. Launch goes through the shell as today
-   (the browser runs as the user, not the elevated installer).
+   Launch Phi Browser opens the browser as the user. Close exits setup.
 
 ### 12.3 The states (Installer · update · running · architecture · uninstall)
 
-5. **Update** (WinSparkle's payload runs this same installer): the version
-   line reads "Update 0.1.0 → 0.2.0", the lead promises that Spaces,
-   settings and data stay put and the previous version is kept for
-   rollback, the expander hint says "Recorded from the previous install ·
-   C:\Program Files\Phi Browser", the footer link is "What's new in
-   0.2.0", the primary is [Update].
-6. **Phi still running**: a Fluent InfoBar (warning tone `#FFF4CE` /
-   `#433519`, triangle glyph) above the expander — "Phi Browser is still
-   running. Close it to continue. Setup checks again on its own for a
-   minute, then asks." with a small [Try again]; the primary is DISABLED
-   (6 % ink fill, 36 % ink text) and the footer status reads "Waiting for
-   Phi Browser to close…". This replaces the Retry/Cancel MessageBox; the
-   60 s poll of `check_running` stays.
+5. **Update** shows the installed and target versions, reassures the user
+   about their browsing data and uses Update as the primary action.
+6. **Phi still running** disables the primary action and shows a Try again
+   button while Setup checks every second. The warning stays visible when
+   editing folders.
 7. **Wrong architecture** (the arm64 installer on a non-ARM PC): the body
    is the notice itself — a 48 dip blocked-circle glyph on the control
    fill, a 20 / 600 title "This installer is for Windows on ARM", the file
@@ -1575,7 +1557,7 @@ the brand mark (§2.2b), Fluent controls, no wizard chrome at all.
   x86-unicode plugin `PhiSetupUI` (built by `build-plugin.sh` with the
   Chromium checkout's clang-cl + lld-link, the DLL committed): it sizes the
   window, owner-draws the buttons, expander card, chevron, toggle, checkbox,
-  progress bar, InfoBar and the mark, sets Segoe UI Variable on the stock
+  progress bar, InfoBar and the mark, sets Segoe UI on the stock
   labels and edits, and pins the caption. Controls that need a click
   callback are created by nsDialogs and only painted by the plugin.
 * **D-I2 Dark mode follows the Windows app mode**: `AppsUseLightTheme`
