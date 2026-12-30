@@ -171,8 +171,11 @@ struct WindowCreation {
   // Appended (ABI 12, the Mac's mainBrowserWindowCreated: restoredSpaceId /
   // restoredClosedWindowId / windowCloseId / isWindowCloseFront). Set only
   // while the tab-restore stack (Undo Close, Recently Closed) re-creates a
-  // closed window, and for a parked window an Undo Close materializes with
-  // its Window: the Space the window had been registered under
+  // closed window, or opens a new one because a closed tab, group or split
+  // has no window to go into (that one carries the Space alone; "open in new
+  // window" with a window there carries nothing), and for a parked window an
+  // Undo Close materializes with its Window: the Space the closed window had
+  // been registered under
   // (SetWindowSpace, kept in the restore entry), "" otherwise. Valid only
   // for the duration of the callback -- copy it.
   const char* restored_space_id = "";
