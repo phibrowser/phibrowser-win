@@ -1,8 +1,8 @@
 {
   "repository": "phidotcc/phibrowser-framework",
-  "tag": "win-v0.14.0.43",
+  "tag": "win-v0.14.1.47",
   "assets": {
-    "x64": {"name": "phi-browser-framework-win-x64.zip", "sha256": "7314e781a7ab45fb689be71f90b5005c4acc18522261679497b772f53380e72e"},
-    "arm64": {"name": "phi-browser-framework-win-arm64.zip", "sha256": "9a5087a2a204a0737b76268671faf8b8f8885399dcba8dc3d2f39335790fd4e7"}
+    "x64": {"name": "phi-browser-framework-win-x64.zip", "sha256": "4da5f997686898db513847b80998dc14cdb800903458a3b260c1977e3e6f2ae6"},
+    "arm64": {"name": "phi-browser-framework-win-arm64.zip", "sha256": "9b127cb2d07366b15ba4e883340122dd91d4cb0e3f5067712c745b55f191439c"}
   }
 }
