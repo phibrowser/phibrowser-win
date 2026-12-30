@@ -6,7 +6,7 @@
 ; windows-framework-status.md; the flow itself in docs/static-build-plan.md;
 ; the look in docs/windows-native-ui.md §12):
 ;   - ONE WINDOW, NO WIZARD: a 600 x 420 dip window on the Windows Settings
-;     ground with the brand mark, Segoe UI Variable and Fluent controls
+;     ground with the brand mark, Segoe UI and Fluent controls
 ;     painted by the PhiSetupUI plugin (installer/ui). Three screens
 ;     install (Setup with an expander for the folders, progress, done), two
 ;     remove (confirm with a "delete my data" checkbox, progress). Every
@@ -218,6 +218,9 @@ Var ErrorShown       ; 1 while the InfoBar shows a folder error
 Var UiFallback       ; 1 = Windows refused PhiSetupUI.dll and the user chose a default run
 ; The Setup screen's controls.
 Var hDlg
+Var hBrand
+Var hTitle
+Var hVersion
 Var hLead
 Var hInfo
 Var hInfoGlyph
@@ -277,35 +280,14 @@ Var DeleteData
 !macroend
 !define Create "!insertmacro Create"
 
-; The header every screen opens with: the mark at 48, the name at 28 / 600
-; and a 12 dip line under it.
+; Full-width header for completion and removal: the mark at 48, the name at 24 / 600
+; and a 13 dip line under it.
 !macro Header parent name sub
   ${Create} $R9 ${parent} "mark" 32 20 48 48 ""
   ${Create} $R9 ${parent} "text.title" 96 22 472 36 "${name}"
-  ${Create} $R9 ${parent} "text.sub" 96 58 472 16 "${sub}"
+  ${Create} $R9 ${parent} "text.sub" 96 58 472 20 "${sub}"
 !macroend
 !define Header "!insertmacro Header"
-
-; The progress screen (NSIS's instfiles page, installer and uninstaller):
-; the header, "Installing..." with the percentage, the 4 dip bar, NSIS's
-; status line restyled, a hint. Cancel alone in the footer.
-!macro DecorateInstFiles caption name sub verb footer hint
-  FindWindow $0 "#32770" "" $HWNDPARENT
-  PhiSetupUI::Page $0
-  PhiSetupUI::Caption "${caption}"
-  ${Header} $0 "${name}" "${sub}"
-  ${Create} $R9 $0 "text.strong" 32 98 400 20 "${verb}"
-  ${Create} $hPercent $0 "text.hint!r" 488 100 80 16 ""
-  GetDlgItem $1 $0 1004
-  PhiSetupUI::Place $1 32 128 536 4
-  PhiSetupUI::Progress $1 $hPercent
-  GetDlgItem $1 $0 1006
-  PhiSetupUI::Style $1 "text.hint" 0
-  PhiSetupUI::Place $1 32 142 536 16
-  ${Create} $R9 $0 "text.hint" 32 170 536 32 "${hint}"
-  PhiSetupUI::Buttons "none" "" "Cancel"
-  PhiSetupUI::Footer "${footer}"
-!macroend
 
 ; Whether the recorded data folder is one Setup created (UserDataDirOwned,
 ; written beside UserDataDir): only then may "delete my data" remove it
@@ -632,89 +614,81 @@ FunctionEnd
 ; running (Update disabled), on an ARM PC with the x64 build, or after a
 ; folder failed its write probe.
 
-; Places the lead, the InfoBar and the card for the current state.
+; The editor and warnings use the whole width. Keep the warning visible
+; while correcting a folder, including when the running-app check changes.
 Function SetupLayout
+  StrCpy $3 0
+  ${If} $Running == 1
+    PhiSetupUI::Text $hInfoB "Phi Browser is still running."
+    PhiSetupUI::Text $hInfoT "Close it to continue. Setup checks again automatically."
+    StrCpy $3 1
+  ${ElseIf} $ErrorShown == 1
+    StrCpy $3 1
+  ${ElseIf} $ArchState == "warn"
+    PhiSetupUI::Text $hInfoB "This PC is Windows on ARM."
+    PhiSetupUI::Text $hInfoT "This x64 build runs through emulation."
+    StrCpy $3 1
+  ${EndIf}
+  PhiSetupUI::Show $hInfo $3
+  PhiSetupUI::Show $hInfoGlyph $3
+  PhiSetupUI::Show $hInfoB $3
+  PhiSetupUI::Show $hInfoT $3
+  PhiSetupUI::Show $hInfoBtn $Running
   ${If} $Expanded == 1
+  ${OrIf} $3 == 1
+    PhiSetupUI::Show $hBrand 0
     PhiSetupUI::Show $hLead 0
-    PhiSetupUI::Show $hInfo 0
-    PhiSetupUI::Show $hInfoGlyph 0
-    PhiSetupUI::Show $hInfoB 0
-    PhiSetupUI::Show $hInfoT 0
-    PhiSetupUI::Show $hInfoBtn 0
-    StrCpy $3 86
-  ${Else}
-    ${If} $Running == 1
-    ${OrIf} $ArchState == "warn"
-    ${OrIf} $ErrorShown == 1
-      PhiSetupUI::Show $hLead 0
-      PhiSetupUI::Show $hInfo 1
-      PhiSetupUI::Show $hInfoGlyph 1
-      PhiSetupUI::Show $hInfoB 1
-      PhiSetupUI::Show $hInfoT 1
-      ${If} $Running == 1
-        PhiSetupUI::Show $hInfoBtn 1
-      ${Else}
-        PhiSetupUI::Show $hInfoBtn 0
-      ${EndIf}
-      StrCpy $3 166
+    ${If} $Expanded == 1
+      StrCpy $4 94
+      PhiSetupUI::Place $hCard 32 94 536 228
+      PhiSetupUI::Place $hInfo 32 18 536 60
+      PhiSetupUI::Place $hInfoGlyph 46 38 20 20
+      PhiSetupUI::Place $hInfoB 78 28 380 20
+      PhiSetupUI::Place $hInfoT 78 48 380 20
+      PhiSetupUI::Place $hInfoBtn 470 34 86 28
+      IntOp $5 1 - $3
+      PhiSetupUI::Show $hTitle $5
+      PhiSetupUI::Show $hVersion $5
     ${Else}
-      PhiSetupUI::Show $hLead 1
-      PhiSetupUI::Show $hInfo 0
-      PhiSetupUI::Show $hInfoGlyph 0
-      PhiSetupUI::Show $hInfoB 0
-      PhiSetupUI::Show $hInfoT 0
-      PhiSetupUI::Show $hInfoBtn 0
-      StrCpy $3 146
+      StrCpy $4 194
+      PhiSetupUI::Place $hCard 32 194 536 56
+      PhiSetupUI::Place $hInfo 32 106 536 60
+      PhiSetupUI::Place $hInfoGlyph 46 126 20 20
+      PhiSetupUI::Place $hInfoB 78 116 380 20
+      PhiSetupUI::Place $hInfoT 78 136 380 20
+      PhiSetupUI::Place $hInfoBtn 470 122 86 28
+      PhiSetupUI::Show $hTitle 1
+      PhiSetupUI::Show $hVersion 1
     ${EndIf}
-  ${EndIf}
-  ; The card and its header row at $3.
-  ${If} $Expanded == 1
-    PhiSetupUI::Place $hCard 32 $3 536 220
+    PhiSetupUI::Place $hTitle 32 16 536 36
+    PhiSetupUI::Place $hVersion 32 56 536 20
+    IntOp $5 $4 + 18
+    PhiSetupUI::Place $hXGlyph 48 $5 20 20
+    IntOp $5 $4 + 10
+    PhiSetupUI::Place $hXLabel 84 $5 420 20
+    IntOp $5 $4 + 30
+    PhiSetupUI::Place $hXHint 84 $5 420 18
+    IntOp $5 $4 + 12
+    PhiSetupUI::Place $hChev 520 $5 32 32
   ${Else}
-    PhiSetupUI::Place $hCard 32 $3 536 56
+    PhiSetupUI::Show $hBrand 1
+    PhiSetupUI::Show $hLead 1
+    PhiSetupUI::Show $hTitle 1
+    PhiSetupUI::Show $hVersion 1
+    PhiSetupUI::Place $hTitle 216 60 352 36
+    PhiSetupUI::Place $hVersion 216 96 352 40
+    PhiSetupUI::Place $hCard 216 218 352 64
+    PhiSetupUI::Place $hXGlyph 232 240 20 20
+    PhiSetupUI::Place $hXLabel 264 228 248 20
+    PhiSetupUI::Place $hXHint 264 250 248 20
+    PhiSetupUI::Place $hChev 520 234 32 32
   ${EndIf}
-  IntOp $4 $3 + 18
-  PhiSetupUI::Place $hXGlyph 48 $4 20 20
-  IntOp $4 $3 + 10
-  PhiSetupUI::Place $hXLabel 84 $4 400 20
-  IntOp $4 $3 + 30
-  PhiSetupUI::Place $hXHint 84 $4 420 16
-  IntOp $4 $3 + 12
-  PhiSetupUI::Place $hChev 520 $4 32 32
+  ${If} $Expanded == 1
+    PhiSetupUI::Text $hChev "Hide folders and shortcuts"
+  ${Else}
+    PhiSetupUI::Text $hChev "Show folders and shortcuts"
+  ${EndIf}
   PhiSetupUI::Set $hChev $Expanded
-  ; The rows.
-  IntOp $4 $3 + 56
-  PhiSetupUI::Place $hSep1 33 $4 534 1
-  IntOp $4 $3 + 71
-  PhiSetupUI::Place $hR1Label 84 $4 120 20
-  IntOp $4 $3 + 65
-  PhiSetupUI::Place $hR1Field 214 $4 254 32
-  IntOp $4 $3 + 71
-  PhiSetupUI::Place $hR1Edit 224 $4 234 20
-  IntOp $4 $3 + 67
-  PhiSetupUI::Place $hR1Browse 480 $4 72 28
-  IntOp $4 $3 + 105
-  PhiSetupUI::Place $hSep2 33 $4 534 1
-  IntOp $4 $3 + 114
-  PhiSetupUI::Place $hR2Label 84 $4 122 20
-  IntOp $4 $3 + 134
-  PhiSetupUI::Place $hR2Hint 84 $4 126 32
-  IntOp $4 $3 + 122
-  PhiSetupUI::Place $hR2Field 214 $4 254 32
-  IntOp $4 $3 + 128
-  PhiSetupUI::Place $hR2Edit 224 $4 234 20
-  IntOp $4 $3 + 124
-  PhiSetupUI::Place $hR2Browse 480 $4 72 28
-  IntOp $4 $3 + 170
-  PhiSetupUI::Place $hSep3 33 $4 534 1
-  IntOp $4 $3 + 175
-  PhiSetupUI::Place $hR3Label 84 $4 300 20
-  IntOp $4 $3 + 195
-  PhiSetupUI::Place $hR3Hint 84 $4 300 16
-  IntOp $4 $3 + 185
-  PhiSetupUI::Place $hToggle 476 $4 40 20
-  IntOp $4 $3 + 187
-  PhiSetupUI::Place $hToggleText 524 $4 28 16
   PhiSetupUI::Show $hSep1 $Expanded
   PhiSetupUI::Show $hR1Label $Expanded
   PhiSetupUI::Show $hR1Field $Expanded
@@ -765,6 +739,15 @@ Function SetupToggle
     PhiSetupUI::Text $hToggleText "On"
   ${EndIf}
   PhiSetupUI::Set $hToggle $DesktopShortcut
+  Call SetupShortcutHint
+FunctionEnd
+
+Function SetupShortcutHint
+  ${If} $DesktopShortcut == 1
+    PhiSetupUI::Text $hXHint "Desktop shortcut on · Start menu on"
+  ${Else}
+    PhiSetupUI::Text $hXHint "Desktop shortcut off · Start menu on"
+  ${EndIf}
 FunctionEnd
 
 Function SetupBrowseProgram
@@ -803,10 +786,6 @@ Function SetupProbe
   Call IsPhiRunning
   ${If} $0 != $Running
     StrCpy $Running $0
-    ${If} $Running == 1
-      PhiSetupUI::Text $hInfoB "Phi Browser is still running."
-      PhiSetupUI::Text $hInfoT "Close it to continue; Setup checks again on its own."
-    ${EndIf}
     StrCpy $ErrorShown 0
     Call SetupLayout
     Call SetupButtons
@@ -830,7 +809,7 @@ Function SetupCreate
     ; The arm64 installer on a PC that is not ARM: the screen is the notice.
     ${Create} $R9 $hDlg "blockcircle" 32 20 48 48 ""
     ${Create} $R9 $hDlg "text.subtitle" 96 22 472 28 "This installer is for Windows on ARM"
-    ${Create} $R9 $hDlg "text.sub" 96 54 472 16 "PhiBrowserSetup-${PHI_FULL_VERSION}-arm64.exe"
+    ${Create} $R9 $hDlg "text.sub" 96 54 472 20 "PhiBrowserSetup-${PHI_FULL_VERSION}-arm64.exe"
     ${Create} $R9 $hDlg "text.lead" 32 90 536 40 "This PC is not ARM-based, so the ARM64 build cannot run here. Use the standard installer instead: PhiBrowserSetup-${PHI_FULL_VERSION}.exe."
     PhiSetupUI::Buttons "pri" "Close" ""
     PhiSetupUI::Footer ""
@@ -841,7 +820,7 @@ Function SetupCreate
     ; A newer version is installed: the screen is the notice.
     ${Create} $R9 $hDlg "blockcircle" 32 20 48 48 ""
     ${Create} $R9 $hDlg "text.subtitle" 96 22 472 28 "A newer Phi Browser is installed"
-    ${Create} $R9 $hDlg "text.sub" 96 54 472 16 "Installed $PrevVersion · this installer ${PHI_FULL_VERSION}"
+    ${Create} $R9 $hDlg "text.sub" 96 54 472 20 "Installed $PrevVersion · this installer ${PHI_FULL_VERSION}"
     ${Create} $R9 $hDlg "text.lead" 32 90 536 60 "Setup doesn't replace a newer version with an older one. To go back anyway, run this installer with /ALLOWDOWNGRADE - your browsing data stays where it is, but a newer version's profile may not open in an older one."
     PhiSetupUI::Buttons "pri" "Close" ""
     PhiSetupUI::Footer ""
@@ -849,11 +828,13 @@ Function SetupCreate
     Return
   ${EndIf}
 
-  ${Header} $hDlg "Phi Browser" "$SubLine"
+  ${Create} $hBrand $hDlg "brand" 0 0 184 344 ""
+  ${Create} $hTitle $hDlg "text.title" 216 60 352 36 "$Verb Phi Browser"
+  ${Create} $hVersion $hDlg "text.sub" 216 96 352 40 "$SubLine"
   ${If} $PrevVersion != ""
-    ${Create} $hLead $hDlg "text.lead" 32 90 536 40 "Your Spaces, settings and browsing data stay where they are."
+    ${Create} $hLead $hDlg "text.intro" 216 144 352 60 "Your Spaces, settings and browsing data stay where they are."
   ${Else}
-    ${Create} $hLead $hDlg "text.lead" 32 90 536 40 "A browser built around Spaces and agents. Setup keeps your browsing data separate from the program."
+    ${Create} $hLead $hDlg "text.intro" 216 144 352 60 "Organize your tabs in Spaces.$\r$\nWork with agents as you browse."
   ${EndIf}
 
   ; The InfoBar (hidden until a state needs it).
@@ -865,60 +846,47 @@ Function SetupCreate
   ${NSD_OnClick} $hInfoBtn SetupProbe
 
   ; The expander card.
-  ${Create} $hCard $hDlg "card" 32 146 536 56 ""
-  ${Create} $hXGlyph $hDlg "glyph:E8B7/card" 48 164 20 20 ""
-  ${Create} $hXLabel $hDlg "text.label/card" 84 156 400 20 "Install location and browsing data"
-  ${If} $PrevVersion != ""
-    ${Create} $hXHint $hDlg "text.hint/card" 84 176 420 16 "Recorded from the previous install · $INSTDIR"
-  ${ElseIf} $MachineInstall == 1
-    ${Create} $hXHint $hDlg "text.hint/card" 84 176 420 16 "All users · $INSTDIR"
-  ${Else}
-    ${Create} $hXHint $hDlg "text.hint/card" 84 176 420 16 "Just for you · $INSTDIR"
-  ${EndIf}
-  ${NsdButton} $hChev "chev/card" 520 158 32 32 ""
+  ${Create} $hCard $hDlg "card" 216 218 352 64 ""
+  ${Create} $hXGlyph $hDlg "glyph:E8B7/card" 232 240 20 20 ""
+  ${Create} $hXLabel $hDlg "text.strong/card" 264 228 248 20 "Folders and shortcuts"
+  ${Create} $hXHint $hDlg "text.hint/card" 264 250 248 20 ""
+  Call SetupShortcutHint
+  ${NsdButton} $hChev "chev/card" 520 234 32 32 ""
   ${NSD_OnClick} $hChev SetupChevron
   ; Row 1: program folder.
-  ${Create} $hSep1 $hDlg "sep/card" 33 202 534 1 ""
-  ${Create} $hR1Label $hDlg "text.label/card" 84 217 120 20 "Program folder"
-  ${Create} $hR1Field $hDlg "field/card" 214 211 254 32 ""
-  ${Create} $hR1Edit $hDlg "edit" 224 217 234 20 "$INSTDIR"
-  ${NsdButton} $hR1Browse "btn.sm/card" 480 213 72 28 "Browse…"
+  ${Create} $hSep1 $hDlg "sep/card" 33 150 534 1 ""
+  ${Create} $hR1Label $hDlg "text.label/card" 48 155 240 20 "Program folder"
+  ${Create} $hR1Field $hDlg "field/card" 48 177 420 30 ""
+  ${Create} $hR1Edit $hDlg "edit" 58 182 400 20 "$INSTDIR"
+  ${NsdButton} $hR1Browse "btn.sm/card" 480 178 72 28 "Browse…"
   ${NSD_OnClick} $hR1Browse SetupBrowseProgram
   ; Row 2: browsing data.
-  ${Create} $hSep2 $hDlg "sep/card" 33 251 534 1 ""
-  ${Create} $hR2Label $hDlg "text.label/card" 84 260 122 20 "Browsing data"
-  ${Create} $hR2Hint $hDlg "text.hint/card" 84 280 126 32 "An update never touches this folder."
-  ${Create} $hR2Field $hDlg "field/card" 214 268 254 32 ""
-  ${Create} $hR2Edit $hDlg "edit" 224 274 234 20 "$DataDir"
-  ${NsdButton} $hR2Browse "btn.sm/card" 480 270 72 28 "Browse…"
+  ${Create} $hSep2 $hDlg "sep/card" 33 213 534 1 ""
+  ${Create} $hR2Label $hDlg "text.label/card" 48 218 112 20 "Browsing data"
+  ${Create} $hR2Hint $hDlg "text.hint/card" 168 220 380 18 "An update never touches this folder."
+  ${Create} $hR2Field $hDlg "field/card" 48 240 420 30 ""
+  ${Create} $hR2Edit $hDlg "edit" 58 245 400 20 "$DataDir"
+  ${NsdButton} $hR2Browse "btn.sm/card" 480 241 72 28 "Browse…"
   ${NSD_OnClick} $hR2Browse SetupBrowseData
   ; Row 3: desktop shortcut.
-  ${Create} $hSep3 $hDlg "sep/card" 33 316 534 1 ""
-  ${Create} $hR3Label $hDlg "text.label/card" 84 321 300 20 "Desktop shortcut"
-  ${Create} $hR3Hint $hDlg "text.hint/card" 84 341 300 16 "A Start menu entry is always added."
-  ${NsdButton} $hToggle "toggle/card" 476 331 40 20 ""
+  ${Create} $hSep3 $hDlg "sep/card" 33 276 534 1 ""
+  ${Create} $hR3Label $hDlg "text.label/card" 48 288 134 20 "Desktop shortcut"
+  ${Create} $hR3Hint $hDlg "text.hint/card" 188 290 280 18 "A Start menu entry is always added."
+  ${NsdButton} $hToggle "toggle/card" 476 288 40 20 "Desktop shortcut"
   ${NSD_OnClick} $hToggle SetupToggle
   PhiSetupUI::Set $hToggle $DesktopShortcut
   ${If} $DesktopShortcut == 1
-    ${Create} $hToggleText $hDlg "text.label/card" 524 333 28 16 "On"
+    ${Create} $hToggleText $hDlg "text.label/card" 524 290 28 20 "On"
   ${Else}
-    ${Create} $hToggleText $hDlg "text.label/card" 524 333 28 16 "Off"
+    ${Create} $hToggleText $hDlg "text.label/card" 524 290 28 20 "Off"
   ${EndIf}
 
-  ${If} $ArchState == "warn"
-    PhiSetupUI::Text $hInfoB "This PC is Windows on ARM."
-    PhiSetupUI::Text $hInfoT "This installer carries the x64 build, which runs here through emulation."
-  ${EndIf}
   StrCpy $ErrorShown 0
   Call IsPhiRunning
   ${If} $PrevVersion == ""
     StrCpy $0 0
   ${EndIf}
   StrCpy $Running $0
-  ${If} $Running == 1
-    PhiSetupUI::Text $hInfoB "Phi Browser is still running."
-    PhiSetupUI::Text $hInfoT "Close it to continue; Setup checks again on its own."
-  ${EndIf}
   Call SetupLayout
   Call SetupButtons
   ${If} $PrevVersion != ""
@@ -930,7 +898,7 @@ FunctionEnd
 ; Shows the InfoBar with an error and stays on the screen.
 !macro SetupError bold text
   StrCpy $ErrorShown 1
-  StrCpy $Expanded 0
+  StrCpy $Expanded 1
   PhiSetupUI::Text $hInfoB "${bold}"
   PhiSetupUI::Text $hInfoT "${text}"
   Call SetupLayout
@@ -945,7 +913,6 @@ Function SetupLeave
     SetErrorLevel 3
     Quit
   ${EndIf}
-  ${NSD_KillTimer} SetupTick
   ${If} $Running == 1
     Abort
   ${EndIf}
@@ -963,7 +930,7 @@ Function SetupLeave
   CreateDirectory "$INSTDIR"
   FileOpen $0 "$INSTDIR\.phi-write-probe" w
   ${If} ${Errors}
-    !insertmacro SetupError "Phi Browser can't be installed in $INSTDIR." "Choose a program folder you can write to."
+    !insertmacro SetupError "Can't write to the program folder." "Choose a program folder you can write to."
   ${EndIf}
   FileClose $0
   Delete "$INSTDIR\.phi-write-probe"
@@ -1003,21 +970,38 @@ Function SetupLeave
   CreateDirectory "$DataDir"
   FileOpen $0 "$DataDir\.phi-write-probe" w
   ${If} ${Errors}
-    !insertmacro SetupError "Phi Browser can't write to $DataDir." "Choose a browsing-data folder you can write to."
+    !insertmacro SetupError "Can't write to the browsing data folder." "Choose a browsing-data folder you can write to."
   ${EndIf}
   FileClose $0
   Delete "$DataDir\.phi-write-probe"
+  ${NSD_KillTimer} SetupTick
   StrCpy $DataDirChosen 1
   StrCpy $Stage "install"
 FunctionEnd
 
 ; ---------------------------------------------------------------- progress screen
 Function InstShow
+  FindWindow $0 "#32770" "" $HWNDPARENT
+  PhiSetupUI::Page $0
+  PhiSetupUI::Caption "Phi Browser Setup"
+  ; Hide NSIS's per-file counter. Only show overall progress.
+  GetDlgItem $1 $0 1006
+  PhiSetupUI::Show $1 0
+  ${Create} $R9 $0 "brand" 0 0 184 344 ""
+  ${Create} $R9 $0 "text.title" 216 60 352 36 "$VerbIng"
+  ${Create} $R9 $0 "text.sub" 216 96 352 40 "$SubLine"
+  ${Create} $R9 $0 "text.strong" 216 152 264 20 "Overall progress"
+  ${Create} $hPercent $0 "text.hint!r" 488 154 80 18 "0%"
+  GetDlgItem $1 $0 1004
+  PhiSetupUI::Place $1 216 184 352 4
+  PhiSetupUI::Progress $1 $hPercent
   ${If} $PrevVersion != ""
-    !insertmacro DecorateInstFiles "Phi Browser Setup" "Phi Browser" "$SubLine" "$VerbIng" "Installing to $INSTDIR" "Your Spaces, settings and browsing data stay where they are. Phi Browser opens as you, not as the installer."
+    ${Create} $R9 $0 "text.intro" 216 218 352 56 "Your Spaces, settings and browsing data stay where they are."
   ${Else}
-    !insertmacro DecorateInstFiles "Phi Browser Setup" "Phi Browser" "$SubLine" "$VerbIng" "Installing to $INSTDIR" "Phi Browser opens as you, not as the installer."
+    ${Create} $R9 $0 "text.intro" 216 218 352 56 "When setup finishes, you can launch Phi Browser from this window."
   ${EndIf}
+  PhiSetupUI::Buttons "none" "" "Cancel"
+  PhiSetupUI::Footer "Installing to $INSTDIR"
 FunctionEnd
 
 ; ---------------------------------------------------------------- done screen
@@ -1032,15 +1016,15 @@ Function DoneCreate
   ${Create} $R9 $hDlg "card" 32 90 536 116 ""
   ${Create} $R9 $hDlg "okcircle/card" 48 106 40 40 ""
   ${Create} $R9 $hDlg "text.strong/card" 104 106 440 20 "Phi Browser is installed"
-  ${Create} $R9 $hDlg "text.hint/card" 104 134 100 16 "Program"
-  ${Create} $R9 $hDlg "text.caption/card" 216 134 336 16 "$INSTDIR"
-  ${Create} $R9 $hDlg "text.hint/card" 104 154 100 16 "Browsing data"
-  ${Create} $R9 $hDlg "text.caption/card" 216 154 336 16 "$DataDir"
-  ${Create} $R9 $hDlg "text.hint/card" 104 174 100 16 "Shortcuts"
+  ${Create} $R9 $hDlg "text.hint/card" 104 134 100 20 "Program"
+  ${Create} $R9 $hDlg "text.caption/card" 216 134 336 20 "$INSTDIR"
+  ${Create} $R9 $hDlg "text.hint/card" 104 154 100 20 "Browsing data"
+  ${Create} $R9 $hDlg "text.caption/card" 216 154 336 20 "$DataDir"
+  ${Create} $R9 $hDlg "text.hint/card" 104 174 100 20 "Shortcuts"
   ${If} $DesktopShortcut == 1
-    ${Create} $R9 $hDlg "text.caption/card" 216 174 336 16 "Start menu · Desktop"
+    ${Create} $R9 $hDlg "text.caption/card" 216 174 336 20 "Start menu · Desktop"
   ${Else}
-    ${Create} $R9 $hDlg "text.caption/card" 216 174 336 16 "Start menu"
+    ${Create} $R9 $hDlg "text.caption/card" 216 174 336 20 "Start menu"
   ${EndIf}
   PhiSetupUI::Buttons "pri" "Launch Phi Browser" "Close"
   PhiSetupUI::Footer "Updates arrive on their own."
@@ -1593,8 +1577,23 @@ FunctionEnd
 Function un.ConfirmLeave
 FunctionEnd
 
+; Removal retains its full-width header and file details.
 Function un.InstShow
-  !insertmacro DecorateInstFiles "Uninstall Phi Browser" "Remove Phi Browser" "Version ${PHI_FULL_VERSION} · $INSTDIR" "Removing…" "Removing from $INSTDIR" "Shortcuts and the Apps & Features entry go with the program."
+  FindWindow $0 "#32770" "" $HWNDPARENT
+  PhiSetupUI::Page $0
+  PhiSetupUI::Caption "Uninstall Phi Browser"
+  ${Header} $0 "Remove Phi Browser" "Version ${PHI_FULL_VERSION} · $INSTDIR"
+  ${Create} $R9 $0 "text.strong" 32 98 400 20 "Removing…"
+  ${Create} $hPercent $0 "text.hint!r" 488 100 80 20 ""
+  GetDlgItem $1 $0 1004
+  PhiSetupUI::Place $1 32 128 536 4
+  PhiSetupUI::Progress $1 $hPercent
+  GetDlgItem $1 $0 1006
+  PhiSetupUI::Style $1 "text.hint" 0
+  PhiSetupUI::Place $1 32 142 536 20
+  ${Create} $R9 $0 "text.hint" 32 170 536 40 "Shortcuts and the Apps & Features entry go with the program."
+  PhiSetupUI::Buttons "none" "" "Cancel"
+  PhiSetupUI::Footer "Removing from $INSTDIR"
 FunctionEnd
 
 Section "Uninstall"
