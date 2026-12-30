@@ -13,11 +13,11 @@
 ;     question that used to be a MessageBox is an InfoBar in the window;
 ;     only the abort confirmation is still a box. Dark mode follows the
 ;     Windows app mode.
-;   - PER MACHINE by default: C:\Program Files\Phi Browser, elevated (UAC),
-;     Apps & Features entry and shortcuts for all users. The user may point
-;     it anywhere else in the expander; a folder outside Program Files makes
-;     install_static treat the install as per-user, so the data-dir value
-;     is written to BOTH HKLM and HKCU. Crash-upload consent is NOT the
+;   - PER USER by default, including WinSparkle updates. /ALLUSERS or
+;     an existing machine install selects the elevated Program Files path.
+;     Machine installs mirror data settings to HKCU for custom locations
+;     outside Program Files (install_static treats those as per-user).
+;     Crash-upload consent is NOT the
 ;     installer's: the client writes HKCU\Software\Phi\usagestats from the
 ;     user's own data-sharing choice (onboarding, Settings), and the fork's
 ;     crash reporter reads it per user (release review R1).
@@ -58,7 +58,7 @@
 ;     registration to its installer (shell_util.cc RegisterChromeBrowserImpl)
 ;     - so this script writes what Chrome's setup would (ProgIds,
 ;     StartMenuInternet\<app>\Capabilities, RegisteredApplications, App
-;     Paths) under HKLM, never the user's choice itself: Windows keeps that
+;     Paths) in the selected hive, never the user's choice itself: Windows keeps that
 ;     for the user, and Phi's "Make default" opens Settings at this entry.
 ;   - REMOVAL IS BY NAME: the uninstaller deletes the stage's own file list
 ;     (uninstall-list.py, at compile time) and removes a folder only once it
@@ -141,7 +141,8 @@ OutFile "${PHI_OUTDIR}/PhiBrowserSetup-${PHI_FULL_VERSION}${PHI_ARCH_SUFFIX}.exe
   !finalize '"${PHI_SIGN_CMD}" "%1"' = 0
   !uninstfinalize '"${PHI_SIGN_CMD}" "%1"' = 0
 !endif
-RequestExecutionLevel admin
+RequestExecutionLevel user
+Var MachineInstall
 !ifdef PHI_UI_TEST
   !define REG_PRODUCT "Software\PhiSetupTest"
   !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PhiBrowserSetupTest"
@@ -153,9 +154,10 @@ RequestExecutionLevel admin
   !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PhiBrowser"
   !define SHORTCUT_NAME "Phi Browser"
   !define DATA_DIR_DEFAULT "$LOCALAPPDATA\Phi\User Data"
-  InstallDir "$PROGRAMFILES64\Phi Browser"
+  !define USER_PROGRAM_DIR "$LOCALAPPDATA\Programs\Phi Browser"
+  InstallDir "${USER_PROGRAM_DIR}"
 !endif
-InstallDirRegKey HKLM "${REG_PRODUCT}" "InstallDir"
+
 ; The default-browser names Chromium derives for this brand - install_static
 ; (chromium_install_modes.h: base_app_name, browser/pdf_prog_id_prefix,
 ; direct_launch_url_scheme; system-level = no suffix) and the display
@@ -311,6 +313,7 @@ Var DeleteData
 !macro ReadDataDirOwned
   ReadRegDWORD $DataDirOwned HKCU "${REG_PRODUCT}" "UserDataDirOwned"
   ${If} $DataDirOwned == ""
+  ${AndIf} $MachineInstall == 1
     ReadRegDWORD $DataDirOwned HKLM "${REG_PRODUCT}" "UserDataDirOwned"
   ${EndIf}
   ${If} $DataDirOwned != 1
@@ -342,7 +345,71 @@ UninstPage instfiles "" un.InstShow
   ${EndIf}
 !macroend
 
+; Only a machine install may request elevation. Reopen the installed
+; uninstaller, never the temporary copy NSIS runs from %TEMP%.
+!macro MachineContext exe
+  System::Call 'shell32::IsUserAnAdmin() i .r0'
+  ${If} $0 == 0
+    ${GetParameters} $1
+    ClearErrors
+    ExecShellWait "runas" "${exe}" "$1"
+    ${If} ${Errors}
+      Abort
+    ${EndIf}
+    Quit
+  ${EndIf}
+  StrCpy $MachineInstall 1
+  SetShellVarContext all
+!macroend
+
+Function SelectInstallScope
+  SetShellVarContext current
+  StrCpy $MachineInstall 0
+!ifdef PHI_UI_TEST
+  ; The existing UI rig expects machine keys and its own fixed directory.
+  !insertmacro MachineContext "$EXEPATH"
+!else
+  ; Old machine setups wrote InstallDir to BOTH hives. Only the machine
+  ; record is authoritative for those installs, including custom paths.
+  ReadRegStr $2 HKLM "${REG_PRODUCT}" "InstallDir"
+  ; The HKCU uninstall entry distinguishes a real user install from an
+  ; old machine install's mirror, which can outlive the machine install.
+  SetRegView 64
+  ReadRegStr $3 HKCU "${UNINST_KEY}" "InstallLocation"
+  SetRegView 32
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/ALLUSERS" $1
+  ${IfNot} ${Errors}
+    ${If} $3 != ""
+      MessageBox MB_OK|MB_ICONSTOP "Uninstall your personal copy of Phi Browser before installing for all users." /SD IDOK
+      Abort
+    ${EndIf}
+    StrCpy $MachineInstall 1
+  ${EndIf}
+  ; NSIS has already applied any /D= override to the default directory.
+  ${If} $3 != ""
+    ${If} $INSTDIR == "${USER_PROGRAM_DIR}"
+      StrCpy $INSTDIR $3
+    ${EndIf}
+  ${ElseIf} $2 != ""
+  ${OrIf} $MachineInstall == 1
+    ${If} $INSTDIR == "${USER_PROGRAM_DIR}"
+      StrCpy $INSTDIR $2
+      ${If} $INSTDIR == ""
+        StrCpy $INSTDIR "$PROGRAMFILES64\Phi Browser"
+      ${EndIf}
+    ${EndIf}
+    !insertmacro MachineContext "$EXEPATH"
+  ${EndIf}
+!endif
+  ClearErrors
+FunctionEnd
+
 Function .onInit
+  ; Resolve LocalAppData before switching the shell folders to all users.
+  StrCpy $DataDirDefault "${DATA_DIR_DEFAULT}"
+  Call SelectInstallScope
   StrCpy $ArchState ""
   ; The payload's architecture against this PC's (the header's note on
   ; PHI_ARCH). ${IsNativeARM64} is the machine, whatever this 32-bit stub
@@ -366,10 +433,10 @@ Function .onInit
     StrCpy $ArchState "warn"
   ${EndIf}
 !endif
-  StrCpy $DataDirDefault "${DATA_DIR_DEFAULT}"
   ; A recorded choice from a previous install is the starting point.
   ReadRegStr $DataDir HKCU "${REG_PRODUCT}" "UserDataDir"
   ${If} $DataDir == ""
+  ${AndIf} $MachineInstall == 1
     ReadRegStr $DataDir HKLM "${REG_PRODUCT}" "UserDataDir"
   ${EndIf}
   ${If} $DataDir == ""
@@ -401,7 +468,7 @@ Function .onInit
   ; An update: the Apps & Features entry names the installed version.
   StrCpy $PrevVersion ""
   SetRegView 64
-  ReadRegStr $0 HKLM "${UNINST_KEY}" "DisplayVersion"
+  ReadRegStr $0 SHCTX "${UNINST_KEY}" "DisplayVersion"
   SetRegView 32
   ${If} $0 != ""
   ${AndIf} ${FileExists} "$INSTDIR\Phi.exe"
@@ -786,7 +853,7 @@ Function SetupCreate
   ${If} $PrevVersion != ""
     ${Create} $hLead $hDlg "text.lead" 32 90 536 40 "Your Spaces, settings and browsing data stay where they are."
   ${Else}
-    ${Create} $hLead $hDlg "text.lead" 32 90 536 40 "A browser built around Spaces and agents. Setup puts the program in Program Files and keeps your browsing data in a folder of its own."
+    ${Create} $hLead $hDlg "text.lead" 32 90 536 40 "A browser built around Spaces and agents. Setup keeps your browsing data separate from the program."
   ${EndIf}
 
   ; The InfoBar (hidden until a state needs it).
@@ -803,8 +870,10 @@ Function SetupCreate
   ${Create} $hXLabel $hDlg "text.label/card" 84 156 400 20 "Install location and browsing data"
   ${If} $PrevVersion != ""
     ${Create} $hXHint $hDlg "text.hint/card" 84 176 420 16 "Recorded from the previous install · $INSTDIR"
+  ${ElseIf} $MachineInstall == 1
+    ${Create} $hXHint $hDlg "text.hint/card" 84 176 420 16 "All users · $INSTDIR"
   ${Else}
-    ${Create} $hXHint $hDlg "text.hint/card" 84 176 420 16 "Program in Program Files · browsing data in this user's app data"
+    ${Create} $hXHint $hDlg "text.hint/card" 84 176 420 16 "Just for you · $INSTDIR"
   ${EndIf}
   ${NsdButton} $hChev "chev/card" 520 158 32 32 ""
   ${NSD_OnClick} $hChev SetupChevron
@@ -986,28 +1055,28 @@ FunctionEnd
 !ifndef PHI_UI_TEST
 ; What Chrome's setup registers for a system-level install (shell_util.cc:
 ; GetChromeProgIdEntries, GetShellIntegrationEntries,
-; GetChromeAppRegistrationEntries, GetDirectLaunchEntries), in HKLM's
+; GetChromeAppRegistrationEntries, GetDirectLaunchEntries), in the selected hive's
 ; 64-bit view (the caller's SetRegView). It makes Phi a browser Windows can
 ; offer; choosing it stays the user's, in Settings.
 !macro BrowserFileType ext progid
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}\Capabilities\FileAssociations" "${ext}" "${progid}"
-  WriteRegStr HKLM "Software\Classes\${ext}\OpenWithProgids" "${progid}" ""
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}\Capabilities\FileAssociations" "${ext}" "${progid}"
+  WriteRegStr SHCTX "Software\Classes\${ext}\OpenWithProgids" "${progid}" ""
 !macroend
 
 !macro BrowserUrlType scheme
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}\Capabilities\URLAssociations" "${scheme}" "${BROWSER_HTML_PROGID}"
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}\Capabilities\URLAssociations" "${scheme}" "${BROWSER_HTML_PROGID}"
 !macroend
 
 !macro BrowserProgId progid desc
-  WriteRegStr HKLM "Software\Classes\${progid}" "" "${desc}"
-  WriteRegStr HKLM "Software\Classes\${progid}" "AppUserModelId" "${BROWSER_APP}"
-  WriteRegStr HKLM "Software\Classes\${progid}\DefaultIcon" "" $R3
-  WriteRegStr HKLM "Software\Classes\${progid}\shell\open\command" "" $R2
-  WriteRegStr HKLM "Software\Classes\${progid}\Application" "AppUserModelId" "${BROWSER_APP}"
-  WriteRegStr HKLM "Software\Classes\${progid}\Application" "ApplicationIcon" $R3
-  WriteRegStr HKLM "Software\Classes\${progid}\Application" "ApplicationName" "${BROWSER_NAME}"
-  WriteRegStr HKLM "Software\Classes\${progid}\Application" "ApplicationDescription" "${BROWSER_TOOLTIP}"
-  WriteRegStr HKLM "Software\Classes\${progid}\Application" "ApplicationCompany" "${BROWSER_COMPANY}"
+  WriteRegStr SHCTX "Software\Classes\${progid}" "" "${desc}"
+  WriteRegStr SHCTX "Software\Classes\${progid}" "AppUserModelId" "${BROWSER_APP}"
+  WriteRegStr SHCTX "Software\Classes\${progid}\DefaultIcon" "" $R3
+  WriteRegStr SHCTX "Software\Classes\${progid}\shell\open\command" "" $R2
+  WriteRegStr SHCTX "Software\Classes\${progid}\Application" "AppUserModelId" "${BROWSER_APP}"
+  WriteRegStr SHCTX "Software\Classes\${progid}\Application" "ApplicationIcon" $R3
+  WriteRegStr SHCTX "Software\Classes\${progid}\Application" "ApplicationName" "${BROWSER_NAME}"
+  WriteRegStr SHCTX "Software\Classes\${progid}\Application" "ApplicationDescription" "${BROWSER_TOOLTIP}"
+  WriteRegStr SHCTX "Software\Classes\${progid}\Application" "ApplicationCompany" "${BROWSER_COMPANY}"
 !macroend
 
 Function RegisterBrowser
@@ -1016,7 +1085,7 @@ Function RegisterBrowser
   ; Phi.exe is left alone - taking it over would send that browser's links
   ; to Phi.
   StrCpy $2 "\Phi.exe"
-  ReadRegStr $0 HKLM "${BROWSER_CLIENT_KEY}\shell\open\command" ""
+  ReadRegStr $0 SHCTX "${BROWSER_CLIENT_KEY}\shell\open\command" ""
   ${If} $0 != ""
     Call StrHas
     ${If} $1 == 0
@@ -1024,7 +1093,7 @@ Function RegisterBrowser
       Return
     ${EndIf}
   ${EndIf}
-  ReadRegStr $0 HKLM "Software\Classes\${BROWSER_HTML_PROGID}\shell\open\command" ""
+  ReadRegStr $0 SHCTX "Software\Classes\${BROWSER_HTML_PROGID}\shell\open\command" ""
   ${If} $0 != ""
     Call StrHas
     ${If} $1 == 0
@@ -1043,17 +1112,17 @@ Function RegisterBrowser
 
   ; StartMenuInternet\<app>: the browser client, its install info and the
   ; Default Programs capabilities.
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}" "" "${BROWSER_NAME}"
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}\shell\open\command" "" $R1
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}\DefaultIcon" "" $R3
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}\InstallInfo" "ReinstallCommand" "$R1 --make-default-browser"
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}\InstallInfo" "HideIconsCommand" "$R1 --hide-icons"
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}\InstallInfo" "ShowIconsCommand" "$R1 --show-icons"
-  WriteRegDWORD HKLM "${BROWSER_CLIENT_KEY}\InstallInfo" "IconsVisible" 1
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}\Capabilities" "ApplicationDescription" "${BROWSER_LONG_DESC}"
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}\Capabilities" "ApplicationIcon" $R3
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}\Capabilities" "ApplicationName" "${BROWSER_NAME}"
-  WriteRegStr HKLM "${BROWSER_CLIENT_KEY}\Capabilities\Startmenu" "StartMenuInternet" "${BROWSER_APP}"
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}" "" "${BROWSER_NAME}"
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}\shell\open\command" "" $R1
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}\DefaultIcon" "" $R3
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}\InstallInfo" "ReinstallCommand" "$R1 --make-default-browser"
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}\InstallInfo" "HideIconsCommand" "$R1 --hide-icons"
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}\InstallInfo" "ShowIconsCommand" "$R1 --show-icons"
+  WriteRegDWORD SHCTX "${BROWSER_CLIENT_KEY}\InstallInfo" "IconsVisible" 1
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}\Capabilities" "ApplicationDescription" "${BROWSER_LONG_DESC}"
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}\Capabilities" "ApplicationIcon" $R3
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}\Capabilities" "ApplicationName" "${BROWSER_NAME}"
+  WriteRegStr SHCTX "${BROWSER_CLIENT_KEY}\Capabilities\Startmenu" "StartMenuInternet" "${BROWSER_APP}"
   ; ShellUtil::kPotentialFileAssociations, and .pdf to the PDF ProgId.
   !insertmacro BrowserFileType ".htm" "${BROWSER_HTML_PROGID}"
   !insertmacro BrowserFileType ".html" "${BROWSER_HTML_PROGID}"
@@ -1079,14 +1148,14 @@ Function RegisterBrowser
   !insertmacro BrowserUrlType "urn"
   !insertmacro BrowserUrlType "webcal"
   !insertmacro BrowserUrlType "${BROWSER_URL_SCHEME}"
-  WriteRegStr HKLM "Software\RegisteredApplications" "${BROWSER_APP}" "${BROWSER_CLIENT_KEY}\Capabilities"
+  WriteRegStr SHCTX "Software\RegisteredApplications" "${BROWSER_APP}" "${BROWSER_CLIENT_KEY}\Capabilities"
 
   ; App Paths (Win+R "phi") and the direct-launch scheme itself.
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\Phi.exe" "" "$INSTDIR\Phi.exe"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\App Paths\Phi.exe" "Path" "$INSTDIR"
-  WriteRegStr HKLM "Software\Classes\${BROWSER_URL_SCHEME}" "" "URL:${BROWSER_URL_SCHEME}"
-  WriteRegStr HKLM "Software\Classes\${BROWSER_URL_SCHEME}" "URL Protocol" ""
-  WriteRegStr HKLM "Software\Classes\${BROWSER_URL_SCHEME}\shell\open\command" "" $R2
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\Phi.exe" "" "$INSTDIR\Phi.exe"
+  WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\App Paths\Phi.exe" "Path" "$INSTDIR"
+  WriteRegStr SHCTX "Software\Classes\${BROWSER_URL_SCHEME}" "" "URL:${BROWSER_URL_SCHEME}"
+  WriteRegStr SHCTX "Software\Classes\${BROWSER_URL_SCHEME}" "URL Protocol" ""
+  WriteRegStr SHCTX "Software\Classes\${BROWSER_URL_SCHEME}\shell\open\command" "" $R2
 
   ; SHCNE_ASSOCCHANGED, SHCNF_IDLIST - as RegisterChromeBrowserImpl does.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
@@ -1157,7 +1226,9 @@ FunctionEnd
 
 Function un.UnregisterBrowser
   StrCpy $2 "$INSTDIR\Phi.exe"
-  !insertmacro UnregisterBrowserIn HKLM
+  ${If} $MachineInstall == 1
+    !insertmacro UnregisterBrowserIn HKLM
+  ${EndIf}
   !insertmacro UnregisterBrowserIn HKCU
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 FunctionEnd
@@ -1165,7 +1236,6 @@ FunctionEnd
 
 ; ---------------------------------------------------------------- install
 Section "Install"
-  SetShellVarContext all
 
   ; The update path must not race a running Phi: chrome.dll being locked is
   ; the tell - it stays mapped for as long as any Phi process lives. The
@@ -1278,22 +1348,32 @@ Section "Install"
   ; the data folder only when the user chose one on the Setup screen - a
   ; silent update keeps whatever is recorded. The default is recorded as
   ; "no value" so a later move back to the default is a plain delete.
-  WriteRegStr HKLM "${REG_PRODUCT}" "InstallDir" "$INSTDIR"
+  ${If} $MachineInstall == 1
+    WriteRegStr HKLM "${REG_PRODUCT}" "InstallDir" "$INSTDIR"
+  ${EndIf}
   WriteRegStr HKCU "${REG_PRODUCT}" "InstallDir" "$INSTDIR"
   ${If} $DataDirChosen == 1
     ${If} $DataDir == $DataDirDefault
     ${OrIf} $DataDirOwned != 1
-      DeleteRegValue HKLM "${REG_PRODUCT}" "UserDataDirOwned"
+      ${If} $MachineInstall == 1
+        DeleteRegValue HKLM "${REG_PRODUCT}" "UserDataDirOwned"
+      ${EndIf}
       DeleteRegValue HKCU "${REG_PRODUCT}" "UserDataDirOwned"
     ${Else}
-      WriteRegDWORD HKLM "${REG_PRODUCT}" "UserDataDirOwned" 1
+      ${If} $MachineInstall == 1
+        WriteRegDWORD HKLM "${REG_PRODUCT}" "UserDataDirOwned" 1
+      ${EndIf}
       WriteRegDWORD HKCU "${REG_PRODUCT}" "UserDataDirOwned" 1
     ${EndIf}
     ${If} $DataDir == $DataDirDefault
-      DeleteRegValue HKLM "${REG_PRODUCT}" "UserDataDir"
+      ${If} $MachineInstall == 1
+        DeleteRegValue HKLM "${REG_PRODUCT}" "UserDataDir"
+      ${EndIf}
       DeleteRegValue HKCU "${REG_PRODUCT}" "UserDataDir"
     ${Else}
-      WriteRegStr HKLM "${REG_PRODUCT}" "UserDataDir" "$DataDir"
+      ${If} $MachineInstall == 1
+        WriteRegStr HKLM "${REG_PRODUCT}" "UserDataDir" "$DataDir"
+      ${EndIf}
       WriteRegStr HKCU "${REG_PRODUCT}" "UserDataDir" "$DataDir"
     ${EndIf}
   ${EndIf}
@@ -1314,7 +1394,9 @@ Section "Install"
   ; for the session user), which had Crashpad uploading with no consent.
   ; The HKLM value is not read any more and goes; the HKCU value is the
   ; client's now - it rewrites it from the user's choice on every launch.
-  DeleteRegValue HKLM "${REG_PRODUCT}" "usagestats"
+  ${If} $MachineInstall == 1
+    DeleteRegValue HKLM "${REG_PRODUCT}" "usagestats"
+  ${EndIf}
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   ; Older clients kept the updater's state (last check time, skipped version)
@@ -1328,15 +1410,15 @@ Section "Install"
   ; Software\Phi above stays in the 32-bit view - that is where
   ; install_static reads it (nt::WOW6432).
   SetRegView 64
-  WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "Phi Browser"
-  WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${PHI_FULL_VERSION}"
-  WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "Phinomenon Inc."
-  WriteRegStr HKLM "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKLM "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\Phi.exe"
-  WriteRegStr HKLM "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegStr HKLM "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
-  WriteRegDWORD HKLM "${UNINST_KEY}" "NoModify" 1
-  WriteRegDWORD HKLM "${UNINST_KEY}" "NoRepair" 1
+  WriteRegStr SHCTX "${UNINST_KEY}" "DisplayName" "Phi Browser"
+  WriteRegStr SHCTX "${UNINST_KEY}" "DisplayVersion" "${PHI_FULL_VERSION}"
+  WriteRegStr SHCTX "${UNINST_KEY}" "Publisher" "Phinomenon Inc."
+  WriteRegStr SHCTX "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr SHCTX "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\Phi.exe"
+  WriteRegStr SHCTX "${UNINST_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr SHCTX "${UNINST_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
+  WriteRegDWORD SHCTX "${UNINST_KEY}" "NoModify" 1
+  WriteRegDWORD SHCTX "${UNINST_KEY}" "NoRepair" 1
 !ifndef PHI_UI_TEST
   Call RegisterBrowser
 !endif
@@ -1350,8 +1432,15 @@ SectionEnd
 ; ---------------------------------------------------------------- uninstall
 Function un.onInit
   StrCpy $DataDirDefault "${DATA_DIR_DEFAULT}"
+  StrCpy $MachineInstall 0
+  SetShellVarContext current
+  ReadRegStr $2 HKLM "${REG_PRODUCT}" "InstallDir"
+  ${If} $2 == $INSTDIR
+    !insertmacro MachineContext "$INSTDIR\Uninstall.exe"
+  ${EndIf}
   ReadRegStr $DataDir HKCU "${REG_PRODUCT}" "UserDataDir"
   ${If} $DataDir == ""
+  ${AndIf} $MachineInstall == 1
     ReadRegStr $DataDir HKLM "${REG_PRODUCT}" "UserDataDir"
   ${EndIf}
   ${If} $DataDir == ""
@@ -1509,7 +1598,6 @@ Function un.InstShow
 FunctionEnd
 
 Section "Uninstall"
-  SetShellVarContext all
 
   ; Not while Phi runs: chrome.dll would stay and the rest would go. The
   ; install section's probe and prompt; Cancel (and a silent run) leaves
@@ -1582,10 +1670,12 @@ Section "Uninstall"
 !ifndef PHI_UI_TEST
   Call un.UnregisterBrowser
 !endif
-  DeleteRegKey HKLM "${UNINST_KEY}"
+  DeleteRegKey SHCTX "${UNINST_KEY}"
   SetRegView 32
-  DeleteRegKey HKLM "${UNINST_KEY}"
-  DeleteRegKey HKLM "${REG_PRODUCT}"
+  DeleteRegKey SHCTX "${UNINST_KEY}"
+  ${If} $MachineInstall == 1
+    DeleteRegKey HKLM "${REG_PRODUCT}"
+  ${EndIf}
   DeleteRegKey HKCU "${REG_PRODUCT}"
   ; The updater's own state (last check time, skipped version), under the
   ; current company name and the one older clients used.
