@@ -300,9 +300,8 @@ std::optional<PhiUpdateEnclosure> FetchOffer() {
   return PhiParseAppcast(result.body, kOsTag);
 }
 
-// Starts the installer the way WinSparkle does (ShellExecuteEx, so the
-// installer's manifest brings up UAC), while `verified` keeps the checked
-// bytes locked. False on any failure, a cancelled UAC prompt included.
+// Launch as the current user while `verified` keeps the checked bytes locked.
+// Setup requests elevation itself only for machine installs.
 bool LaunchInstaller(const std::wstring& file, HANDLE verified, HWND owner) {
   SHELLEXECUTEINFOW sei = {};
   sei.cbSize = sizeof(sei);

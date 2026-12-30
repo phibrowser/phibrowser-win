@@ -1512,12 +1512,13 @@ the brand mark (§2.2b), Fluent controls, no wizard chrome at all.
 
 ### 12.2 The screens (Installer · install flow)
 
-1. **Setup opens** — the whole install is one click: header, lead
-   ("Setup puts the program in Program Files and keeps your browsing data
-   in a folder of its own"), the expander COLLAPSED with the hint "Program
-   in Program Files · browsing data in this user's app data", footer
-   "License terms" · [Install] [Cancel]. The two folder pages of the wizard
-   are gone; nothing is asked of someone who wants the default.
+1. **Setup opens** with the folder expander collapsed. A fresh install
+   shows "Just for you" and defaults to `%LOCALAPPDATA%\Programs\Phi Browser`.
+   Setup, WinSparkle updates and uninstall run as the current user. Shortcuts,
+   browser registration and Apps & Features belong to that user.
+   Run Setup with `/ALLUSERS` for a machine install in Program Files.
+   Existing machine installs keep their scope and request elevation when
+   needed. Changing the program folder alone does not change scope.
 2. **Expander open** — three rows: Program folder (field + Browse…),
    Browsing data (field + Browse…, hint "Spaces, history, bookmarks,
    settings and passwords. An update never touches this folder."), Desktop
