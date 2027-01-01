@@ -24,6 +24,7 @@ namespace {
 // TabPreviewView.Metrics, in DIP: the Mac's 16:10 band is the tallest a
 // single card's snapshot gets.
 constexpr int kCardWidth = 280;
+constexpr int kPaneRowHeight = 26;
 constexpr int kImageHeight = kCardWidth * 10 / 16;
 // The shortest band, 12:5. A page wider than 16:10 (any maximized window on
 // a 16:9 screen) shortens the band to its own shape instead of losing its
@@ -177,14 +178,20 @@ void PhiTabPreview::PointerEntered(const Target& target) {
   // Re-entering the row the card already belongs to must not restart
   // anything — the controller re-resolves hover on every mouse move.
   if (visible_ && shown_.key == target.key) {
-    if (shown_.title != target.title || shown_.url != target.url ||
+    if (shown_.tab_id != target.tab_id || shown_.title != target.title ||
+        shown_.url != target.url ||
         shown_.tab_id_b != target.tab_id_b || shown_.title_b != target.title_b ||
         shown_.url_b != target.url_b || shown_.unloaded != target.unloaded ||
-        shown_.unloaded_b != target.unloaded_b) {
+        shown_.unloaded_b != target.unloaded_b ||
+        shown_.pane_labels != target.pane_labels) {
       pending_ = target;
       CancelDismiss();
       Present();
       return;
+    }
+    if (shown_.hovered_pane != target.hovered_pane) {
+      shown_.hovered_pane = target.hovered_pane;
+      Invalidate();
     }
     shown_.anchor = target.anchor;
     CancelDismiss();
@@ -291,7 +298,8 @@ bool PhiTabPreview::Resolve() {
   const bool split = pending_.tab_id_b.valid();
   // The Mac's previewMode: a pane the user is already looking at, or a page
   // the snapshot policy refuses, drops the card to text only.
-  compact_ = pending_.foreground || !pending_.allow_snapshot ||
+  compact_ = !pending_.pane_labels.empty() || pending_.foreground ||
+             !pending_.allow_snapshot ||
              (split && pending_.foreground_b);
   if (compact_) {
     return true;
@@ -367,6 +375,11 @@ SIZE PhiTabPreview::CardSize() {
   const int pad_x = Scaled(kPadX);
   const int pad_y = Scaled(kPadY);
   SIZE size = {width, 0};
+  if (!shown_.pane_labels.empty()) {
+    size.cy = Scaled(kPaneRowHeight) * static_cast<int>(shown_.pane_labels.size()) +
+              2 * pad_y;
+    return size;
+  }
 
   if (!IsSplit()) {
     // A single tab shows its band only when there IS a cached snapshot —
@@ -458,7 +471,15 @@ void PhiTabPreview::Present() {
   shown_ = pending_;
   // The card's name is what it shows (title, then address), for assistive
   // technology and for the test suites, which cannot read its pixels.
-  ::SetWindowTextW(hwnd(), (shown_.title + L" \u2014 " + shown_.display_domain).c_str());
+  std::wstring name = shown_.title + L" — " + shown_.display_domain;
+  if (!shown_.pane_labels.empty()) {
+    name.clear();
+    for (const auto& label : shown_.pane_labels) {
+      if (!name.empty()) name += L", ";
+      name += label;
+    }
+  }
+  ::SetWindowTextW(hwnd(), name.c_str());
   const SIZE size = CardSize();
   const RECT target = PlacementRect(CardPlacement(), size);
 
@@ -646,7 +667,28 @@ void PhiTabPreview::PaintCard(HDC dc) {
   ::DeleteObject(ground);
   ::SetBkMode(dc, TRANSPARENT);
 
-  if (!IsSplit()) {
+  if (!shown_.pane_labels.empty()) {
+    HGDIOBJ previous = ::SelectObject(dc, TitleFont());
+    const int pad = Scaled(kPadX);
+    const int height = Scaled(kPaneRowHeight);
+    int top = Scaled(kPadY);
+    for (size_t i = 0; i < shown_.pane_labels.size(); ++i) {
+      const bool hovered = static_cast<int>(i) == shown_.hovered_pane;
+      RECT line = {pad, top, rc.right - pad, top + height};
+      if (hovered) {
+        RECT marker = {pad / 2, top + Scaled(4), pad / 2 + Scaled(2),
+                       top + height - Scaled(4)};
+        HBRUSH accent = ::CreateSolidBrush(palette.accent);
+        ::FillRect(dc, &marker, accent);
+        ::DeleteObject(accent);
+      }
+      ::SetTextColor(dc, hovered ? palette.label : palette.label_dim);
+      PhiDrawTextAA(dc, shown_.pane_labels[i].c_str(), -1, &line,
+                    DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+      top += height;
+    }
+    ::SelectObject(dc, previous);
+  } else if (!IsSplit()) {
     const int band = SingleBandHeight();
     DrawPane(dc, rc, band, snapshot_, snapshot_width_, snapshot_height_,
              shown_.title, shown_.display_domain, shown_.unloaded, palette);

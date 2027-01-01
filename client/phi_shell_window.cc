@@ -4336,8 +4336,10 @@ void PhiShellWindow::SpacesForgetHover() {
   if (space_menu_hover_pinned_) {
     return;
   }
-  hover_kind_ = HoverKind::kNone;
-  hover_index_ = -1;
+  // Force the next hit test through SetHover even for the same row index.
+  // Clearing the old target here would make a gap look like no change and
+  // leave the previous preview visible (PHI-2540 #112).
+  rehover_pending_ = true;
 }
 
 void PhiShellWindow::SpacesRehoverAtCursor() {
@@ -4566,8 +4568,10 @@ void PhiShellWindow::RebuildNavState() {
         active = tab.id;
       }
     }
+    // Also cancel a pending timer: a pin can have the same guid in the
+    // next Space but a different live page, or no live page (#122).
     if (active != preview_active_tab_ && preview_active_tab_.valid() &&
-        tab_preview_ && tab_preview_->visible()) {
+        tab_preview_) {
       tab_preview_->Cancel();
     }
     preview_active_tab_ = active;
@@ -5708,11 +5712,14 @@ RECT PhiShellWindow::HoverRect(HoverKind kind, int index) {
   return r;
 }
 
-void PhiShellWindow::SetHover(HoverKind kind, int index) {
-  if ((kind == hover_kind_ && index == hover_index_) ||
-      space_menu_hover_pinned_) {
+void PhiShellWindow::SetHover(HoverKind kind, int index, int pane) {
+  if (space_menu_hover_pinned_ ||
+      (!rehover_pending_ && kind == hover_kind_ && index == hover_index_ &&
+       pane == hover_pane_)) {
     return;
   }
+  rehover_pending_ = false;
+  hover_pane_ = pane;
   // The model is unchanged: only the element the pointer left and the one
   // it landed on recompose (lane 3 §7 item 3), never the whole shell.
   const RECT before = HoverRect(hover_kind_, hover_index_);
@@ -5871,7 +5878,15 @@ void PhiShellWindow::OnChromeMouseMove(POINT client_pt) {
       index = static_cast<int>(i);
     }
   }
-  SetHover(kind, index);
+  int pane = 0;
+  if (kind == HoverKind::kTab && index >= 0 &&
+      index < static_cast<int>(rows.size())) {
+    const TabRow& row = rows[static_cast<size_t>(index)];
+    if (!row.more.empty()) {
+      pane = row.PaneAt(client_pt);
+    }
+  }
+  SetHover(kind, index, pane);
   const bool close_hot = kind == HoverKind::kTab && index >= 0 &&
       index < static_cast<int>(rows.size()) &&
       ::PtInRect(&rows[static_cast<size_t>(index)].close_box, client_pt);
@@ -6759,6 +6774,23 @@ void PhiShellWindow::UpdateTabPreview() {
             target.foreground = row.active && !row.b_active;
             target.foreground_b = row.b_active;
             target.unloaded_b = row.b_unloaded;
+            if (!row.more.empty()) {
+              // Keep the order and hit regions of the merged row, even for
+              // stacked splits. A pair of thumbnails would omit panes 3–4.
+              const auto add = [&](const std::wstring& title,
+                                   const std::wstring& url) {
+                const std::wstring domain = PhiPreviewDomain(url);
+                target.pane_labels.push_back(
+                    std::to_wstring(target.pane_labels.size() + 1) + L". " +
+                    title + (domain.empty() ? L"" : L" — " + domain));
+              };
+              add(row.title, row.url);
+              add(row.b_title, row.b_url);
+              for (const auto& extra : row.more) {
+                add(extra.title, extra.url);
+              }
+              target.hovered_pane = hover_pane_;
+            }
           }
           eligible = true;
         }

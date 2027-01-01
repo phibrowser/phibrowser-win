@@ -73,6 +73,9 @@ class PhiTabPreview : public PhiPopover {
     // The split's own layout: side-by-side panes (the wire's "vertical") or
     // one above the other ("horizontal").
     bool stacked = false;
+    // Three or four panes use a compact list in sidebar order.
+    std::vector<std::wstring> pane_labels;
+    int hovered_pane = 0;
     RECT anchor{};  // Screen coords.
     Placement placement = Placement::kRightTopAttached;
   };

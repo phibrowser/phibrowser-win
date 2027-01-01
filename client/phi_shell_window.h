@@ -2390,6 +2390,8 @@ class PhiShellWindow : public PhiHitSource,
   bool menu_button_armed_ = false;
   HoverKind hover_kind_ = HoverKind::kNone;
   int hover_index_ = -1;
+  int hover_pane_ = 0;
+  bool rehover_pending_ = false;
   // A Space pip's menu is open: its pip stays the hovered one (expanded or
   // washed) without its hover card, and pointer moves do not retarget it.
   bool space_menu_hover_pinned_ = false;
@@ -2441,7 +2443,7 @@ class PhiShellWindow : public PhiHitSource,
   // hover change invalidates the old and new element, not the whole shell
   // (lane 3 §7 item 3).
   RECT HoverRect(HoverKind kind, int index);
-  void SetHover(HoverKind kind, int index);
+  void SetHover(HoverKind kind, int index, int pane = 0);
   // The chrome buttons a kNav hover indexes, in PaintChrome's order.
   std::array<RECT, 25> NavHoverTable(const Layout& layout) const;
   // The 12/600 face the Space chip, the agent chip and the Feedback pill
