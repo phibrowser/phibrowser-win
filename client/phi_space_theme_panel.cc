@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cwchar>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -1112,9 +1113,22 @@ class Panel : public PhiPopover {
                     int index,
                     const PhiThemePalette& current,
                     const RECT* badge_slot) {
-    AddHit(slot, kPresetKey + index,
-           PhiStrF("theme.editor.presetColor", {std::to_wstring(index + 1)}),
-           PhiHitRole::kToggle, Applied(index, current) == current);
+    const PhiThemePalette applied = Applied(index, current);
+    std::wstring name =
+        PhiStrF("theme.editor.presetColor", {std::to_wstring(index + 1)});
+    const bool dark = QueryPalette().dark;
+    for (int i = 0; i < applied.color_count(); ++i) {
+      const PhiColor color = SwatchColor(applied, i, dark);
+      wchar_t hex[8];
+      std::swprintf(hex, std::size(hex), L"#%02X%02X%02X",
+                    static_cast<unsigned>(PhiRed(color)),
+                    static_cast<unsigned>(PhiGreen(color)),
+                    static_cast<unsigned>(PhiBlue(color)));
+      name += i ? L" → " : L" · ";
+      name += hex;
+    }
+    AddHit(slot, kPresetKey + index, name, PhiHitRole::kToggle,
+           applied == current);
     // The badge after its swatch: the later hit is the one on top, and the
     // badge sits past the swatch's trailing edge, in its hover frame.
     if (index >= kRecommendedCount && badge_slot) {
@@ -1354,6 +1368,13 @@ class Panel : public PhiPopover {
   // (the primary, its accents fading in), an 18 disc with a faint rim; a
   // ring round the slot when selected; the delete badge on a hovered saved
   // colour.
+  // The tooltip and accessible name describe the same stops as the disc.
+  static PhiColor SwatchColor(const PhiThemePalette& applied, int index,
+                              bool dark) {
+    return applied.color_count() > 1 ? applied.ResolvedColor(index, dark)
+                                     : applied.SelectionColor(0, dark);
+  }
+
   void PaintSwatch(HDC dc, const PhiPalette& chrome, const RECT& cell,
                    int index, const PhiThemePalette& current) {
     const bool dark = chrome.dark;
@@ -1367,8 +1388,7 @@ class Panel : public PhiPopover {
     std::array<PhiColor, 3> colors = {};
     for (int i = 0; i < 3; ++i) {
       colors[static_cast<size_t>(i)] =
-          count > 1 ? applied.ResolvedColor(std::min(i, count - 1), dark)
-                    : applied.SelectionColor(0, dark);
+          SwatchColor(applied, std::min(i, count - 1), dark);
     }
     for (int y = swatch.top; y < swatch.bottom; ++y) {
       const double position =

@@ -1044,6 +1044,19 @@ void PhiCreateSpacePanel::PaintForm(HDC dc) {
                         g.color_block.right - Scaled(kRowTrail) -
                             Scaled(kColorChevronCell) - Scaled(8),
                         g.color_block.bottom};
+    // Keep the anchor colour saved with the Space visible after the picker
+    // closes, including when the draft still uses its initial theme.
+    const PhiTheme& theme = PhiThemeById(theme_id_);
+    const COLORREF color = palette_ ? palette_->ResolvedColor(0, palette.dark)
+                                    : (palette.dark ? theme.dark.overlay
+                                                    : theme.light.overlay);
+    const int side = Scaled(16);
+    const int top = (color_label.top + color_label.bottom - side) / 2;
+    const RECT sample = {color_label.right - side, top, color_label.right,
+                         top + side};
+    PhiFillEllipseAA(dc, sample, color);
+    PhiStrokeEllipseAA(dc, sample, Blend(ink, color, 64), 1);
+    color_label.right = sample.left - Scaled(6);
     PhiDrawTextAA(dc, PhiStr("sidebar.createSpace.colorPicker.label"), -1,
                   &color_label,
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
