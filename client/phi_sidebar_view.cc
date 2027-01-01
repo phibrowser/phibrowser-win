@@ -2266,6 +2266,8 @@ void PhiSidebarView::Rebuild() {
   rows_clip_bottom_ = layout.tabs_limit;
   int arrow_edge = 0;  // The Show Active Tab arrow's, set by the list.
   if (layout.horizontal_tabs) {
+    last_list_height_ = 0;
+    active_row_was_visible_ = false;
     // The strip: a chip before each group's first member, the tabs abutting
     // left to right after it, a collapsed group's members hidden under its
     // chip. The tabs' widths are already solved around the chips.
@@ -2588,7 +2590,8 @@ void PhiSidebarView::Rebuild() {
     // A background tab a link opened (or the active tab the arrow asked
     // for), once its row is placed. A drag owns the scroll position, so it
     // drops the reveal; a row that never comes is given up on.
-    if (has_viewport && pending_reveal_tab_.valid()) {
+    const bool requested_reveal = pending_reveal_tab_.valid();
+    if (has_viewport && requested_reveal) {
       const int index = placed_index_of(pending_reveal_tab_);
       if (index >= 0 && !drag_active()) {
         reveal(index);
@@ -2599,19 +2602,39 @@ void PhiSidebarView::Rebuild() {
         pending_reveal_tab_ = TabId();
       }
     }
-    // The Show Active Tab arrow: no part of the active row inside the
-    // viewport (which leaves out the sticky New Tab row). Down while a drag
-    // owns the list and while the create-Space form covers it.
+    // Keep a previously visible active row readable when the list shrinks.
+    // Respect manual scrolling, keyboard focus and explicit reveal requests.
+    const int height = m.viewport_bottom - m.viewport_top;
+    const bool keep_visible = active_row_was_visible_ &&
+                              height < last_list_height_ && reveal_index < 0 &&
+                              !requested_reveal;
+    last_list_height_ = height;
+    active_row_was_visible_ = false;
     if (has_viewport && !drag_active() &&
         !shell_->SidebarSpacesStrip()->creating()) {
       const int index = placed_index_of(active_tab_id_);
       const SidebarRect row = index >= 0
                                   ? list.unclipped[static_cast<size_t>(index)]
                                   : SidebarRect{};
-      if (!row.empty() && row.bottom <= m.viewport_top) {
-        arrow_edge = -1;
-      } else if (!row.empty() && row.top >= m.viewport_bottom) {
-        arrow_edge = 1;
+      if (!row.empty() && row.bottom - row.top <= height) {
+        if (keep_visible) {
+          reveal(index);
+        }
+        const SidebarRect& current = list.unclipped[static_cast<size_t>(index)];
+        if (current.top < m.viewport_top) {
+          arrow_edge = -1;
+        } else if (current.bottom > m.viewport_bottom) {
+          arrow_edge = 1;
+        } else {
+          active_row_was_visible_ = true;
+        }
+      } else if (!row.empty()) {
+        // A row taller than the viewport cannot be fully revealed.
+        if (row.bottom <= m.viewport_top) {
+          arrow_edge = -1;
+        } else if (row.top >= m.viewport_bottom) {
+          arrow_edge = 1;
+        }
       }
       // Centred in a one-row strip along that edge; a sliding-out arrow
       // keeps the place it leaves from.

@@ -1896,7 +1896,8 @@ class PhiCoordinator : public SidebarHost,
   // A requested kind whose pending record names a slot that is gone, and a
   // peek/reader whose opener is gone, fall back to HostUserShell.
   void HostUserShell(BrowserId browser, HWND hwnd, bool incognito,
-                     const std::string& first_space = std::string());
+                     const std::string& first_space = std::string(),
+                     HWND opener = nullptr);
   // The Space a new user window of `profile_id` opens on when the default
   // Space is bound to ANOTHER profile ("" = the default Space, as before).
   std::string SpaceForUserBrowser(const std::string& profile_id) const;

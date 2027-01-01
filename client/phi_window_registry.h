@@ -74,6 +74,8 @@ struct PendingCreation {
   // the framework has no failure callback for a request that produced no
   // window, so the sweep completes any waiting reply with create_timeout.
   uint64_t deadline_tick = 0;
+  // Explicit New Window only. Resolve at arrival in case the opener closed.
+  SlotId opener_slot;
 };
 
 // The client's window bookkeeping, and nothing else: which shell SLOTS

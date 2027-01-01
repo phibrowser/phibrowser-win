@@ -152,6 +152,15 @@ constexpr int kCascadeStepDip = 22;
 constexpr int kMinContentWidth = 400;
 constexpr int kMinClientHeight = 320;
 
+int MinimumClientWidth(const ShellLayoutInputs& in) {
+  const bool docked = in.mode != PhiLayoutMode::kComfortable && !in.sidebar_hidden;
+  // Keep the address row's field reserve (PHI-2203) during both window
+  // resizing and divider drags.
+  return std::max(ShellScaled((docked ? in.sidebar_dip : 0) + kMinContentWidth,
+                              in.dpi),
+                  ShellMinClientWidthForField(in));
+}
+
 // A user's name (a Space, a group, a folder) as a menu row's label: the row
 // painter reads a single '&' as a mnemonic marker, so a literal one is
 // doubled — "R&D" must not show as "RD" with an underlined D.
@@ -483,16 +492,17 @@ bool OnlyGdiOver(HWND shell, HWND page, const RECT& screen_rect) {
   return !query.found;
 }
 
-// Where a new incognito window opens (PHI-2176). Chromium hands an incognito
+// New Window supplies the initiating shell. Incognito uses the frontmost
+// shell on this thread (PHI-2176). Chromium hands an incognito
 // browser the first shell's OUTER rect (on 0.8.0.23; its WindowSizer finds
 // no tabbed browser of the off-the-record profile to cascade from), and the
 // constructor anchors the new shell's content there, so it came up over the
 // first window and a sidebar wider. Instead it takes the
-// size of the shell it was opened from (the frontmost visible one of this
-// thread) and steps `step` down and right while another visible, restored
+// size of the shell it was opened from and steps down and right while a
 // shell has its top-left corner within a step of it (Chrome's window
 // cascade), kept inside the work area of the monitor it lands on.
-void PlaceOffOpenerShell(int* x, int* y, int* w, int* h, int step) {
+void PlaceOffOpenerShell(int* x, int* y, int* w, int* h, int step,
+                         HWND opener) {
   const DWORD thread = ::GetCurrentThreadId();
   auto is_shell = [](HWND hwnd) {
     wchar_t cls[32] = {};
@@ -500,7 +510,8 @@ void PlaceOffOpenerShell(int* x, int* y, int* w, int* h, int step) {
   };
   for (HWND hwnd = ::GetTopWindow(nullptr); hwnd;
        hwnd = ::GetWindow(hwnd, GW_HWNDNEXT)) {
-    if (::GetWindowThreadProcessId(hwnd, nullptr) != thread ||
+    if ((opener && hwnd != opener) ||
+        ::GetWindowThreadProcessId(hwnd, nullptr) != thread ||
         !::IsWindowVisible(hwnd) || ::IsIconic(hwnd) || !is_shell(hwnd)) {
       continue;
     }
@@ -1708,7 +1719,8 @@ PhiShellWindow::PhiShellWindow(SlotId slot,
                                         bool agent,
                                bool incognito,
                                bool start_hidden,
-                               const std::string& first_space)
+                               const std::string& first_space,
+                               HWND opener)
     : // The URL-driven client-drawn pages (bookmark manager, new-tab page).
       // First, so the early return below still leaves a usable host.
       native_pages_(std::make_unique<PhiNativePagesHost>(
@@ -1905,8 +1917,10 @@ PhiShellWindow::PhiShellWindow(SlotId slot,
     }
   }
 
-  if (incognito_ && !agent_ && !tear_off) {
-    PlaceOffOpenerShell(&x, &y, &w, &h, Scaled(kCascadeStepDip));
+  // Ctrl+N inherits the opener's outer frame. Treating that frame as page
+  // bounds adds another sidebar and caption on each generation (#98).
+  if ((incognito_ || opener) && !agent_ && !tear_off) {
+    PlaceOffOpenerShell(&x, &y, &w, &h, Scaled(kCascadeStepDip), opener);
   }
 
   if (agent_) {
@@ -5093,9 +5107,23 @@ void PhiShellWindow::DragSidebarEdge(int client_x) {
   const int proposed = (client_x + sidebar_resize_grab_) * 96 /
                        static_cast<int>(dpi_);
   const bool collapse = proposed < kSidebarWidthMin / 2;
-  const int dip = collapse ? sidebar_resize_start_dip_
-                           : std::max(kSidebarWidthMin,
-                                      std::min(proposed, kSidebarWidthMax));
+  int dip = sidebar_resize_start_dip_;
+  if (!collapse) {
+    // Apply the same field and page reserves as WM_GETMINMAXINFO. During
+    // a drag back from collapsed, measure the layout we are about to show.
+    ShellLayoutInputs in = CurrentLayoutInputs(false);
+    in.sidebar_hidden = false;
+    dip = kSidebarWidthMin;
+    int upper = std::clamp(proposed, kSidebarWidthMin, kSidebarWidthMax);
+    while (dip < upper) {
+      in.sidebar_dip = dip + (upper - dip + 1) / 2;
+      if (MinimumClientWidth(in) <= in.client_width) {
+        dip = in.sidebar_dip;
+      } else {
+        upper = in.sidebar_dip - 1;
+      }
+    }
+  }
   if (collapse != sidebar_collapsed_) {
     sidebar_dip_ = dip;
     SetSidebarCollapsed(collapse);
@@ -15875,22 +15903,13 @@ LRESULT CALLBACK PhiShellWindow::ShellWndProc(HWND hwnd,
         // The sidebar when it docks (vertical layouts, not collapsed) plus a
         // usable page; the frame's resize borders are on top of the client.
         auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
-        const bool docked_sidebar =
-            self->layout_mode_ != PhiLayoutMode::kComfortable &&
-            !self->sidebar_collapsed_;
         const UINT dpi = self->dpi_;
         const int border_x = ::GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
                              ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
         const int border_y = ::GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
                              ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-        // The vertical layout's address row also keeps the Mac's 200 dip
-        // for the field (PHI-2203): its nav trio, tool cluster and caption
-        // buttons share the pane with the field, where the Mac keeps them
-        // in the sidebar.
-        const int min_client = std::max(
-            self->Scaled((docked_sidebar ? self->sidebar_dip_ : 0) +
-                         kMinContentWidth),
-            ShellMinClientWidthForField(self->CurrentLayoutInputs(false)));
+        const int min_client =
+            MinimumClientWidth(self->CurrentLayoutInputs(false));
         const int min_w = min_client + 2 * border_x;
         const int min_h = self->Scaled(kMinClientHeight) + border_y;
         info->ptMinTrackSize.x = std::max<LONG>(info->ptMinTrackSize.x, min_w);

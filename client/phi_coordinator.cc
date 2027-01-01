@@ -8135,6 +8135,7 @@ void PhiCoordinator::RequestNewWindow(int64_t slot) {
   }
   PendingCreation pending;
   pending.kind = phi_framework::WindowKind::kUser;
+  pending.opener_slot = source;
   RequestCreation(phi_framework::WindowKind::kUser, std::string(),
                   /*incognito=*/false, browser, std::move(pending));
 }
@@ -8570,7 +8571,12 @@ void PhiCoordinator::AdoptCreatedWindow(
       user_space = repair;
     }
   }
-  HostUserShell(browser, hwnd, creation.incognito, user_space);
+  PhiShellWindow* opener =
+      pending && pending->opener_slot.valid() && creation.restored_from == 0
+          ? registry_.Get(pending->opener_slot)
+          : nullptr;
+  HostUserShell(browser, hwnd, creation.incognito, user_space,
+                opener ? opener->shell_hwnd() : nullptr);
   if (!pending && !creation.incognito) {
     // Chromium's own window (a launch whose replay parked every window of
     // this profile): when the Space it landed on still has its window from
@@ -9599,7 +9605,8 @@ bool PhiCoordinator::AttachRestoredGhost(BrowserId browser,
 
 void PhiCoordinator::HostUserShell(BrowserId browser, HWND hwnd,
                                    bool incognito,
-                                   const std::string& first_space) {
+                                   const std::string& first_space,
+                                   HWND opener) {
   // Option B: the client owns a shell window and reparents Chromium's
   // content in. The shell routes activation back through the framework. An
   // off-the-record browser (IDC_NEW_INCOGNITO_WINDOW) becomes an INCOGNITO
@@ -9611,7 +9618,7 @@ void PhiCoordinator::HostUserShell(BrowserId browser, HWND hwnd,
                                             SlotServices(), &window_model_,
                                             /*agent=*/false, incognito,
                                             /*start_hidden=*/!CanUseBrowser(),
-                                            first_space),
+                                            first_space, opener),
       /*agent=*/false, incognito);
   registry_.Bind(browser, slot);
   controller->ApplyMiniPlayerPreference(preferences_.MiniPlayerEnabled(),

@@ -1404,6 +1404,8 @@ class PhiSidebarView {
   // strip's extent then: a new activation (or a changed strip) reveals the
   // row once, so a later wheel can still move away.
   TabId revealed_active_;
+  int last_list_height_ = 0;
+  bool active_row_was_visible_ = false;
   int revealed_strip_limit_ = 0;
   int revealed_strip_items_ = 0;
   // The pinned grid's ROW count, counted from the tree before the layout is

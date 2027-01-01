@@ -981,7 +981,8 @@ class PhiShellWindow : public PhiHitSource,
                       bool agent = false,
                       bool incognito = false,
                       bool start_hidden = false,
-                      const std::string& first_space = std::string());
+                      const std::string& first_space = std::string(),
+                      HWND opener = nullptr);
   // A shell created behind the onboarding gate (start_hidden) comes on
   // screen here once access is granted; a no-op for a visible shell.
   void ShowHeldShell();
