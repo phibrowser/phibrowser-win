@@ -4031,7 +4031,7 @@ RECT PhiSidebarView::KeyRect(const SidebarKey& key) const {
   return RECT{};
 }
 
-bool PhiSidebarView::BeginKeyboardFocus() {
+bool PhiSidebarView::BeginKeyboardFocus(SidebarKey preferred) {
   const PhiSidebarRects layout = shell_->SidebarRects();
   const std::vector<SidebarKey> order = KeyboardOrder();
   if (BandHidden(layout) || order.empty()) {
@@ -4047,7 +4047,12 @@ bool PhiSidebarView::BeginKeyboardFocus() {
   if (const HWND hwnd = shell_hwnd()) {
     ::SetFocus(hwnd);
   }
-  MoveKeyboardFocus(active_listed ? sidebar_tree_.active_key : order.front());
+  if (!preferred.empty() &&
+      std::find(order.begin(), order.end(), preferred) != order.end()) {
+    MoveKeyboardFocus(preferred);
+  } else {
+    MoveKeyboardFocus(active_listed ? sidebar_tree_.active_key : order.front());
+  }
   return true;
 }
 

@@ -18,6 +18,7 @@
 #include "chrome/browser/phinomenon/phi_framework/phi_window_snapshot.h"
 #include "client/phi_bookmark_manager.h"
 #include "client/phi_dwrite.h"
+#include "client/phi_i18n.h"
 #include "client/phi_icons.h"
 #include "client/phi_ids.h"
 #include "client/phi_panel.h"
@@ -97,10 +98,30 @@ class Overview : public PhiPanel {
     if (signature.empty()) {
       return false;  // No members: the group no longer exists.
     }
+    const RECT bounds = controller_->ContentRect();
+    if (!::EqualRect(&bounds, &panel_bounds_)) {
+      Reposition();
+    }
     if (signature == signature_) {
       return true;
     }
+    // A title refresh or a close before the selected page must not silently
+    // change what Enter opens. Keep the add action only if it was selected.
+    const Card& old = cards_[selected_];
+    const TabId id = old.tab_id;
+    const bool adding = old.add_card;
     BuildCards();
+    if (cards_.size() < 2) {
+      return false;
+    }
+    selected_ = adding ? cards_.size() - 1
+                       : std::min(selected_, cards_.size() - 2);
+    for (size_t i = 0; i < cards_.size(); ++i) {
+      if (!adding && cards_[i].tab_id == id) {
+        selected_ = i;
+        break;
+      }
+    }
     LayoutCards();
     Invalidate();
     return true;
@@ -114,38 +135,60 @@ class Overview : public PhiPanel {
     Click(pt);
   }
 
-  void OnEscape() override { PhiGroupOverview::Close(); }
+  void OnEscape() override {
+    const HWND shell = controller_->shell_hwnd();
+    const std::string group = group_id_;
+    PhiGroupOverview::Close();
+    if (auto* owner = PhiShellWindow::FromHwnd(shell)) {
+      owner->FocusGroupHeader(group);
+    }
+  }
+
+  void OnEnter() override {
+    const RECT bounds = cards_[selected_].bounds;
+    RECT client = {};
+    ::GetClientRect(hwnd(), &client);
+    if (bounds.bottom > client.bottom || bounds.bottom <= Scaled(kFooterHeight)) {
+      // A wheel scroll may have hidden the selected title.
+      RevealSelection();
+      return;
+    }
+    Click({(bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2});
+  }
 
   void OnWheel(int delta, POINT) override { ScrollBy(-delta / 2); }
 
   bool OnKey(WPARAM key) override {
     RECT rc = {};
     ::GetClientRect(hwnd(), &rc);
-    const int line = Scaled(kCardHeight) + Scaled(kCardGap);
-    const int page = std::max(line, static_cast<int>(rc.bottom - rc.top) - line);
+    const int line = card_height_ + Scaled(kCardGap);
+    const int page = std::max<int>(1, rc.bottom / line) * per_row_;
+    const int last = static_cast<int>(cards_.size()) - 1;
+    int next = static_cast<int>(selected_);
     switch (key) {
-      case VK_UP:
-        ScrollBy(-line);
-        return true;
-      case VK_DOWN:
-        ScrollBy(line);
-        return true;
-      case VK_PRIOR:
-        ScrollBy(-page);
-        return true;
-      case VK_NEXT:
-      case VK_SPACE:
-        ScrollBy(page);
-        return true;
-      case VK_HOME:
-        ScrollBy(-ContentHeight());
-        return true;
+      case VK_LEFT: --next; break;
+      case VK_RIGHT: ++next; break;
+      case VK_UP: next -= per_row_; break;
+      case VK_DOWN: next += per_row_; break;
+      case VK_PRIOR: next -= page; break;
+      case VK_NEXT: next += page; break;
+      case VK_HOME: next = 0; break;
       case VK_END:
-        ScrollBy(ContentHeight());
+        // End lands on the last page. Right or Tab reaches New Tab.
+        next = last - 1;
+        break;
+      case VK_TAB:
+        next = (next + (::GetKeyState(VK_SHIFT) < 0 ? last : 1)) % (last + 1);
+        break;
+      case VK_SPACE:
+        OnEnter();
         return true;
       default:
         return PhiPanel::OnKey(key);
     }
+    selected_ = static_cast<size_t>(std::clamp(next, 0, last));
+    RevealSelection();
+    return true;
   }
 
   LRESULT OnMessage(UINT message,
@@ -199,7 +242,7 @@ class Overview : public PhiPanel {
       return 0;
     }
     const int rows = (static_cast<int>(cards_.size()) + per_row_ - 1) / per_row_;
-    return Scaled(kGridPad) * 2 + rows * Scaled(kCardHeight) +
+    return Scaled(kGridPad) * 2 + rows * card_height_ +
            (rows - 1) * Scaled(kCardGap);
   }
 
@@ -214,8 +257,26 @@ class Overview : public PhiPanel {
 
   void Reposition() {
     // The overlay covers the CONTENT card (the page area).
-    SetPanelBounds(controller_->ContentRect());
+    panel_bounds_ = controller_->ContentRect();
+    SetPanelBounds(panel_bounds_);
     LayoutCards();
+    RevealSelection();
+  }
+
+  void RevealSelection() {
+    RECT rc = {};
+    ::GetClientRect(hwnd(), &rc);
+    const RECT& card = cards_[selected_].bounds;
+    const int pad = Scaled(4);
+    // Prefer the title at the foot of the card in very short windows.
+    if (card.bottom > rc.bottom - pad ||
+        card.bottom - card.top + 2 * pad > rc.bottom) {
+      scroll_ += card.bottom - rc.bottom + pad;
+    } else if (card.top < pad) {
+      scroll_ += card.top - pad;
+    }
+    LayoutCards();
+    Invalidate();
   }
 
   // The group's members from the window model — the same snapshot the
@@ -265,6 +326,10 @@ class Overview : public PhiPanel {
   void LayoutCards() {
     RECT rc = {};
     ::GetClientRect(hwnd(), &rc);
+    // Leave room for the selection ring and title in a short window.
+    card_height_ = std::clamp<int>(rc.bottom - 2 * Scaled(4),
+                                   Scaled(kFooterHeight + 36),
+                                   Scaled(kCardHeight));
     const int usable = rc.right - rc.left - Scaled(kGridPad) * 2;
     const int per_row = std::max(
         1, (usable + Scaled(kCardGap)) /
@@ -278,16 +343,25 @@ class Overview : public PhiPanel {
     int x = rc.left + Scaled(kGridPad);
     int y = rc.top + Scaled(kGridPad) - scroll_;
     int in_row = 0;
-    for (Card& card : cards_) {
-      card.bounds = {x, y, x + Scaled(kCardWidth), y + Scaled(kCardHeight)};
+    ClearHits();
+    for (size_t i = 0; i < cards_.size(); ++i) {
+      Card& card = cards_[i];
+      card.bounds = {x, y, x + Scaled(kCardWidth), y + card_height_};
       card.close_box = {card.bounds.right - Scaled(kCloseBox) - Scaled(6),
                         card.bounds.top + Scaled(6),
                         card.bounds.right - Scaled(6),
                         card.bounds.top + Scaled(6) + Scaled(kCloseBox)};
+      const std::wstring label = card.add_card
+          ? std::wstring(PhiStr("app.newTab"))
+          : card.title + L" (" + std::to_wstring(i + 1) + L"/" +
+                std::to_wstring(cards_.size() - 1) + L")";
+      AddHit(card.bounds, static_cast<int>(i), label,
+             card.add_card ? PhiHitRole::kButton : PhiHitRole::kListItem,
+             i == selected_);
       if (++in_row >= per_row) {
         in_row = 0;
         x = rc.left + Scaled(kGridPad);
-        y += Scaled(kCardHeight) + Scaled(kCardGap);
+        y += card_height_ + Scaled(kCardGap);
       } else {
         x += Scaled(kCardWidth) + Scaled(kCardGap);
       }
@@ -303,6 +377,11 @@ class Overview : public PhiPanel {
     ::DeleteObject(bg);
     ::SetBkMode(dc, TRANSPARENT);
     for (const Card& card : cards_) {
+      if (&card == &cards_[selected_]) {
+        RECT ring = card.bounds;
+        ::InflateRect(&ring, Scaled(3), Scaled(3));
+        PhiStrokeRoundRectAA(dc, ring, Scaled(4), palette.accent, Scaled(2));
+      }
       if (card.add_card) {
         PhiFillRoundRectAA(dc, card.bounds, Scaled(10), palette.hover);
         RECT plus = card.bounds;
@@ -411,6 +490,9 @@ class Overview : public PhiPanel {
   const std::string group_id_;
   std::vector<Card> cards_;
   std::string signature_;  // MemberSignature() the cards were built from.
+  RECT panel_bounds_{};
+  size_t selected_ = 0;
+  int card_height_ = 0;
   int per_row_ = 1;
   int scroll_ = 0;
 };

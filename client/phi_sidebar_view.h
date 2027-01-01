@@ -988,7 +988,7 @@ class PhiSidebarView {
   // and the tabs, in paint order. The shell window holds the system focus
   // meanwhile and hands its keys here. Begin answers false when the band
   // has nothing to focus (collapsed, empty).
-  bool BeginKeyboardFocus();
+  bool BeginKeyboardFocus(SidebarKey preferred = {});
   void EndKeyboardFocus();
   bool keyboard_focused() const { return kb_focus_; }
   // Up/Down (Left/Right) move the ring, Home/End jump, Enter activates,

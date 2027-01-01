@@ -1719,6 +1719,9 @@ class PhiShellWindow : public PhiHitSource,
   bool ActiveTabExtensionOfferable() const;
   bool ActiveTabDistillable() const;
   int tabs_top();
+  void FocusGroupHeader(const std::string& id) {
+    sidebar_->BeginKeyboardFocus(SidebarKey::Group(id));
+  }
   int sidebar_scroll() const { return sidebar_->list_scroll(); }
   // The tab list viewport's bottom edge, and the Show Active Tab arrow's
   // button (empty while it is down) and edge (-1 top, +1 bottom, 0 none).
